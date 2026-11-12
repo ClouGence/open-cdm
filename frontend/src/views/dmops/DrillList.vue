@@ -26,36 +26,38 @@
       <a-button :loading="loading" @click="loadDrills">{{ $t('cha-xun') }}</a-button>
     </div>
 
-    <a-table :columns="columns" :data-source="items" :loading="loading" :pagination="false" row-key="id" size="small">
-      <template #bodyCell="{ column, record }">
-        <template v-if="column.key === 'drill_no'">
-          <a class="dmops-drill-link" @click="openDetail(record)">{{ record.drill_no }}</a>
-        </template>
-        <template v-else-if="column.key === 'status'">
-          <a-tag :color="drillStatusColor(record.display_status)">{{ drillStatusLabel(record.display_status) }}</a-tag>
-        </template>
-        <template v-else-if="column.key === 'backup'">
-          {{ text(record.backup_id) }}
-        </template>
-        <template v-else-if="column.key === 'clone_instance_id'">
-          <span v-if="record.clone_instance_id" class="dmops-drill-mono">{{ record.clone_instance_id }}</span>
-          <span v-else class="dmops-muted">-</span>
-        </template>
-        <template v-else-if="column.key === 'offline'">
-          <template v-if="record.clone_instance_id">
-            <a-tag v-if="record.offline_status === 1" color="green">{{ $t('yi-que-ren-xia-xian') }}</a-tag>
-            <a-tag v-else color="orange">{{ $t('dai-xia-xian') }}</a-tag>
+    <div class="dmops-table-scroll">
+      <a-table :columns="columns" :data-source="items" :loading="loading" :pagination="false" row-key="id" size="small">
+        <template #bodyCell="{ column, record }">
+          <template v-if="column.key === 'drill_no'">
+            <a class="dmops-drill-link" @click="openDetail(record)">{{ record.drill_no }}</a>
           </template>
-          <span v-else class="dmops-muted">-</span>
+          <template v-else-if="column.key === 'status'">
+            <a-tag :color="drillStatusColor(record.display_status)">{{ drillStatusLabel(record.display_status) }}</a-tag>
+          </template>
+          <template v-else-if="column.key === 'backup'">
+            {{ text(record.backup_id) }}
+          </template>
+          <template v-else-if="column.key === 'clone_instance_id'">
+            <span v-if="record.clone_instance_id" class="dmops-drill-mono">{{ record.clone_instance_id }}</span>
+            <span v-else class="dmops-muted">-</span>
+          </template>
+          <template v-else-if="column.key === 'offline'">
+            <template v-if="record.clone_instance_id">
+              <a-tag v-if="record.offline_status === 1" color="green">{{ $t('yi-que-ren-xia-xian') }}</a-tag>
+              <a-tag v-else color="orange">{{ $t('dai-xia-xian') }}</a-tag>
+            </template>
+            <span v-else class="dmops-muted">-</span>
+          </template>
+          <template v-else-if="column.key === 'actions'">
+            <a v-if="record.clone_instance_id && record.offline_status === 0" class="dmops-drill-link" @click="openConfirmOffline(record)">
+              {{ $t('que-ren-xia-xian') }}
+            </a>
+            <span v-else class="dmops-muted">-</span>
+          </template>
         </template>
-        <template v-else-if="column.key === 'actions'">
-          <a v-if="record.clone_instance_id && record.offline_status === 0" class="dmops-drill-link" @click="openConfirmOffline(record)">
-            {{ $t('que-ren-xia-xian') }}
-          </a>
-          <span v-else class="dmops-muted">-</span>
-        </template>
-      </template>
-    </a-table>
+      </a-table>
+    </div>
 
     <div v-if="total > 0" class="dmops-pagination">
       <Page :total="total" :page-size="pageSize" :model-value="page" show-total @on-change="handlePageChange" />
@@ -98,7 +100,7 @@ export default {
       items: [],
       total: 0,
       page: 1,
-      pageSize: 20,
+      pageSize: 10,
       statusOptions: STATUS_OPTIONS,
       confirmOpen: false,
       confirmTarget: null,
@@ -222,6 +224,13 @@ export default {
 .dmops-drill-link {
   color: var(--primary-color);
   cursor: pointer;
+}
+
+// 工具栏与分页固定，仅表格区域纵向滚动
+.dmops-table-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
 }
 
 .dmops-drill-mono {

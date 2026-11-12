@@ -34,95 +34,97 @@
       </div>
     </div>
 
-    <a-table
-      class="dmops-table"
-      :columns="columns"
-      :data-source="items"
-      :loading="loading"
-      :pagination="false"
-      :scroll="{ x: scrollX }"
-      table-layout="fixed"
-      row-key="id"
-      size="middle"
-    >
-      <template #headerCell="{ column }">
-        <div class="dmops-th">
-          <span class="dmops-th__title">{{ column.title }}</span>
-          <span class="dmops-th__resize" @mousedown.stop.prevent="startResize($event, column)" />
-        </div>
-      </template>
-      <template #bodyCell="{ column, record }">
-        <template v-if="column.key === 'instance'">
-          <div class="dmops-stack">
-            <div class="dmops-stack__main dmops-name-line">
-              <router-link v-if="record.instance_name" :to="instanceDetailRoute(record)" class="dmops-link" :title="record.instance_name">
-                {{ record.instance_name }}
-              </router-link>
+    <div class="dmops-table-scroll">
+      <a-table
+        class="dmops-table"
+        :columns="columns"
+        :data-source="items"
+        :loading="loading"
+        :pagination="false"
+        :scroll="{ x: scrollX }"
+        table-layout="fixed"
+        row-key="id"
+        size="middle"
+      >
+        <template #headerCell="{ column }">
+          <div class="dmops-th">
+            <span class="dmops-th__title">{{ column.title }}</span>
+            <span class="dmops-th__resize" @mousedown.stop.prevent="startResize($event, column)" />
+          </div>
+        </template>
+        <template #bodyCell="{ column, record }">
+          <template v-if="column.key === 'instance'">
+            <div class="dmops-stack">
+              <div class="dmops-stack__main dmops-name-line">
+                <router-link v-if="record.instance_name" :to="instanceDetailRoute(record)" class="dmops-link" :title="record.instance_name">
+                  {{ record.instance_name }}
+                </router-link>
+                <span v-else class="dmops-muted">-</span>
+                <a-tooltip v-if="record.instance_name" :title="$t('fu-zhi-shi-li-ming-cheng')">
+                  <button type="button" class="dmops-copy" @click.stop="copyInstanceName(record.instance_name)">
+                    <CustomIcon type="icon-v2-CopyOutline" size="12px" />
+                  </button>
+                </a-tooltip>
+              </div>
+              <span class="dmops-stack__sub">{{ record.instance_id }}</span>
+            </div>
+          </template>
+          <template v-else-if="column.key === 'zone'">
+            <div class="dmops-stack">
+              <span v-if="record.zone_id" class="dmops-stack__main">{{ record.zone_id }}</span>
               <span v-else class="dmops-muted">-</span>
-              <a-tooltip v-if="record.instance_name" :title="$t('fu-zhi-shi-li-ming-cheng')">
-                <button type="button" class="dmops-copy" @click.stop="copyInstanceName(record.instance_name)">
-                  <CustomIcon type="icon-v2-CopyOutline" size="12px" />
-                </button>
-              </a-tooltip>
+              <span v-if="record.region" class="dmops-stack__sub">{{ record.region }}</span>
             </div>
-            <span class="dmops-stack__sub">{{ record.instance_id }}</span>
-          </div>
-        </template>
-        <template v-else-if="column.key === 'zone'">
-          <div class="dmops-stack">
-            <span v-if="record.zone_id" class="dmops-stack__main">{{ record.zone_id }}</span>
+          </template>
+          <template v-else-if="column.key === 'engine'">
+            <span v-if="record.engine">{{ engineText(record) }}</span>
             <span v-else class="dmops-muted">-</span>
-            <span v-if="record.region" class="dmops-stack__sub">{{ record.region }}</span>
-          </div>
-        </template>
-        <template v-else-if="column.key === 'engine'">
-          <span v-if="record.engine">{{ engineText(record) }}</span>
-          <span v-else class="dmops-muted">-</span>
-        </template>
-        <template v-else-if="column.key === 'instance_type'">
-          <span v-if="record.instance_type">{{ instanceTypeLabel(record.instance_type) }}</span>
-          <span v-else class="dmops-muted">-</span>
-        </template>
-        <template v-else-if="column.key === 'instance_class'">
-          <div class="dmops-stack">
-            <span class="dmops-stack__main">{{ specText(record) }}</span>
-            <span v-if="record.instance_class" class="dmops-stack__sub">{{ record.instance_class }}</span>
-          </div>
-        </template>
-        <template v-else-if="column.key === 'disk'">
-          <div v-if="hasDiskUsage(record)" class="dmops-stack">
-            <div class="dmops-disk">
-              <a-progress :percent="diskPercent(record)" :show-info="false" :stroke-color="diskColor(diskPercent(record))" size="small" />
-              <span class="dmops-disk__percent" :style="{ color: diskColor(diskPercent(record)) }">{{ diskPercent(record) }}%</span>
+          </template>
+          <template v-else-if="column.key === 'instance_type'">
+            <span v-if="record.instance_type">{{ instanceTypeLabel(record.instance_type) }}</span>
+            <span v-else class="dmops-muted">-</span>
+          </template>
+          <template v-else-if="column.key === 'instance_class'">
+            <div class="dmops-stack">
+              <span class="dmops-stack__main">{{ specText(record) }}</span>
+              <span v-if="record.instance_class" class="dmops-stack__sub">{{ record.instance_class }}</span>
             </div>
-            <span class="dmops-stack__sub">{{ diskText(record) }}</span>
+          </template>
+          <template v-else-if="column.key === 'disk'">
+            <div v-if="hasDiskUsage(record)" class="dmops-stack">
+              <div class="dmops-disk">
+                <a-progress :percent="diskPercent(record)" :show-info="false" :stroke-color="diskColor(diskPercent(record))" size="small" />
+                <span class="dmops-disk__percent" :style="{ color: diskColor(diskPercent(record)) }">{{ diskPercent(record) }}%</span>
+              </div>
+              <span class="dmops-stack__sub">{{ diskText(record) }}</span>
+            </div>
+            <span v-else class="dmops-muted">-</span>
+          </template>
+          <template v-else-if="column.key === 'status'">
+            <a-tag v-if="record.status" :color="statusColor(record.status)">{{ statusLabel(record.status) }}</a-tag>
+            <span v-else class="dmops-muted">-</span>
+          </template>
+          <template v-else-if="column.key === 'endpoint'">
+            <a-tooltip v-if="record.connection_string" :title="endpointText(record)" placement="topLeft">
+              <span class="dmops-ellipsis">{{ endpointText(record) }}</span>
+            </a-tooltip>
+            <span v-else class="dmops-muted">-</span>
+          </template>
+          <template v-else-if="column.key === 'expire_time'">
+            <span v-if="record.expire_time">{{ record.expire_time }}</span>
+            <span v-else class="dmops-muted">-</span>
+          </template>
+        </template>
+        <template #emptyText>
+          <div class="dmops-empty">
+            <span>{{ emptyText }}</span>
+            <a-button v-if="!accounts.length && !accountsLoading" type="link" size="small" @click="goAccounts">
+              {{ $t('zhang-hao-guan-li') }}
+            </a-button>
           </div>
-          <span v-else class="dmops-muted">-</span>
         </template>
-        <template v-else-if="column.key === 'status'">
-          <a-tag v-if="record.status" :color="statusColor(record.status)">{{ statusLabel(record.status) }}</a-tag>
-          <span v-else class="dmops-muted">-</span>
-        </template>
-        <template v-else-if="column.key === 'endpoint'">
-          <a-tooltip v-if="record.connection_string" :title="endpointText(record)" placement="topLeft">
-            <span class="dmops-ellipsis">{{ endpointText(record) }}</span>
-          </a-tooltip>
-          <span v-else class="dmops-muted">-</span>
-        </template>
-        <template v-else-if="column.key === 'expire_time'">
-          <span v-if="record.expire_time">{{ record.expire_time }}</span>
-          <span v-else class="dmops-muted">-</span>
-        </template>
-      </template>
-      <template #emptyText>
-        <div class="dmops-empty">
-          <span>{{ emptyText }}</span>
-          <a-button v-if="!accounts.length && !accountsLoading" type="link" size="small" @click="goAccounts">
-            {{ $t('zhang-hao-guan-li') }}
-          </a-button>
-        </div>
-      </template>
-    </a-table>
+      </a-table>
+    </div>
 
     <div v-if="total > 0" class="dmops-pagination">
       <Page
@@ -144,7 +146,7 @@ import Toast from '@/utils/toast';
 import { listAccountRegions, listAccounts, listInstances } from '@/services/http/dmops';
 import { formatBytes, instanceTypeLabel, statusColor, statusLabel } from '@/views/dmops/utils/instance';
 
-const PAGE_SIZE = 20;
+const PAGE_SIZE = 10;
 const MIN_COLUMN_WIDTH = 80;
 const COLUMN_WIDTHS = {
   instance: 224,
@@ -379,8 +381,9 @@ export default {
       this.page = page;
       this.load();
     },
-    handlePageSizeChange(_page, pageSize) {
-      this.pageSize = pageSize;
+    // view-ui-plus 的 on-page-size-change 只带一个参数（新 pageSize）
+    handlePageSizeChange(size) {
+      this.pageSize = size;
       this.page = 1;
       this.load();
     },
@@ -417,6 +420,13 @@ export default {
   &__right {
     margin-left: auto;
   }
+}
+
+// 工具栏与分页固定，仅表格区域纵向滚动
+.dmops-table-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
 }
 
 .dmops-table {

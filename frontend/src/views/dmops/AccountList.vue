@@ -19,47 +19,49 @@
       </div>
     </div>
 
-    <a-table class="dmops-table" :columns="columns" :data-source="items" :loading="loading" :pagination="false" row-key="id" size="middle">
-      <template #bodyCell="{ column, record }">
-        <template v-if="column.key === 'enabled'">
-          <a-tag :color="record.enabled ? 'green' : 'default'">
-            {{ record.enabled ? $t('yi-qi-yong') : $t('wei-qi-yong') }}
-          </a-tag>
+    <div class="dmops-table-scroll">
+      <a-table class="dmops-table" :columns="columns" :data-source="items" :loading="loading" :pagination="false" row-key="id" size="middle">
+        <template #bodyCell="{ column, record }">
+          <template v-if="column.key === 'enabled'">
+            <a-tag :color="record.enabled ? 'green' : 'default'">
+              {{ record.enabled ? $t('yi-qi-yong') : $t('wei-qi-yong') }}
+            </a-tag>
+          </template>
+          <template v-else-if="column.key === 'credential'">
+            <span v-if="record.credential_configured">{{ typeLabel(record.credential_type) }}</span>
+            <span v-else class="dmops-muted">{{ $t('wei-pei-zhi') }}</span>
+          </template>
+          <template v-else-if="column.key === 'last_sync'">
+            <div v-if="record.last_sync_at" class="dmops-sync">
+              <span>{{ record.last_sync_at }}</span>
+              <a-tag :color="syncStatusColor(record.last_sync_status)">{{ syncStatusLabel(record.last_sync_status) }}</a-tag>
+            </div>
+            <span v-else class="dmops-muted">-</span>
+          </template>
+          <template v-else-if="column.key === 'actions'">
+            <div class="dmops-actions">
+              <a-button type="link" size="small" @click="openCredential(record)">{{ $t('she-zhi-ping-zheng') }}</a-button>
+              <a-button
+                type="link"
+                size="small"
+                :disabled="!record.credential_configured || !record.enabled"
+                :loading="syncingId === record.id"
+                @click="handleSync(record)"
+              >
+                {{ $t('tong-bu-shi-li') }}
+              </a-button>
+              <a-button type="link" size="small" @click="openEdit(record)">{{ $t('bian-ji') }}</a-button>
+              <a-popconfirm :title="$t('shan-chu-zhang-hao-que-ren')" @confirm="handleDelete(record)">
+                <a-button type="link" size="small" danger>{{ $t('shan-chu') }}</a-button>
+              </a-popconfirm>
+            </div>
+          </template>
         </template>
-        <template v-else-if="column.key === 'credential'">
-          <span v-if="record.credential_configured">{{ typeLabel(record.credential_type) }}</span>
-          <span v-else class="dmops-muted">{{ $t('wei-pei-zhi') }}</span>
+        <template #emptyText>
+          <div class="dmops-empty">{{ $t('zan-wu-shu-ju') }}</div>
         </template>
-        <template v-else-if="column.key === 'last_sync'">
-          <div v-if="record.last_sync_at" class="dmops-sync">
-            <span>{{ record.last_sync_at }}</span>
-            <a-tag :color="syncStatusColor(record.last_sync_status)">{{ syncStatusLabel(record.last_sync_status) }}</a-tag>
-          </div>
-          <span v-else class="dmops-muted">-</span>
-        </template>
-        <template v-else-if="column.key === 'actions'">
-          <div class="dmops-actions">
-            <a-button type="link" size="small" @click="openCredential(record)">{{ $t('she-zhi-ping-zheng') }}</a-button>
-            <a-button
-              type="link"
-              size="small"
-              :disabled="!record.credential_configured || !record.enabled"
-              :loading="syncingId === record.id"
-              @click="handleSync(record)"
-            >
-              {{ $t('tong-bu-shi-li') }}
-            </a-button>
-            <a-button type="link" size="small" @click="openEdit(record)">{{ $t('bian-ji') }}</a-button>
-            <a-popconfirm :title="$t('shan-chu-zhang-hao-que-ren')" @confirm="handleDelete(record)">
-              <a-button type="link" size="small" danger>{{ $t('shan-chu') }}</a-button>
-            </a-popconfirm>
-          </div>
-        </template>
-      </template>
-      <template #emptyText>
-        <div class="dmops-empty">{{ $t('zan-wu-shu-ju') }}</div>
-      </template>
-    </a-table>
+      </a-table>
+    </div>
 
     <div v-if="total > 0" class="dmops-pagination">
       <Page
@@ -85,7 +87,7 @@ import { credentialTypeLabel } from '@/views/dmops/utils/credential';
 import AccountFormModal from './components/AccountFormModal';
 import CredentialModal from './components/CredentialModal';
 
-const PAGE_SIZE = 20;
+const PAGE_SIZE = 10;
 
 export default {
   name: 'DmOpsAccountList',
@@ -176,8 +178,9 @@ export default {
       this.page = page;
       this.load();
     },
-    handlePageSizeChange(_page, pageSize) {
-      this.pageSize = pageSize;
+    // view-ui-plus 的 on-page-size-change 只带一个参数（新 pageSize）
+    handlePageSizeChange(size) {
+      this.pageSize = size;
       this.page = 1;
       this.load();
     },
@@ -253,6 +256,13 @@ export default {
   &__right {
     margin-left: auto;
   }
+}
+
+// 工具栏与分页固定，仅表格区域纵向滚动
+.dmops-table-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
 }
 
 .dmops-table {
