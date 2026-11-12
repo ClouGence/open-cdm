@@ -5043,5 +5043,8 @@
   "object-browser-search-device-placeholder": "Search devices",
   "object-browser-search-timeseries-placeholder": "Search full timeseries paths",
   "object-browser-read-only": "Read only",
-  "permission-target-unavailable": "The requested resource is unavailable. Refresh the resource tree and select it again."
+  "permission-target-unavailable": "The requested resource is unavailable. Refresh the resource tree and select it again.",
+  "zhu-ce-dao-clouddm": "Register to CloudDM",
+  "zhu-ce-dao-clouddm-shuo-ming": "Register this instance as a CloudDM datasource, for backup/restore drills or daily management.",
+  "gai-yin-qing-zan-bu-zhi-chi-zhu-ce": "This engine cannot be registered as a CloudDM datasource yet (MySQL / PostgreSQL supported)"
 }

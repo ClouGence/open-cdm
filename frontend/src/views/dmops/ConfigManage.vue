@@ -18,36 +18,38 @@
       </div>
     </div>
 
-    <a-table class="dmops-table" :columns="columns" :data-source="items" :loading="loading" :pagination="false" row-key="id" size="middle">
-      <template #bodyCell="{ column, record }">
-        <template v-if="column.key === 'config_scope'">
-          <a-tag>{{ record.config_scope }}</a-tag>
+    <div class="dmops-table-scroll">
+      <a-table class="dmops-table" :columns="columns" :data-source="items" :loading="loading" :pagination="false" row-key="id" size="middle">
+        <template #bodyCell="{ column, record }">
+          <template v-if="column.key === 'config_scope'">
+            <a-tag>{{ record.config_scope }}</a-tag>
+          </template>
+          <template v-else-if="column.key === 'config_type'">
+            <a-tag>{{ record.config_type }}</a-tag>
+          </template>
+          <template v-else-if="column.key === 'config_value'">
+            <span v-if="record.is_encrypt" class="dmops-masked">{{ MASKED_VALUE }}</span>
+            <a-tooltip v-else :title="record.config_value" placement="topLeft">
+              <span class="dmops-value">{{ record.config_value }}</span>
+            </a-tooltip>
+          </template>
+          <template v-else-if="column.key === 'is_encrypt'">
+            {{ record.is_encrypt ? $t('shi') : $t('fou') }}
+          </template>
+          <template v-else-if="column.key === 'actions'">
+            <div class="dmops-actions">
+              <a-button type="link" size="small" @click="openEdit(record)">{{ $t('bian-ji') }}</a-button>
+              <a-popconfirm :title="$t('shan-chu-pei-zhi-que-ren')" @confirm="handleDelete(record)">
+                <a-button type="link" size="small" danger>{{ $t('shan-chu') }}</a-button>
+              </a-popconfirm>
+            </div>
+          </template>
         </template>
-        <template v-else-if="column.key === 'config_type'">
-          <a-tag>{{ record.config_type }}</a-tag>
+        <template #emptyText>
+          <div class="dmops-empty">{{ $t('zan-wu-shu-ju') }}</div>
         </template>
-        <template v-else-if="column.key === 'config_value'">
-          <span v-if="record.is_encrypt" class="dmops-masked">{{ MASKED_VALUE }}</span>
-          <a-tooltip v-else :title="record.config_value" placement="topLeft">
-            <span class="dmops-value">{{ record.config_value }}</span>
-          </a-tooltip>
-        </template>
-        <template v-else-if="column.key === 'is_encrypt'">
-          {{ record.is_encrypt ? $t('shi') : $t('fou') }}
-        </template>
-        <template v-else-if="column.key === 'actions'">
-          <div class="dmops-actions">
-            <a-button type="link" size="small" @click="openEdit(record)">{{ $t('bian-ji') }}</a-button>
-            <a-popconfirm :title="$t('shan-chu-pei-zhi-que-ren')" @confirm="handleDelete(record)">
-              <a-button type="link" size="small" danger>{{ $t('shan-chu') }}</a-button>
-            </a-popconfirm>
-          </div>
-        </template>
-      </template>
-      <template #emptyText>
-        <div class="dmops-empty">{{ $t('zan-wu-shu-ju') }}</div>
-      </template>
-    </a-table>
+      </a-table>
+    </div>
 
     <ConfigFormModal v-model:open="formOpen" :config="editingConfig" @saved="handleSaved" />
   </div>
@@ -168,6 +170,13 @@ export default {
   &__right {
     margin-left: auto;
   }
+}
+
+// 工具栏固定，仅表格区域纵向滚动（本页无分页，表格到底）
+.dmops-table-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
 }
 
 .dmops-table {

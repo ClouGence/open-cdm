@@ -34,95 +34,108 @@
       </div>
     </div>
 
-    <a-table
-      class="dmops-table"
-      :columns="columns"
-      :data-source="items"
-      :loading="loading"
-      :pagination="false"
-      :scroll="{ x: scrollX }"
-      table-layout="fixed"
-      row-key="id"
-      size="middle"
-    >
-      <template #headerCell="{ column }">
-        <div class="dmops-th">
-          <span class="dmops-th__title">{{ column.title }}</span>
-          <span class="dmops-th__resize" @mousedown.stop.prevent="startResize($event, column)" />
-        </div>
-      </template>
-      <template #bodyCell="{ column, record }">
-        <template v-if="column.key === 'instance'">
-          <div class="dmops-stack">
-            <div class="dmops-stack__main dmops-name-line">
-              <router-link v-if="record.instance_name" :to="instanceDetailRoute(record)" class="dmops-link" :title="record.instance_name">
-                {{ record.instance_name }}
-              </router-link>
+    <div class="dmops-table-scroll">
+      <a-table
+        class="dmops-table"
+        :columns="columns"
+        :data-source="items"
+        :loading="loading"
+        :pagination="false"
+        :scroll="{ x: scrollX }"
+        table-layout="fixed"
+        row-key="id"
+        size="middle"
+      >
+        <template #headerCell="{ column }">
+          <div class="dmops-th">
+            <span class="dmops-th__title">{{ column.title }}</span>
+            <span class="dmops-th__resize" @mousedown.stop.prevent="startResize($event, column)" />
+          </div>
+        </template>
+        <template #bodyCell="{ column, record }">
+          <template v-if="column.key === 'instance'">
+            <div class="dmops-stack">
+              <div class="dmops-stack__main dmops-name-line">
+                <router-link v-if="record.instance_name" :to="instanceDetailRoute(record)" class="dmops-link" :title="record.instance_name">
+                  {{ record.instance_name }}
+                </router-link>
+                <span v-else class="dmops-muted">-</span>
+                <a-tooltip v-if="record.instance_name" :title="$t('fu-zhi-shi-li-ming-cheng')">
+                  <button type="button" class="dmops-copy" @click.stop="copyInstanceName(record.instance_name)">
+                    <CustomIcon type="icon-v2-CopyOutline" size="12px" />
+                  </button>
+                </a-tooltip>
+              </div>
+              <span class="dmops-stack__sub">{{ record.instance_id }}</span>
+            </div>
+          </template>
+          <template v-else-if="column.key === 'zone'">
+            <div class="dmops-stack">
+              <span v-if="record.zone_id" class="dmops-stack__main">{{ record.zone_id }}</span>
               <span v-else class="dmops-muted">-</span>
-              <a-tooltip v-if="record.instance_name" :title="$t('fu-zhi-shi-li-ming-cheng')">
-                <button type="button" class="dmops-copy" @click.stop="copyInstanceName(record.instance_name)">
-                  <CustomIcon type="icon-v2-CopyOutline" size="12px" />
-                </button>
-              </a-tooltip>
+              <span v-if="record.region" class="dmops-stack__sub">{{ record.region }}</span>
             </div>
-            <span class="dmops-stack__sub">{{ record.instance_id }}</span>
-          </div>
-        </template>
-        <template v-else-if="column.key === 'zone'">
-          <div class="dmops-stack">
-            <span v-if="record.zone_id" class="dmops-stack__main">{{ record.zone_id }}</span>
+          </template>
+          <template v-else-if="column.key === 'engine'">
+            <span v-if="record.engine">{{ engineText(record) }}</span>
             <span v-else class="dmops-muted">-</span>
-            <span v-if="record.region" class="dmops-stack__sub">{{ record.region }}</span>
-          </div>
-        </template>
-        <template v-else-if="column.key === 'engine'">
-          <span v-if="record.engine">{{ engineText(record) }}</span>
-          <span v-else class="dmops-muted">-</span>
-        </template>
-        <template v-else-if="column.key === 'instance_type'">
-          <span v-if="record.instance_type">{{ instanceTypeLabel(record.instance_type) }}</span>
-          <span v-else class="dmops-muted">-</span>
-        </template>
-        <template v-else-if="column.key === 'instance_class'">
-          <div class="dmops-stack">
-            <span class="dmops-stack__main">{{ specText(record) }}</span>
-            <span v-if="record.instance_class" class="dmops-stack__sub">{{ record.instance_class }}</span>
-          </div>
-        </template>
-        <template v-else-if="column.key === 'disk'">
-          <div v-if="hasDiskUsage(record)" class="dmops-stack">
-            <div class="dmops-disk">
-              <a-progress :percent="diskPercent(record)" :show-info="false" :stroke-color="diskColor(diskPercent(record))" size="small" />
-              <span class="dmops-disk__percent" :style="{ color: diskColor(diskPercent(record)) }">{{ diskPercent(record) }}%</span>
+          </template>
+          <template v-else-if="column.key === 'instance_type'">
+            <span v-if="record.instance_type">{{ instanceTypeLabel(record.instance_type) }}</span>
+            <span v-else class="dmops-muted">-</span>
+          </template>
+          <template v-else-if="column.key === 'instance_class'">
+            <div class="dmops-stack">
+              <span class="dmops-stack__main">{{ specText(record) }}</span>
+              <span v-if="record.instance_class" class="dmops-stack__sub">{{ record.instance_class }}</span>
             </div>
-            <span class="dmops-stack__sub">{{ diskText(record) }}</span>
+          </template>
+          <template v-else-if="column.key === 'disk'">
+            <div v-if="hasDiskUsage(record)" class="dmops-stack">
+              <div class="dmops-disk">
+                <a-progress :percent="diskPercent(record)" :show-info="false" :stroke-color="diskColor(diskPercent(record))" size="small" />
+                <span class="dmops-disk__percent" :style="{ color: diskColor(diskPercent(record)) }">{{ diskPercent(record) }}%</span>
+              </div>
+              <span class="dmops-stack__sub">{{ diskText(record) }}</span>
+            </div>
+            <span v-else class="dmops-muted">-</span>
+          </template>
+          <template v-else-if="column.key === 'status'">
+            <a-tag v-if="record.status" :color="statusColor(record.status)">{{ statusLabel(record.status) }}</a-tag>
+            <span v-else class="dmops-muted">-</span>
+          </template>
+          <template v-else-if="column.key === 'endpoint'">
+            <a-tooltip v-if="record.connection_string" :title="endpointText(record)" placement="topLeft">
+              <span class="dmops-ellipsis">{{ endpointText(record) }}</span>
+            </a-tooltip>
+            <span v-else class="dmops-muted">-</span>
+          </template>
+          <template v-else-if="column.key === 'expire_time'">
+            <span v-if="record.expire_time">{{ record.expire_time }}</span>
+            <span v-else class="dmops-muted">-</span>
+          </template>
+          <template v-else-if="column.key === 'actions'">
+            <!-- 已注册：只展示 tag，不可重复注册 -->
+            <a-tag v-if="record.cdm_ds_id" color="green">{{ $t('yi-zhu-ce-ds', { dsId: record.cdm_ds_id }) }}</a-tag>
+            <!-- 引擎不支持：按钮置灰；包一层 span 让 mouse 事件落在 span 上，tooltip 才能显示 -->
+            <a-tooltip v-else-if="!record.registerable" :title="$t('gai-yin-qing-zan-bu-zhi-chi-zhu-ce')">
+              <span class="dmops-action-disabled">
+                <a-button type="link" size="small" disabled>{{ $t('zhu-ce-dao-clouddm') }}</a-button>
+              </span>
+            </a-tooltip>
+            <a-button v-else type="link" size="small" @click="openRegister(record)">{{ $t('zhu-ce-dao-clouddm') }}</a-button>
+          </template>
+        </template>
+        <template #emptyText>
+          <div class="dmops-empty">
+            <span>{{ emptyText }}</span>
+            <a-button v-if="!accounts.length && !accountsLoading" type="link" size="small" @click="goAccounts">
+              {{ $t('zhang-hao-guan-li') }}
+            </a-button>
           </div>
-          <span v-else class="dmops-muted">-</span>
         </template>
-        <template v-else-if="column.key === 'status'">
-          <a-tag v-if="record.status" :color="statusColor(record.status)">{{ statusLabel(record.status) }}</a-tag>
-          <span v-else class="dmops-muted">-</span>
-        </template>
-        <template v-else-if="column.key === 'endpoint'">
-          <a-tooltip v-if="record.connection_string" :title="endpointText(record)" placement="topLeft">
-            <span class="dmops-ellipsis">{{ endpointText(record) }}</span>
-          </a-tooltip>
-          <span v-else class="dmops-muted">-</span>
-        </template>
-        <template v-else-if="column.key === 'expire_time'">
-          <span v-if="record.expire_time">{{ record.expire_time }}</span>
-          <span v-else class="dmops-muted">-</span>
-        </template>
-      </template>
-      <template #emptyText>
-        <div class="dmops-empty">
-          <span>{{ emptyText }}</span>
-          <a-button v-if="!accounts.length && !accountsLoading" type="link" size="small" @click="goAccounts">
-            {{ $t('zhang-hao-guan-li') }}
-          </a-button>
-        </div>
-      </template>
-    </a-table>
+      </a-table>
+    </div>
 
     <div v-if="total > 0" class="dmops-pagination">
       <Page
@@ -135,6 +148,9 @@
         @on-page-size-change="handlePageSizeChange"
       />
     </div>
+
+    <!-- 注册到 CloudDM 弹窗（与演练报告共用） -->
+    <RegisterDsModal v-model:open="registerOpen" :context="registerContext" @registered="handleRegistered" />
   </div>
 </template>
 
@@ -142,9 +158,10 @@
 import copyMixin from '@/mixins/copyMixin';
 import Toast from '@/utils/toast';
 import { listAccountRegions, listAccounts, listInstances } from '@/services/http/dmops';
+import RegisterDsModal from '@/views/dmops/components/RegisterDsModal';
 import { formatBytes, instanceTypeLabel, statusColor, statusLabel } from '@/views/dmops/utils/instance';
 
-const PAGE_SIZE = 20;
+const PAGE_SIZE = 10;
 const MIN_COLUMN_WIDTH = 80;
 const COLUMN_WIDTHS = {
   instance: 224,
@@ -159,11 +176,13 @@ const COLUMN_WIDTHS = {
   status: 110,
   endpoint: 260,
   create_time: 170,
-  expire_time: 170
+  expire_time: 170,
+  actions: 140
 };
 
 export default {
   name: 'DmOpsInstanceList',
+  components: { RegisterDsModal },
   mixins: [copyMixin],
   data() {
     return {
@@ -177,6 +196,8 @@ export default {
       page: 1,
       pageSize: PAGE_SIZE,
       columnWidths: { ...COLUMN_WIDTHS },
+      registerOpen: false,
+      registerContext: null,
       filters: {
         accountId: undefined,
         region: '',
@@ -199,7 +220,8 @@ export default {
         { title: this.$t('zhuang-tai'), key: 'status', width: this.columnWidths.status },
         { title: this.$t('lian-jie-di-zhi'), key: 'endpoint', width: this.columnWidths.endpoint },
         { title: this.$t('chuang-jian-shi-jian'), dataIndex: 'create_time', key: 'create_time', width: this.columnWidths.create_time },
-        { title: this.$t('guo-qi-shi-jian'), key: 'expire_time', width: this.columnWidths.expire_time }
+        { title: this.$t('guo-qi-shi-jian'), key: 'expire_time', width: this.columnWidths.expire_time },
+        { title: this.$t('cao-zuo'), key: 'actions', width: this.columnWidths.actions, fixed: 'right' }
       ];
     },
     // 表格总宽跟随各列宽度之和，拖宽单列时整体宽度一起变化
@@ -379,13 +401,32 @@ export default {
       this.page = page;
       this.load();
     },
-    handlePageSizeChange(_page, pageSize) {
-      this.pageSize = pageSize;
+    // view-ui-plus 的 on-page-size-change 只带一个参数（新 pageSize）
+    handlePageSizeChange(size) {
+      this.pageSize = size;
       this.page = 1;
       this.load();
     },
     goAccounts() {
       this.$router.push('/dmops/accounts');
+    },
+    openRegister(record) {
+      this.registerContext = {
+        accountId: record.account_id,
+        region: record.region,
+        instanceId: record.instance_id
+      };
+      this.registerOpen = true;
+    },
+    // 注册成功后把当前页该行的 cdm_ds_id 就地更新，避免整页刷新。
+    // 按账号+地域+实例 ID 联合匹配，避免跨账号同实例 ID 时误更新。
+    handleRegistered(data) {
+      const row = this.items.find(
+        (item) => item.account_id === data.account_id && item.region === data.region && item.instance_id === data.instance_id
+      );
+      if (row) {
+        row.cdm_ds_id = data.ds_id;
+      }
     }
   }
 };
@@ -417,6 +458,13 @@ export default {
   &__right {
     margin-left: auto;
   }
+}
+
+// 工具栏与分页固定，仅表格区域纵向滚动
+.dmops-table-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
 }
 
 .dmops-table {
@@ -573,5 +621,11 @@ export default {
 .dmops-pagination {
   display: flex;
   justify-content: flex-end;
+}
+
+// disabled 按钮外包 span 承接 mouse 事件，让 tooltip 可显示；inline-block 保持单元格布局
+.dmops-action-disabled {
+  display: inline-block;
+  cursor: not-allowed;
 }
 </style>

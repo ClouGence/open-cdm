@@ -3,7 +3,7 @@
 import pytest
 
 from app.infra import backup_drill_repository as drill_repo
-from app.service import backup_drill_service
+from app.service import backup_drill_service, ds_register_service
 from app.util.errors import ApiError
 
 
@@ -82,7 +82,7 @@ def test_register_prefill_default_credentials(sqlite_engine, monkeypatch):
         },
     )
     monkeypatch.setattr(
-        backup_drill_service.config_repo, 'get_by_key',
+        ds_register_service.config_repo, 'get_by_key',
         lambda key: {'config_value': '{"user": "admin", "passwd": "secret"}'} if key == 'rds_default_u_p' else None,
     )
 
@@ -145,7 +145,7 @@ def test_register_prefill_no_config(sqlite_engine, monkeypatch):
         },
     )
     monkeypatch.setattr(
-        backup_drill_service.config_repo, 'get_by_key', lambda key: None,
+        ds_register_service.config_repo, 'get_by_key', lambda key: None,
     )
     monkeypatch.setattr(
         backup_drill_service.cdm_meta_repo, 'list_clusters', lambda: [],
@@ -370,7 +370,7 @@ def test_register_prefill_carries_existing_ds(sqlite_engine, monkeypatch):
             'engine': 'MySQL', 'instance_name': 'src', 'level': 'S1',
         },
     )
-    monkeypatch.setattr(backup_drill_service.config_repo, 'get_by_key', lambda key: None)
+    monkeypatch.setattr(ds_register_service.config_repo, 'get_by_key', lambda key: None)
     monkeypatch.setattr(backup_drill_service.cdm_meta_repo, 'list_clusters', lambda: [])
     monkeypatch.setattr(backup_drill_service.cdm_meta_repo, 'list_envs', lambda: [])
     monkeypatch.setattr(

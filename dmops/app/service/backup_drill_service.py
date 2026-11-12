@@ -20,10 +20,10 @@ from app.infra import cdm_meta_repository as cdm_meta_repo
 from app.infra import (
     cloud_account_repository as account_repo,
     cloud_credential_repository as credential_repo,
-    config_repository as config_repo,
     resource_repository as resource_repo,
 )
 from app.infra.db import get_engine
+from app.service import ds_register_service as ds_register
 from app.util.convert import clean_str, parse_cloud_time, parse_cloud_time_local, time_to_str
 from app.util.errors import ApiError
 from app.util.web import response
@@ -63,7 +63,7 @@ def create_drill(body: dict) -> dict:
 
     并发约束（全局 + 同实例）在落库事务内复查，避免检测与写入窗口间插入新演练。
     """
-    account_id = _body_int(body, 'account_id')
+    account_id = ds_register.body_int(body, 'account_id')
     region = clean_str(body.get('region'))
     instance_id = clean_str(body.get('instance_id'))
     backup_id = clean_str(body.get('backup_id'))
@@ -202,24 +202,8 @@ def get_drill(drill_id: int) -> dict:
 
 # ---------------------------------------------------------------------------
 # 注册数据源（源端/克隆实例，§3.3 v8：JWT 透传调 console 接口）。
+# 引擎映射 / 默认凭证 / 请求体组装等共享逻辑在 ds_register_service。
 # ---------------------------------------------------------------------------
-
-# 引擎 → dsType/端口/驱动 映射（dsType 是 console DataSourceType 枚举名，大小写敏感；
-# 驱动族/版本来自插件 drivers.xml，与 silicon-db-tools/clouddm_add_ds.py 口径一致）。
-_ENGINE_DS_TYPES = {
-    'mysql': {
-        'ds_type': 'MySQL',
-        'port': '3306',
-        'driver_family': 'MySQL Connector/J',
-        'driver_version': '8.4.0',
-    },
-    'postgresql': {
-        'ds_type': 'PostgreSQL',
-        'port': '5432',
-        'driver_family': 'PostgreSQL JDBC',
-        'driver_version': '42.7.10',
-    },
-}
 
 
 def register_ds_prefill(drill_id: int, target: str) -> dict:
@@ -249,6 +233,7 @@ def register_ds_prefill(drill_id: int, target: str) -> dict:
         # mic 命名：地区/实例等级/实例名（level 缺省回落 S1，实例名为业务名）。
         level = clean_str(resource.get('level')) or 'S1'
         instance_desc = f"{region}/{level}/{resource.get('instance_name') or drill['source_instance_id']}"
+        engine = resource.get('engine') or ''
     else:
         clone_attribute = _describe_clone_instance(drill)
         host = (clone_attribute.connection_string or '').strip() if clone_attribute else ''
@@ -264,18 +249,11 @@ def register_ds_prefill(drill_id: int, target: str) -> dict:
         level = clean_str(source_resource.get('level')) or 'S1'
         source_name = source_resource.get('instance_name') or drill['source_instance_id']
         instance_desc = f"{region}/{level}/{source_name}-drill"
+        engine = clone_attribute.engine or ''
 
-    engine = ((resource or {}).get('engine') if target == 'source' else (clone_attribute.engine or '')) or ''
-    ds_type = _ENGINE_DS_TYPES.get(engine.lower())
-    if ds_type is None:
-        raise ApiError(
-            response.CODE_BAD_REQUEST,
-            f'暂不支持的引擎类型：{engine or "未知"}',
-            f'unsupported engine for datasource: {engine!r}',
-            400,
-        )
+    ds_type = ds_register.resolve_ds_type(engine)
 
-    default_user, default_passwd = _default_rds_credentials()
+    default_user, default_passwd = ds_register.default_rds_credentials()
     clusters = cdm_meta_repo.list_clusters()
     envs = cdm_meta_repo.list_envs()
     # 集群默认选清单第一项（现网通常只有一个默认集群）；清单为空才回落 dmops 配置。
@@ -307,7 +285,7 @@ def register_ds_test(drill_id: int, target: str, body: dict) -> dict:
     _assert_registerable(drill, target)
 
     jwt_token = _current_jwt_token()
-    console_client.connect_ds(jwt_token, _build_ds_config_body(drill, target, body))
+    console_client.connect_ds(jwt_token, ds_register.build_ds_config_body(body))
     return {'tested': True}
 
 
@@ -323,8 +301,8 @@ def register_ds_submit(drill_id: int, target: str, body: dict) -> dict:
     _assert_registerable(drill, target)
 
     jwt_token = _current_jwt_token()
-    ds_body = _build_ds_config_body(drill, target, body)
-    env_id = _body_int(body, 'env_id') or config.Cdm.env_id
+    ds_body = ds_register.build_ds_config_body(body)
+    env_id = ds_register.body_int(body, 'env_id') or config.Cdm.env_id
     instance_desc = clean_str(body.get('instance_desc')) or f"drill-{drill['drill_no']}-{target}"
     console_client.connect_ds(jwt_token, ds_body)
 
@@ -339,7 +317,7 @@ def register_ds_submit(drill_id: int, target: str, body: dict) -> dict:
             drill_id, target, ds_id,
         )
     else:
-        ds_id = console_client.add_ds(jwt_token, _build_add_ds_body(instance_desc, ds_body, env_id))
+        ds_id = console_client.add_ds(jwt_token, ds_register.build_add_ds_body(instance_desc, ds_body, env_id))
         reused = False
 
     with get_engine().begin() as conn:
@@ -366,10 +344,6 @@ def _require_valid_target(target: str) -> None:
             f'invalid register target: {target!r}',
             400,
         )
-
-
-# 配置管理里 RDS 默认账号密码的键（JSON {user, passwd}）。
-_DEFAULT_RDS_CREDENTIAL_KEY = 'rds_default_u_p'
 
 
 # ---------------------------------------------------------------------------
@@ -973,30 +947,6 @@ def _to_int(value):
         return None
 
 
-def _default_rds_credentials() -> tuple[str, str]:
-    """从配置管理读 RDS 默认账号密码。
-
-    配置缺失返回空串（用户手填，非错误）；已配置但值不是合法 JSON（如加密存了但
-    解密失败拿到密文）时显式报错——静默空白会让用户误以为没配置过。
-    """
-    row = config_repo.get_by_key(_DEFAULT_RDS_CREDENTIAL_KEY)
-    if row is None:
-        return '', ''
-    value = row.get('config_value') or ''
-    if not value:
-        return '', ''
-    try:
-        parsed = json.loads(value)
-    except ValueError as error:
-        raise ApiError(
-            code=-500,
-            user_message=f'配置项 {_DEFAULT_RDS_CREDENTIAL_KEY} 值不是合法 JSON（{{"user","passwd"}}），请在配置管理中修正',
-            message=f'{_DEFAULT_RDS_CREDENTIAL_KEY} invalid json: {error}',
-            http_status=500,
-        ) from error
-    return clean_str(parsed.get('user')), clean_str(parsed.get('passwd'))
-
-
 def _assert_registerable(drill: dict, target: str) -> None:
     """注册前提：克隆已完成（克隆端）；未确认下线（实例还活着才有注册意义）。"""
     if drill['status'] != drill_repo.STATUS_SUCCESS:
@@ -1035,72 +985,6 @@ def _current_jwt_token() -> str:
             http_status=401,
         )
     return token
-
-
-def _build_ds_config_body(drill: dict, target: str, body: dict) -> dict:
-    """connectDs / addDs 共用的 configMap + 顶层字段组装。
-
-    密码等敏感字段仅存在于本次请求内存，不落库。
-    集群/环境由弹窗选择传入（prefill 时下发了选项与默认值），为空回落配置默认。
-    """
-    host = clean_str(body.get('host'))
-    port = clean_str(body.get('port'))
-    username = clean_str(body.get('username'))
-    password = clean_str(body.get('password'))
-    driver_family = clean_str(body.get('driver_family'))
-    driver_version = clean_str(body.get('driver_version'))
-    if not host or not port or not username or not password:
-        raise ApiError(
-            response.CODE_BAD_REQUEST,
-            '连接地址、端口、账号、密码均为必填',
-            f'missing ds fields for register {target}',
-            400,
-        )
-
-    engine = clean_str(body.get('engine')).lower()
-    ds_type = _ENGINE_DS_TYPES.get(engine)
-    if ds_type is None:
-        raise ApiError(
-            response.CODE_BAD_REQUEST,
-            f'暂不支持的引擎类型：{engine or "未知"}',
-            f'unsupported engine: {engine!r}',
-            400,
-        )
-
-    # 驱动项允许前端微调（预填默认值来自 drivers.xml），为空回落引擎默认。
-    driver_family = driver_family or ds_type['driver_family']
-    driver_version = driver_version or ds_type['driver_version']
-
-    config_map = {
-        'address': host,
-        'port': port,
-        'driverFamily': driver_family,
-        'driverVersion': driver_version,
-        'securityType': 'USER_PASSWD',
-        # console 消费的键名是 Java 字段名 userName（Fields 为
-        # @FieldNameConstants 常量），不是 username——写错会被静默忽略，
-        # JDBC 用户名为空时回落 sidecar 进程的 OS 用户（曾表现为 'cong'@'x.x.x.x'）。
-        'userName': username,
-        'password': password,
-    }
-    cluster_id = _body_int(body, 'cluster_id') or config.Cdm.cluster_id
-    return {
-        'dsType': ds_type['ds_type'],
-        'clusterId': cluster_id,
-        'configMap': config_map,
-    }
-
-
-def _build_add_ds_body(instance_desc: str, ds_config_body: dict, env_id: int) -> dict:
-    """addDs 请求体：dsId=null（新增），描述默认带 drill_no 便于追溯。"""
-    return {
-        'dsId': None,
-        'dsType': ds_config_body['dsType'],
-        'clusterId': ds_config_body['clusterId'],
-        'envId': env_id,
-        'instanceDesc': instance_desc,
-        'configMap': ds_config_body['configMap'],
-    }
 
 
 def _describe_clone_instance(drill: dict):
@@ -1464,19 +1348,6 @@ def _valid_description(value: str) -> bool:
     if value.lower().startswith('http'):
         return False
     return re.fullmatch(r'[A-Za-z一-龥][A-Za-z0-9一-龥_\-]*', value) is not None
-
-
-def _body_int(body: dict, name: str) -> int:
-    value = body.get(name)
-    try:
-        return int(value) if value is not None else 0
-    except (TypeError, ValueError) as error:
-        raise ApiError(
-            response.CODE_BAD_REQUEST,
-            f'参数 {name} 必须是整数',
-            f'invalid int field {name}={value!r}',
-            400,
-        ) from error
 
 
 def _require_account(account_id: int) -> dict:

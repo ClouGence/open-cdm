@@ -5,16 +5,21 @@ import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
 
+from app import config
 from app.adapter.aliyun import client as client_factory
 from app.adapter.aliyun import errors, rds
+from app.adapter.clouddm import console_client
 from app.infra import (
+    cdm_meta_repository as cdm_meta_repo,
     cloud_account_repository as account_repo,
     cloud_credential_repository as credential_repo,
     resource_repository as resource_repo,
 )
-from app.util.convert import parse_cloud_time, time_to_str, to_bit
+from app.service import ds_register_service as ds_register
+from app.util.convert import clean_str, parse_cloud_time, time_to_str, to_bit
 from app.util.errors import ApiError
 from app.util.web import response
+from app.util.web.request_scope import get_current_uid
 
 logger = logging.getLogger(__name__)
 
@@ -153,6 +158,108 @@ def get_instance_detail(account_id: int, region: str, instance_id: str) -> dict:
     return _detail_item(account, region, attribute, resource)
 
 
+def register_ds_prefill(account_id: int, region: str, instance_id: str) -> dict:
+    """实例列表注册弹窗预填：实例快照的连接信息 + 默认账号密码 + 集群/环境选项。
+
+    与演练注册（backup_drill_service.register_ds_prefill）同一套表单，只是
+    取数直接来自 ops_resource 快照，无 drill 上下文。
+    """
+    resource = _require_registerable_resource(account_id, region, instance_id)
+
+    ds_type = ds_register.resolve_ds_type(resource.get('engine') or '')
+    default_user, default_passwd = ds_register.default_rds_credentials()
+    clusters = cdm_meta_repo.list_clusters()
+    envs = cdm_meta_repo.list_envs()
+    # 集群默认选清单第一项（现网通常只有一个默认集群）；清单为空才回落 dmops 配置。
+    default_cluster = clusters[0]['id'] if clusters else config.Cdm.cluster_id
+
+    # mic 命名：地区/实例等级/实例名（level 缺省回落 S1，实例名为业务名）。
+    level = clean_str(resource.get('level')) or 'S1'
+    instance_desc = f"{region}/{level}/{resource.get('instance_name') or instance_id}"
+    host = clean_str(resource.get('connection_string')) or ''
+    return {
+        'host': host,
+        'port': ds_type['port'],
+        'ds_type': ds_type['ds_type'],
+        'driver_family': ds_type['driver_family'],
+        'driver_version': ds_type['driver_version'],
+        'instance_desc': instance_desc,
+        'username': default_user,
+        'password': default_passwd,
+        # 已存在同 host 数据源时提示复用（提交时也会以此为准，不再重复创建）。
+        'existing_ds': cdm_meta_repo.find_alive_ds_by_host(host, ds_type['port']),
+        # 集群/环境可编辑：选项直读 CloudDM 表（cdm_meta_repository 例外登记）。
+        'clusters': clusters,
+        'envs': envs,
+        'cluster_id': default_cluster,
+        'env_id': config.Cdm.env_id,
+    }
+
+
+def register_ds_test(account_id: int, region: str, instance_id: str, body: dict) -> dict:
+    """实例注册弹窗的「测试连接」：connectDs 真实建连，不产生任何落库。"""
+    _require_registerable_resource(account_id, region, instance_id)
+    console_client.connect_ds(_current_jwt_token(), ds_register.build_ds_config_body(body))
+    return {'tested': True}
+
+
+def register_ds_submit(account_id: int, region: str, instance_id: str, body: dict) -> dict:
+    """实例注册弹窗的「提交新增」：connectDs 重测 → 查重复用或 addDs → 回写 cdm_ds_id。"""
+    resource = _require_registerable_resource(account_id, region, instance_id)
+    result = ds_register.register_to_clouddm(_current_jwt_token(), resource, body)
+    resource_repo.mark_cdm_ds_registered(account_id, region, instance_id, result['ds_id'])
+    logger.info(
+        '[dmops] instance %s registered ds_id=%s reused=%s by=%s',
+        instance_id, result['ds_id'], result['reused'], get_current_uid() or 'unknown',
+    )
+    # account_id/region 一并返回，前端按三元组联合匹配行，避免跨账号同实例 ID 误更新。
+    return {
+        'account_id': account_id,
+        'region': region,
+        'instance_id': instance_id,
+        'ds_id': result['ds_id'],
+        'reused': result['reused'],
+    }
+
+
+def _require_registerable_resource(account_id: int, region: str, instance_id: str) -> dict:
+    """注册前提：实例快照存在且有连接地址；引擎受支持由 resolve_ds_type 校验。"""
+    account = _require_account(account_id)
+    region = (region or '').strip()
+    instance_id = (instance_id or '').strip()
+    if not region or not instance_id:
+        raise ApiError(
+            response.CODE_BAD_REQUEST,
+            '缺少实例地域或实例 ID',
+            'region and instance_id are required',
+            400,
+        )
+    resource = resource_repo.get_resource(account['id'], region, instance_id)
+    if resource is None or not resource.get('connection_string'):
+        raise ApiError(
+            code=response.CODE_NOT_FOUND,
+            user_message='实例不存在或连接地址缺失，请先同步该实例',
+            message=f'resource missing or no connection_string: {region}/{instance_id}',
+            http_status=404,
+        )
+    return resource
+
+
+def _current_jwt_token() -> str:
+    """从当前请求 Cookie 提取 CloudDM JWT（仅内存传递，不落库不打印）。"""
+    from flask import request
+
+    token = request.cookies.get('dm_jwt_token', '')
+    if not token:
+        raise ApiError(
+            code=-401,
+            user_message='CloudDM 登录态已过期，请刷新页面后重试',
+            message='dm_jwt_token cookie missing',
+            http_status=401,
+        )
+    return token
+
+
 def _require_account(account_id: int) -> dict:
     account = account_repo.get_account(account_id)
     if account is None:
@@ -178,7 +285,10 @@ def _require_credential(account_id: int) -> dict:
 
 
 def _list_item(row: dict) -> dict:
+    # cdm_ds_id 有值表示该实例已注册为 CloudDM 数据源，前端据此显示注册状态。
     return {
+        'cdm_ds_id': row.get('cdm_ds_id'),
+        'registerable': ds_register.register_ds_supported(row.get('engine') or ''),
         'id': row['id'],
         'account_id': row['account_id'],
         'cloud_account_id': row.get('cloud_account_id') or '',
