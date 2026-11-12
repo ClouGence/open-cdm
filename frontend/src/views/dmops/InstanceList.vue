@@ -418,9 +418,12 @@ export default {
       };
       this.registerOpen = true;
     },
-    // 注册成功后把当前页该行的 cdm_ds_id 就地更新，避免整页刷新
+    // 注册成功后把当前页该行的 cdm_ds_id 就地更新，避免整页刷新。
+    // 按账号+地域+实例 ID 联合匹配，避免跨账号同实例 ID 时误更新。
     handleRegistered(data) {
-      const row = this.items.find((item) => item.instance_id === data.instance_id);
+      const row = this.items.find(
+        (item) => item.account_id === data.account_id && item.region === data.region && item.instance_id === data.instance_id
+      );
       if (row) {
         row.cdm_ds_id = data.ds_id;
       }

@@ -34,15 +34,17 @@ def sqlite_engine(monkeypatch):
         conn.commit()
 
     # from-import 绑定的是函数引用，db 模块与各使用方逐个替换。
+    # instance_service 不直接持有 get_engine（经 resource_repo 间接访问），无需替换。
     from app.infra import backup_drill_repository as drill_repo_module
     from app.infra import cloud_credential_repository as credential_repo_module
     from app.infra import config_repository as config_repo_module
     from app.infra import db as db_module
+    from app.infra import resource_repository as resource_repo_module
     from app.service import backup_drill_service as service_module
     from app.worker import backup_drill_worker as worker_module
 
     for module in (db_module, drill_repo_module, credential_repo_module, config_repo_module,
-                   service_module, worker_module):
+                   resource_repo_module, service_module, worker_module):
         monkeypatch.setattr(module, 'get_engine', lambda: engine)
     return engine
 
@@ -140,5 +142,29 @@ CREATE TABLE ops_backup_drill_diff (
   clone_value  TEXT,
   note         TEXT,
   created_at   TEXT DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE ops_resource (
+  id                INTEGER PRIMARY KEY AUTOINCREMENT,
+  resource_type     TEXT NOT NULL DEFAULT 'RDS_INSTANCE',
+  account_id        INTEGER NOT NULL,
+  region            TEXT NOT NULL,
+  cloud_id          TEXT NOT NULL,
+  connection_string TEXT,
+  engine            TEXT,
+  instance_name     TEXT,
+  level             TEXT,
+  cdm_ds_id         INTEGER,
+  cdm_ds_synced_at  TEXT,
+  last_sync_at      TEXT,
+  created_at        TEXT DEFAULT CURRENT_TIMESTAMP,
+  updated_at        TEXT DEFAULT CURRENT_TIMESTAMP
+);
+
+-- get_resource 按 account_id JOIN 本表取账号名，最小字段即可。
+CREATE TABLE ops_cloud_account (
+  id               INTEGER PRIMARY KEY AUTOINCREMENT,
+  cloud_account_id TEXT,
+  name             TEXT
 );
 '''

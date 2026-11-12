@@ -212,7 +212,10 @@ def register_ds_submit(account_id: int, region: str, instance_id: str, body: dic
         '[dmops] instance %s registered ds_id=%s reused=%s by=%s',
         instance_id, result['ds_id'], result['reused'], get_current_uid() or 'unknown',
     )
+    # account_id/region 一并返回，前端按三元组联合匹配行，避免跨账号同实例 ID 误更新。
     return {
+        'account_id': account_id,
+        'region': region,
         'instance_id': instance_id,
         'ds_id': result['ds_id'],
         'reused': result['reused'],

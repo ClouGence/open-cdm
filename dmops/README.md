@@ -182,6 +182,15 @@ CREATE TABLE ops_config (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='dmops 配置管理';
 ```
 
+`ops_resource` 同样由 DBA 预先建好。**v4.7.0 起实例注册功能依赖 `cdm_ds_id` / `cdm_ds_synced_at` 两列**（注册成功后回写数据源 ID），存量表执行以下增量 DDL：
+
+```sql
+ALTER TABLE ops_resource
+  ADD COLUMN cdm_ds_id BIGINT DEFAULT NULL COMMENT 'CloudDM 数据源 ID，纳管后回填',
+  ADD COLUMN cdm_ds_synced_at DATETIME DEFAULT NULL COMMENT '数据源注册回写时间',
+  ADD KEY idx_cdm_ds (cdm_ds_id);
+```
+
 ## 本地运行
 
 需要 **Python 3.11+**，macOS 自带的 `python3` 通常还是 3.9，要用 `PYTHON=` 指定解释器：
