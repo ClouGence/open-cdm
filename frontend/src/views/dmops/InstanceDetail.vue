@@ -783,6 +783,8 @@ export default {
         });
         this.backupItems = data.items || [];
         this.backupTotal = data.total || 0;
+        // 后端会按阿里云约束归一化 page_size（仅 30/50/100），同步回来保持分页器显示一致
+        this.backupPageSize = data.page_size || this.backupPageSize;
       } catch (error) {
         Toast.error(error.message || this.$t('yun-wei-jie-kou-diao-yong-shi-bai'));
       } finally {
@@ -804,6 +806,8 @@ export default {
         });
         this.binlogItems = data.items || [];
         this.binlogTotal = data.total || 0;
+        // 同备份集：阿里云约束 30~100，同步后端归一化结果
+        this.binlogPageSize = data.page_size || this.binlogPageSize;
       } catch (error) {
         Toast.error(error.message || this.$t('yun-wei-jie-kou-diao-yong-shi-bai'));
       } finally {
@@ -836,8 +840,9 @@ export default {
       this.backupPage = page;
       this.loadBackups();
     },
-    handleBackupPageSizeChange(_page, pageSize) {
-      this.backupPageSize = pageSize;
+    // view-ui-plus 的 on-page-size-change 只带一个参数（新 pageSize）
+    handleBackupPageSizeChange(size) {
+      this.backupPageSize = size;
       this.backupPage = 1;
       this.loadBackups();
     },
@@ -845,8 +850,8 @@ export default {
       this.binlogPage = page;
       this.loadBinlog();
     },
-    handleBinlogPageSizeChange(_page, pageSize) {
-      this.binlogPageSize = pageSize;
+    handleBinlogPageSizeChange(size) {
+      this.binlogPageSize = size;
       this.binlogPage = 1;
       this.loadBinlog();
     },
@@ -875,6 +880,8 @@ export default {
         });
         this.crossBackupItems = data.items || [];
         this.crossBackupTotal = data.total || 0;
+        // 同备份集：阿里云约束仅 30/50/100，同步后端归一化结果
+        this.crossBackupPageSize = data.page_size || this.crossBackupPageSize;
       } catch (error) {
         Toast.error(error.message || this.$t('yun-wei-jie-kou-diao-yong-shi-bai'));
       } finally {
@@ -902,6 +909,8 @@ export default {
         });
         this.crossLogItems = data.items || [];
         this.crossLogTotal = data.total || 0;
+        // 同备份集：阿里云约束仅 30/50/100，同步后端归一化结果
+        this.crossLogPageSize = data.page_size || this.crossLogPageSize;
       } catch (error) {
         Toast.error(error.message || this.$t('yun-wei-jie-kou-diao-yong-shi-bai'));
       } finally {
@@ -923,8 +932,8 @@ export default {
       this.crossBackupPage = page;
       this.loadCrossBackups();
     },
-    handleCrossBackupPageSizeChange(_page, pageSize) {
-      this.crossBackupPageSize = pageSize;
+    handleCrossBackupPageSizeChange(size) {
+      this.crossBackupPageSize = size;
       this.crossBackupPage = 1;
       this.loadCrossBackups();
     },
@@ -932,8 +941,8 @@ export default {
       this.crossLogPage = page;
       this.loadCrossLogs();
     },
-    handleCrossLogPageSizeChange(_page, pageSize) {
-      this.crossLogPageSize = pageSize;
+    handleCrossLogPageSizeChange(size) {
+      this.crossLogPageSize = size;
       this.crossLogPage = 1;
       this.loadCrossLogs();
     },
