@@ -139,6 +139,26 @@ export const testRegisterDs = (drillId, target, data) => dmops.post(`/v1/backup-
 // 提交新增（addDs，dsId 回写演练表）。
 export const submitRegisterDs = (drillId, target, data) => dmops.post(`/v1/backup-drills/${drillId}/register-ds/${target}/submit`, data);
 
+// ---- 注册数据源（实例列表直接注册，与演练注册同一套弹窗）----
+
+// 注册弹窗预填：实例连接地址/端口/默认描述。
+export const getInstanceRegisterDsPrefill = (accountId, region, instanceId) =>
+  dmops.get(`/v1/instances/${encodeURIComponent(instanceId)}/register-ds/prefill`, {
+    params: { account_id: accountId, region }
+  });
+
+// 测试连接（connectDs 真实建连，不落库）。
+export const testInstanceRegisterDs = (accountId, region, instanceId, data) =>
+  dmops.post(`/v1/instances/${encodeURIComponent(instanceId)}/register-ds/test`, data, {
+    params: { account_id: accountId, region }
+  });
+
+// 提交新增（addDs 或复用同 host 数据源，dsId 回写 ops_resource.cdm_ds_id）。
+export const submitInstanceRegisterDs = (accountId, region, instanceId, data) =>
+  dmops.post(`/v1/instances/${encodeURIComponent(instanceId)}/register-ds/submit`, data, {
+    params: { account_id: accountId, region }
+  });
+
 // ---- 数据校验（半自动）----
 
 // 库名 + 每库表数量对比（触发即追加，重复校验保留历史）。

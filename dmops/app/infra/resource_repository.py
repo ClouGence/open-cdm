@@ -218,3 +218,19 @@ def update_snapshot(account_id: int, region: str, cloud_id: str, data: dict) -> 
     ''')
     with get_engine().begin() as conn:
         conn.execute(sql, params)
+
+
+def mark_cdm_ds_registered(account_id: int, region: str, cloud_id: str, cdm_ds_id: int) -> None:
+    """注册为 CloudDM 数据源成功后回写 ops_resource.cdm_ds_id（含 cdm_ds_synced_at）。"""
+    with get_engine().begin() as conn:
+        conn.execute(
+            text('''
+                UPDATE ops_resource
+                SET cdm_ds_id = :cdm_ds_id, cdm_ds_synced_at = NOW()
+                WHERE resource_type = 'RDS_INSTANCE'
+                  AND account_id = :account_id
+                  AND region = :region
+                  AND cloud_id = :cloud_id
+            '''),
+            {'cdm_ds_id': cdm_ds_id, 'account_id': account_id, 'region': region, 'cloud_id': cloud_id},
+        )

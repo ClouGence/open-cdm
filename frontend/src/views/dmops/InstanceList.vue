@@ -114,6 +114,17 @@
             <span v-if="record.expire_time">{{ record.expire_time }}</span>
             <span v-else class="dmops-muted">-</span>
           </template>
+          <template v-else-if="column.key === 'actions'">
+            <!-- 已注册：只展示 tag，不可重复注册 -->
+            <a-tag v-if="record.cdm_ds_id" color="green">{{ $t('yi-zhu-ce-ds', { dsId: record.cdm_ds_id }) }}</a-tag>
+            <!-- 引擎不支持：按钮置灰；包一层 span 让 mouse 事件落在 span 上，tooltip 才能显示 -->
+            <a-tooltip v-else-if="!record.registerable" :title="$t('gai-yin-qing-zan-bu-zhi-chi-zhu-ce')">
+              <span class="dmops-action-disabled">
+                <a-button type="link" size="small" disabled>{{ $t('zhu-ce-dao-clouddm') }}</a-button>
+              </span>
+            </a-tooltip>
+            <a-button v-else type="link" size="small" @click="openRegister(record)">{{ $t('zhu-ce-dao-clouddm') }}</a-button>
+          </template>
         </template>
         <template #emptyText>
           <div class="dmops-empty">
@@ -137,6 +148,9 @@
         @on-page-size-change="handlePageSizeChange"
       />
     </div>
+
+    <!-- 注册到 CloudDM 弹窗（与演练报告共用） -->
+    <RegisterDsModal v-model:open="registerOpen" :context="registerContext" @registered="handleRegistered" />
   </div>
 </template>
 
@@ -144,6 +158,7 @@
 import copyMixin from '@/mixins/copyMixin';
 import Toast from '@/utils/toast';
 import { listAccountRegions, listAccounts, listInstances } from '@/services/http/dmops';
+import RegisterDsModal from '@/views/dmops/components/RegisterDsModal';
 import { formatBytes, instanceTypeLabel, statusColor, statusLabel } from '@/views/dmops/utils/instance';
 
 const PAGE_SIZE = 10;
@@ -161,11 +176,13 @@ const COLUMN_WIDTHS = {
   status: 110,
   endpoint: 260,
   create_time: 170,
-  expire_time: 170
+  expire_time: 170,
+  actions: 140
 };
 
 export default {
   name: 'DmOpsInstanceList',
+  components: { RegisterDsModal },
   mixins: [copyMixin],
   data() {
     return {
@@ -179,6 +196,8 @@ export default {
       page: 1,
       pageSize: PAGE_SIZE,
       columnWidths: { ...COLUMN_WIDTHS },
+      registerOpen: false,
+      registerContext: null,
       filters: {
         accountId: undefined,
         region: '',
@@ -201,7 +220,8 @@ export default {
         { title: this.$t('zhuang-tai'), key: 'status', width: this.columnWidths.status },
         { title: this.$t('lian-jie-di-zhi'), key: 'endpoint', width: this.columnWidths.endpoint },
         { title: this.$t('chuang-jian-shi-jian'), dataIndex: 'create_time', key: 'create_time', width: this.columnWidths.create_time },
-        { title: this.$t('guo-qi-shi-jian'), key: 'expire_time', width: this.columnWidths.expire_time }
+        { title: this.$t('guo-qi-shi-jian'), key: 'expire_time', width: this.columnWidths.expire_time },
+        { title: this.$t('cao-zuo'), key: 'actions', width: this.columnWidths.actions, fixed: 'right' }
       ];
     },
     // 表格总宽跟随各列宽度之和，拖宽单列时整体宽度一起变化
@@ -389,6 +409,21 @@ export default {
     },
     goAccounts() {
       this.$router.push('/dmops/accounts');
+    },
+    openRegister(record) {
+      this.registerContext = {
+        accountId: record.account_id,
+        region: record.region,
+        instanceId: record.instance_id
+      };
+      this.registerOpen = true;
+    },
+    // 注册成功后把当前页该行的 cdm_ds_id 就地更新，避免整页刷新
+    handleRegistered(data) {
+      const row = this.items.find((item) => item.instance_id === data.instance_id);
+      if (row) {
+        row.cdm_ds_id = data.ds_id;
+      }
     }
   }
 };
@@ -583,5 +618,11 @@ export default {
 .dmops-pagination {
   display: flex;
   justify-content: flex-end;
+}
+
+// disabled 按钮外包 span 承接 mouse 事件，让 tooltip 可显示；inline-block 保持单元格布局
+.dmops-action-disabled {
+  display: inline-block;
+  cursor: not-allowed;
 }
 </style>

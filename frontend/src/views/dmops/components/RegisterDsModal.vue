@@ -76,7 +76,14 @@
 
 <script>
 import Toast from '@/utils/toast';
-import { getRegisterDsPrefill, submitRegisterDs, testRegisterDs } from '@/services/http/dmops';
+import {
+  getInstanceRegisterDsPrefill,
+  getRegisterDsPrefill,
+  submitInstanceRegisterDs,
+  submitRegisterDs,
+  testInstanceRegisterDs,
+  testRegisterDs
+} from '@/services/http/dmops';
 
 export default {
   name: 'DmOpsRegisterDsModal',
@@ -85,7 +92,8 @@ export default {
       type: Boolean,
       default: false
     },
-    // { drillId, target: 'source' | 'clone' }
+    // 演练模式 { drillId, target: 'source' | 'clone' }；
+    // 实例模式 { accountId, region, instanceId }（实例列表直接注册）。
     context: {
       type: Object,
       default: null
@@ -115,13 +123,23 @@ export default {
     target() {
       return (this.context && this.context.target) || 'source';
     },
+    // 实例模式：context 无 drillId 而带 instanceId。
+    instanceMode() {
+      return Boolean(this.context && !this.context.drillId && this.context.instanceId);
+    },
     title() {
+      if (this.instanceMode) {
+        return this.$t('zhu-ce-dao-clouddm');
+      }
       if (this.target === 'clone') {
         return this.$t('zhu-ce-ke-long-shu-ju-yuan');
       }
       return this.$t('zhu-ce-yuan-duan-shu-ju-yuan');
     },
     targetDesc() {
+      if (this.instanceMode) {
+        return this.$t('zhu-ce-dao-clouddm-shuo-ming');
+      }
       if (this.target === 'clone') {
         return this.$t('zhu-ce-ke-long-shu-ju-yuan-shuo-ming');
       }
@@ -173,12 +191,14 @@ export default {
     },
     async loadPrefill() {
       const context = this.context;
-      if (!context || !context.drillId) {
+      if (!context) {
         return;
       }
       this.prefillLoading = true;
       try {
-        const data = await getRegisterDsPrefill(context.drillId, this.target);
+        const data = this.instanceMode
+          ? await getInstanceRegisterDsPrefill(context.accountId, context.region, context.instanceId)
+          : await getRegisterDsPrefill(context.drillId, this.target);
         this.prefilled = data;
         this.form.host = data.host || '';
         this.form.port = data.port || '';
@@ -216,7 +236,11 @@ export default {
       }
       this.testing = true;
       try {
-        await testRegisterDs(context.drillId, this.target, this.buildPayload());
+        if (this.instanceMode) {
+          await testInstanceRegisterDs(context.accountId, context.region, context.instanceId, this.buildPayload());
+        } else {
+          await testRegisterDs(context.drillId, this.target, this.buildPayload());
+        }
         this.tested = true;
         Toast.success(this.$t('lian-jie-ce-shi-tong-guo'));
       } catch (error) {
@@ -233,7 +257,9 @@ export default {
       }
       this.submitting = true;
       try {
-        const data = await submitRegisterDs(context.drillId, this.target, this.buildPayload());
+        const data = this.instanceMode
+          ? await submitInstanceRegisterDs(context.accountId, context.region, context.instanceId, this.buildPayload())
+          : await submitRegisterDs(context.drillId, this.target, this.buildPayload());
         // 以服务端提交时的查重结果为准（data.reused），不依赖 prefill 时的预检状态。
         if (data.reused) {
           Toast.success(this.$t('fu-yong-yi-you-shu-ju-yuan', { dsId: data.ds_id }));

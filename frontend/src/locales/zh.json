@@ -5022,5 +5022,8 @@
   "object-browser-search-device-placeholder": "搜索设备",
   "object-browser-search-timeseries-placeholder": "搜索完整测点路径",
   "object-browser-read-only": "只读",
-  "permission-target-unavailable": "申请的资源当前不可用，请刷新资源树后重新选择。"
+  "permission-target-unavailable": "申请的资源当前不可用，请刷新资源树后重新选择。",
+  "zhu-ce-dao-clouddm": "注册到 CloudDM",
+  "zhu-ce-dao-clouddm-shuo-ming": "将该实例注册为 CloudDM 数据源，用于发起备份恢复演练或日常管理。",
+  "gai-yin-qing-zan-bu-zhi-chi-zhu-ce": "该引擎暂不支持注册为 CloudDM 数据源（当前支持 MySQL / PostgreSQL）"
 }
