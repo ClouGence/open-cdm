@@ -8,17 +8,49 @@ import com.intellij.openapi.vfs.LocalFileSystem
 import com.intellij.psi.PsiDocumentManager
 import com.intellij.psi.PsiJavaFile
 import com.intellij.psi.PsiManager
-import groovy.json.JsonOutput
+import java.nio.charset.StandardCharsets
 import java.nio.file.Files
 import java.nio.file.Path
 import java.nio.file.StandardCopyOption
 
 // Executed through IDEA's built-in ideScript entry point, never as a Gradle script.
-def response
+// The bootstrap in idea_imports.gradle compiles this file with a bridge classloader
+// (the ideScript engine cannot resolve the Java plugin PSI classes on its own) and
+// hands over the request path via the script binding; the request and the results
+// use plain text because the engine also cannot resolve groovy-json.
+
+def requestPath = Path.of(binding.getVariable('requestPath') as String)
+def requestSettings = [:]
+def requestFiles = []
+for (String line : Files.readAllLines(requestPath)) {
+    if (line.startsWith('files=')) {
+        continue
+    }
+    if (line.startsWith('repoRoot=')) {
+        requestSettings.repoRoot = line.substring('repoRoot='.length())
+    } else if (line.startsWith('resultDir=')) {
+        requestSettings.resultDir = line.substring('resultDir='.length())
+    } else if (!line.isBlank()) {
+        requestFiles.add(line)
+    }
+}
+def repoRoot = Path.of(requestSettings.repoRoot)
+def resultDir = Path.of(requestSettings.resultDir)
+
+def ok
+def errorMessage
+def projectPath
+def optimizerNames = new LinkedHashSet<String>()
+def contents = []
 try {
-    def repoRoot = Path.of(request.repoRoot)
+    // Accept both an IDEA project that contains the repo and a project nested inside it
+    // (e.g. the backend Gradle project); per-file checks below still require source content.
     def projects = ProjectManager.getInstance().openProjects.findAll { project ->
-        !project.isDisposed() && project.basePath != null && repoRoot.startsWith(Path.of(project.basePath))
+        if (project.isDisposed() || project.basePath == null) {
+            return false
+        }
+        def basePath = Path.of(project.basePath)
+        return repoRoot.startsWith(basePath) || basePath.startsWith(repoRoot)
     }.sort { project -> -project.basePath.length() }
     if (projects.isEmpty()) {
         throw new IllegalStateException("Open the IDEA project containing ${repoRoot} first.")
@@ -34,59 +66,72 @@ try {
             def psiDocuments = PsiDocumentManager.getInstance(project)
             def psiManager = PsiManager.getInstance(project)
             def index = ProjectFileIndex.getInstance(project)
-            def optimizerNames = new LinkedHashSet<String>()
-            def files = request.files.collect { entry ->
-                def path = repoRoot.resolve(entry.path)
+            contents = requestFiles.collect { entry ->
+                def path = repoRoot.resolve(entry)
                 def virtualFile = LocalFileSystem.getInstance().refreshAndFindFileByNioFile(path)
                 if (virtualFile == null || !index.isInSourceContent(virtualFile)) {
-                    throw new IllegalStateException("Not an IDEA project source file: ${entry.path}")
+                    throw new IllegalStateException("Not an IDEA project source file: ${entry}")
                 }
                 def document = documents.getDocument(virtualFile)
                 if (document == null || documents.isDocumentUnsaved(document)) {
-                    throw new IllegalStateException("Save the editor buffer first: ${entry.path}")
+                    throw new IllegalStateException("Save the editor buffer first: ${entry}")
                 }
-                if (document.text != entry.originalText.replace('\r\n', '\n')) {
-                    throw new IllegalStateException("IDEA has different file contents; synchronize and retry: ${entry.path}")
+                def diskText = Files.readString(path)
+                if (document.text != diskText.replace('\r\n', '\n')) {
+                    throw new IllegalStateException("IDEA has different file contents; synchronize and retry: ${entry}")
                 }
                 psiDocuments.commitDocument(document)
                 def original = psiManager.findFile(virtualFile)
                 if (!(original instanceof PsiJavaFile)) {
-                    throw new IllegalStateException("Not a Java PSI file: ${entry.path}")
+                    throw new IllegalStateException("Not a Java PSI file: ${entry}")
                 }
                 // Copies retain their original file, so native code style and resolution apply.
                 // Optimize Imports only changes the nonphysical copy, including in --check mode.
                 def copy = original.copy() as PsiJavaFile
                 // Follow OptimizeImportsProcessor's service dispatch, including plugin overrides.
+                // IDEA 2026.2 gates supports() on the underlying virtual file, which a preview
+                // copy does not have, so support is decided on the original roots and the
+                // paired copy roots are optimized.
                 def service = FormattingServiceUtil.findImportsOptimizingService(original)
+                def originalRoots = original.viewProvider.allFiles
+                def copyRoots = copy.viewProvider.allFiles
                 def operations = []
                 service.getImportOptimizers(original).each { optimizer ->
-                    def countBefore = operations.size()
-                    copy.viewProvider.allFiles.each { root ->
-                        if (optimizer.supports(root)) {
-                            optimizerNames.add(optimizer.class.name)
-                            operations.add(optimizer.processFile(root))
-                        }
+                    if (!originalRoots.any { optimizer.supports(it) }) {
+                        return
                     }
-                    if (operations.size() == countBefore && original.viewProvider.allFiles.any { optimizer.supports(it) }) {
-                        throw new IllegalStateException("IDEA optimizer does not support preview copies: ${optimizer.class.name}")
+                    optimizerNames.add(optimizer.class.name)
+                    originalRoots.eachWithIndex { root, rootIndex ->
+                        if (optimizer.supports(root)) {
+                            operations.add(optimizer.processFile(copyRoots[rootIndex]))
+                        }
                     }
                 }
                 operations.each { it.run() }
                 def optimized = copy.text
-                if (entry.originalText.contains('\r\n')) {
+                if (diskText.contains('\r\n')) {
                     optimized = optimized.replace('\n', '\r\n')
                 }
-                [path: entry.path, optimizedText: optimized]
+                [path: entry, optimizedText: optimized]
             }
-            response = [ok: true, projectPath: project.basePath, optimizers: optimizerNames.toList(), files: files]
+            projectPath = project.basePath
         }
     }
+    ok = true
 } catch (Throwable error) {
-    response = [ok: false, error: "${error.class.simpleName}: ${error.message}"]
+    ok = false
+    errorMessage = "${error.class.simpleName}: ${error.message}"
 }
 
 // The launcher may return before execution finishes; publish a complete result atomically.
-def resultPath = Path.of(request.resultPath)
-def pendingPath = resultPath.resolveSibling(resultPath.fileName.toString() + '.pending')
-Files.writeString(pendingPath, JsonOutput.toJson(response))
-Files.move(pendingPath, resultPath, StandardCopyOption.ATOMIC_MOVE)
+if (ok) {
+    def metaLines = ['projectPath=' + projectPath, 'optimizers=' + optimizerNames.join(',')]
+    Files.write(resultDir.resolve('meta.txt'), metaLines, StandardCharsets.UTF_8)
+    contents.eachWithIndex { entry, index ->
+        Files.writeString(resultDir.resolve(index.toString() + '.opt'), entry.optimizedText)
+    }
+}
+
+def pendingStatus = resultDir.resolve('status.pending')
+Files.writeString(pendingStatus, ok ? 'ok' : 'error\n' + errorMessage)
+Files.move(pendingStatus, resultDir.resolve('status'), StandardCopyOption.ATOMIC_MOVE)

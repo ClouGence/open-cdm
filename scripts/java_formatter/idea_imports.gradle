@@ -1,23 +1,62 @@
-import groovy.json.JsonOutput
-import groovy.json.JsonSlurper
-
 import java.nio.file.Files
 import java.util.concurrent.TimeUnit
+
+// IDEA 2026.2 runs the ideScript groovy engine inside the small groovy-scripting plugin
+// classloader; scripts can no longer resolve groovy-json or the Java plugin PSI classes.
+// The bootstrap below bridges the plugin classloaders and compiles optimize_imports.groovy
+// through GroovyClassLoader.parseClass, so imports resolve against the real plugin loaders.
+// The request and the results therefore use plain text instead of JSON.
+def BOOTSTRAP = '''\
+def plugins = Class.forName('com.intellij.ide.plugins.PluginManagerCore').getMethod('getPlugins').invoke(null)
+def groovyLoader = plugins.find { it.getPluginId().getIdString() == 'com.intellij.groovy.scripting' }.getPluginClassLoader()
+def javaLoader = plugins.find { it.getPluginId().getIdString() == 'com.intellij.java' }.getPluginClassLoader()
+if (groovyLoader == null || javaLoader == null) {
+    throw new IllegalStateException('IDEA Groovy Scripting or Java plugin is missing.')
+}
+
+class BridgeLoader extends ClassLoader {
+    private final List<ClassLoader> delegates
+
+    BridgeLoader(List<ClassLoader> delegates) {
+        super(null)
+        this.delegates = delegates
+    }
+
+    protected Class<?> findClass(String name) throws ClassNotFoundException {
+        for (def loader in delegates) {
+            try {
+                return loader.loadClass(name)
+            } catch (ClassNotFoundException ignored) {
+            }
+        }
+        throw new ClassNotFoundException(name)
+    }
+}
+
+def groovyClassLoader = Class.forName('groovy.lang.GroovyClassLoader').getConstructor(Class.forName('java.lang.ClassLoader'))
+        .newInstance(new BridgeLoader([groovyLoader, javaLoader]))
+def payloadClass = groovyClassLoader.parseClass(new File('@payload@'))
+def binding = Class.forName('groovy.lang.Binding').getConstructor().newInstance()
+binding.setVariable('requestPath', '@request@')
+def payload = payloadClass.getConstructor().newInstance()
+payload.setBinding(binding)
+payload.run()
+'''
 
 ext.prepareIdeaImports = { repoRoot, originals ->
     def directory = Files.createTempDirectory('open-cdm-idea-imports-').toFile()
     try {
-        def resultFile = new File(directory, 'result.json')
-        def requestFile = new File(directory, 'request.json')
-        requestFile.setText(JsonOutput.toJson([
-                repoRoot  : repoRoot.absolutePath,
-                resultPath: resultFile.absolutePath,
-                files     : originals.collect { path, source -> [path: path, originalText: source] }
-        ]), 'UTF-8')
+        def resultDir = new File(directory, 'result')
+        resultDir.mkdirs()
+        def requestFile = new File(directory, 'request.txt')
+        def requestLines = ['repoRoot=' + repoRoot.absolutePath, 'resultDir=' + resultDir.absolutePath, 'files=' + originals.size()]
+        requestLines.addAll(originals.keySet())
+        requestFile.setText(requestLines.join('\n') + '\n', 'UTF-8')
+
         def scriptFile = new File(directory, 'run.groovy')
-        def requestLiteral = requestFile.absolutePath.replace('\\', '\\\\').replace("'", "\\'")
-        scriptFile.setText("def request = new groovy.json.JsonSlurper().parse(new File('${requestLiteral}'))\n" +
-                file('optimize_imports.groovy').getText('UTF-8'), 'UTF-8')
+        scriptFile.setText(BOOTSTRAP
+                .replace('@payload@', file('optimize_imports.groovy').absolutePath.replace('\\', '\\\\').replace("'", "\\'"))
+                .replace('@request@', requestFile.absolutePath.replace('\\', '\\\\').replace("'", "\\'")), 'UTF-8')
         def logFile = new File(directory, 'launcher.log')
         def process = new ProcessBuilder(providers.gradleProperty('ideaLauncher').get(),
                 'ideScript', scriptFile.absolutePath)
@@ -29,23 +68,32 @@ ext.prepareIdeaImports = { repoRoot, originals ->
         if (process.exitValue() != 0) {
             throw new GradleException("IDEA launcher failed: ${logFile.getText('UTF-8')}. No files written.")
         }
+        // status is published last by the payload; treat it as the completion marker.
+        def statusFile = new File(resultDir, 'status')
         def deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(120)
-        while (!resultFile.isFile() && System.nanoTime() < deadline) {
+        while (!statusFile.isFile() && System.nanoTime() < deadline) {
             Thread.sleep(50)
         }
-        if (!resultFile.isFile()) {
+        if (!statusFile.isFile()) {
             throw new GradleException('IDEA ideScript returned no result. Check IDEA logs and Groovy scripting support. No files written.')
         }
-        def response = new JsonSlurper().parse(resultFile, 'UTF-8')
-        if (response.ok != true) {
-            throw new GradleException("IDEA imports optimization failed: ${response.error}. No files written.")
+        def statusLines = statusFile.getText('UTF-8').readLines()
+        if (statusLines[0] != 'ok') {
+            def message = statusLines.size() > 1 ? statusLines.subList(1, statusLines.size()).join('\n') : 'unknown error'
+            throw new GradleException("IDEA imports optimization failed: ${message}. No files written.")
         }
-        def optimized = response.files.collectEntries { entry -> [(entry.path): entry.optimizedText] }
-        if (optimized.keySet() != originals.keySet()) {
+        def meta = new File(resultDir, 'meta.txt').getText('UTF-8').readLines().collectEntries { line ->
+            def separator = line.indexOf('=')
+            [line.substring(0, separator), line.substring(separator + 1)]
+        }
+        def optimized = originals.keySet().toList().withIndex().collectEntries { path, index ->
+            [(path): new File(resultDir, index.toString() + '.opt').getText('UTF-8')]
+        }
+        if (optimized.any { path, text -> text == null }) {
             throw new GradleException('IDEA returned a different file list. No files written.')
         }
-        println "Prepared native IDEA imports (${originals.size()} files, project ${response.projectPath})."
-        println "IDEA import optimizers: ${response.optimizers.join(', ')}"
+        println "Prepared native IDEA imports (${originals.size()} files, project ${meta['projectPath']})."
+        println "IDEA import optimizers: ${meta['optimizers']}"
         return optimized
     } finally {
         directory.deleteDir()
