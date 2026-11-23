@@ -15,24 +15,16 @@
  */
 package com.clougence.clouddm.console.web.controller.dmops;
 
-import java.io.IOException;
-import java.io.InputStream;
-import java.io.OutputStream;
-import java.util.Arrays;
-import java.util.Collections;
-import java.util.HashSet;
-import java.util.List;
-import java.util.Map;
-import java.util.Set;
-import java.util.UUID;
+import java.io.*;
+import java.util.*;
 
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
-import com.auth0.jwt.interfaces.DecodedJWT;
 import com.clougence.clouddm.console.web.component.config.DmOpsProxyConfig;
-import com.clougence.clouddm.console.web.global.jwtsession.JwtService;
 import com.clougence.clouddm.console.web.global.jwtsession.RequestAuth;
+import com.clougence.clouddm.console.web.global.session.SessionPrincipal;
+import com.clougence.clouddm.console.web.global.session.SessionService;
 import com.clougence.clouddm.console.web.service.auth.RdpUserService;
 import com.clougence.clouddm.platform.dal.model.auth.AccountType;
 import com.clougence.clouddm.platform.dal.model.auth.DmAuthUserDO;
@@ -84,7 +76,7 @@ public class DmOpsProxyController {
     @Resource
     private DmOpsProxyConfig         config;
     @Resource
-    private JwtService               jwtService;
+    private SessionService           sessionService;
     @Resource
     private RdpUserService           userService;
 
@@ -97,16 +89,16 @@ public class DmOpsProxyController {
             return;
         }
 
-        // console JwtManager skips jwt verify for any uri not starting with /api/entry,
-        // so authentication has to be done here.
-        DecodedJWT jwt = this.jwtService.verify(request);
-        if (jwt == null || StringUtils.isBlank(jwt.getId())) {
+        // console WebSessionInterceptor only verifies console paths, /api/dmops is out of
+        // its protected scope, so authentication has to be done here.
+        SessionPrincipal principal = this.sessionService.authenticate(request);
+        if (principal == null || StringUtils.isBlank(principal.getUid())) {
             log.warn("[DmOpsProxy] unauthorized request. uri=" + request.getRequestURI());
             writeError(response, HttpServletResponse.SC_UNAUTHORIZED, "NotLogin.");
             return;
         }
-        String uid = jwt.getId();
-        // dmops 的写操作仅管理员可用：与 JwtManager.verifyAuth 的放行口径保持一致
+        String uid = principal.getUid();
+        // dmops 的写操作仅管理员可用：与 WebSessionManager.verifyAuth 的放行口径保持一致
         // （maintainer 或主账号视为管理员），由 dmops 侧做最终拦截。
         boolean isAdmin = this.isAdmin(uid);
 
