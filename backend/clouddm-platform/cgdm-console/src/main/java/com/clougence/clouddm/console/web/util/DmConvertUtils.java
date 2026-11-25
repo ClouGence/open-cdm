@@ -212,6 +212,7 @@ public class DmConvertUtils {
         vo.setAffectLine(auditDO.getAffectLine());
         vo.setStatus(auditDO.getStatus());
         vo.setDsId(auditDO.getDsId());
+        vo.setEnvId(auditDO.getEnvId());
         vo.setDsDesc(auditDO.getDsDesc());
         vo.setDsResourceId(auditDO.getDsDesc());
         vo.setMessage(auditDO.getMessage());

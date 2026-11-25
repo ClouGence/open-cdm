@@ -57,6 +57,7 @@ public class DmExecSqlAuditDO {
     private long                   affectLine;
     private SqlStatus              status;
     private Long                   dsId;
+    private Long                   envId;
     private DataSourceType         dataSourceType;
     private String                 dsDesc;
     private String                 message;

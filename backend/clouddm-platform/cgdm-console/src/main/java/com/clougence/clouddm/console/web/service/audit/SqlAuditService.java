@@ -24,5 +24,6 @@ import com.clougence.clouddm.sdk.service.secrules.Requester;
 
 public interface SqlAuditService {
 
-    DmPageVO<SqlAuditVO> pageUserAllAudit(String puid, String uid, Long dsId, Requester requester, SqlStatus status, Date start, Date end, int pageNumber, int pageSize);
+    DmPageVO<SqlAuditVO> pageUserAllAudit(String puid, String uid, Long dsId, Long envId, Requester requester, SqlStatus status, Date start, Date end, int pageNumber,
+                                          int pageSize);
 }
