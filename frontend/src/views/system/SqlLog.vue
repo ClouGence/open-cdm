@@ -58,7 +58,6 @@
                 </Option>
               </Select>
               <Select v-if="searchType === 'envId'" v-model="searchData.envId" style="width: 200px" clearable>
-                <Option value="" :label="$t('quan-bu')">{{ $t('quan-bu') }}</Option>
                 <Option v-for="env in envList" :key="env.id" :value="env.id" :label="env.envName">
                   {{ env.envName }}
                 </Option>
