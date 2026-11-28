@@ -49,30 +49,28 @@ import lombok.extern.slf4j.Slf4j;
 @Slf4j
 public class UserConfigServiceImpl implements UserConfigService {
 
-    private static final int       DEFAULT_LANGUAGE_MAX_REQUESTS         = 8;
-    private static final int       DEFAULT_LANGUAGE_MAX_REQUESTS_BY_USER = 4;
-    private static final int       DEFAULT_LANGUAGE_MAX_REQUEST_KB       = 1024;
-    private static final int       DEFAULT_SQL_FILE_MAX_SIZE             = 20;
-    private static final int       DEFAULT_DML_EXPLAIN_MAX_STATEMENTS    = 100;
-    private static final String    DEFAULT_LANGUAGE                      = "zh_CN";
+    private static final int             DEFAULT_LANGUAGE_MAX_REQUESTS         = 8;
+    private static final int             DEFAULT_LANGUAGE_MAX_REQUESTS_BY_USER = 4;
+    private static final int             DEFAULT_LANGUAGE_MAX_REQUEST_KB       = 1024;
+    private static final int             DEFAULT_SQL_FILE_MAX_SIZE             = 20;
+    private static final int             DEFAULT_DML_EXPLAIN_MAX_STATEMENTS    = 100;
+    private static final String          DEFAULT_LANGUAGE                      = "zh_CN";
 
     @Resource
-    private SystemDal              systemDal;
+    private SystemDal                    systemDal;
     @Resource
-    private AuthDal                authDal;
+    private AuthDal                      authDal;
     @Resource
-    private ConsoleConfig          rdpConfig;
+    private ConsoleConfig                rdpConfig;
+    @Resource
+    private List<PluginConfigService<?>> pluginConfigServices;
     @Resource
     @Lazy
-    private List<RdpNotifyService> notifyServices;
+    private List<RdpNotifyService>       notifyServices;
 
     @Override
     public List<RdpUserConfigVO> queryUserConfigVosWithNewEntries(String uid) {
-        List<DmSysUserConfDO> configs = this.systemDal.userConfMapper().listByUid(uid);
-        Map<String, DmSysUserConfDO> configMap = new HashMap<>();
-        for (DmSysUserConfDO configDO : configs) {
-            configMap.put(configDO.getConfigName(), configDO);
-        }
+        Map<String, DmSysUserConfDO> configMap = configsByName(this.systemDal.userConfMapper().listByUid(uid));
 
         List<UserConfigKvDef> defaultConfigs = fetchUserDefinedDefaultConfig(uid);
 
@@ -88,28 +86,16 @@ public class UserConfigServiceImpl implements UserConfigService {
             if (userConfigBlack.contains(configDO.getConfigName())) {
                 continue;
             }
-            DmSysUserConfDO config = configMap.get(configDO.getConfigName());
-            RdpUserConfigVO v;
-            if (config == null) {
-                v = RdpConvertUtils.convertToUserConfigVO(configDO);
-                v.setNeedCreated(true);
-                resultConfigs.add(v);
-            } else {
-                v = RdpConvertUtils.convertToUserConfigVO(configDO, config);
-                resultConfigs.add(v);
-            }
+            resultConfigs.add(toUserConfigVO(configDO, configMap.get(configDO.getConfigName())));
         }
 
+        this.pluginConfigServices.forEach(service -> service.applyStatus(resultConfigs, configMap));
         return resultConfigs;
     }
 
     @Override
     public Map<String, RdpUserConfigVO> queryWithNewEntriesAndSpecifiedConfs(String uid, List<String> configNames) {
-        List<DmSysUserConfDO> configs = this.systemDal.userConfMapper().listByUidAndConfigNames(uid, configNames);
-        Map<String, DmSysUserConfDO> configMap = new HashMap<>();
-        for (DmSysUserConfDO configDO : configs) {
-            configMap.put(configDO.getConfigName(), configDO);
-        }
+        Map<String, DmSysUserConfDO> configMap = configsByName(this.systemDal.userConfMapper().listByUidAndConfigNames(uid, configNames));
 
         List<UserConfigKvDef> defaultConfigs = fetchUserDefinedDefaultConfig(uid);
 
@@ -130,19 +116,25 @@ public class UserConfigServiceImpl implements UserConfigService {
                 continue;
             }
 
-            DmSysUserConfDO config = configMap.get(configDO.getConfigName());
-            RdpUserConfigVO v;
-            if (config == null) {
-                v = RdpConvertUtils.convertToUserConfigVO(configDO);
-                v.setNeedCreated(true);
-                resultConfigs.put(configDO.getConfigName(), v);
-            } else {
-                v = RdpConvertUtils.convertToUserConfigVO(configDO, config);
-                resultConfigs.put(configDO.getConfigName(), v);
-            }
+            resultConfigs.put(configDO.getConfigName(), toUserConfigVO(configDO, configMap.get(configDO.getConfigName())));
         }
 
+        this.pluginConfigServices.forEach(service -> service.applyStatus(resultConfigs.values(), configMap));
         return resultConfigs;
+    }
+
+    private static RdpUserConfigVO toUserConfigVO(UserConfigKvDef definition, DmSysUserConfDO savedConfig) {
+        RdpUserConfigVO config = RdpConvertUtils.convertToUserConfigVO(definition, savedConfig);
+        config.setNeedCreated(savedConfig == null);
+        return config;
+    }
+
+    private static Map<String, DmSysUserConfDO> configsByName(List<DmSysUserConfDO> configs) {
+        Map<String, DmSysUserConfDO> configMap = new HashMap<>();
+        for (DmSysUserConfDO config : configs) {
+            configMap.put(config.getConfigName(), config);
+        }
+        return configMap;
     }
 
     @Transactional(rollbackFor = Throwable.class, propagation = Propagation.REQUIRED)
@@ -174,7 +166,7 @@ public class UserConfigServiceImpl implements UserConfigService {
         UserConfigKvDef defaultConfig = defaultConfigs.stream().filter(c -> {
             return c.getConfigName().equals(configName);
         }).findFirst().orElse(null);
-        if (defaultConfig == null) {
+        if (defaultConfig == null || defaultConfig.isReadOnly()) {
             return;
         }
 
@@ -182,6 +174,10 @@ public class UserConfigServiceImpl implements UserConfigService {
         String newValue = configValue;
         if (newValue != null) {
             newValue = newValue.trim();
+        }
+
+        if (defaultConfig.isSecret() && StringUtils.isNotBlank(newValue)) {
+            newValue = CryptService.INSTANCE.encryptUseDefaultKeyAndSalt(newValue);
         }
 
         if (oldConfig == null) {
@@ -194,9 +190,6 @@ public class UserConfigServiceImpl implements UserConfigService {
     private void updateConfig(String ownerUid, DmSysUserConfDO oldConfig, UserConfigKvDef defaultConfig, String newValue, List<UserConfigMO> configList,
                               List<UpsertUserConfigLO> configLOs) {
         String configName = defaultConfig.getConfigName();
-        if (defaultConfig.isSecret() && StringUtils.isNotBlank(newValue)) {
-            newValue = CryptService.INSTANCE.encryptUseDefaultKeyAndSalt(newValue);
-        }
 
         UpsertUserConfigLO configLO = new UpsertUserConfigLO();
         configLO.setConfigName(configName);
@@ -226,9 +219,7 @@ public class UserConfigServiceImpl implements UserConfigService {
         UpsertUserConfigLO configLO = new UpsertUserConfigLO();
         configLO.setConfigName(configName);
         configLO.setNeedCreate(true);
-        if (defaultConfig.isSecret()) {
-            newValue = CryptService.INSTANCE.encryptUseDefaultKeyAndSalt(newValue);
-        } else {
+        if (!defaultConfig.isSecret()) {
             configLO.setConfigValue(newValue);
         }
         configLOs.add(configLO);
@@ -265,10 +256,7 @@ public class UserConfigServiceImpl implements UserConfigService {
     public List<DmSysUserConfDO> getSpecifiedConfigs(String uid, List<String> configNames) {
         List<DmSysUserConfDO> configs = systemDal.userConfMapper().listByUidAndConfigNames(uid, configNames);
         if (configs != null) {
-            Map<String, DmSysUserConfDO> configMap = new HashMap<>();
-            for (DmSysUserConfDO configDO : configs) {
-                configMap.put(configDO.getConfigName(), configDO);
-            }
+            Map<String, DmSysUserConfDO> configMap = configsByName(configs);
 
             List<DmSysUserConfDO> normalizedConfigs = new ArrayList<>();
             for (String configName : configNames) {
@@ -327,8 +315,7 @@ public class UserConfigServiceImpl implements UserConfigService {
 
     @Override
     public int approvalExplainMaxSize() {
-        return this.systemDal
-            .fetchSystemConf(RootUserConfig.Fields.approvalDmlExplainMaxStatements, Integer.class, DEFAULT_DML_EXPLAIN_MAX_STATEMENTS);
+        return this.systemDal.fetchSystemConf(RootUserConfig.Fields.approvalDmlExplainMaxStatements, Integer.class, DEFAULT_DML_EXPLAIN_MAX_STATEMENTS);
     }
 
     @Override

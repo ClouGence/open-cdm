@@ -15,69 +15,30 @@
  */
 package com.clougence.clouddm.console.web.service.sdk;
 
-import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
 
 import org.springframework.stereotype.Service;
 
-import com.clougence.clouddm.api.common.crypt.CryptService;
-import com.clougence.clouddm.console.web.component.config.UserConfigService;
-import com.clougence.clouddm.platform.dal.model.system.DmSysUserConfDO;
-import com.clougence.clouddm.platform.plugin.PluginManager;
+import com.clougence.clouddm.console.web.component.config.PluginConfigService;
 import com.clougence.clouddm.sdk.audit.SqlAuditExportConfig;
 import com.clougence.clouddm.sdk.audit.SqlAuditExportService;
 import com.clougence.clouddm.sdk.audit.SqlAuditExportTask;
-import com.clougence.clouddm.sdk.audit.SqlAuditExporterSpi;
-import com.clougence.utils.StringUtils;
 
 @Service
 public class ConsoleSqlAuditExportService implements SqlAuditExportService {
 
-    private static final String       ENABLED           = "sqlAuditKafkaEnabled";
-    private static final String       ADDR              = "sqlAuditKafkaAddr";
-    private static final String       TOPIC             = "sqlAuditKafkaTopic";
-    private static final String       SECURITY_PROTOCOL = "sqlAuditKafkaSecurityProtocol";
-    private static final String       SASL_MECHANISM    = "sqlAuditKafkaSaslMechanism";
-    private static final String       USERNAME          = "sqlAuditKafkaUsername";
-    private static final String       PASSWORD          = "sqlAuditKafkaPassword";
-    private static final List<String> CONFIG_NAMES      = List.of(ENABLED, ADDR, TOPIC, SECURITY_PROTOCOL, SASL_MECHANISM, USERNAME, PASSWORD);
+    private final PluginConfigService<SqlAuditExportConfig> pluginConfigService;
+    private final SqlAuditOutboxStore                       outboxStore;
 
-    private final UserConfigService   userConfigService;
-    private final SqlAuditOutboxStore outboxStore;
-
-    public ConsoleSqlAuditExportService(UserConfigService userConfigService, SqlAuditOutboxStore outboxStore){
-        this.userConfigService = userConfigService;
+    public ConsoleSqlAuditExportService(PluginConfigService<SqlAuditExportConfig> pluginConfigService, SqlAuditOutboxStore outboxStore){
+        this.pluginConfigService = pluginConfigService;
         this.outboxStore = outboxStore;
     }
 
     @Override
     public Optional<SqlAuditExportConfig> findEnabledConfig(String primaryUid) {
-        if (!isKafkaExporterReady()) {
-            return Optional.empty();
-        }
-
-        Map<String, String> values = new HashMap<>();
-        for (DmSysUserConfDO config : this.userConfigService.getSpecifiedConfigs(primaryUid, CONFIG_NAMES)) {
-            values.put(config.getConfigName(), config.getConfigValue());
-        }
-
-        String addr = values.get(ADDR);
-        String topic = values.get(TOPIC);
-        if (!Boolean.parseBoolean(values.get(ENABLED)) || StringUtils.isBlank(addr) || StringUtils.isBlank(topic)) {
-            return Optional.empty();
-        }
-
-        String securityProtocol = values.get(SECURITY_PROTOCOL);
-        String saslMechanism = values.get(SASL_MECHANISM);
-        String username = values.get(USERNAME);
-        String password = values.get(PASSWORD);
-        if (StringUtils.isNotBlank(password)) {
-            password = CryptService.INSTANCE.decryptUseDefaultKeyAndSalt(password);
-        }
-
-        return Optional.of(new SqlAuditExportConfig(addr, topic, securityProtocol, saslMechanism, username, password));
+        return this.pluginConfigService.findEnabledConfig(primaryUid);
     }
 
     @Override
@@ -86,7 +47,7 @@ public class ConsoleSqlAuditExportService implements SqlAuditExportService {
             throw new IllegalArgumentException("The SQL audit export claim limit must be positive.");
         }
 
-        if (!isKafkaExporterReady()) {
+        if (!this.pluginConfigService.isPluginAvailable()) {
             return List.of();
         }
 
@@ -97,6 +58,4 @@ public class ConsoleSqlAuditExportService implements SqlAuditExportService {
     public boolean confirmDelivery(String primaryUid, String eventId, String leaseToken) {
         return this.outboxStore.confirmDelivery(primaryUid, eventId, leaseToken);
     }
-
-    private static boolean isKafkaExporterReady() { return PluginManager.isReady() && PluginManager.findSpi(SqlAuditExporterSpi.class, SqlAuditExporterSpi.KAFKA_NAME) != null; }
 }
