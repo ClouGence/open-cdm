@@ -15,6 +15,6 @@
  */
 package com.clougence.clouddm.sdk.audit;
 
-/** A leased event bound to the destination selected when it was enqueued. */
-public record SqlAuditExportTask(SqlAuditEvent event, String destinationVersion, String leaseToken) {
+/** A leased audit event awaiting delivery. */
+public record SqlAuditExportTask(SqlAuditEvent event, String leaseToken) {
 }

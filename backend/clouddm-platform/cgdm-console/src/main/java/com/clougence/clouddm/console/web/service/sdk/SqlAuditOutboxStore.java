@@ -17,9 +17,13 @@ package com.clougence.clouddm.console.web.service.sdk;
 
 import java.util.List;
 
+import com.clougence.clouddm.sdk.audit.SqlAuditEvent;
 import com.clougence.clouddm.sdk.audit.SqlAuditExportTask;
 
 public interface SqlAuditOutboxStore {
+
+    /** Persists an event snapshot in the caller's audit transaction. */
+    void enqueue(SqlAuditEvent event);
 
     /** Claims tasks eligible for delivery and atomically assigns their leases. */
     List<SqlAuditExportTask> claimPendingTasks(int limit);

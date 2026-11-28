@@ -25,6 +25,8 @@ public final class SqlAuditExportConfig {
 
     private final String addr;
     private final String topic;
-    private final String credential;
-    private final String destinationVersion;
+    private final String securityProtocol;
+    private final String saslMechanism;
+    private final String username;
+    private final String password;
 }

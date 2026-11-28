@@ -24,7 +24,7 @@ public interface SqlAuditExportService extends Service {
 
     /**
      * Returns active settings for the given primary account, or an empty result when delivery is disabled or unavailable.
-     * Compare the destination version with the task before sending.
+     * Resolve the settings at delivery time so pending tasks use the current destination.
      */
     Optional<SqlAuditExportConfig> findEnabledConfig(String primaryUid);
 

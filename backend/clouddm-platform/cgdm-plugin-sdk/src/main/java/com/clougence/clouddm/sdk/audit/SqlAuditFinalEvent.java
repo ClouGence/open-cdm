@@ -21,8 +21,8 @@ import java.time.Instant;
  * A terminal update for one execution attempt of a prepared query.
  * Execution timestamps and duration are optional. The finalization time records when the audit reached its terminal state.
  */
-public record SqlAuditFinalEvent(String eventId, String queryId, String primaryUid, int executionAttempt, SqlAuditFinalStatus status, long affectedRows,
-                                 Instant operateTime, Instant endTime, Instant finalizedAt, Long executionDurationMs) implements SqlAuditEvent {
+public record SqlAuditFinalEvent(String eventId, String queryId, String primaryUid, int executionAttempt, SqlAuditFinalStatus status, long affectedRows, Instant operateTime,
+                                 Instant endTime, Instant finalizedAt, Long executionDurationMs) implements SqlAuditEvent {
 
     @Override
     public SqlAuditEventType eventType() {
