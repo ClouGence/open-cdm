@@ -21,16 +21,26 @@
         >
           <section v-for="section in activeDefinition.sections" :key="section.name" class="page-section preference-section">
             <div class="page-section__title">{{ $t(section.titleKey) }}</div>
+            <p v-if="section.pluginStatusField" class="preference-section-status" role="status">
+              {{ $t(getPluginStatusKey(activeState.configMeta[section.pluginStatusField])) }}
+            </p>
 
             <div class="preference-fields">
-              <FormItem v-for="field in section.fields" :key="field.key" :label="$t(field.labelKey)" :prop="field.key">
+              <FormItem
+                v-for="field in section.fields"
+                :key="field.key"
+                :label="$t(field.labelKey)"
+                :label-for="field.widget === 'switch' ? undefined : field.key"
+                :prop="field.key"
+              >
                 <PreferenceSettingField
                   :field="field"
                   :model-value="activeState.draftValues[field.key]"
                   :disabled="isFieldDisabled(field)"
+                  :secret-configured="activeState.configMeta[field.key]?.secretConfigured"
                   @update:model-value="setDraftValue(field.key, $event)"
                 />
-                <p class="preference-field-help">{{ $t(field.helpKey) }}</p>
+                <p v-if="field.helpKey" class="preference-field-help">{{ $t(field.helpKey) }}</p>
               </FormItem>
             </div>
           </section>
@@ -254,11 +264,16 @@ export default {
       return getPreferenceTabFields(tabName)
         .filter(
           (field) =>
+            !this.isFieldDisabled(field, state) &&
             this.serializeFieldValue(field, state.draftValues[field.key]) !== this.serializeFieldValue(field, state.originalValues[field.key])
         )
         .map((field) => field.key);
     },
     parseConfigValue(field, config) {
+      if (field.widget === 'password') {
+        return '';
+      }
+
       let value = config?.configValue;
       if (value === undefined || value === null) {
         value = field.defaultValue;
@@ -339,9 +354,18 @@ export default {
     setDraftValue(configKey, value) {
       this.activeState.draftValues[configKey] = value;
     },
-    isFieldDisabled(field) {
-      const config = this.activeState.configMeta[field.key];
-      return !this.canEdit || Boolean(config?.readOnly);
+    isFieldDisabled(field, state = this.activeState) {
+      const config = state.configMeta[field.key];
+      return !this.canEdit || Boolean(config?.readOnly) || (field.requiresPlugin === true && config?.pluginAvailable !== true);
+    },
+    getPluginStatusKey(config) {
+      if (config?.pluginAvailable === false) {
+        return 'preference-plugin-unavailable';
+      }
+      if (config?.effectiveEnabled === true) {
+        return 'preference-plugin-effective';
+      }
+      return 'preference-plugin-ineffective';
     },
     resetTabDraft(tabName) {
       const state = this.tabStates[tabName];
@@ -467,6 +491,13 @@ export default {
   border-radius: 2px;
   background: var(--primary-color);
   content: '';
+}
+
+.preference-section-status {
+  margin: 0 0 16px 11px;
+  color: var(--text-secondary);
+  font-size: 13px;
+  line-height: 1.5;
 }
 
 .preference-fields {
