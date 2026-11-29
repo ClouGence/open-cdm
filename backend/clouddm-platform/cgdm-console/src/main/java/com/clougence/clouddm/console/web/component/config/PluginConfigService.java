@@ -16,16 +16,15 @@
 package com.clougence.clouddm.console.web.component.config;
 
 import java.util.Collection;
-import java.util.Map;
 import java.util.Optional;
 
 import com.clougence.clouddm.console.web.model.vo.RdpUserConfigVO;
-import com.clougence.clouddm.platform.dal.model.system.DmSysUserConfDO;
+import com.clougence.clouddm.platform.dal.model.auth.DmAuthUserDO;
 
 public interface PluginConfigService<C> {
 
-    /** Applies plugin status to its settings using the values read by the current query. */
-    void applyStatus(Collection<RdpUserConfigVO> configs, Map<String, DmSysUserConfDO> savedConfigs);
+    /** Applies plugin status to the account's displayed settings. */
+    void applyStatus(DmAuthUserDO owner, Collection<RdpUserConfigVO> configs);
 
     boolean isPluginAvailable();
 

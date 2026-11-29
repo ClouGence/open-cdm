@@ -19,7 +19,7 @@ import java.util.List;
 
 import com.clougence.clouddm.init.component.flyway.AbstractUpgradeJavaMigration;
 
-public class V202611280001__dm_exec_sql_audit_outbox extends AbstractUpgradeJavaMigration {
+public class V202611280001__sql_audit_export extends AbstractUpgradeJavaMigration {
 
     @Override
     public List<String> collectScript() {
@@ -48,6 +48,13 @@ public class V202611280001__dm_exec_sql_audit_outbox extends AbstractUpgradeJava
                     KEY idx_exec_sql_audit_outbox_lease (status, lease_expire_time_ms),
                     KEY idx_exec_sql_audit_outbox_sent (status, sent_time_ms)
                 ) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4
+                """, """
+                ALTER TABLE dm_exec_sql_audit
+                    ADD COLUMN execution_attempt INT UNSIGNED NOT NULL DEFAULT 1 AFTER query_id,
+                    ADD INDEX idx_exec_sql_audit_worker_status (work_seq_number, status)
+                """, """
+                ALTER TABLE dm_auth_user
+                    ADD COLUMN audit_export_valid TINYINT(1) NULL DEFAULT NULL
                 """);
     }
 }

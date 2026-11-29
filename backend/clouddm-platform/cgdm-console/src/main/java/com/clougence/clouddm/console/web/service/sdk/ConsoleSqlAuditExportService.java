@@ -20,20 +20,39 @@ import java.util.Optional;
 
 import org.springframework.stereotype.Service;
 
+import com.clougence.clouddm.api.common.boot.UnifiedPostConstruct;
 import com.clougence.clouddm.console.web.component.config.PluginConfigService;
+import com.clougence.clouddm.platform.plugin.PluginManager;
 import com.clougence.clouddm.sdk.audit.SqlAuditExportConfig;
 import com.clougence.clouddm.sdk.audit.SqlAuditExportService;
 import com.clougence.clouddm.sdk.audit.SqlAuditExportTask;
+import com.clougence.clouddm.sdk.audit.SqlAuditExporterSpi;
 
 @Service
-public class ConsoleSqlAuditExportService implements SqlAuditExportService {
+public class ConsoleSqlAuditExportService implements SqlAuditExportService, UnifiedPostConstruct {
 
     private final PluginConfigService<SqlAuditExportConfig> pluginConfigService;
     private final SqlAuditOutboxStore                       outboxStore;
+    private SqlAuditExporterSpi                             exporter;
 
     public ConsoleSqlAuditExportService(PluginConfigService<SqlAuditExportConfig> pluginConfigService, SqlAuditOutboxStore outboxStore){
         this.pluginConfigService = pluginConfigService;
         this.outboxStore = outboxStore;
+    }
+
+    @Override
+    public void init() {
+        this.exporter = PluginManager.findSpi(SqlAuditExporterSpi.class, SqlAuditExporterSpi.KAFKA_NAME);
+        if (this.exporter != null) {
+            this.exporter.start(this);
+        }
+    }
+
+    @Override
+    public void stop() {
+        if (this.exporter != null) {
+            this.exporter.stop();
+        }
     }
 
     @Override

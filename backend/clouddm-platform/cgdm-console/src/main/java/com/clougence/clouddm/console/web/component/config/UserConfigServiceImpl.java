@@ -21,6 +21,7 @@ import java.util.stream.Collectors;
 
 import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -69,10 +70,12 @@ public class UserConfigServiceImpl implements UserConfigService {
     private List<RdpNotifyService>       notifyServices;
 
     @Override
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public List<RdpUserConfigVO> queryUserConfigVosWithNewEntries(String uid) {
+        DmAuthUserDO owner = this.authDal.userMapper().queryByUid(uid);
         Map<String, DmSysUserConfDO> configMap = configsByName(this.systemDal.userConfMapper().listByUid(uid));
 
-        List<UserConfigKvDef> defaultConfigs = fetchUserDefinedDefaultConfig(uid);
+        List<UserConfigKvDef> defaultConfigs = buildDefaultConfigs(uid, owner);
 
         Set<String> userConfigBlack;
         if (StringUtils.isNotBlank(this.rdpConfig.getUserConfigBlacklist())) {
@@ -89,15 +92,17 @@ public class UserConfigServiceImpl implements UserConfigService {
             resultConfigs.add(toUserConfigVO(configDO, configMap.get(configDO.getConfigName())));
         }
 
-        this.pluginConfigServices.forEach(service -> service.applyStatus(resultConfigs, configMap));
+        this.pluginConfigServices.forEach(service -> service.applyStatus(owner, resultConfigs));
         return resultConfigs;
     }
 
     @Override
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public Map<String, RdpUserConfigVO> queryWithNewEntriesAndSpecifiedConfs(String uid, List<String> configNames) {
+        DmAuthUserDO owner = this.authDal.userMapper().queryByUid(uid);
         Map<String, DmSysUserConfDO> configMap = configsByName(this.systemDal.userConfMapper().listByUidAndConfigNames(uid, configNames));
 
-        List<UserConfigKvDef> defaultConfigs = fetchUserDefinedDefaultConfig(uid);
+        List<UserConfigKvDef> defaultConfigs = buildDefaultConfigs(uid, owner);
 
         Set<String> userConfigBlack;
         if (StringUtils.isNotBlank(this.rdpConfig.getUserConfigBlacklist())) {
@@ -119,7 +124,7 @@ public class UserConfigServiceImpl implements UserConfigService {
             resultConfigs.put(configDO.getConfigName(), toUserConfigVO(configDO, configMap.get(configDO.getConfigName())));
         }
 
-        this.pluginConfigServices.forEach(service -> service.applyStatus(resultConfigs.values(), configMap));
+        this.pluginConfigServices.forEach(service -> service.applyStatus(owner, resultConfigs.values()));
         return resultConfigs;
     }
 
@@ -140,9 +145,11 @@ public class UserConfigServiceImpl implements UserConfigService {
     @Transactional(rollbackFor = Throwable.class, propagation = Propagation.REQUIRED)
     @Override
     public List<UpsertUserConfigLO> upsertConfigValue(String ownerUid, UpsertUserConfigFO config) {
+        // Serialize saves and their derived updates for this account across Console instances.
+        DmAuthUserDO owner = this.authDal.userMapper().lockByUid(ownerUid);
+        List<UserConfigKvDef> defaultConfigs = buildDefaultConfigs(ownerUid, owner);
         List<UserConfigMO> configList = new ArrayList<>();
         List<UpsertUserConfigLO> configLOs = new ArrayList<>();
-        List<UserConfigKvDef> defaultConfigs = fetchUserDefinedDefaultConfig(ownerUid);
 
         if (CollectionUtils.isNotEmpty(config.getUpdateConfigs())) {
             for (Map.Entry<String, String> configEntry : config.getUpdateConfigs().entrySet()) {
@@ -242,9 +249,8 @@ public class UserConfigServiceImpl implements UserConfigService {
         systemDal.userConfMapper().insert(newConfig);
     }
 
-    public List<UserConfigKvDef> fetchUserDefinedDefaultConfig(String uid) {
-        DmAuthUserDO userDO = authDal.userMapper().queryByUid(uid);
-        boolean isPrimary = userDO != null && (userDO.getParentId() == null || userDO.getParentId() <= 0);
+    private List<UserConfigKvDef> buildDefaultConfigs(String uid, DmAuthUserDO owner) {
+        boolean isPrimary = owner != null && (owner.getParentId() == null || owner.getParentId() <= 0);
         if (isPrimary) {
             return collectConfigs(new RootUserConfig(), uid);
         } else {

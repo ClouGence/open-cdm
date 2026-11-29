@@ -51,6 +51,7 @@ public class DmExecSqlAuditDO {
     private String                 originalSql;
     private Requester              requester;
     private String                 queryId;
+    private int                    executionAttempt = 1;
     private String                 sessionId;
     @TableField(value = "behaviors", typeHandler = BehaviorRelationListTypeHandler.class)
     private List<BehaviorRelation> behaviors;
