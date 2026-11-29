@@ -22,10 +22,14 @@ import com.clougence.clouddm.base.metadata.ds.DataSourceType;
 import com.clougence.clouddm.sdk.service.secrules.Requester;
 
 public record SqlAuditPrepareEvent(String eventId, String queryId, String primaryUid, String uid, long dataSourceId, DataSourceType dataSourceType, Requester requester,
-                                   Instant preparedAt, String sqlSummary, List<SqlAuditObject> objects) implements SqlAuditEvent {
-
+                                   Instant preparedAt, String sqlSummary, List<SqlAuditObject> objects, boolean objectsTruncated) implements SqlAuditEvent {
     public SqlAuditPrepareEvent{
         objects = List.copyOf(objects);
+    }
+
+    public SqlAuditPrepareEvent(String eventId, String queryId, String primaryUid, String uid, long dataSourceId, DataSourceType dataSourceType, Requester requester,
+                                Instant preparedAt, String sqlSummary, List<SqlAuditObject> objects){
+        this(eventId, queryId, primaryUid, uid, dataSourceId, dataSourceType, requester, preparedAt, sqlSummary, objects, false);
     }
 
     @Override

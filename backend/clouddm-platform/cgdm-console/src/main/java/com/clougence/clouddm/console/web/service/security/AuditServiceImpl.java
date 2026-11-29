@@ -16,7 +16,11 @@
 package com.clougence.clouddm.console.web.service.security;
 
 import java.text.SimpleDateFormat;
+import java.time.Instant;
 import java.util.Date;
+import java.util.List;
+import java.util.Objects;
+import java.util.UUID;
 import java.util.concurrent.ScheduledThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -31,10 +35,15 @@ import com.clougence.clouddm.api.common.boot.UnifiedPostConstruct;
 import com.clougence.clouddm.api.console.sqlaudit.SqlExecNotifyDTO;
 import com.clougence.clouddm.api.console.sqlaudit.SqlStatus;
 import com.clougence.clouddm.api.console.sqlaudit.Type;
+import com.clougence.clouddm.console.web.component.analysis.BehaviorRelations;
 import com.clougence.clouddm.console.web.component.config.RootUserConfig;
+import com.clougence.clouddm.console.web.component.config.SqlAuditExportPluginConfigService;
 import com.clougence.clouddm.console.web.global.notify.DmWorkerRegisterNotify;
 import com.clougence.clouddm.console.web.service.auth.RdpUserService;
+import com.clougence.clouddm.console.web.service.sdk.SqlAuditOutboxStore;
+import com.clougence.clouddm.console.web.util.DmDsUtils;
 import com.clougence.clouddm.console.web.util.RdpHostUtil;
+import com.clougence.clouddm.console.web.util.SqlAuditText;
 import com.clougence.clouddm.platform.dal.access.DataSourceDal;
 import com.clougence.clouddm.platform.dal.access.ExecutionDal;
 import com.clougence.clouddm.platform.dal.access.SystemDal;
@@ -42,8 +51,11 @@ import com.clougence.clouddm.platform.dal.model.auth.DmAuthUserDO;
 import com.clougence.clouddm.platform.dal.model.datasource.DmDsDO;
 import com.clougence.clouddm.platform.dal.model.execution.DmExecSqlAuditDO;
 import com.clougence.clouddm.platform.dal.model.system.DmSysUserConfDO;
+import com.clougence.clouddm.sdk.audit.SqlAuditObject;
+import com.clougence.clouddm.sdk.audit.SqlAuditPrepareEvent;
 import com.clougence.clouddm.sdk.execute.session.QueryRequest;
 import com.clougence.clouddm.sdk.service.secrules.Requester;
+import com.clougence.clouddm.sdk.sql.analysis.behavior.TargetType;
 import com.clougence.utils.StringUtils;
 import com.clougence.utils.ThreadUtils;
 
@@ -57,17 +69,23 @@ import lombok.Setter;
 @Service
 public class AuditServiceImpl implements AuditService, DmWorkerRegisterNotify, UnifiedPostConstruct {
 
-    private final Logger                logger = LoggerFactory.getLogger("sql-audit");
-    private ScheduledThreadPoolExecutor scheduledThreadPoolExecutor;
-    private final AtomicBoolean         inited = new AtomicBoolean();
+    private static final int                  AUDIT_TEXT_MAX_BYTES = 65_535;
+
+    private final Logger                      logger                 = LoggerFactory.getLogger("sql-audit");
+    private ScheduledThreadPoolExecutor       scheduledThreadPoolExecutor;
+    private final AtomicBoolean               inited                 = new AtomicBoolean();
     @Resource
-    private SystemDal                   systemDal;
+    private SystemDal                         systemDal;
     @Resource
-    private ExecutionDal                execDal;
+    private ExecutionDal                      execDal;
     @Resource
-    private DataSourceDal               dsDal;
+    private DataSourceDal                     dsDal;
     @Resource
-    private RdpUserService              userService;
+    private RdpUserService                    userService;
+    @Resource
+    private SqlAuditExportPluginConfigService sqlAuditExportPluginConfigService;
+    @Resource
+    private SqlAuditOutboxStore               sqlAuditOutboxStore;
 
     @Override
     @Transactional(rollbackFor = Throwable.class, propagation = Propagation.REQUIRED)
@@ -82,17 +100,15 @@ public class AuditServiceImpl implements AuditService, DmWorkerRegisterNotify, U
         if (exists != null) {
             return;
         }
+        DmAuthUserDO user = this.userService.getUserByUid(auditUid);
         String userName = auditUid;
-        if (StringUtils.isNotBlank(auditUid)) {
-            DmAuthUserDO user = this.userService.getUserByUid(auditUid);
-            if (user != null) {
-                if (StringUtils.isNotBlank(user.getUsername())) {
-                    userName = user.getUsername();
-                } else if (StringUtils.isNotBlank(user.getAccount())) {
-                    userName = user.getAccount();
-                } else if (StringUtils.isNotBlank(user.getBindAccount())) {
-                    userName = user.getBindAccount();
-                }
+        if (user != null) {
+            if (StringUtils.isNotBlank(user.getUsername())) {
+                userName = user.getUsername();
+            } else if (StringUtils.isNotBlank(user.getAccount())) {
+                userName = user.getAccount();
+            } else if (StringUtils.isNotBlank(user.getBindAccount())) {
+                userName = user.getBindAccount();
             }
         }
         DmDsDO dsDO = this.dsDal.dsMapper().queryDsIdentityById(dsId);
@@ -100,8 +116,8 @@ public class AuditServiceImpl implements AuditService, DmWorkerRegisterNotify, U
         DmExecSqlAuditDO auditDO = new DmExecSqlAuditDO();
         auditDO.setQueryId(request.getQueryId());
         auditDO.setBehaviors(request.getRelations());
-        auditDO.setExecSql(getString(request.getQueryBody()));
-        auditDO.setOriginalSql(request.isHasRewrite() ? getString(request.getOriginalBody()) : null);
+        auditDO.setExecSql(SqlAuditText.truncateUtf8(request.getQueryBody(), AUDIT_TEXT_MAX_BYTES));
+        auditDO.setOriginalSql(request.isHasRewrite() ? SqlAuditText.truncateUtf8(request.getOriginalBody(), AUDIT_TEXT_MAX_BYTES) : null);
         auditDO.setDsId(dsId);
         auditDO.setUid(auditUid);
         auditDO.setUserName(userName);
@@ -111,6 +127,44 @@ public class AuditServiceImpl implements AuditService, DmWorkerRegisterNotify, U
         auditDO.setDsDesc(dsDO.getInstanceId() + "(" + dsDO.getInstanceDesc() + ")");
         auditDO.setStatus(SqlStatus.PENDING);
         this.execDal.sqlAuditMapper().insert(auditDO);
+
+        enqueuePrepareEvent(auditDO, user, request.getQueryBody());
+    }
+
+    private void enqueuePrepareEvent(DmExecSqlAuditDO audit, DmAuthUserDO user, String sql) {
+        if (user == null || !this.sqlAuditExportPluginConfigService.isPluginAvailable()) {
+            return;
+        }
+
+        DmAuthUserDO primaryUser = user;
+        Long parentId = user.getParentId();
+        if (parentId != null && parentId > 0) {
+            primaryUser = this.userService.getUserById(parentId);
+        }
+
+        if (primaryUser == null || !this.sqlAuditExportPluginConfigService.isExportEnabled(primaryUser.getUid())) {
+            return;
+        }
+
+        List<SqlAuditObject> objects = BehaviorRelations.flattenResourceIgnoringPermission(audit.getBehaviors())
+            .stream()
+            .map(behavior -> new SqlAuditObject(behavior.action(),
+                Objects.requireNonNullElse(behavior.resource().getObjectType(), TargetType.Unknown),
+                DmDsUtils.normalizeResourcePath(behavior.resource().getObjectPath())))
+            .distinct()
+            .toList();
+
+        SqlAuditPrepareEvent event = new SqlAuditPrepareEvent(UUID.randomUUID().toString(),
+            audit.getQueryId(),
+            primaryUser.getUid(),
+            audit.getUid(),
+            audit.getDsId(),
+            audit.getDataSourceType(),
+            audit.getRequester(),
+            Instant.now(),
+            sql,
+            objects);
+        this.sqlAuditOutboxStore.enqueue(event);
     }
 
     @Override
@@ -142,7 +196,7 @@ public class AuditServiceImpl implements AuditService, DmWorkerRegisterNotify, U
             return null;
         }
 
-        String message = getString(dto.getMessage());
+        String message = SqlAuditText.truncateUtf8(dto.getMessage(), AUDIT_TEXT_MAX_BYTES);
         if (StringUtils.isBlank(dto.getQueryId())) {
             return null;
         }
@@ -171,17 +225,6 @@ public class AuditServiceImpl implements AuditService, DmWorkerRegisterNotify, U
         auditDO.setMessage(null);
         int updated = this.execDal.sqlAuditMapper().markRunningByQueryId(auditDO);
         return updated == 0 ? null : auditDO;
-    }
-
-    private String getString(String str) {
-        if (str == null) {
-            return null;
-        }
-        if (str.length() > 65535) {
-            str = str.substring(0, 65500);
-            str += "...";
-        }
-        return str;
     }
 
     @Override

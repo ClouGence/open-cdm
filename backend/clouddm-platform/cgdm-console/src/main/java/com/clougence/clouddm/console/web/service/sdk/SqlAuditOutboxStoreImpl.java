@@ -15,6 +15,7 @@
  */
 package com.clougence.clouddm.console.web.service.sdk;
 
+import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
@@ -22,8 +23,10 @@ import java.util.UUID;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.clougence.clouddm.console.web.util.SqlAuditText;
 import com.clougence.clouddm.platform.dal.access.ExecutionDal;
 import com.clougence.clouddm.platform.dal.mapper.execution.DmExecSqlAuditOutboxMapper;
 import com.clougence.clouddm.platform.dal.model.execution.DmExecSqlAuditOutboxDO;
@@ -32,11 +35,16 @@ import com.clougence.clouddm.sdk.audit.SqlAuditExportTask;
 import com.clougence.clouddm.sdk.audit.SqlAuditFinalEvent;
 import com.clougence.clouddm.sdk.audit.SqlAuditPrepareEvent;
 import com.clougence.utils.JsonUtils;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.node.ArrayNode;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 
 @Service
 public class SqlAuditOutboxStoreImpl implements SqlAuditOutboxStore {
 
-    private static final long  LEASE_MS = Duration.ofMinutes(5).toMillis();
+    private static final long  LEASE_MS                  = Duration.ofMinutes(5).toMillis();
+    // Keep 16 KiB of the default 1 MiB Kafka request limit for keys, headers and framing.
+    private static final int   PREPARE_PAYLOAD_MAX_BYTES = (1024 - 16) * 1024;
 
     private final ExecutionDal executionDal;
 
@@ -45,6 +53,7 @@ public class SqlAuditOutboxStoreImpl implements SqlAuditOutboxStore {
     }
 
     @Override
+    @Transactional(propagation = Propagation.MANDATORY)
     public void enqueue(SqlAuditEvent event) {
         int executionAttempt = 1;
         if (event instanceof SqlAuditFinalEvent finalEvent) {
@@ -57,8 +66,46 @@ public class SqlAuditOutboxStoreImpl implements SqlAuditOutboxStore {
         record.setQueryId(event.queryId());
         record.setExecutionAttempt(executionAttempt);
         record.setEventType(event.eventType());
-        record.setPayload(JsonUtils.toJson(event));
+        if (event instanceof SqlAuditPrepareEvent prepareEvent) {
+            record.setPayload(serializePreparePayload(prepareEvent));
+        } else {
+            record.setPayload(JsonUtils.toJson(event));
+        }
         this.executionDal.sqlAuditOutboxMapper().insertIfAbsent(record);
+    }
+
+    private static String serializePreparePayload(SqlAuditPrepareEvent event) {
+        ObjectNode payload = JsonUtils.defaultObjectMapper().valueToTree(event);
+        ArrayNode objects = (ArrayNode) payload.get("objects");
+        ArrayNode includedObjects = payload.putArray("objects");
+        if (event.sqlSummary() != null) {
+            payload.put("sqlSummary", "");
+        }
+
+        int remaining = PREPARE_PAYLOAD_MAX_BYTES - jsonSize(payload);
+        for (JsonNode object : objects) {
+            int size = jsonSize(object);
+            if (!includedObjects.isEmpty()) {
+                size++;
+            }
+
+            if (size > remaining) {
+                payload.put("objectsTruncated", true);
+                break;
+            }
+            includedObjects.add(object);
+            remaining -= size;
+        }
+
+        if (event.sqlSummary() != null) {
+            payload.put("sqlSummary", SqlAuditText.truncateJsonString(event.sqlSummary(), remaining));
+        }
+
+        return JsonUtils.toJson(payload);
+    }
+
+    private static int jsonSize(JsonNode node) {
+        return JsonUtils.toJson(node).getBytes(StandardCharsets.UTF_8).length;
     }
 
     @Override

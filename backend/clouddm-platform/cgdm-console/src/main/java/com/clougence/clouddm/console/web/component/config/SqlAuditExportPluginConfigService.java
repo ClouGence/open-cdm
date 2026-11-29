@@ -61,16 +61,22 @@ public class SqlAuditExportPluginConfigService implements PluginConfigService<Sq
     @Override
     public boolean isPluginAvailable() { return PluginManager.isReady() && PluginManager.findSpi(SqlAuditExporterSpi.class, SqlAuditExporterSpi.KAFKA_NAME) != null; }
 
+    public boolean isExportEnabled(String primaryUid) {
+        if (!isPluginAvailable()) {
+            return false;
+        }
+
+        Map<String, DmSysUserConfDO> configs = readConfigs(primaryUid);
+        return isDeliveryConfigured(configs, securityProtocol(configs));
+    }
+
     @Override
     public Optional<SqlAuditExportConfig> findEnabledConfig(String primaryUid) {
         if (!isPluginAvailable()) {
             return Optional.empty();
         }
 
-        Map<String, DmSysUserConfDO> configs = new HashMap<>();
-        for (DmSysUserConfDO config : this.systemDal.userConfMapper().listByUidAndConfigNames(primaryUid, KAFKA_CONFIG_NAMES)) {
-            configs.put(config.getConfigName(), config);
-        }
+        Map<String, DmSysUserConfDO> configs = readConfigs(primaryUid);
         String protocol = securityProtocol(configs);
         if (!isDeliveryConfigured(configs, protocol)) {
             return Optional.empty();
@@ -87,6 +93,14 @@ public class SqlAuditExportPluginConfigService implements PluginConfigService<Sq
 
         return Optional
             .of(new SqlAuditExportConfig(configValue(configs, Fields.sqlAuditKafkaAddr), configValue(configs, Fields.sqlAuditKafkaTopic), protocol, mechanism, username, password));
+    }
+
+    private Map<String, DmSysUserConfDO> readConfigs(String primaryUid) {
+        Map<String, DmSysUserConfDO> configs = new HashMap<>();
+        for (DmSysUserConfDO config : this.systemDal.userConfMapper().listByUidAndConfigNames(primaryUid, KAFKA_CONFIG_NAMES)) {
+            configs.put(config.getConfigName(), config);
+        }
+        return configs;
     }
 
     private static boolean isDeliveryConfigured(Map<String, DmSysUserConfDO> configs, String protocol) {
