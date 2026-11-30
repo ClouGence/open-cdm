@@ -19,24 +19,47 @@
 
     <select id="lockClaimable" resultMap="outboxDO">
         SELECT
-            id,
-            event_type,
-            payload
+            candidate.id,
+            candidate.event_type,
+            candidate.payload
         FROM
-            dm_exec_sql_audit_outbox
+            dm_exec_sql_audit_outbox AS candidate
         WHERE
             (
-                status = 'PENDING'
-                AND
-                next_retry_time_ms <![CDATA[ <= ]]> UNIX_TIMESTAMP(CURRENT_TIMESTAMP(3)) * 1000
+                (
+                    candidate.status = 'PENDING'
+                    AND
+                    candidate.next_retry_time_ms <![CDATA[ <= ]]> UNIX_TIMESTAMP(CURRENT_TIMESTAMP(3)) * 1000
+                )
+                OR
+                (
+                    candidate.status = 'SENDING'
+                    AND
+                    candidate.lease_expire_time_ms <![CDATA[ <= ]]> UNIX_TIMESTAMP(CURRENT_TIMESTAMP(3)) * 1000
+                )
             )
-            OR
+            AND
             (
-                status = 'SENDING'
-                AND
-                lease_expire_time_ms <![CDATA[ <= ]]> UNIX_TIMESTAMP(CURRENT_TIMESTAMP(3)) * 1000
+                candidate.event_type != 'FINAL'
+                OR
+                NOT EXISTS (
+                    SELECT
+                        1
+                    FROM
+                        dm_exec_sql_audit_outbox AS prepare_event
+                    WHERE
+                        prepare_event.primary_uid = candidate.primary_uid
+                        AND
+                        prepare_event.query_id = candidate.query_id
+                        AND
+                        prepare_event.event_type = 'PREPARE'
+                        AND
+                        prepare_event.execution_attempt = 1
+                        AND
+                        prepare_event.status != 'SENT'
+                )
             )
-        ORDER BY id
+        ORDER BY candidate.id
         LIMIT #{limit}
         FOR UPDATE SKIP LOCKED
     </select>
@@ -56,6 +79,18 @@
             </foreach>
     </update>
 
+    <sql id="currentLease">
+        event_id    = #{eventId}
+        AND
+        primary_uid = #{primaryUid}
+        AND
+        status      = 'SENDING'
+        AND
+        lease_token = #{leaseToken}
+        AND
+        lease_expire_time_ms <![CDATA[ > ]]> UNIX_TIMESTAMP(CURRENT_TIMESTAMP(3)) * 1000
+    </sql>
+
     <update id="confirmDelivery">
         UPDATE
             dm_exec_sql_audit_outbox
@@ -65,14 +100,31 @@
             lease_token          = NULL,
             lease_expire_time_ms = NULL
         WHERE
-            event_id    = #{eventId}
-            AND
-            primary_uid = #{primaryUid}
-            AND
-            status      = 'SENDING'
-            AND
-            lease_token = #{leaseToken}
-            AND
-            lease_expire_time_ms <![CDATA[ > ]]> UNIX_TIMESTAMP(CURRENT_TIMESTAMP(3)) * 1000
+            <include refid="currentLease"/>
     </update>
+
+    <update id="scheduleRetry">
+        UPDATE
+            dm_exec_sql_audit_outbox
+        SET
+            status               = 'PENDING',
+            next_retry_time_ms   = UNIX_TIMESTAMP(CURRENT_TIMESTAMP(3)) * 1000
+                + LEAST(#{maxDelayMs}, #{initialDelayMs} * POW(2, LEAST(GREATEST(delivery_attempts, 1) - 1, 10))),
+            lease_token          = NULL,
+            lease_expire_time_ms = NULL
+        WHERE
+            <include refid="currentLease"/>
+    </update>
+
+    <delete id="deleteExpiredSent">
+        DELETE FROM
+            dm_exec_sql_audit_outbox
+        WHERE
+            status = 'SENT'
+            AND
+            sent_time_ms <![CDATA[ < ]]> UNIX_TIMESTAMP(CURRENT_TIMESTAMP(3)) * 1000 - #{retentionMs}
+        ORDER BY
+            sent_time_ms, id
+        LIMIT #{limit}
+    </delete>
 </mapper>

@@ -43,6 +43,10 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 public class SqlAuditOutboxStoreImpl implements SqlAuditOutboxStore {
 
     private static final long  LEASE_MS                  = Duration.ofMinutes(5).toMillis();
+    private static final long  INITIAL_RETRY_DELAY_MS    = Duration.ofSeconds(10).toMillis();
+    private static final long  MAX_RETRY_DELAY_MS        = Duration.ofMinutes(5).toMillis();
+    private static final long  SENT_RETENTION_MS         = Duration.ofDays(7).toMillis();
+    private static final int   SENT_CLEANUP_BATCH_SIZE   = 200;
     // Keep 16 KiB of the default 1 MiB Kafka request limit for keys, headers and framing.
     private static final int   PREPARE_PAYLOAD_MAX_BYTES = (1024 - 16) * 1024;
 
@@ -136,5 +140,18 @@ public class SqlAuditOutboxStoreImpl implements SqlAuditOutboxStore {
     @Override
     public boolean confirmDelivery(String primaryUid, String eventId, String leaseToken) {
         return this.executionDal.sqlAuditOutboxMapper().confirmDelivery(primaryUid, eventId, leaseToken) == 1;
+    }
+
+    @Override
+    public boolean scheduleRetry(String primaryUid, String eventId, String leaseToken) {
+        return this.executionDal.sqlAuditOutboxMapper().scheduleRetry(primaryUid, eventId, leaseToken, INITIAL_RETRY_DELAY_MS, MAX_RETRY_DELAY_MS) == 1;
+    }
+
+    @Override
+    public void deleteExpiredSent() {
+        DmExecSqlAuditOutboxMapper mapper = this.executionDal.sqlAuditOutboxMapper();
+        while (!Thread.currentThread().isInterrupted() && mapper.deleteExpiredSent(SENT_RETENTION_MS, SENT_CLEANUP_BATCH_SIZE) == SENT_CLEANUP_BATCH_SIZE) {
+            // Commit each batch before deleting the next one.
+        }
     }
 }

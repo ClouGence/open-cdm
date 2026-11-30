@@ -77,4 +77,9 @@ public class ConsoleSqlAuditExportService implements SqlAuditExportService, Unif
     public boolean confirmDelivery(String primaryUid, String eventId, String leaseToken) {
         return this.outboxStore.confirmDelivery(primaryUid, eventId, leaseToken);
     }
+
+    @Override
+    public boolean scheduleRetry(String primaryUid, String eventId, String leaseToken) {
+        return this.outboxStore.scheduleRetry(primaryUid, eventId, leaseToken);
+    }
 }

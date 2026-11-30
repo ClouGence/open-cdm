@@ -30,4 +30,10 @@ public interface SqlAuditOutboxStore {
 
     /** Marks an event as sent only when the primary account and current lease match. */
     boolean confirmDelivery(String primaryUid, String eventId, String leaseToken);
+
+    /** Reschedules the original event only when the primary account and current lease match. */
+    boolean scheduleRetry(String primaryUid, String eventId, String leaseToken);
+
+    /** Deletes sent events older than the outbox retention period in separate batches. */
+    void deleteExpiredSent();
 }

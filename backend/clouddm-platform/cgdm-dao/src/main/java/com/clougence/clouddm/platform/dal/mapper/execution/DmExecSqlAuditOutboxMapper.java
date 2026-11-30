@@ -30,4 +30,9 @@ public interface DmExecSqlAuditOutboxMapper {
     void markSending(@Param("ids") List<Long> ids, @Param("leaseToken") String leaseToken, @Param("leaseMs") long leaseMs);
 
     int confirmDelivery(@Param("primaryUid") String primaryUid, @Param("eventId") String eventId, @Param("leaseToken") String leaseToken);
+
+    int scheduleRetry(@Param("primaryUid") String primaryUid, @Param("eventId") String eventId, @Param("leaseToken") String leaseToken,
+                      @Param("initialDelayMs") long initialDelayMs, @Param("maxDelayMs") long maxDelayMs);
+
+    int deleteExpiredSent(@Param("retentionMs") long retentionMs, @Param("limit") int limit);
 }

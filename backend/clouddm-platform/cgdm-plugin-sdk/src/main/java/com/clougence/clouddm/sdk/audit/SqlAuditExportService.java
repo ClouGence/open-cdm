@@ -28,9 +28,12 @@ public interface SqlAuditExportService extends Service {
      */
     Optional<SqlAuditExportConfig> findEnabledConfig(String primaryUid);
 
-    /** Claims up to the positive limit. A task carries the primary account whose settings apply. */
+    /** Claims up to the positive limit. A FINAL waits for any corresponding PREPARE to be sent. */
     List<SqlAuditExportTask> claimPendingTasks(int limit);
 
     /** Confirms broker acknowledgement using the current lease. Returns true only when the task is marked sent. */
     boolean confirmDelivery(String primaryUid, String eventId, String leaseToken);
+
+    /** Releases the current lease and schedules a retry of the same event with backoff. */
+    boolean scheduleRetry(String primaryUid, String eventId, String leaseToken);
 }

@@ -299,11 +299,22 @@ public class AuditServiceImpl implements AuditService, DmWorkerRegisterNotify, U
         }
         this.scheduledThreadPoolExecutor = new ScheduledThreadPoolExecutor(1, ThreadUtils.daemonThreadFactory(this.getClass().getClassLoader(), "Sql-audit-delete-%s"));
         this.scheduledThreadPoolExecutor.scheduleWithFixedDelay(this::deleteTimeoutLog, 1, 30, TimeUnit.MINUTES);
+        this.scheduledThreadPoolExecutor.scheduleWithFixedDelay(this::cleanupSentOutbox, 1, 30, TimeUnit.MINUTES);
     }
 
     @Override
     public void stop() {
+        if (this.scheduledThreadPoolExecutor != null) {
+            this.scheduledThreadPoolExecutor.shutdownNow();
+        }
+    }
 
+    private void cleanupSentOutbox() {
+        try {
+            this.sqlAuditOutboxStore.deleteExpiredSent();
+        } catch (RuntimeException e) {
+            logger.error("Failed to clean expired sent SQL audit outbox events.", e);
+        }
     }
 
     private void deleteTimeoutLog() {
