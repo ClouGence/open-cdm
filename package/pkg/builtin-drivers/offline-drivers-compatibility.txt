@@ -1,0 +1,18 @@
+# Offline driver compatibility aliases.
+#
+# Format, one entry per line:
+#   <driverFamily>/<version>|<legacy maven coordinate>|<current maven coordinate>
+#
+# Offline packages are shared by multiple released product versions, while files.idx entries
+# are keyed by the exact maven coordinate declared in that release's drivers.xml. When a
+# coordinate is corrected in a later release, older releases still look up the old coordinate
+# id. Entries here copy the current resource's index lines to the legacy coordinate id, so
+# replacing only drivers.tar.gz can also repair offline loading for those older releases.
+#
+# Every entry must carry comments identifying the affected releases and the reason. Remove an
+# entry only when those releases no longer need support.
+#
+# v4.7.0 and v4.8.0 declare com.microsoft.sqlserver:mssql-jdbc:12.10.2, but Maven Central
+# publishes that driver only with the .jre8 classifier. Their loaders therefore look up the
+# legacy coordinate id while the resolvable artifact is indexed under the .jre8 coordinate id.
+SQL Server JDBC Driver/12.10.2|com.microsoft.sqlserver:mssql-jdbc:12.10.2|com.microsoft.sqlserver:mssql-jdbc:12.10.2.jre8
