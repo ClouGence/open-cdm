@@ -10,7 +10,7 @@
     </driver>
     <driver driverFamily="SQL Server JDBC Driver" version="12.10.2">
         <driverName>com.clougence.clouddm.ds.sqlserver.execute.dsfactory.JdbcSqlServerDsFactory</driverName>
-        <resource type="maven">com.microsoft.sqlserver:mssql-jdbc:12.10.2</resource>
+        <resource type="maven">com.microsoft.sqlserver:mssql-jdbc:12.10.2.jre8</resource>
     </driver>
     <driver driverFamily="SQL Server JDBC Driver" version="12.8.2">
         <driverName>com.clougence.clouddm.ds.sqlserver.execute.dsfactory.JdbcSqlServerDsFactory</driverName>
