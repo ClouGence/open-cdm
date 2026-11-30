@@ -15,21 +15,24 @@
  */
 package com.clougence.clouddm.console.web.component.dsconfig.impl;
 
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertTrue;
-
-import java.io.File;
-import java.nio.file.Files;
-import java.util.ArrayList;
-import java.util.List;
-
+import com.clougence.drivers.DriverFile;
+import com.clougence.drivers.DriverVersion;
+import com.clougence.drivers.def.ResDef;
 import org.junit.Rule;
 import org.junit.Test;
 import org.junit.rules.TemporaryFolder;
 
-import com.clougence.drivers.DriverFile;
-import com.clougence.drivers.DriverVersion;
-import com.clougence.drivers.def.ResDef;
+import java.io.File;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.jar.JarEntry;
+import java.util.jar.JarOutputStream;
+
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertTrue;
 
 public class DmDriverDownloadTaskTest {
 
@@ -55,6 +58,41 @@ public class DmDriverDownloadTaskTest {
         assertEquals(2, transferFiles.size());
         assertTrue(transferFiles.stream().anyMatch(file -> driverJar.getName().equals(file.getRelativePath())));
         assertTrue(transferFiles.stream().anyMatch(file -> "files.idx".equals(file.getRelativePath()) && file.isPrepared()));
+    }
+
+    @Test
+    public void syncFileToWorkers_shouldRejectCorruptedArchive() throws Exception {
+        File versionDir = this.temporaryFolder.newFolder("Kafka", "4.1.2");
+        File driverJar = new File(versionDir, "kafka-clients-4.1.2.jar");
+        Files.writeString(driverJar.toPath(), "not a jar", StandardCharsets.UTF_8);
+
+        DriverFile driverFile = new DriverFile();
+        driverFile.setAbsolutePath(driverJar.getAbsolutePath());
+        driverFile.setRelativePath(driverJar.getName());
+        driverFile.setPrepared(true);
+
+        DmDriverDownloadTask task = new DmDriverDownloadTask("uid", 1L, "Kafka", "4.1.2", null, null);
+        try {
+            task.syncFileToWorkers(new ArrayList<>(), driverFile, 1, 1);
+            throw new AssertionError("Expected corrupted archive rejection");
+        } catch (IllegalStateException e) {
+            assertTrue(e.getMessage().startsWith("corrupted driver archive: "));
+        }
+    }
+
+    @Test
+    public void syncFileToWorkers_shouldAcceptValidArchive() throws Exception {
+        File versionDir = this.temporaryFolder.newFolder("Kafka", "4.1.2");
+        File driverJar = new File(versionDir, "kafka-clients-4.1.2.jar");
+        writeJar(driverJar);
+
+        DriverFile driverFile = new DriverFile();
+        driverFile.setAbsolutePath(driverJar.getAbsolutePath());
+        driverFile.setRelativePath(driverJar.getName());
+        driverFile.setPrepared(true);
+
+        DmDriverDownloadTask task = new DmDriverDownloadTask("uid", 1L, "Kafka", "4.1.2", null, null);
+        task.syncFileToWorkers(new ArrayList<>(), driverFile, 1, 1);
     }
 
     private static class TestDriverVersion implements DriverVersion {
@@ -107,6 +145,14 @@ public class DmDriverDownloadTaskTest {
 
         @Override
         public void deleteFiles() {
+        }
+    }
+
+    private static void writeJar(File jarFile) throws IOException {
+        try (JarOutputStream output = new JarOutputStream(Files.newOutputStream(jarFile.toPath()))) {
+            output.putNextEntry(new JarEntry("META-INF/Manifest"));
+            output.write("Manifest-Version: 1.0".getBytes(StandardCharsets.UTF_8));
+            output.closeEntry();
         }
     }
 }
