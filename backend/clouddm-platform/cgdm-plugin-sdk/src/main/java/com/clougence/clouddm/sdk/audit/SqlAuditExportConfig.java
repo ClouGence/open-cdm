@@ -29,4 +29,10 @@ public final class SqlAuditExportConfig {
     private final String saslMechanism;
     private final String username;
     private final String password;
+    /** PEM-encoded X.509 trust certificates, or null to use the JVM default trust store. */
+    private final String trustCertificatesPem;
+
+    public SqlAuditExportConfig(String addr, String topic, String securityProtocol, String saslMechanism, String username, String password){
+        this(addr, topic, securityProtocol, saslMechanism, username, password, null);
+    }
 }

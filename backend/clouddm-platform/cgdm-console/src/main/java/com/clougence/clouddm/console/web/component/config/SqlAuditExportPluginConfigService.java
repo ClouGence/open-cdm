@@ -40,7 +40,7 @@ import lombok.RequiredArgsConstructor;
 public class SqlAuditExportPluginConfigService implements PluginConfigService<SqlAuditExportConfig>, RdpNotifyService {
 
     private static final List<String> KAFKA_CONFIG_NAMES = List
-        .of(Fields.sqlAuditKafkaEnabled, Fields.sqlAuditKafkaAddr, Fields.sqlAuditKafkaTopic, Fields.sqlAuditKafkaSecurityProtocol, Fields.sqlAuditKafkaSaslMechanism, Fields.sqlAuditKafkaUsername, Fields.sqlAuditKafkaPassword);
+        .of(Fields.sqlAuditKafkaEnabled, Fields.sqlAuditKafkaAddr, Fields.sqlAuditKafkaTopic, Fields.sqlAuditKafkaSecurityProtocol, Fields.sqlAuditKafkaSaslMechanism, Fields.sqlAuditKafkaUsername, Fields.sqlAuditKafkaPassword, Fields.sqlAuditKafkaTrustStoreMode, Fields.sqlAuditKafkaTrustCertificatesPem);
     private static final Set<String>  SASL_MECHANISMS    = Set.of("PLAIN", "SCRAM-SHA-256", "SCRAM-SHA-512");
 
     private final AuthDal             authDal;
