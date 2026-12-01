@@ -19,7 +19,7 @@ import java.util.List;
 
 import com.clougence.clouddm.init.component.flyway.AbstractUpgradeJavaMigration;
 
-public class V202611250001__dm_openapi_auth extends AbstractUpgradeJavaMigration {
+public class V202611260001__dm_openapi extends AbstractUpgradeJavaMigration {
 
     @Override
     public List<String> collectScript() {
@@ -31,6 +31,19 @@ public class V202611250001__dm_openapi_auth extends AbstractUpgradeJavaMigration
                     expire_time_ms BIGINT    NOT NULL,
                     PRIMARY KEY (access_key_id, nonce_hash),
                     KEY idx_openapi_nonce_expire_time (expire_time_ms)
+                ) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4
+                """, """
+                CREATE TABLE IF NOT EXISTS dm_openapi_idempotency
+                (
+                    caller_uid      VARCHAR(127) COLLATE utf8mb4_bin NOT NULL,
+                    operation_path  VARCHAR(255) COLLATE utf8mb4_bin NOT NULL,
+                    idempotency_key VARCHAR(128) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+                    request_hash    CHAR(64) CHARACTER SET ascii COLLATE ascii_bin,
+                    http_status     SMALLINT UNSIGNED,
+                    response_body   MEDIUMTEXT,
+                    expire_time_ms  BIGINT,
+                    PRIMARY KEY (caller_uid, operation_path, idempotency_key),
+                    KEY idx_openapi_idempotency_expire_time (expire_time_ms)
                 ) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4
                 """);
     }
