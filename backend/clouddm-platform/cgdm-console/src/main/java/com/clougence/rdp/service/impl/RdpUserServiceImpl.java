@@ -18,6 +18,7 @@ package com.clougence.rdp.service.impl;
 import java.util.*;
 import java.util.stream.Collectors;
 
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -45,6 +46,7 @@ import com.clougence.clouddm.console.web.model.vo.PwdPolicyVO;
 import com.clougence.clouddm.console.web.model.vo.RdpUserAkSkVO;
 import com.clougence.clouddm.console.web.service.auth.RdpRoleService;
 import com.clougence.clouddm.console.web.service.auth.RdpUserService;
+import com.clougence.clouddm.console.web.service.auth.ResourceTransferService;
 import com.clougence.clouddm.console.web.service.login.LoginMFAService;
 import com.clougence.clouddm.console.web.util.RdpAuthUtils;
 import com.clougence.clouddm.console.web.util.RdpConvertUtils;
@@ -76,25 +78,28 @@ import lombok.extern.slf4j.Slf4j;
 @Service
 public class RdpUserServiceImpl implements RdpUserService, DmUserService {
     @Resource
-    private AuthDal                authDal;
+    private ObjectProvider<ResourceTransferService> resourceTransferProvider;
+
     @Resource
-    private RdpRoleService         rdpRoleService;
+    private AuthDal                                 authDal;
     @Resource
-    private RdpVerifyService       rdpVerifyService;
+    private RdpRoleService                          rdpRoleService;
     @Resource
-    private NamingDao              namingDao;
+    private RdpVerifyService                        rdpVerifyService;
     @Resource
-    private SystemDal              systemDal;
+    private NamingDao                               namingDao;
     @Resource
-    private UserConfigService      userConfigService;
+    private SystemDal                               systemDal;
     @Resource
-    private DmAuthLabelService     authLabelService;
+    private UserConfigService                       userConfigService;
     @Resource
-    private List<RdpNotifyService> notifyServices;
+    private DmAuthLabelService                      authLabelService;
     @Resource
-    private LoginMFAService        loginMFAService;
+    private List<RdpNotifyService>                  notifyServices;
     @Resource
-    private SessionService         sessionService;
+    private LoginMFAService                         loginMFAService;
+    @Resource
+    private SessionService                          sessionService;
 
     @Override
     public List<AuthInfo> allAuthLabelByUser(String puid, String uid) {
@@ -928,6 +933,7 @@ public class RdpUserServiceImpl implements RdpUserService, DmUserService {
         if (userDO == null) {
             throw new ErrorMessageException(DmI18nUtils.getMessage(I18nRdpMsgKeys.USER_NOT_EXIST_ERROR.name()));
         }
+        this.resourceTransferProvider.getObject().checkBeforeDeletion(puid, targetUid);
         rdpVerifyService.dropUserVerify(userDO.getUid());
         authDal.userMapper().deleteById(userDO.getId());
         authDal.resMapper().deleteByUser(userDO.getUid());

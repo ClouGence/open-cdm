@@ -89,6 +89,9 @@
                   <Button v-if="myAuth.includes('RDP_USER_MANAGE')" type="text" size="small" @click="handleShowModifyAccount(row)">
                     {{ $t('xiu-gai') }}
                   </Button>
+                  <Button v-if="myAuth.includes('RDP_USER_MANAGE')" type="text" size="small" @click="openResourceTransfer(row)">
+                    {{ $t('yi-jiao-zi-yuan') }}
+                  </Button>
                   <Button v-if="myAuth.includes('RDP_USER_MANAGE')" type="text" size="small" @click="handleShowDeleteConfirm(row)">
                     {{ $t('shan-chu') }}
                   </Button>
@@ -111,6 +114,8 @@
         />
       </div>
     </div>
+    <ResourceTransferDialog v-if="transferSource" :source="transferSource" :initial-items="transferInitialItems" @close="closeResourceTransfer" />
+
     <CCModal v-model="accountFormVisible" :mask-closable="false" :width="680" :title="accountFormTitle" @on-cancel="handleCloseModal">
       <Form
         ref="newAccountFormRef"
@@ -249,6 +254,8 @@
 </template>
 
 <script>
+import ResourceTransferDialog from './ResourceTransferDialog.vue';
+
 import appLogger from '@/utils/logger';
 import { mapState, mapGetters } from 'vuex';
 import { generateData } from '@/utils';
@@ -285,6 +292,7 @@ const EMPTY_SUB_ACCOUNT = {
 
 // Data and methodology are related to database management privileges.
 export default {
+  components: { ResourceTransferDialog },
   name: 'SubAccount',
   mixins: [copyMixin, encryptMixin],
   computed: {
@@ -361,11 +369,14 @@ export default {
           title: this.$t('cao-zuo'),
           slot: 'action',
           fixed: 'right',
-          width: 190
+          width: 260
         }
       ],
       subAccountListLoading: false,
       accountFormVisible: false,
+      transferSource: null,
+      transferInitialItems: null,
+      checkingDeletion: false,
       accountFormMode: 'create',
       showManageRoleModal: false,
       resetMfaLoading: false,
@@ -577,7 +588,36 @@ export default {
     goBatchAuthorizationPage() {
       this.$router.push({ name: 'Management_Accounts_Batch_Authorization' });
     },
-    handleShowDeleteConfirm(subAccount) {
+    openResourceTransfer(source, initialItems = null) {
+      this.transferInitialItems = initialItems;
+      this.transferSource = source;
+    },
+    closeResourceTransfer() {
+      this.transferSource = null;
+      this.transferInitialItems = null;
+    },
+    async handleShowDeleteConfirm(subAccount) {
+      if (this.checkingDeletion) return;
+      this.checkingDeletion = true;
+      try {
+        const res = await this.$services.rdpUserManagerListTransferResources({ data: { sourceUid: subAccount.uid } });
+        if (!res.success) return;
+        if (res.data.length) {
+          this.$Modal.confirm({
+            title: this.$t('resource-transfer-delete-blocked'),
+            content: this.$t('resource-transfer-delete-remaining', [res.data.length]),
+            okText: this.$t('resource-transfer-go'),
+            cancelText: this.$t('qu-xiao'),
+            onOk: () => this.openResourceTransfer(subAccount, res.data)
+          });
+          return;
+        }
+        this.confirmDeleteSubAccount(subAccount);
+      } finally {
+        this.checkingDeletion = false;
+      }
+    },
+    confirmDeleteSubAccount(subAccount) {
       this.$Modal.confirm({
         title: this.$t('que-ding-shan-chu-gai-zi-zhang-hao-ma'),
         okText: this.$t('que-ding'),

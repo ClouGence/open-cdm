@@ -42,6 +42,7 @@ import com.clougence.clouddm.console.web.service.login.LoginMFAService;
 import com.clougence.clouddm.console.web.model.lo.UpdateUserRoleLO;
 import com.clougence.clouddm.console.web.model.vo.ListUserVO;
 import com.clougence.clouddm.console.web.service.auth.RdpUserService;
+import com.clougence.clouddm.console.web.service.auth.ResourceTransferService;
 import com.clougence.clouddm.console.web.util.Sm2Utils;
 import com.clougence.clouddm.platform.dal.access.AuthDal;
 import com.clougence.clouddm.platform.dal.model.ResourceType;
@@ -70,17 +71,19 @@ import lombok.extern.slf4j.Slf4j;
 public class RdpUserManagerController {
 
     @Resource
-    private AuthDal             authDal;
+    private AuthDal                 authDal;
     @Resource
-    private RdpUserService      rdpUserService;
+    private RdpUserService          rdpUserService;
     @Resource
-    private DmAuthServiceForBiz rdpAuthServiceForBiz;
+    private DmAuthServiceForBiz     rdpAuthServiceForBiz;
     @Resource
-    private ConsoleConfig       consoleConfig;
+    private ConsoleConfig           consoleConfig;
     @Resource
-    private LoginMFAService     loginMFAService;
+    private LoginMFAService         loginMFAService;
     @Resource
-    private RdpOpAuditService   rdpOpAuditService;
+    private RdpOpAuditService       rdpOpAuditService;
+    @Resource
+    private ResourceTransferService resourceTransferService;
 
     @RequestAuth(level = HIGH, value = RDP_USER_MANAGE)
     @RequestMapping(value = "/resetPasswd", method = { RequestMethod.POST })
@@ -273,6 +276,28 @@ public class RdpUserManagerController {
         rdpOpAuditService.logAndAddOperationAudit(puid, uid, request.getRequestURI(), request.getRemoteAddr(), fo
             .getTargetUid(), "", SecurityLevel.HIGH, AuditType.RESET_INVALID_MFA, ResourceType.ACCOUNT);
         return ResWebDataUtils.buildSuccess();
+    }
+
+    @RequestAuth(level = HIGH, value = RDP_USER_MANAGE)
+    @RequestMapping(value = "/listTransferResources", method = RequestMethod.POST)
+    public ResWebData<?> listTransferResources(@Valid @RequestBody ResourceTransferSourceFO fo, HttpServletRequest request) {
+        String puid = (String) request.getAttribute(RdpUserService.PUID);
+        String uid = (String) request.getAttribute(RdpUserService.UID);
+        checkOperateUserAuth(uid, fo.sourceUid());
+        return ResWebDataUtils.buildSuccess(resourceTransferService.list(puid, fo.sourceUid()));
+    }
+
+    @RequestAuth(level = HIGH, value = RDP_USER_MANAGE)
+    @RequestMapping(value = "/transferResources", method = RequestMethod.POST)
+    public ResWebData<?> transferResources(@Valid @RequestBody ResourceTransferFO fo, HttpServletRequest request) {
+        String puid = (String) request.getAttribute(RdpUserService.PUID);
+        String uid = (String) request.getAttribute(RdpUserService.UID);
+        checkOperateUserAuth(uid, fo.sourceUid());
+        checkOperateUserAuth(uid, fo.targetUid());
+        var transferred = resourceTransferService.transfer(puid, fo);
+        this.rdpOpAuditService.logAndAddOperationAudit(puid, uid, request.getRequestURI(), request.getRemoteAddr(), fo
+            .sourceUid(), fo, SecurityLevel.HIGH, AuditType.UPDATE_SUB_ACCOUNT, ResourceType.ACCOUNT, DmI18nUtils.getMessage(I18nRdpMsgKeys.RESOURCE_TRANSFER_TITLE.name()));
+        return ResWebDataUtils.buildSuccess(transferred);
     }
 
     private void checkOperateUserAuth(String operateUid, String uid) {
