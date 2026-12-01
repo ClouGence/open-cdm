@@ -382,8 +382,9 @@ export const PREFERENCE_TABS = [
           {
             key: 'sqlAuditKafkaSecurityProtocol',
             labelKey: 'preference-kafka-security-protocol',
-            widget: 'text',
-            defaultValue: 'PLAINTEXT'
+            widget: 'select',
+            defaultValue: 'PLAINTEXT',
+            options: ['PLAINTEXT', 'SSL', 'SASL_PLAINTEXT', 'SASL_SSL'].map((value) => ({ value }))
           },
           {
             key: 'sqlAuditKafkaSaslMechanism',

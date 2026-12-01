@@ -36,12 +36,54 @@
                 <PreferenceSettingField
                   :field="field"
                   :model-value="activeState.draftValues[field.key]"
-                  :disabled="isFieldDisabled(field)"
+                  :disabled="activeState.saving || isFieldDisabled(field)"
                   :secret-configured="activeState.configMeta[field.key]?.secretConfigured"
                   @update:model-value="setDraftValue(field.key, $event)"
                 />
                 <p v-if="field.helpKey" class="preference-field-help">{{ $t(field.helpKey) }}</p>
               </FormItem>
+
+              <template v-if="section.name === 'kafka' && showKafkaTrustStore">
+                <FormItem :label="$t('preference-kafka-trust-store-file')">
+                  <div class="preference-trust-store-actions">
+                    <span role="status">{{ $t(kafkaTrustStoreStatusKey) }}</span>
+                    <Upload
+                      action="#"
+                      accept=".p12,.pfx"
+                      :show-upload-list="false"
+                      :before-upload="selectKafkaTrustStore"
+                      :disabled="kafkaTrustStoreDisabled"
+                    >
+                      <Button :disabled="kafkaTrustStoreDisabled">
+                        {{ $t(kafkaTrustStoreConfigured ? 'preference-kafka-trust-store-replace' : 'xuan-ze-wen-jian') }}
+                      </Button>
+                    </Upload>
+                    <Button v-if="kafkaTrustStoreFile" type="text" :disabled="kafkaTrustStoreDisabled" @click="clearKafkaTrustStoreDraft">
+                      {{ $t('preference-kafka-trust-store-cancel-selection') }}
+                    </Button>
+                    <Button
+                      v-else-if="kafkaTrustStoreConfigured"
+                      type="text"
+                      :disabled="kafkaTrustStoreDisabled"
+                      @click="kafkaTrustStoreRemoved = !kafkaTrustStoreRemoved"
+                    >
+                      {{ $t(kafkaTrustStoreRemoved ? 'preference-kafka-trust-store-undo-removal' : 'preference-kafka-trust-store-remove') }}
+                    </Button>
+                  </div>
+                  <p class="preference-field-help">{{ $t('preference-kafka-trust-store-file-help') }}</p>
+                </FormItem>
+                <FormItem :label="$t('preference-kafka-trust-store-password')" label-for="sqlAuditKafkaTrustStorePassword">
+                  <Input
+                    id="sqlAuditKafkaTrustStorePassword"
+                    v-model="kafkaTrustStorePassword"
+                    type="password"
+                    autocomplete="new-password"
+                    aria-describedby="sqlAuditKafkaTrustStorePasswordHint"
+                    :disabled="kafkaTrustStoreDisabled || !kafkaTrustStoreFile"
+                  />
+                  <p id="sqlAuditKafkaTrustStorePasswordHint" class="preference-field-help">{{ $t('preference-kafka-trust-store-password-help') }}</p>
+                </FormItem>
+              </template>
             </div>
           </section>
         </Form>
@@ -68,6 +110,11 @@ import { mapState } from 'vuex';
 import AppPageTabs from '@/components/layout/AppPageTabs';
 import PreferenceSettingField from '@/views/system/PreferenceSettingField';
 import { getPreferenceTab, getPreferenceTabFields, PREFERENCE_TABS } from '@/views/system/preferenceConfig';
+
+const SQL_AUDIT_TAB = 'sql-audit';
+const KAFKA_TLS_PROTOCOLS = ['SSL', 'SASL_SSL'];
+const KAFKA_TRUST_STORE_MODE_KEY = 'sqlAuditKafkaTrustStoreMode';
+const KAFKA_TRUST_CERTIFICATES_KEY = 'sqlAuditKafkaTrustCertificatesPem';
 
 function createTabStates() {
   const states = {};
@@ -101,7 +148,10 @@ export default {
   data() {
     return {
       activeTab: normalizeTabName(this.$route.query.tab),
-      tabStates: createTabStates()
+      tabStates: createTabStates(),
+      kafkaTrustStoreFile: null,
+      kafkaTrustStorePassword: '',
+      kafkaTrustStoreRemoved: false
     };
   },
   computed: {
@@ -123,10 +173,29 @@ export default {
       return this.tabStates[this.activeTab];
     },
     activeDirty() {
-      return this.getDirtyKeys(this.activeTab).length > 0;
+      const trustStoreChanged = this.showKafkaTrustStore && (this.kafkaTrustStoreFile || this.kafkaTrustStoreRemoved);
+      return this.getDirtyKeys(this.activeTab).length > 0 || Boolean(trustStoreChanged);
     },
     canEdit() {
       return this.myAuth.includes('RDP_PRI_USER_KV_CONF_W');
+    },
+    showKafkaTrustStore() {
+      return this.activeTab === SQL_AUDIT_TAB && KAFKA_TLS_PROTOCOLS.includes(this.activeState.draftValues.sqlAuditKafkaSecurityProtocol);
+    },
+    kafkaTrustStoreConfigured() {
+      return this.activeState.configMeta[KAFKA_TRUST_CERTIFICATES_KEY]?.secretConfigured === true;
+    },
+    kafkaTrustStoreStatusKey() {
+      if (this.kafkaTrustStoreFile) {
+        return 'preference-kafka-trust-store-file-selected';
+      }
+      if (this.kafkaTrustStoreRemoved) {
+        return 'preference-kafka-trust-store-pending-removal';
+      }
+      return this.kafkaTrustStoreConfigured ? 'zheng-shu-yi-pei-zhi' : 'zheng-shu-wei-pei-zhi';
+    },
+    kafkaTrustStoreDisabled() {
+      return !this.canEdit || this.activeState.saving || this.activeState.configMeta.sqlAuditKafkaEnabled?.pluginAvailable !== true;
     },
     formRules() {
       const rules = {};
@@ -317,11 +386,13 @@ export default {
 
       state.loading = true;
       const fields = getPreferenceTabFields(tabName);
+      const configNames = fields.map((field) => field.key);
+      if (tabName === SQL_AUDIT_TAB) {
+        configNames.push(KAFKA_TRUST_CERTIFICATES_KEY);
+      }
       try {
         const res = await this.$services.rdpUserConfigGetUserSpecifiedConfs({
-          data: {
-            configNames: fields.map((field) => field.key)
-          }
+          data: { configNames }
         });
         if (!res.success) {
           return;
@@ -339,6 +410,11 @@ export default {
           };
           values[field.key] = this.parseConfigValue(field, config);
         });
+        if (tabName === SQL_AUDIT_TAB) {
+          configMeta[KAFKA_TRUST_CERTIFICATES_KEY] = {
+            secretConfigured: configMap[KAFKA_TRUST_CERTIFICATES_KEY]?.secretConfigured === true
+          };
+        }
 
         state.configMeta = configMeta;
         state.originalValues = { ...values };
@@ -353,10 +429,25 @@ export default {
     },
     setDraftValue(configKey, value) {
       this.activeState.draftValues[configKey] = value;
+      if (configKey === 'sqlAuditKafkaSecurityProtocol' && !this.showKafkaTrustStore) {
+        this.clearKafkaTrustStoreDraft();
+      }
     },
     isFieldDisabled(field, state = this.activeState) {
       const config = state.configMeta[field.key];
       return !this.canEdit || Boolean(config?.readOnly) || (field.requiresPlugin === true && config?.pluginAvailable !== true);
+    },
+    selectKafkaTrustStore(file) {
+      if (this.showKafkaTrustStore && !this.kafkaTrustStoreDisabled) {
+        this.clearKafkaTrustStoreDraft();
+        this.kafkaTrustStoreFile = file;
+      }
+      return false;
+    },
+    clearKafkaTrustStoreDraft() {
+      this.kafkaTrustStoreFile = null;
+      this.kafkaTrustStorePassword = '';
+      this.kafkaTrustStoreRemoved = false;
     },
     getPluginStatusKey(config) {
       if (config?.pluginAvailable === false) {
@@ -371,6 +462,9 @@ export default {
       const state = this.tabStates[tabName];
       state.draftValues = { ...state.originalValues };
       state.revision += 1;
+      if (tabName === SQL_AUDIT_TAB) {
+        this.clearKafkaTrustStoreDraft();
+      }
     },
     resetActiveDraft() {
       this.resetTabDraft(this.activeTab);
@@ -378,47 +472,62 @@ export default {
         this.$refs.preferenceForm?.clearValidate?.();
       });
     },
+    saveTabConfig(config) {
+      if (this.activeTab !== SQL_AUDIT_TAB) {
+        return this.$services.rdpUserConfigUpsertUserConfigs({ data: config });
+      }
+
+      const data = new FormData();
+      if (this.showKafkaTrustStore && this.kafkaTrustStoreFile) {
+        config.updateConfigs[KAFKA_TRUST_STORE_MODE_KEY] = 'PKCS12';
+        data.append('trustStoreFile', this.kafkaTrustStoreFile);
+        data.append('trustStorePassword', this.kafkaTrustStorePassword);
+      } else if (this.showKafkaTrustStore && this.kafkaTrustStoreRemoved) {
+        config.updateConfigs[KAFKA_TRUST_STORE_MODE_KEY] = 'JVM_DEFAULT';
+      }
+      data.append('config', new Blob([JSON.stringify(config)], { type: 'application/json' }));
+      return this.$services.rdpUserConfigUpsertSqlAuditExportConfig({ data, headers: { 'Content-Type': 'multipart/form-data' } });
+    },
     async saveActiveTab() {
-      if (!this.canEdit || !this.activeDirty) {
-        return;
-      }
-
-      const valid = await this.$refs.preferenceForm.validate();
-      if (!valid) {
-        return;
-      }
-
-      const updateConfigs = {};
-      const needCreateConfigs = {};
+      const tabName = this.activeTab;
       const state = this.activeState;
-      const dirtyKeys = new Set(this.getDirtyKeys(this.activeTab));
-      this.activeFields.forEach((field) => {
-        if (!dirtyKeys.has(field.key)) {
-          return;
-        }
-
-        const value = this.serializeFieldValue(field, state.draftValues[field.key]);
-        const config = state.configMeta[field.key];
-        if (config?.needCreated) {
-          needCreateConfigs[field.key] = value;
-        } else {
-          updateConfigs[field.key] = value;
-        }
-      });
+      if (!this.canEdit || !this.activeDirty || state.loading || state.saving) {
+        return;
+      }
 
       state.saving = true;
       try {
-        const res = await this.$services.rdpUserConfigUpsertUserConfigs({
-          data: {
-            updateConfigs,
-            needCreateConfigs
+        const valid = await this.$refs.preferenceForm.validate();
+        if (!valid || tabName !== this.activeTab) {
+          return;
+        }
+
+        const updateConfigs = {};
+        const needCreateConfigs = {};
+        const dirtyKeys = new Set(this.getDirtyKeys(tabName));
+        this.activeFields.forEach((field) => {
+          if (!dirtyKeys.has(field.key)) {
+            return;
+          }
+
+          const value = this.serializeFieldValue(field, state.draftValues[field.key]);
+          const config = state.configMeta[field.key];
+          if (config?.needCreated) {
+            needCreateConfigs[field.key] = value;
+          } else {
+            updateConfigs[field.key] = value;
           }
         });
+
+        const res = await this.saveTabConfig({ updateConfigs, needCreateConfigs });
         if (!res.success) {
           return;
         }
+        if (tabName === SQL_AUDIT_TAB) {
+          this.clearKafkaTrustStoreDraft();
+        }
         this.$Message.success(this.$t('preference-save-success'));
-        await this.loadTab(this.activeTab, true);
+        await this.loadTab(tabName, true);
         await this.$store.dispatch('getDmGlobalConfig');
       } finally {
         state.saving = false;
@@ -524,6 +633,14 @@ export default {
   color: var(--text-tertiary);
   font-size: 12px;
   line-height: 1.5;
+}
+
+.preference-trust-store-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  color: var(--text-secondary);
 }
 
 .preference-load-empty {
