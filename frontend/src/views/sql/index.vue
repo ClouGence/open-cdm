@@ -499,6 +499,7 @@ export default {
       const tabs = this.tabs.filter((tab) => tab.dsId === dsId);
       const editor = this.$refs['struct-view'] || this.$refs['data-view'];
       if (
+        action !== 'open' &&
         this.currentTab.dsId === dsId &&
         this.currentTab.type !== TAB_TYPE.QUERY &&
         (this.loading || editor?.executeSQLLoading || editor?.createSQLLoading || editor?.initEditorLoading)
@@ -1403,6 +1404,12 @@ export default {
               }
               if (tab.type === TAB_TYPE.STRUCT) {
                 this.resetStoredStructEditorState(tab);
+              }
+              if (tab.type === TAB_TYPE.DATA) {
+                tab.isEditing = false;
+                tab.addRows = [];
+                tab.deleteRows = [];
+                tab.updateCellList = [];
               }
               if (!tab.dsId && tab.node) {
                 tab.dsId = tab.node.INSTANCE.id;
