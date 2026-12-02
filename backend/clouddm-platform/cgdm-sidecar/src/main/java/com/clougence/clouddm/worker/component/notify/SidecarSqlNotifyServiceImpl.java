@@ -100,13 +100,13 @@ public class SidecarSqlNotifyServiceImpl implements SidecarSqlNotifyService, Uni
     }
 
     @Override
-    public void finishForQuery(QueryRequest query, Result result, boolean waitConfirm) {
+    public void finishForQuery(QueryRequest query, Result result, boolean waitConfirm, Long queryCount) {
         SqlStatus successStatus = waitConfirm ? SqlStatus.WAIT_CONFIRM : SqlStatus.SUCCESS;
         switch (result.getResultType()) {
             case Phase: {
                 if (result instanceof ResultPhase) {
                     if (((ResultPhase) result).getPhaseType() == ResultPhaseType.After) {
-                        this.cacheQueryResult(query, result, successStatus, 0);
+                        this.cacheQueryResult(query, result, successStatus, 0, queryCount);
                     }
                 }
                 break;
@@ -118,28 +118,29 @@ public class SidecarSqlNotifyServiceImpl implements SidecarSqlNotifyService, Uni
                     return;
                 }
                 if (resultMessage.getLevel() == MessageLevel.Error) {
-                    cacheQueryResult(query, result, SqlStatus.FAILURE, 0);
+                    cacheQueryResult(query, result, SqlStatus.FAILURE, 0, null);
                 } else if (resultMessage.getLevel() == MessageLevel.Info) {
-                    cacheQueryResult(query, result, successStatus, 0);
+                    cacheQueryResult(query, result, successStatus, 0, null);
                 }
                 break;
             }
             case ResultCount: {
                 ResultCount resultCount = (ResultCount) result;
                 // create table .... count = -1
-                cacheQueryResult(query, result, successStatus, Math.max(0, resultCount.getUpdateCount()));
+                cacheQueryResult(query, result, successStatus, Math.max(0, resultCount.getUpdateCount()), null);
                 break;
             }
         }
     }
 
-    private void cacheQueryResult(QueryRequest query, Result result, SqlStatus sqlStatus, long affectLine) {
+    private void cacheQueryResult(QueryRequest query, Result result, SqlStatus sqlStatus, long affectLine, Long queryCount) {
         SqlExecNotifyDTO dto = new SqlExecNotifyDTO();
         dto.setSessionId(result.getSessionId());
         dto.setQueryId(query.getQueryId());
         dto.setMessage(result.getMessage());
         dto.setStatus(sqlStatus);
         dto.setAffectLine(affectLine);
+        dto.setQueryCount(queryCount);
         dto.setTime(new Date());
         dto.setType(Type.SQL_END);
         this.cache(dto);

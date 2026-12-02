@@ -71,7 +71,7 @@ abstract class AbstractResultBuild<T extends Result> implements ResultBuild, Sup
     public void finishRecord(boolean success) {
         if (this.offered.compareAndSet(false, true)) {
             get().setSuccess(success);
-            this.listeners.doListeners(this.query, this.result);
+            this.publishFinishedResult();
         }
     }
 
@@ -85,7 +85,11 @@ abstract class AbstractResultBuild<T extends Result> implements ResultBuild, Sup
                 log.error(ExceptionUtils.getRootCauseMessage(e), e);
             }
 
-            this.listeners.doListeners(this.query, this.result);
+            this.publishFinishedResult();
         }
+    }
+
+    protected void publishFinishedResult() {
+        this.listeners.doListeners(this.query, this.result);
     }
 }

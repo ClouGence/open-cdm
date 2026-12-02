@@ -22,7 +22,7 @@ public interface SidecarSqlNotifyService {
 
     void beginForQuery(QueryRequest query, String sessionId);
 
-    void finishForQuery(QueryRequest query, Result result, boolean waitConfirm);
+    void finishForQuery(QueryRequest query, Result result, boolean waitConfirm, Long queryCount);
 
     void startTransaction(String sessionId);
 

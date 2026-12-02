@@ -101,7 +101,7 @@ public class SessionAgent implements Session {
             case Phase: {
                 if (!(res instanceof ResultPhaseOfBatch)) {
                     if (((ResultPhase) res).getPhaseType() == ResultPhaseType.After) {
-                        this.notifyService.finishForQuery(query, res, !this.session.isAutoCommit());
+                        this.notifyService.finishForQuery(query, res, !this.session.isAutoCommit(), this.resultBuilder.getQueryCount());
                     }
                 }
                 break;
@@ -113,14 +113,14 @@ public class SessionAgent implements Session {
                     return;
                 }
                 if (resultMessage.getLevel() == MessageLevel.Error) {
-                    this.notifyService.finishForQuery(query, res, !this.session.isAutoCommit());
+                    this.notifyService.finishForQuery(query, res, !this.session.isAutoCommit(), null);
                 } else if (resultMessage.getLevel() == MessageLevel.Info) {
-                    this.notifyService.finishForQuery(query, res, !this.session.isAutoCommit());
+                    this.notifyService.finishForQuery(query, res, !this.session.isAutoCommit(), null);
                 }
                 break;
             }
             case ResultCount: {
-                this.notifyService.finishForQuery(query, res, !this.session.isAutoCommit());
+                this.notifyService.finishForQuery(query, res, !this.session.isAutoCommit(), null);
                 break;
             }
         }
@@ -292,6 +292,8 @@ public class SessionAgent implements Session {
             this.running.set(false);
             return;
         }
+
+        this.resultBuilder.resetQueryCount();
 
         if (batch.isCanceled()) {
             QueryRequest needOne = batch.pollRequest();
