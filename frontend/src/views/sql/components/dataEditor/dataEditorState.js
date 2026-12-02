@@ -159,6 +159,7 @@ export function syncTabEditTracking(tab, rows = []) {
   tab.addRows = addRows;
   tab.deleteRows = deleteRows;
   tab.updateCellList = updateCellList;
+  tab.isEditing = addRows.length > 0 || deleteRows.length > 0 || updateCellList.some((map) => Object.keys(map || {}).length > 0);
 }
 
 /**
