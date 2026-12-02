@@ -56,6 +56,7 @@ public class DmExecSqlAuditDO {
     @TableField(value = "behaviors", typeHandler = BehaviorRelationListTypeHandler.class)
     private List<BehaviorRelation> behaviors;
     private long                   affectLine;
+    private Long                   queryCount;
     private SqlStatus              status;
     private Long                   dsId;
     private DataSourceType         dataSourceType;

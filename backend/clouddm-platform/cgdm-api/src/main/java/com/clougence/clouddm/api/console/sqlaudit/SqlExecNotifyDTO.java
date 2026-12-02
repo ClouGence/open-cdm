@@ -31,6 +31,7 @@ public class SqlExecNotifyDTO {
     private Type      type;
     private SqlStatus status;
     private long      affectLine;
+    private Long      queryCount;
     private String    message;
     private Date      time;
 }

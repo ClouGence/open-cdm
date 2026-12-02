@@ -51,6 +51,7 @@ public class V202611280001__sql_audit_export extends AbstractUpgradeJavaMigratio
                 """, """
                 ALTER TABLE dm_exec_sql_audit
                     ADD COLUMN execution_attempt INT UNSIGNED NOT NULL DEFAULT 1 AFTER query_id,
+                    ADD COLUMN query_count BIGINT NULL AFTER affect_line,
                     ADD INDEX idx_exec_sql_audit_worker_status (work_seq_number, status)
                 """, """
                 ALTER TABLE dm_auth_user
