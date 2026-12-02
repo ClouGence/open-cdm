@@ -151,8 +151,19 @@ public class AuditServiceImpl implements AuditService, DmWorkerRegisterNotify, U
             .distinct()
             .toList();
 
-        SqlAuditPrepareEvent event = new SqlAuditPrepareEvent(UUID.randomUUID()
-            .toString(), audit.getQueryId(), primaryUid, audit.getUid(), audit.getDsId(), audit.getDataSourceType(), audit.getRequester(), Instant.now(), sql, objects);
+        SqlAuditPrepareEvent event = new SqlAuditPrepareEvent(UUID.randomUUID().toString(),
+            audit.getQueryId(),
+            primaryUid,
+            audit.getUid(),
+            audit.getUserName(),
+            audit.getDsId(),
+            audit.getDataSourceType(),
+            audit.getDsDesc(),
+            audit.getRequester(),
+            Instant.now(),
+            sql,
+            objects,
+            false);
         this.sqlAuditOutboxStore.enqueue(event);
     }
 
@@ -263,8 +274,24 @@ public class AuditServiceImpl implements AuditService, DmWorkerRegisterNotify, U
                 durationMs = Duration.between(operateTime, endTime).toMillis();
             }
 
-            SqlAuditFinalEvent event = new SqlAuditFinalEvent(UUID.randomUUID()
-                .toString(), audit.getQueryId(), primaryUid.get(), audit.getExecutionAttempt(), status, audit.getAffectLine(), operateTime, endTime, finalizedAt, durationMs);
+            SqlAuditFinalEvent event = new SqlAuditFinalEvent(UUID.randomUUID().toString(),
+                audit.getQueryId(),
+                primaryUid.get(),
+                audit.getUid(),
+                audit.getUserName(),
+                audit.getDsId(),
+                audit.getDataSourceType(),
+                audit.getDsDesc(),
+                audit.getRequester(),
+                audit.getExecSql(),
+                audit.getExecutionAttempt(),
+                status,
+                audit.getAffectLine(),
+                audit.getQueryCount(),
+                operateTime,
+                endTime,
+                finalizedAt,
+                durationMs);
             this.sqlAuditOutboxStore.enqueue(event);
         }
     }

@@ -17,12 +17,38 @@ package com.clougence.clouddm.sdk.audit;
 
 import java.time.Instant;
 
+import com.clougence.clouddm.base.metadata.ds.DataSourceType;
+import com.clougence.clouddm.sdk.service.secrules.Requester;
+
 /**
  * A terminal update for one execution attempt of a prepared query.
  * Execution timestamps and duration are optional. The finalization time records when the audit reached its terminal state.
  */
-public record SqlAuditFinalEvent(String eventId, String queryId, String primaryUid, int executionAttempt, SqlAuditFinalStatus status, long affectedRows, Instant operateTime,
+public record SqlAuditFinalEvent(String eventId, String queryId, String primaryUid, String uid, String userName, Long dataSourceId, DataSourceType dataSourceType, String dsDesc,
+                                 Requester requester, String execSql, int executionAttempt, SqlAuditFinalStatus status, long affectedRows, Long queryCount, Instant operateTime,
                                  Instant endTime, Instant finalizedAt, Long executionDurationMs) implements SqlAuditEvent {
+
+    public SqlAuditFinalEvent(String eventId, String queryId, String primaryUid, int executionAttempt, SqlAuditFinalStatus status, long affectedRows, Instant operateTime,
+                              Instant endTime, Instant finalizedAt, Long executionDurationMs){
+        this(eventId,
+            queryId,
+            primaryUid,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            executionAttempt,
+            status,
+            affectedRows,
+            null,
+            operateTime,
+            endTime,
+            finalizedAt,
+            executionDurationMs);
+    }
 
     @Override
     public SqlAuditEventType eventType() {

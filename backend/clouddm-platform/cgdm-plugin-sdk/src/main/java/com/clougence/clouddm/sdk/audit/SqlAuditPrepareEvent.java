@@ -21,10 +21,15 @@ import java.util.List;
 import com.clougence.clouddm.base.metadata.ds.DataSourceType;
 import com.clougence.clouddm.sdk.service.secrules.Requester;
 
-public record SqlAuditPrepareEvent(String eventId, String queryId, String primaryUid, String uid, long dataSourceId, DataSourceType dataSourceType, Requester requester,
-                                   Instant preparedAt, String sqlSummary, List<SqlAuditObject> objects, boolean objectsTruncated) implements SqlAuditEvent {
+public record SqlAuditPrepareEvent(String eventId, String queryId, String primaryUid, String uid, String userName, long dataSourceId, DataSourceType dataSourceType, String dsDesc,
+                                   Requester requester, Instant preparedAt, String sqlSummary, List<SqlAuditObject> objects, boolean objectsTruncated) implements SqlAuditEvent {
     public SqlAuditPrepareEvent{
         objects = List.copyOf(objects);
+    }
+
+    public SqlAuditPrepareEvent(String eventId, String queryId, String primaryUid, String uid, long dataSourceId, DataSourceType dataSourceType, Requester requester,
+                                Instant preparedAt, String sqlSummary, List<SqlAuditObject> objects, boolean objectsTruncated){
+        this(eventId, queryId, primaryUid, uid, null, dataSourceId, dataSourceType, null, requester, preparedAt, sqlSummary, objects, objectsTruncated);
     }
 
     public SqlAuditPrepareEvent(String eventId, String queryId, String primaryUid, String uid, long dataSourceId, DataSourceType dataSourceType, Requester requester,
