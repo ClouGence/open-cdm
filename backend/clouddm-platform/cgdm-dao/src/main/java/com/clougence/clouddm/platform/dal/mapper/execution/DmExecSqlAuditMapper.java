@@ -30,7 +30,7 @@ public interface DmExecSqlAuditMapper extends BaseMapper<DmExecSqlAuditDO> {
     int markRunningByQueryId(DmExecSqlAuditDO audit);
 
     int completeByQueryId(@Param("queryId") String queryId, @Param("sessionId") String sessionId, @Param("status") String status, @Param("affectLine") long affectLine,
-                          @Param("message") String message, @Param("time") Date time, @Param("wsn") String wsn);
+                          @Param("queryCount") Long queryCount, @Param("message") String message, @Param("time") Date time, @Param("wsn") String wsn);
 
     List<DmExecSqlAuditDO> pageByCondition(@Param("puid") String puid, @Param("uid") String uid, @Param("dsId") Long dsId, @Param("requester") Requester requester,
                                            @Param("status") SqlStatus status, @Param("dateStart") Date dateStart, @Param("dateEnd") Date dateEnd, @Param("offset") int offset,

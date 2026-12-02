@@ -208,7 +208,8 @@ public class AuditServiceImpl implements AuditService, DmWorkerRegisterNotify, U
         if (StringUtils.isBlank(dto.getQueryId())) {
             return null;
         }
-        int updated = auditMapper.completeByQueryId(dto.getQueryId(), dto.getSessionId(), dto.getStatus().name(), dto.getAffectLine(), message, dto.getTime(), wsn);
+        int updated = auditMapper
+            .completeByQueryId(dto.getQueryId(), dto.getSessionId(), dto.getStatus().name(), dto.getAffectLine(), dto.getQueryCount(), message, dto.getTime(), wsn);
         if (updated == 0) {
             return null;
         }
@@ -280,6 +281,7 @@ public class AuditServiceImpl implements AuditService, DmWorkerRegisterNotify, U
         auditDO.setOperateTime(dto.getTime());
         auditDO.setStatus(SqlStatus.RUNNING);
         auditDO.setAffectLine(0);
+        auditDO.setQueryCount(null);
         auditDO.setEndTime(null);
         auditDO.setMessage(null);
         int updated = this.execDal.sqlAuditMapper().markRunningByQueryId(auditDO);

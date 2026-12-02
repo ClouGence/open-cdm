@@ -23,6 +23,7 @@
         <result column="session_id" property="sessionId"/>
         <result column="ds_id" property="dsId"/>
         <result column="affect_line" property="affectLine"/>
+        <result column="query_count" property="queryCount"/>
         <result column="status" property="status"/>
         <result column="ds_desc" property="dsDesc"/>
         <result column="message" property="message"/>
@@ -38,6 +39,7 @@
         uid,
         user_name,
         affect_line,
+        query_count,
         ds_id,
         ds_desc,
         session_id,
@@ -61,6 +63,7 @@
         uid,
         execution_attempt,
         affect_line,
+        query_count,
         operate_time,
         end_time
     </sql>
@@ -116,6 +119,7 @@
             work_seq_number   = #{workSeqNumber},
             operate_time      = #{operateTime},
             affect_line       = 0,
+            query_count       = NULL,
             end_time          = NULL,
             message           = NULL,
             gmt_modified      = CURRENT_TIMESTAMP
@@ -148,6 +152,7 @@
             status       = #{status},
             session_id   = COALESCE(#{sessionId}, session_id),
             affect_line  = #{affectLine},
+            query_count  = #{queryCount},
             message      = #{message},
             end_time     = #{time},
             gmt_modified = CURRENT_TIMESTAMP
