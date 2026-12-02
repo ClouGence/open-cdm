@@ -98,7 +98,7 @@ public class SidecarSqlNotifyServiceImpl implements SidecarSqlNotifyService, Uni
     }
 
     @Override
-    public void finishForQuery(QueryRequest query, String sessionId, SqlStatus status, long affectLine, Long queryCount, String message) {
+    public void finishForQuery(QueryRequest query, String sessionId, SqlStatus status, long affectLine, long queryCount, String message) {
         SqlExecNotifyDTO dto = new SqlExecNotifyDTO();
         dto.setSessionId(sessionId);
         dto.setQueryId(query.getQueryId());

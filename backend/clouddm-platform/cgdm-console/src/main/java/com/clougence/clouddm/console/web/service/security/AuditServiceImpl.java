@@ -308,7 +308,7 @@ public class AuditServiceImpl implements AuditService, DmWorkerRegisterNotify, U
         auditDO.setOperateTime(dto.getTime());
         auditDO.setStatus(SqlStatus.RUNNING);
         auditDO.setAffectLine(0);
-        auditDO.setQueryCount(null);
+        auditDO.setQueryCount(0);
         auditDO.setEndTime(null);
         auditDO.setMessage(null);
         int updated = this.execDal.sqlAuditMapper().markRunningByQueryId(auditDO);

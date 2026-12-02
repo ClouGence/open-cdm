@@ -125,7 +125,7 @@
             work_seq_number   = #{workSeqNumber},
             operate_time      = #{operateTime},
             affect_line       = 0,
-            query_count       = NULL,
+            query_count       = 0,
             end_time          = NULL,
             message           = NULL,
             gmt_modified      = CURRENT_TIMESTAMP

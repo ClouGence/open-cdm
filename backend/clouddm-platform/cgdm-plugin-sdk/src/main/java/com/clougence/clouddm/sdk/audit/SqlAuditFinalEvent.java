@@ -23,9 +23,10 @@ import com.clougence.clouddm.sdk.service.secrules.Requester;
 /**
  * A terminal update for one execution attempt of a prepared query.
  * Execution timestamps and duration are optional. The finalization time records when the audit reached its terminal state.
+ * The execution text in {@code execSql} comes from the stored SQL audit record.
  */
 public record SqlAuditFinalEvent(String eventId, String queryId, String primaryUid, String uid, String userName, Long dataSourceId, DataSourceType dataSourceType, String dsDesc,
-                                 Requester requester, String execSql, int executionAttempt, SqlAuditFinalStatus status, long affectedRows, Long queryCount, Instant operateTime,
+                                 Requester requester, String execSql, int executionAttempt, SqlAuditFinalStatus status, long affectedRows, long queryCount, Instant operateTime,
                                  Instant endTime, Instant finalizedAt, Long executionDurationMs) implements SqlAuditEvent {
 
     public SqlAuditFinalEvent(String eventId, String queryId, String primaryUid, int executionAttempt, SqlAuditFinalStatus status, long affectedRows, Instant operateTime,
@@ -43,7 +44,7 @@ public record SqlAuditFinalEvent(String eventId, String queryId, String primaryU
             executionAttempt,
             status,
             affectedRows,
-            null,
+            0,
             operateTime,
             endTime,
             finalizedAt,

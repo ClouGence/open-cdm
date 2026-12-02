@@ -15,6 +15,10 @@
  */
 package com.clougence.clouddm.sdk.audit;
 
+/**
+ * An event snapshot stored in the Outbox. The Kafka exporter adds {@code eventType} alongside the event fields at the top level.
+ * Older payloads can omit the added context and SQL text. A missing or null query count is read as zero.
+ */
 public sealed interface SqlAuditEvent permits SqlAuditPrepareEvent, SqlAuditFinalEvent {
 
     String eventId();

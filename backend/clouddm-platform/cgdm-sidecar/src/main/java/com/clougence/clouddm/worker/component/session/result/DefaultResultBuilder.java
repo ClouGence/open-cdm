@@ -17,7 +17,7 @@ package com.clougence.clouddm.worker.component.session.result;
 
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
-import java.util.concurrent.atomic.AtomicReference;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.BiConsumer;
 
 import com.clougence.clouddm.sdk.execute.session.QueryFailure;
@@ -36,7 +36,7 @@ public class DefaultResultBuilder implements ResultBuilder {
     private final ResultListenerContainer                listeners;
     private final SessionSupport                         ss;
     private final BiConsumer<QueryRequest, QueryFailure> failureListener;
-    private volatile AtomicReference<Long>               queryCount = new AtomicReference<>();
+    private volatile AtomicLong                          queryCount = new AtomicLong();
 
     public DefaultResultBuilder(String sessionId, SessionSupport ss, ResultListenerContainer listeners, BiConsumer<QueryRequest, QueryFailure> failureListener){
         this.sessionId = sessionId;
@@ -50,10 +50,10 @@ public class DefaultResultBuilder implements ResultBuilder {
     public ResultListenerContainer getListenerContainer() { return listeners; }
 
     public void resetQueryCount() {
-        this.queryCount = new AtomicReference<>();
+        this.queryCount = new AtomicLong();
     }
 
-    public Long getQueryCount() { return this.queryCount.get(); }
+    public long getQueryCount() { return this.queryCount.get(); }
 
     private void checkStatus() {
         if (this.finished.get()) {
@@ -91,13 +91,13 @@ public class DefaultResultBuilder implements ResultBuilder {
     public ResultSetMetaBuild newResultMeta(QueryRequest query, String resultId) {
         this.checkStatus();
 
-        AtomicReference<Long> executionQueryCount = this.queryCount;
+        AtomicLong executionQueryCount = this.queryCount;
         ImplResultSetMetaBuild build = new ImplResultSetMetaBuild(resultId,
             this.sessionId,
             query,
             this.listeners,
             this.ss,
-            rowCount -> executionQueryCount.updateAndGet(total -> total == null ? rowCount : total + rowCount));
+            executionQueryCount::addAndGet);
         build.initBuild();
         return build;
     }
