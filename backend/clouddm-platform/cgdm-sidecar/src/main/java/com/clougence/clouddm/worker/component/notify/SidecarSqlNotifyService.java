@@ -15,14 +15,14 @@
  */
 package com.clougence.clouddm.worker.component.notify;
 
-import com.clougence.clouddm.sdk.execute.resultset.echo.Result;
+import com.clougence.clouddm.api.console.sqlaudit.SqlStatus;
 import com.clougence.clouddm.sdk.execute.session.QueryRequest;
 
 public interface SidecarSqlNotifyService {
 
     void beginForQuery(QueryRequest query, String sessionId);
 
-    void finishForQuery(QueryRequest query, Result result, boolean waitConfirm, Long queryCount);
+    void finishForQuery(QueryRequest query, String sessionId, SqlStatus status, long affectLine, Long queryCount, String message);
 
     void startTransaction(String sessionId);
 
