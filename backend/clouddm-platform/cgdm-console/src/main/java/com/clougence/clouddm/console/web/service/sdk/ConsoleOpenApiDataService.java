@@ -18,7 +18,6 @@ package com.clougence.clouddm.console.web.service.sdk;
 import static com.clougence.clouddm.sdk.openapi.OpenApiErrorCode.*;
 import static com.clougence.clouddm.sdk.security.auth.def.SecRoleAuthLabel.DM_QUERY_CONSOLE;
 
-import java.util.Date;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
@@ -28,9 +27,6 @@ import java.util.regex.Pattern;
 import org.springframework.stereotype.Service;
 
 import com.clougence.clouddm.api.common.exception.ErrorMessageException;
-import com.clougence.clouddm.api.console.sqlaudit.SqlExecNotifyDTO;
-import com.clougence.clouddm.api.console.sqlaudit.SqlStatus;
-import com.clougence.clouddm.api.console.sqlaudit.Type;
 import com.clougence.clouddm.api.sidecar.session.execute.ResultList;
 import com.clougence.clouddm.console.web.component.auth.DmAuthServiceForBiz;
 import com.clougence.clouddm.console.web.component.auth.DmResAuthService;
@@ -151,16 +147,14 @@ public class ConsoleOpenApiDataService implements OpenApiDataService {
             openingSession = true;
             DmExecSessionDO session = this.openSession(uid, ctx, parameters);
             checkDeadline(result, deadline);
+            request.getResultConf().setQueryTimeoutSec((int) (TimeUnit.NANOSECONDS.toSeconds(deadline - System.nanoTime()) + 1));
             this.auditService.prepareAudit(dataSourceId, uid, request);
 
             String batchId = UUID.randomUUID().toString().replace("-", "");
             try {
-                checkDeadline(result, deadline);
-                request.getResultConf().setQueryTimeoutSec((int) (TimeUnit.NANOSECONDS.toSeconds(deadline - System.nanoTime()) + 1));
                 cancel = true;
                 this.queryService.asyncExecuteQuery(session, batchId, List.of(request), () -> checkDeadline(result, deadline));
             } catch (RuntimeException e) {
-                this.recordSubmissionFailure(request, sessionId);
                 checkDeadline(result, deadline);
                 log.warn("Could not submit SQL for OpenAPI session {}.", sessionId, e);
                 throw new OpenApiException(SQL_EXECUTION_FAILED);
@@ -264,20 +258,6 @@ public class ConsoleOpenApiDataService implements OpenApiDataService {
             if (batch.getResultList().isEmpty()) {
                 TimeUnit.NANOSECONDS.sleep(Math.min(TimeUnit.MILLISECONDS.toNanos(100), deadline - System.nanoTime()));
             }
-        }
-    }
-
-    private void recordSubmissionFailure(QueryRequest request, String sessionId) {
-        SqlExecNotifyDTO audit = new SqlExecNotifyDTO();
-        audit.setSessionId(sessionId);
-        audit.setQueryId(request.getQueryId());
-        audit.setTime(new Date());
-        audit.setType(Type.SQL_END);
-        audit.setStatus(SqlStatus.ERROR);
-        try {
-            this.auditService.recordAudit(audit, null);
-        } catch (RuntimeException e) {
-            log.error("Could not record submission failure for OpenAPI SQL query {}.", request.getQueryId(), e);
         }
     }
 
