@@ -310,7 +310,7 @@ public class SessionAgent implements Session {
         this.statusMap.setCurBatchId(null);
         this.statusMap.setCurQueryId(null);
         this.statusMap.setWaitQuerySize(this.statusMap.getWaitQuerySize() - 1);
-        
+
         QueryFailure failure = audit.getFailure();
         if (failure != null && batch.getFailure() == null) {
             batch.setFailure(failure);
