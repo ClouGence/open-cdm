@@ -101,9 +101,10 @@ function formatLooseMongoLiteral(input, indentSize) {
       out += (ch === '{' && next === '}') || (ch === '[' && next === ']') ? ch : `${ch}\n${unit.repeat(++level)}`;
     } else if (ch === '}' || ch === ']') {
       const prev = out.trimEnd().slice(-1);
-      out = (ch === '}' && prev === '{') || (ch === ']' && prev === '[')
-        ? out.trimEnd() + ch
-        : `${out.trimEnd()}\n${unit.repeat((level = Math.max(0, level - 1)))}${ch}`;
+      out =
+        (ch === '}' && prev === '{') || (ch === ']' && prev === '[')
+          ? out.trimEnd() + ch
+          : `${out.trimEnd()}\n${unit.repeat((level = Math.max(0, level - 1)))}${ch}`;
     } else if (ch === ',') {
       out = `${out.trimEnd()},\n${unit.repeat(level)}`;
     } else if (ch === ':') {
@@ -165,7 +166,9 @@ function formatSingleMongoStatement(stmt, indentSize) {
     const pretty = formatStructuredArg(body, indentSize);
     return pretty ? pretty + suffix : stmt;
   }
-  return splitTopLevel(body, '.')
-    .map((part) => formatMongoCallSegment(part, indentSize))
-    .join('.') + suffix;
+  return (
+    splitTopLevel(body, '.')
+      .map((part) => formatMongoCallSegment(part, indentSize))
+      .join('.') + suffix
+  );
 }
