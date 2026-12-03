@@ -29,6 +29,8 @@ const LABELS = {
   OF: 'of',
   WHERE: 'WHERE',
   ORDER_BY: 'ORDER BY',
+  MQL_FILTER: 'FILTER',
+  MQL_SORT: 'SORT',
   SEARCH_COLS: 'Search columns...',
   SHOW_ALL: 'Show All',
   PIN_LEFT: 'Pin Left',
@@ -37,6 +39,8 @@ const LABELS = {
   REVERT_ALL: 'Revert All',
   FILTER_PLACEHOLDER: "e.g. id > 100 AND status = 'passed'",
   ORDER_PLACEHOLDER: 'e.g. id DESC',
+  MQL_FILTER_PLACEHOLDER: 'e.g. { "status": "active", "age": { "$gt": 18 } }',
+  MQL_ORDER_PLACEHOLDER: 'e.g. { "_id": -1 }',
   FIRST_PAGE: 'First Page',
   PREV_PAGE: 'Previous Page',
   PAGE_SIZE_TIP: 'Page Size',
@@ -131,6 +135,18 @@ export default defineComponent({
     exportState: {
       type: Object,
       default: null
+    },
+    editorMode: {
+      type: String,
+      default: 'RDB'
+    },
+    filterError: {
+      type: String,
+      default: ''
+    },
+    sortError: {
+      type: String,
+      default: ''
     }
   },
   emits: [
@@ -419,15 +435,15 @@ export default defineComponent({
 
     <!-- Row 2: DataGrip Filter Criteria & ORDER BY Bar -->
     <div class="dg-bar dg-bar-filter">
-      <div class="dg-filter-box">
+      <div class="dg-filter-box" :class="{ 'is-invalid': Boolean(filterError) }" :title="filterError || ''">
         <span class="dg-filter-prefix">
           <FilterOutlined />
-          <span class="dg-prefix-text">{{ LABELS.WHERE }}</span>
+          <span class="dg-prefix-text">{{ editorMode === 'DOCUMENT' ? LABELS.MQL_FILTER : LABELS.WHERE }}</span>
         </span>
         <input
           v-model="tab.condition"
           type="text"
-          :placeholder="LABELS.FILTER_PLACEHOLDER"
+          :placeholder="editorMode === 'DOCUMENT' ? LABELS.MQL_FILTER_PLACEHOLDER : LABELS.FILTER_PLACEHOLDER"
           class="dg-clause-input"
           @keydown.enter="$emit('fetch-page', 0)"
         />
@@ -456,15 +472,15 @@ export default defineComponent({
         </a-dropdown>
       </div>
 
-      <div class="dg-order-box">
+      <div class="dg-order-box" :class="{ 'is-invalid': Boolean(sortError) }" :title="sortError || ''">
         <span class="dg-filter-prefix">
           <SortAscendingOutlined />
-          <span class="dg-prefix-text">{{ LABELS.ORDER_BY }}</span>
+          <span class="dg-prefix-text">{{ editorMode === 'DOCUMENT' ? LABELS.MQL_SORT : LABELS.ORDER_BY }}</span>
         </span>
         <input
           v-model="tab.orderBy"
           type="text"
-          :placeholder="LABELS.ORDER_PLACEHOLDER"
+          :placeholder="editorMode === 'DOCUMENT' ? LABELS.MQL_ORDER_PLACEHOLDER : LABELS.ORDER_PLACEHOLDER"
           class="dg-clause-input"
           @keydown.enter="$emit('fetch-page', 0)"
         />
@@ -515,6 +531,12 @@ export default defineComponent({
   min-height: 34px;
   gap: 8px;
   background: var(--bg-primary, #ffffff);
+}
+
+.dg-filter-box.is-invalid,
+.dg-order-box.is-invalid {
+  border-color: #ef4444;
+  box-shadow: 0 0 0 1px rgba(239, 68, 68, 0.2);
 }
 
 .dg-bar-group {

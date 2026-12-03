@@ -1,21 +1,46 @@
 <script>
-import { computed, defineComponent, nextTick, ref, watch } from 'vue';
+import { computed, defineComponent, h, nextTick, ref, watch } from 'vue';
 import { columnResizingFeature, columnSizingFeature, tableFeatures, useTable } from '@tanstack/vue-table';
 import { useVirtualizer } from '@tanstack/vue-virtual';
 import ContextMenu from '@imengyu/vue3-context-menu';
 import { Modal } from 'ant-design-vue';
 import dayjs from 'dayjs';
-import { PushpinFilled } from '@ant-design/icons-vue';
+import {
+  ClearOutlined,
+  ColumnWidthOutlined,
+  CopyOutlined,
+  DeleteOutlined,
+  DownloadOutlined,
+  EyeInvisibleOutlined,
+  FilterOutlined,
+  MinusCircleOutlined,
+  PlusOutlined,
+  PushpinFilled,
+  PushpinOutlined,
+  RollbackOutlined,
+  SnippetsOutlined,
+  SortAscendingOutlined,
+  SortDescendingOutlined,
+  StopOutlined
+} from '@ant-design/icons-vue';
 import { cloneDeep as deepClone } from '@/utils/lodash';
 import copyMixin from '@/mixins/copyMixin';
 import browseMixin from '@/mixins/browseMixin';
 import ReadOnlyEditor from '@/components/editor/ReadOnlyEditor';
+import { formatSqlDocument } from '@/components/editor/sqlFormat';
 import CCModal from '@/components/ui/CCModal.vue';
 import DataEditorToolbar from '@/views/sql/components/dataEditor/DataEditorToolbar.vue';
 import DataEditorFindBar from '@/views/sql/components/dataEditor/DataEditorFindBar.vue';
 import DataEditorStatusBar from '@/views/sql/components/dataEditor/DataEditorStatusBar.vue';
 import ResultExportModal from '@/views/sql/components/ResultExportModal.vue';
 import { EVENT_BUS_NAME_LIST } from '@/utils/eventBusName';
+import {
+  appendMongoFilter,
+  buildMongoChangeRowsPayload,
+  buildMongoFilterClause,
+  buildMongoSortJson,
+  validateMongoJsonInput
+} from '@/views/sql/components/dataEditor/mongoDocumentState';
 import {
   DATA_EXTRACTORS,
   appendFilterCondition,
@@ -91,6 +116,10 @@ export default defineComponent({
     const scrollContainerRef = ref(null);
 
     const isReadOnly = computed(() => Boolean(props.tab?.rawTableData?.readOnly));
+    const editorMode = computed(() => props.tab?.rawTableData?.editorMode || 'RDB');
+    const isDocumentMode = computed(() => editorMode.value === 'DOCUMENT');
+    const mongoFilterValidation = computed(() => (isDocumentMode.value ? validateMongoJsonInput(props.tab?.condition) : { valid: true, error: '' }));
+    const mongoSortValidation = computed(() => (isDocumentMode.value ? validateMongoJsonInput(props.tab?.orderBy) : { valid: true, error: '' }));
     const changeBreakdown = computed(() => countChangeBreakdown(rows.value));
     const pendingChangeCount = computed(() => changeBreakdown.value.total);
     const isEditing = computed(() => pendingChangeCount.value > 0);
@@ -191,6 +220,10 @@ export default defineComponent({
       columnSizing,
       scrollContainerRef,
       isReadOnly,
+      editorMode,
+      isDocumentMode,
+      mongoFilterValidation,
+      mongoSortValidation,
       changeBreakdown,
       pendingChangeCount,
       isEditing,
@@ -643,7 +676,7 @@ export default defineComponent({
     },
     handleHeaderSort(column, multi = false) {
       this.sortConfigs = toggleMultiColumnSort(this.sortConfigs, column.column, multi);
-      this.tab.orderBy = buildOrderByString(this.sortConfigs);
+      this.tab.orderBy = this.isDocumentMode ? buildMongoSortJson(this.sortConfigs) : buildOrderByString(this.sortConfigs);
       this.handleGetTableData(this.tab.offset, false, false);
     },
     setColumnSort(column, dir) {
@@ -652,7 +685,7 @@ export default defineComponent({
         filtered.unshift({ column: column.column, sortBy: dir });
       }
       this.sortConfigs = filtered;
-      this.tab.orderBy = buildOrderByString(this.sortConfigs);
+      this.tab.orderBy = this.isDocumentMode ? buildMongoSortJson(this.sortConfigs) : buildOrderByString(this.sortConfigs);
       this.handleGetTableData(this.tab.offset, false, false);
     },
     handleAutoFitColumn(column) {
@@ -743,6 +776,9 @@ export default defineComponent({
 
       const colName = column.column;
       row.values[colName] = nextValue;
+      if (row.unsetFields) {
+        delete row.unsetFields[colName];
+      }
 
       if (row.isNew) {
         if (nextValue === null) {
@@ -816,11 +852,28 @@ export default defineComponent({
       this.awaitingFirstInputKeydown = false;
       this.editingValue = event.target.value;
     },
+    handleUnsetMongoField(rowIndex, colName) {
+      const row = this.rows[rowIndex];
+      if (!row || !colName || colName === '_id' || this.isReadOnly || row.markedDelete) return;
+      row.values[colName] = undefined;
+      if (row.isNew) {
+        if (row.explicitNull) delete row.explicitNull[colName];
+      } else {
+        if (!row.unsetFields) row.unsetFields = {};
+        row.unsetFields[colName] = true;
+        row.dirtyFields[colName] = true;
+      }
+      syncTabEditTracking(this.tab, this.rows);
+    },
     handleAddRow(sourceRowIndex = null) {
-      if (this.isReadOnly || !this.allColumns.length) return;
+      if (this.isReadOnly) return;
+      if (!this.isDocumentMode && !this.allColumns.length) return;
       this.commitEdit();
       const sourceRow = typeof sourceRowIndex === 'number' && sourceRowIndex >= 0 ? this.rows[sourceRowIndex] : null;
       const newRow = createNewRowModel(this.allColumns, sourceRow);
+      if (this.isDocumentMode) {
+        delete newRow.values._id;
+      }
       this.rows = [...this.rows, newRow];
       const newIndex = this.rows.length - 1;
       syncTabEditTracking(this.tab, this.rows);
@@ -887,6 +940,7 @@ export default defineComponent({
           const colName = col.column;
           row.values[colName] = row.originalValues[colName];
           delete row.dirtyFields[colName];
+          if (row.unsetFields) delete row.unsetFields[colName];
         }
       }
       syncTabEditTracking(this.tab, this.rows);
@@ -907,15 +961,91 @@ export default defineComponent({
       const row = this.rows[rowIndex];
       const column = this.visibleColumns[colIndex];
       if (!row || !column) return;
+      if (this.isDocumentMode) {
+        const field = column.column;
+        const clauseObj = buildMongoFilterClause(field, row.values[field], operator);
+        if (!clauseObj) return;
+        this.tab.condition = appendMongoFilter(this.tab.condition, clauseObj);
+        this.handleGetTableData(0);
+        return;
+      }
       const clause = buildFilterClause(column, row.values[column.column], operator);
       if (!clause) return;
       this.tab.condition = appendFilterCondition(this.tab.condition, clause);
       this.handleGetTableData(0);
     },
-    copySelectedCells(extractorOverride = null) {
+    buildCopyDmlChangeRows(extractor, range) {
+      const targetRows = this.rows.slice(range.startRow, range.endRow + 1);
+      const targetCols = this.visibleColumns.slice(range.startCol, range.endCol + 1);
+      if (!targetRows.length || !targetCols.length) return [];
+
+      const dmlType = extractor === 'sql-insert' ? 'INSERT' : 'UPDATE';
+      const changeRows = [];
+      const whereKeys =
+        Array.isArray(this.tab.whereKeyList) && this.tab.whereKeyList.length ? this.tab.whereKeyList : [this.allColumns[0]?.column].filter(Boolean);
+
+      targetRows.forEach((row, idx) => {
+        const newData = {};
+        targetCols.forEach((c) => {
+          if (dmlType === 'UPDATE' && this.isDocumentMode && c.column === '_id') return;
+          const val = row.values[c.column];
+          if (val !== undefined) {
+            newData[c.column] = val;
+          }
+        });
+        if (!Object.keys(newData).length) return;
+
+        if (dmlType === 'INSERT') {
+          changeRows.push({
+            sequence: idx,
+            dmlType: 'INSERT',
+            newData
+          });
+        } else {
+          const whereData = {};
+          whereKeys.forEach((k) => {
+            const val = row.originalValues && Object.prototype.hasOwnProperty.call(row.originalValues, k) ? row.originalValues[k] : row.values[k];
+            whereData[k] = val === undefined ? null : val;
+          });
+          changeRows.push({
+            sequence: idx,
+            dmlType: 'UPDATE',
+            whereData,
+            newData
+          });
+        }
+      });
+
+      return changeRows;
+    },
+    async copySelectedCells(extractorOverride = null) {
       const range = this.normalizedSelection;
       if (!range) return;
       const extractor = extractorOverride || this.activeExtractor;
+
+      if (extractor === 'sql-insert' || extractor === 'sql-update') {
+        const changeRows = this.buildCopyDmlChangeRows(extractor, range);
+        if (!changeRows.length) return;
+        try {
+          const res = await this.$services.dmEditorDataGenerateDml({
+            data: {
+              ...this.generateDatasourceParams(),
+              changeRows,
+              columnList: this.tab.rawTableData?.columnList
+            }
+          });
+          const sqlList = res?.success && Array.isArray(res.data) ? res.data : [];
+          if (sqlList.length) {
+            this.copyText(sqlList.map((item) => item.sql).join('\n'));
+          } else {
+            this.$Message.error(res?.msg || this.$t('cao-zuo-shi-bai'));
+          }
+        } catch (e) {
+          this.$Message.error(e?.message || this.$t('cao-zuo-shi-bai'));
+        }
+        return;
+      }
+
       const text = formatSelectionWithExtractor(extractor, this.rows, this.visibleColumns, range, {
         tableName: this.tab.selectedTable?.title || 'table_name',
         whereKeyList: this.tab.whereKeyList || []
@@ -1200,20 +1330,36 @@ export default defineComponent({
       const { row, col } = this.anchorCell;
       if (event.key === 'ArrowUp') {
         event.preventDefault();
-        const nextRow = Math.max(0, row - 1);
-        this.selectCell(nextRow, col, event.shiftKey);
-        if (!this.isTransposed) this.rowVirtualizer.scrollToIndex(nextRow, { align: 'auto' });
+        if (this.isTransposed) {
+          this.selectCell(row, Math.max(0, col - 1), event.shiftKey);
+        } else {
+          const nextRow = Math.max(0, row - 1);
+          this.selectCell(nextRow, col, event.shiftKey);
+          this.rowVirtualizer.scrollToIndex(nextRow, { align: 'auto' });
+        }
       } else if (event.key === 'ArrowDown') {
         event.preventDefault();
-        const nextRow = Math.min(this.rows.length - 1, row + 1);
-        this.selectCell(nextRow, col, event.shiftKey);
-        if (!this.isTransposed) this.rowVirtualizer.scrollToIndex(nextRow, { align: 'auto' });
+        if (this.isTransposed) {
+          this.selectCell(row, Math.min(this.visibleColumns.length - 1, col + 1), event.shiftKey);
+        } else {
+          const nextRow = Math.min(this.rows.length - 1, row + 1);
+          this.selectCell(nextRow, col, event.shiftKey);
+          this.rowVirtualizer.scrollToIndex(nextRow, { align: 'auto' });
+        }
       } else if (event.key === 'ArrowLeft') {
         event.preventDefault();
-        this.selectCell(row, Math.max(0, col - 1), event.shiftKey);
+        if (this.isTransposed) {
+          this.selectCell(Math.max(0, row - 1), col, event.shiftKey);
+        } else {
+          this.selectCell(row, Math.max(0, col - 1), event.shiftKey);
+        }
       } else if (event.key === 'ArrowRight') {
         event.preventDefault();
-        this.selectCell(row, Math.min(this.visibleColumns.length - 1, col + 1), event.shiftKey);
+        if (this.isTransposed) {
+          this.selectCell(Math.min(this.rows.length - 1, row + 1), col, event.shiftKey);
+        } else {
+          this.selectCell(row, Math.min(this.visibleColumns.length - 1, col + 1), event.shiftKey);
+        }
       } else if (event.key === 'Tab') {
         event.preventDefault();
         const nextCol = event.shiftKey ? col - 1 : col + 1;
@@ -1236,6 +1382,7 @@ export default defineComponent({
     },
     handleHeaderContextMenu(event, column) {
       const isPinned = Boolean(this.pinnedColumnSet[column.column]);
+      const menuIcon = (Comp) => () => h(Comp, { class: 'cc-context-menu-icon' });
       ContextMenu.showContextMenu({
         zIndex: 1050,
         x: event.x,
@@ -1244,15 +1391,23 @@ export default defineComponent({
         customClass: 'sql-context-menu',
         minWidth: 180,
         items: [
-          { label: 'Sort Ascending', onClick: () => this.setColumnSort(column, 'asc') },
-          { label: 'Sort Descending', onClick: () => this.setColumnSort(column, 'desc') },
-          { label: 'Clear Sort', onClick: () => this.setColumnSort(column, '') },
-          { divided: true },
-          { label: isPinned ? 'Unpin Column' : 'Pin Column Left', onClick: () => this.toggleColumnPin(column.column) },
-          { label: 'Auto-fit Width', onClick: () => this.handleAutoFitColumn(column) },
-          { label: 'Hide Column', disabled: this.visibleColumns.length <= 1, onClick: () => this.toggleColumnVisibility(column.column) },
-          { divided: true },
-          { label: `${this.$t('fu-zhi')} ${column.column}`, onClick: () => this.copyText(column.column) }
+          { label: this.$t('data-editor-sort-asc'), icon: menuIcon(SortAscendingOutlined), onClick: () => this.setColumnSort(column, 'asc') },
+          { label: this.$t('data-editor-sort-desc'), icon: menuIcon(SortDescendingOutlined), onClick: () => this.setColumnSort(column, 'desc') },
+          { label: this.$t('data-editor-clear-sort'), icon: menuIcon(ClearOutlined), divided: true, onClick: () => this.setColumnSort(column, '') },
+          {
+            label: isPinned ? this.$t('data-editor-unpin-column') : this.$t('data-editor-pin-column'),
+            icon: menuIcon(PushpinOutlined),
+            onClick: () => this.toggleColumnPin(column.column)
+          },
+          { label: this.$t('data-editor-auto-fit-width'), icon: menuIcon(ColumnWidthOutlined), onClick: () => this.handleAutoFitColumn(column) },
+          {
+            label: this.$t('data-editor-hide-column'),
+            icon: menuIcon(EyeInvisibleOutlined),
+            divided: true,
+            disabled: this.visibleColumns.length <= 1,
+            onClick: () => this.toggleColumnVisibility(column.column)
+          },
+          { label: `${this.$t('fu-zhi')} ${column.column}`, icon: menuIcon(CopyOutlined), onClick: () => this.copyText(column.column) }
         ]
       });
     },
@@ -1265,23 +1420,25 @@ export default defineComponent({
       const cellReadOnly = this.isCellReadOnly(row, column);
       const eqClause = buildFilterClause(column, row?.values?.[column?.column], '=');
       const neqClause = buildFilterClause(column, row?.values?.[column?.column], '!=');
+      const eqExpr = eqClause.length > 32 ? `${eqClause.slice(0, 32)}...` : eqClause;
+      const neqExpr = neqClause.length > 32 ? `${neqClause.slice(0, 32)}...` : neqClause;
+      const menuIcon = (Comp) => () => h(Comp, { class: 'cc-context-menu-icon' });
 
       const items = [
         {
-          label: `Filter by ${eqClause.length > 32 ? `${eqClause.slice(0, 32)}...` : eqClause}`,
+          label: this.$t('data-editor-filter-by', { expr: eqExpr }),
+          icon: menuIcon(FilterOutlined),
           onClick: () => this.handleQuickFilter(rowIndex, colIndex, '=')
         },
         {
-          label: `Exclude ${neqClause.length > 32 ? `${neqClause.slice(0, 32)}...` : neqClause}`,
+          label: this.$t('data-editor-exclude-by', { expr: neqExpr }),
+          icon: menuIcon(StopOutlined),
           onClick: () => this.handleQuickFilter(rowIndex, colIndex, '!=')
         },
         { divided: true },
         {
-          label: `${this.$t('fu-zhi')} (${this.activeExtractorLabel})`,
-          onClick: () => this.copySelectedCells()
-        },
-        {
-          label: 'Copy As',
+          label: this.$t('data-editor-copy-as'),
+          icon: menuIcon(CopyOutlined),
           children: DATA_EXTRACTORS.map((ext) => ({
             label: ext.label,
             onClick: () => this.copySelectedCells(ext.id)
@@ -1294,48 +1451,71 @@ export default defineComponent({
           { divided: true },
           {
             label: this.$t('she-zhi-wei-null'),
+            icon: menuIcon(ClearOutlined),
             disabled: cellReadOnly,
             onClick: () => this.handleSetSelectionValue(null, { explicitNull: true })
           },
           {
-            label: 'Set DEFAULT',
+            label: this.$t('data-editor-set-default'),
+            icon: menuIcon(RollbackOutlined),
             disabled: cellReadOnly || !row?.isNew,
             onClick: () => this.handleSetSelectionValue(null, { explicitNull: false })
           },
           {
             label: this.$t('she-zhi-wei-kong-zi-fu-chuan'),
+            icon: menuIcon(ClearOutlined),
             disabled: cellReadOnly,
             onClick: () => this.handleSetSelectionValue('', { explicitNull: false })
           },
           {
-            label: 'Paste',
+            label: this.$t('data-editor-paste'),
+            icon: menuIcon(SnippetsOutlined),
             disabled: cellReadOnly,
             onClick: () => this.handlePasteFromContextMenu()
           },
           { divided: true },
           {
             label: this.$t('xin-zeng-hang'),
+            icon: menuIcon(PlusOutlined),
             onClick: () => this.handleAddRow()
           },
           {
             label: this.$t('fu-zhi-xuan-zhong-hang'),
+            icon: menuIcon(CopyOutlined),
             onClick: () => this.handleAddRow(rowIndex)
           },
           {
             label: this.$t('shan-chu-hang'),
+            icon: menuIcon(DeleteOutlined),
             onClick: () => this.handleDeleteRow()
           },
           {
             label: this.$t('che-xiao-xiu-gai'),
+            icon: menuIcon(RollbackOutlined),
             onClick: () => this.handleRollbackSelection()
           }
         );
+
+        if (this.isDocumentMode) {
+          const colName = column?.column;
+          if (colName && colName !== '_id') {
+            items.push(
+              { divided: true },
+              {
+                label: this.$t('mongo-editor-unset-field', { field: colName }),
+                icon: menuIcon(MinusCircleOutlined),
+                onClick: () => this.handleUnsetMongoField(rowIndex, colName)
+              }
+            );
+          }
+        }
       }
 
       items.push(
         { divided: true },
         {
           label: this.$t('dao-chu'),
+          icon: menuIcon(DownloadOutlined),
           onClick: () => this.handleOpenExportModal(rowIndex)
         }
       );
@@ -1353,7 +1533,9 @@ export default defineComponent({
     async handleSubmit() {
       if (this.isReadOnly) return;
       this.commitEdit();
-      const { changeRows, renewData } = buildChangeRowsPayload(this.rows, this.allColumns, this.tab.whereKeyList || []);
+      const { changeRows, renewData } = this.isDocumentMode
+        ? buildMongoChangeRowsPayload(this.rows)
+        : buildChangeRowsPayload(this.rows, this.allColumns, this.tab.whereKeyList || []);
 
       if (!changeRows.length) {
         Modal.info({
@@ -1383,7 +1565,10 @@ export default defineComponent({
           };
 
           if (sqlList.length) {
-            this.sqlString = sqlList.map((item) => item.sql).join('\n');
+            const rawSql = sqlList.map((item) => item.sql).join('\n');
+            const dsType = this.tab?.dsType || this.tab?.node?.INSTANCE?.dsType || (this.isDocumentMode ? 'MongoDB' : '');
+            const formatted = formatSqlDocument(rawSql, dsType);
+            this.sqlString = typeof formatted === 'string' && formatted.trim() ? formatted : rawSql;
             this.showSqlModal = true;
           } else {
             Modal.info({
@@ -1517,6 +1702,7 @@ export default defineComponent({
             values: deepClone(createdRow),
             more: deepClone(createdMore),
             dirtyFields: {},
+            unsetFields: {},
             explicitNull: {}
           });
           return;
@@ -1534,6 +1720,7 @@ export default defineComponent({
             values: deepClone(updatedRow),
             more: deepClone(updatedMore),
             dirtyFields: {},
+            unsetFields: {},
             explicitNull: {}
           });
           return;
@@ -1571,6 +1758,9 @@ export default defineComponent({
       :pinned-column-set="pinnedColumnSet"
       :filter-history="filterHistory"
       :export-state="exportState"
+      :editor-mode="editorMode"
+      :filter-error="mongoFilterValidation.error"
+      :sort-error="mongoSortValidation.error"
       @fetch-page="handleGetTableData($event)"
       @fetch-total="handleGetTableDataTotal"
       @page-size-change="handlePageSizeChange"
@@ -1835,7 +2025,11 @@ export default defineComponent({
             :style="{ width: `${TRANSPOSE_COL_WIDTH + rows.length * TRANSPOSE_VAL_WIDTH}px` }"
           >
             <div class="tdv-transpose-header">
-              <div class="tdv-cell tdv-header-cell tdv-transpose-sticky" :style="{ width: `${TRANSPOSE_COL_WIDTH}px` }">
+              <div
+                class="tdv-cell tdv-header-cell tdv-transpose-sticky tdv-corner-cell"
+                :style="{ width: `${TRANSPOSE_COL_WIDTH}px` }"
+                @click="selectAllCells"
+              >
                 {{ HEADER_BADGES.COLUMN_HDR }}
               </div>
               <div
@@ -1847,13 +2041,18 @@ export default defineComponent({
                   'is-delete': !row.isNew && row.markedDelete
                 }"
                 :style="{ width: `${TRANSPOSE_VAL_WIDTH}px` }"
+                @click="selectRow(rIdx, $event.shiftKey)"
               >
                 {{ `${HEADER_BADGES.ROW_NUM}${tab.offset + rIdx + 1}` }}
               </div>
             </div>
 
             <div v-for="(col, cIdx) in visibleColumns" :key="col.column" class="tdv-transpose-row">
-              <div class="tdv-cell tdv-transpose-sticky tdv-transpose-col-label" :style="{ width: `${TRANSPOSE_COL_WIDTH}px` }">
+              <div
+                class="tdv-cell tdv-transpose-sticky tdv-transpose-col-label"
+                :style="{ width: `${TRANSPOSE_COL_WIDTH}px` }"
+                @click="selectColumn(cIdx, $event.shiftKey)"
+              >
                 <span v-if="col.isPk" class="tdv-key-badge tdv-key-pk">{{ HEADER_BADGES.PK }}</span>
                 <span v-else-if="col.isUk" class="tdv-key-badge tdv-key-uk">{{ HEADER_BADGES.UK }}</span>
                 <span class="tdv-header-name">{{ col.column }}</span>
@@ -1875,6 +2074,7 @@ export default defineComponent({
                 }"
                 :style="{ width: `${TRANSPOSE_VAL_WIDTH}px` }"
                 @mousedown="handleCellMouseDown($event, rIdx, cIdx)"
+                @mouseenter="handleCellMouseEnter(rIdx, cIdx)"
                 @dblclick="startEdit(rIdx, cIdx)"
                 @contextmenu.prevent.stop="handleCellContextMenu($event, rIdx, cIdx)"
               >
@@ -1929,7 +2129,11 @@ export default defineComponent({
         :message="permission.permissionI18n"
         class="tdv-permission-alert"
       />
-      <ReadOnlyEditor :text="sqlString" :max-height="500" />
+      <ReadOnlyEditor
+        :text="sqlString"
+        :ds-type="tab?.dsType || tab?.node?.INSTANCE?.dsType || (isDocumentMode ? 'MongoDB' : '')"
+        :max-height="500"
+      />
       <template #footer>
         <a-button @click="copyText(sqlString)">{{ $t('fu-zhi-sql-yu-ju') }}</a-button>
         <a-button v-if="permission.hasPermission" type="primary" :loading="executeSQLLoading" @click="handleRun">
@@ -1955,7 +2159,9 @@ export default defineComponent({
           </div>
           <div class="tdv-result-second">
             <div class="tdv-result-time">[{{ dayjs(info.startTimestamp).format('YYYY-MM-DD HH:mm:ss') }}]</div>
-            <div :class="`tdv-result-message ${info.success ? '' : 'is-error'}`">{{ info.message }}</div>
+            <div :class="`tdv-result-message ${info.success ? '' : 'is-error'}`">
+              {{ info.message || (info.success ? $t('zhi-hang-cheng-gong') : $t('zhi-hang-shi-bai')) }}
+            </div>
           </div>
         </div>
       </div>
@@ -2276,11 +2482,7 @@ export default defineComponent({
 }
 
 .tdv-data-cell {
-  cursor: cell;
-
-  &.is-readonly {
-    cursor: not-allowed;
-  }
+  cursor: default;
 
   &.is-dirty {
     background: rgba(250, 204, 21, 0.22);
