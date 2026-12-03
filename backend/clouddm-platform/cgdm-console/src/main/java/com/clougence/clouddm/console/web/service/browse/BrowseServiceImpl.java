@@ -42,7 +42,7 @@ import com.clougence.clouddm.console.web.service.datasource.DmDsWebService;
 import com.clougence.clouddm.console.web.util.DmConvertUtils;
 import com.clougence.clouddm.console.web.util.RdpAuthUtils;
 import com.clougence.clouddm.platform.dal.access.DataSourceDal;
-import com.clougence.clouddm.platform.dal.access.ObjectCacheDao;
+import com.clougence.clouddm.platform.dal.access.ObjectQueryDao;
 import com.clougence.clouddm.platform.dal.model.datasource.DmDsDO;
 import com.clougence.clouddm.platform.dal.model.datasource.DmDsTagDO;
 import com.clougence.clouddm.platform.plugin.PluginManager;
@@ -74,7 +74,7 @@ public class BrowseServiceImpl implements BrowseService {
     @Resource
     private DsSchemaService     dmDsSchemaService;
     @Resource
-    private ObjectCacheDao      objectCacheDao;
+    private ObjectQueryDao      objectQueryDao;
     @Resource
     private DmResAuthService    resourceAuthorization;
     @Resource
@@ -190,7 +190,7 @@ public class BrowseServiceImpl implements BrowseService {
     @Override
     public List<BrowseLevelsVO> listVisibleLevels(String puid, String uid, DsLevels levels, boolean refreshCache) {
         long dataSourceId = levels.dsDO().getId();
-        this.objectCacheDao.ownDataSource(puid, dataSourceId);
+        this.objectQueryDao.ownDataSource(puid, dataSourceId);
         ResourceAccessInfo allowed = this.requireBrowse(dataSourceId, uid, levels.dbLevels());
         this.requireExistingNamespace(levels, refreshCache);
 
@@ -258,7 +258,7 @@ public class BrowseServiceImpl implements BrowseService {
     @Override
     public List<BrowseLevelsVO> listVisibleLeaves(String puid, String uid, DsLevels levels, List<UmiTypes> leafTypes, String pattern, boolean refreshCache) {
         long dataSourceId = levels.dsDO().getId();
-        this.objectCacheDao.ownDataSource(puid, dataSourceId);
+        this.objectQueryDao.ownDataSource(puid, dataSourceId);
         ResourceAccessInfo allowed = this.requireBrowse(dataSourceId, uid, levels.dbLevels());
         UmiTypes parentType = this.requireExistingNamespace(levels, refreshCache);
 
@@ -288,7 +288,7 @@ public class BrowseServiceImpl implements BrowseService {
         }
 
         DmDsDO dsDO = levels.dsDO();
-        this.objectCacheDao.ownDataSource(puid, dsDO.getId());
+        this.objectQueryDao.ownDataSource(puid, dsDO.getId());
         if (leafType == UmiTypes.Table || leafType == UmiTypes.View || leafType == UmiTypes.ExternalTable || leafType == UmiTypes.Materialized) {
             return this.browseTableDetail(uid, levels, leafType, leafName, refreshCache);
         }

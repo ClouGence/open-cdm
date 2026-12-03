@@ -44,7 +44,7 @@ import com.clougence.clouddm.console.web.service.browse.BrowseService;
 import com.clougence.clouddm.console.web.service.browse.model.rdb.BrowseObjectMO;
 import com.clougence.clouddm.console.web.service.datasource.DmDsWebService;
 import com.clougence.clouddm.console.web.util.DmConvertUtils;
-import com.clougence.clouddm.platform.dal.access.ObjectCacheDao;
+import com.clougence.clouddm.platform.dal.access.ObjectQueryDao;
 import com.clougence.clouddm.platform.dal.model.datasource.DmDsDO;
 import com.clougence.clouddm.platform.dal.model.system.DmSysEnvDO;
 import com.clougence.clouddm.sdk.security.auth.AuthKind;
@@ -73,7 +73,7 @@ public class BrowseController {
     @Resource
     private DmDsConfigService   dmDsConfigService;
     @Resource
-    private ObjectCacheDao      objectCacheDao;
+    private ObjectQueryDao      objectQueryDao;
     @Resource
     private DmAuthServiceForBiz dmAuthServiceForBiz;
     @Resource
@@ -133,7 +133,7 @@ public class BrowseController {
         } else if (fo.getLevels().size() == 2) {
             // the ds
             DsLevels levels = this.dmDsConfigService.parseLevels(fo.getLevels());
-            this.objectCacheDao.ownDataSource(puid, levels.dsDO().getId());
+            this.objectQueryDao.ownDataSource(puid, levels.dsDO().getId());
             this.dmAuthServiceForBiz.checkBrowseAuth(puid, uid, levels.dsDO().getId(), AuthKind.DataSource, levels.asResPath(), SecDataAuthLabel.DM_DAUTH_QUERY);
 
             BrowseLevelsVO vo = this.browseService.detailDs(uid, levels);
@@ -141,7 +141,7 @@ public class BrowseController {
         } else {
             // the ds object
             DsLevels levels = this.dmDsConfigService.parseLevels(fo.getLevels());
-            this.objectCacheDao.ownDataSource(puid, levels.dsDO().getId());
+            this.objectQueryDao.ownDataSource(puid, levels.dsDO().getId());
             this.dmAuthServiceForBiz.checkBrowseAuth(puid, uid, levels.dsDO().getId(), AuthKind.DataSource, levels.asResPath(), SecDataAuthLabel.DM_DAUTH_QUERY);
 
             BrowseLevelsVO vo = this.browseService.detailLevels(puid, uid, levels);

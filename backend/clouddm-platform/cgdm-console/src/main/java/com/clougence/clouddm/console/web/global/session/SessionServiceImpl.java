@@ -28,6 +28,7 @@ import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.clougence.clouddm.api.common.boot.UnifiedPostConstruct;
+import com.clougence.clouddm.console.web.component.cluster.ConsoleClusterService;
 import com.clougence.clouddm.console.web.constants.LoginAuthType;
 import com.clougence.clouddm.console.web.util.NamedThreadFactory;
 import com.clougence.clouddm.platform.dal.access.AuthDal;
@@ -54,6 +55,8 @@ public class SessionServiceImpl implements SessionService, UnifiedPostConstruct 
     private ApplicationEventPublisher  eventPublisher;
     @Resource
     private DmOpenApiIdempotencyMapper idempotencyMapper;
+    @Resource
+    private ConsoleClusterService      cluster;
 
     private ScheduledExecutorService   cleanerExecutor;
 
@@ -171,6 +174,10 @@ public class SessionServiceImpl implements SessionService, UnifiedPostConstruct 
     }
 
     private void cleanExpiredSessions() {
+        if (!cluster.isSchedulerLeader()) {
+            return;
+        }
+
         try {
             long now = System.currentTimeMillis();
             int deleted = authDal.sessionMapper().deleteExpiredByExpire(now, CLEAN_BATCH);
@@ -184,7 +191,7 @@ public class SessionServiceImpl implements SessionService, UnifiedPostConstruct 
 
     private void cleanExpiredOpenApiNonces() {
         try {
-            while (authDal.openApiAuthMapper().deleteExpiredNonces(CLEAN_BATCH) == CLEAN_BATCH) {
+            while (cluster.isSchedulerLeader() && authDal.openApiAuthMapper().deleteExpiredNonces(CLEAN_BATCH) == CLEAN_BATCH) {
                 // Commit each batch before deleting the next one.
             }
         } catch (Exception e) {
@@ -194,7 +201,7 @@ public class SessionServiceImpl implements SessionService, UnifiedPostConstruct 
 
     private void cleanExpiredOpenApiIdempotency() {
         try {
-            while (idempotencyMapper.deleteExpired(CLEAN_BATCH) == CLEAN_BATCH) {
+            while (cluster.isSchedulerLeader() && idempotencyMapper.deleteExpired(CLEAN_BATCH) == CLEAN_BATCH) {
                 // Commit each batch before deleting the next one.
             }
         } catch (Exception e) {
