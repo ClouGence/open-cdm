@@ -224,6 +224,15 @@ public class QueryServiceImpl implements QueryService {
 
     @Override
     public void closeSession(String curUid, String sessionId) {
+        this.closeSession(curUid, sessionId, false);
+    }
+
+    @Override
+    public void closeEphemeralSession(String curUid, String sessionId) {
+        this.closeSession(curUid, sessionId, true);
+    }
+
+    private void closeSession(String curUid, String sessionId, boolean discardRecord) {
         if (StringUtils.isBlank(sessionId)) {
             return;
         }
@@ -233,10 +242,17 @@ public class QueryServiceImpl implements QueryService {
             return;
         }
 
-        DmSysWorkerDO worker = this.systemDal.workerMapper().queryConnectedByWsn(sessionDO.getWsn());
-        if (worker != null) {
-            RSocketSendDTO sendDTO = this.buildRSocketSendDTO(worker);
-            this.sessionRService.closeSession(sendDTO, sessionId);
+        try {
+            DmSysWorkerDO worker = this.systemDal.workerMapper().queryConnectedByWsn(sessionDO.getWsn());
+            if (worker != null) {
+                RSocketSendDTO sendDTO = this.buildRSocketSendDTO(worker);
+                this.sessionRService.closeSession(sendDTO, sessionId);
+            }
+        } catch (RuntimeException e) {
+            if (discardRecord) {
+                this.execDal.sessionMapper().deleteBySessionId(sessionId);
+            }
+            throw e;
         }
 
         this.execDal.sessionMapper().deleteBySessionId(sessionId);
@@ -286,11 +302,18 @@ public class QueryServiceImpl implements QueryService {
 
     @Override
     public void asyncExecuteQuery(DmExecSessionDO sessionDO, String batchId, List<QueryRequest> queryRequest) {
+        this.asyncExecuteQuery(sessionDO, batchId, queryRequest, () -> {
+        });
+    }
+
+    @Override
+    public void asyncExecuteQuery(DmExecSessionDO sessionDO, String batchId, List<QueryRequest> queryRequest, Runnable beforeSubmit) {
         String sessionId = sessionDO.getSessionId();
         RSocketSendDTO sendDTO;
         try {
             DmDsUtils.fillRequestConfig(queryRequest, sessionDO.getDatasourceId());
             sendDTO = buildRSocketSendDTO(sessionDO);
+            beforeSubmit.run();
             // Claim result consumption before dispatch; an occupied session cannot execute another batch.
             if (this.execDal.sessionMapper().updateActiveBatchIfBatchNull(sessionDO.getUid(), sessionId, batchId) != 1) {
                 throw new ErrorMessageException(DmErrorCode.QUERY_SESSION_INTERRUPTED.code(), DmI18nUtils.getMessage(I18nDmMsgKeys.CONSOLE_QUERY_RECONNECT_REQUIRED.name()));

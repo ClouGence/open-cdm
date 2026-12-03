@@ -36,6 +36,7 @@ import com.clougence.clouddm.console.web.global.notify.DmWorkerRegisterNotify;
 import com.clougence.clouddm.platform.dal.access.AuthDal;
 import com.clougence.clouddm.platform.dal.access.ExecutionDal;
 import com.clougence.clouddm.platform.dal.access.SystemDal;
+import com.clougence.clouddm.platform.dal.model.auth.AccountType;
 import com.clougence.clouddm.platform.dal.model.auth.DmAuthUserDO;
 import com.clougence.clouddm.platform.dal.model.execution.DmExecSessionDO;
 import com.clougence.clouddm.platform.dal.model.system.DmSysWorkerDO;
@@ -81,7 +82,7 @@ public class DmServerSideRegistry implements ServerSideRegistry {
     }
 
     private boolean hasInvalidWorkerCredentials(ConnAuthDTO auth, DmAuthUserDO user, DmSysWorkerDO worker) {
-        if (user == null || user.isDisable() || worker == null) {
+        if (user == null || user.isDisable() || user.getAccountType() != AccountType.PRIMARY_ACCOUNT || worker == null) {
             return true;
         }
 

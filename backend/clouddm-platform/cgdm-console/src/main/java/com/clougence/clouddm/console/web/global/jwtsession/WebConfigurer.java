@@ -115,7 +115,7 @@ public class WebConfigurer implements WebMvcConfigurer, WebSocketConfigurer {
     public void addInterceptors(InterceptorRegistry registry) {
         registry.addInterceptor(new TimeCostInterceptor());
         registry.addInterceptor(dmWebSessionInterceptor());
-        registry.addInterceptor(dmApiSessionManager());
+        registry.addInterceptor(dmApiSessionManager()).excludePathPatterns(DmControllerUrlPrefix.OPEN_API_V1_PREFIX, DmControllerUrlPrefix.OPEN_API_V1_PREFIX + "/**");
         registry.addInterceptor(dmAiStreamInterceptor());
     }
 
