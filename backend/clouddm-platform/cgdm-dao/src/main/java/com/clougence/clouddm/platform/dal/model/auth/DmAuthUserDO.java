@@ -78,6 +78,8 @@ public class DmAuthUserDO {
     private String          marketplaceType;
     private boolean         useMfa;
     private boolean         needChangePwd;
+    @TableField(insertStrategy = FieldStrategy.NEVER, updateStrategy = FieldStrategy.NEVER)
+    private Boolean         auditExportValid;
 
     @Override
     public boolean equals(Object o) {

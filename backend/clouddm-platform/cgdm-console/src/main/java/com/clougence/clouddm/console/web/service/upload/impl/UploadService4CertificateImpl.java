@@ -15,11 +15,16 @@
  */
 package com.clougence.clouddm.console.web.service.upload.impl;
 
+import java.io.ByteArrayInputStream;
+import java.io.IOException;
+import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.Base64;
-import java.util.Locale;
-import java.util.Set;
+import java.security.GeneralSecurityException;
+import java.security.KeyStore;
+import java.security.UnrecoverableKeyException;
+import java.security.cert.X509Certificate;
+import java.util.*;
 
 import org.springframework.stereotype.Service;
 import org.springframework.web.multipart.MultipartFile;
@@ -39,26 +44,22 @@ import jakarta.annotation.Resource;
 @Service
 public class UploadService4CertificateImpl extends AbstractUploadService implements UploadService4Certificate {
 
-    private static final long        TEXT_MAX_SIZE     = MEGABYTE;
-    private static final long        BINARY_MAX_SIZE   = 10L * MEGABYTE;
-    private static final String      UPLOAD_MARK       = "://upload:";
-    private static final Set<String> TEXT_FORMATS      = Set.of("pem", "key", "crt", "cer");
-    private static final Set<String> SUPPORTED_FORMATS = Set.of("pem", "key", "crt", "cer", "pk8", "p7b", "p12", "pfx", "jks");
+    private static final long           TEXT_MAX_SIZE     = MEGABYTE;
+    private static final long           BINARY_MAX_SIZE   = 10L * MEGABYTE;
+    private static final String         UPLOAD_MARK       = "://upload:";
+    private static final Set<String>    TEXT_FORMATS      = Set.of("pem", "key", "crt", "cer");
+    private static final Set<String>    SUPPORTED_FORMATS = Set.of("pem", "key", "crt", "cer", "pk8", "p7b", "p12", "pfx", "jks");
+    private static final Set<String>    PKCS12_FORMATS    = Set.of("p12", "pfx");
+    private static final int            ASN1_SEQUENCE_TAG = 0x30;
+    private static final Base64.Encoder PEM_ENCODER       = Base64.getMimeEncoder(64, new byte[] { '\n' });
 
     @Resource
-    private LocalFileService         localFileService;
+    private LocalFileService            localFileService;
 
     @Override
     public ConsoleUploadVO uploadCertificate(String uid, MultipartFile file) {
-        if (file == null || file.isEmpty()) {
-            throw new ErrorMessageException(DmI18nUtils.getMessage(I18nDmMsgKeys.CONSOLE_UPLOAD_CERT_EMPTY_ERROR.name()));
-        }
-        String fileName = this.normalizeFileName(file.getOriginalFilename());
-        int index = fileName.lastIndexOf('.');
-        String normalizedFormat = fileName.substring(index + 1).toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9]", "");
-        if (!SUPPORTED_FORMATS.contains(normalizedFormat)) {
-            throw new ErrorMessageException(DmI18nUtils.getMessage(I18nDmMsgKeys.CONSOLE_UPLOAD_CERT_FORMAT_UNSUPPORTED_ERROR.name(), normalizedFormat));
-        }
+        String fileName = this.normalizeFileName(file);
+        String normalizedFormat = certificateFormat(fileName, SUPPORTED_FORMATS);
         long maxSize = TEXT_FORMATS.contains(normalizedFormat) ? TEXT_MAX_SIZE : BINARY_MAX_SIZE;
         this.checkFileSize(file.getSize(), maxSize, UploadService4CertificateImpl::fileTooLarge);
 
@@ -83,6 +84,33 @@ public class UploadService4CertificateImpl extends AbstractUploadService impleme
             log.error(e.getMessage(), e);
             throw new ErrorMessageException(DmI18nUtils.getMessage(I18nDmMsgKeys.CONSOLE_UPLOAD_CERT_SAVE_FAILED_ERROR.name(), e.getMessage()));
         }
+    }
+
+    @Override
+    public String parsePkcs12TrustStore(MultipartFile file, char[] trustStorePassword) {
+        String fileName = this.normalizeFileName(file);
+        certificateFormat(fileName, PKCS12_FORMATS);
+        this.checkFileSize(file.getSize(), BINARY_MAX_SIZE, UploadService4CertificateImpl::fileTooLarge);
+        if (trustStorePassword == null) {
+            throw new ErrorMessageException(DmI18nUtils.getMessage(I18nDmMsgKeys.CONSOLE_UPLOAD_CERT_PKCS12_PASSWORD_REQUIRED_ERROR));
+        }
+
+        byte[] contents;
+        try (InputStream input = file.getInputStream()) {
+            contents = input.readNBytes((int) BINARY_MAX_SIZE + 1);
+        } catch (IOException e) {
+            log.error("Failed to read PKCS#12 truststore upload", e);
+            throw new ErrorMessageException(DmI18nUtils.getMessage(I18nDmMsgKeys.CONSOLE_UPLOAD_CERT_PKCS12_READ_FAILED_ERROR));
+        }
+
+        this.checkFileSize(contents.length, BINARY_MAX_SIZE, UploadService4CertificateImpl::fileTooLarge);
+        // The JDK's PKCS12 provider can also load JKS. A PFX starts with an ASN.1 sequence.
+        if (contents.length == 0 || contents[0] != ASN1_SEQUENCE_TAG) {
+            throw new ErrorMessageException(DmI18nUtils.getMessage(I18nDmMsgKeys.CONSOLE_UPLOAD_CERT_PKCS12_PARSE_FAILED_ERROR));
+        }
+
+        KeyStore trustStore = loadPkcs12(contents, trustStorePassword);
+        return trustedCertificatesPem(trustStore);
     }
 
     @Override
@@ -163,7 +191,12 @@ public class UploadService4CertificateImpl extends AbstractUploadService impleme
         return storedFormat;
     }
 
-    private String normalizeFileName(String originalFileName) {
+    private String normalizeFileName(MultipartFile file) {
+        if (file == null || file.isEmpty()) {
+            throw new ErrorMessageException(DmI18nUtils.getMessage(I18nDmMsgKeys.CONSOLE_UPLOAD_CERT_EMPTY_ERROR.name()));
+        }
+
+        String originalFileName = file.getOriginalFilename();
         if (StringUtils.isBlank(originalFileName)) {
             throw new ErrorMessageException(DmI18nUtils.getMessage(I18nDmMsgKeys.CONSOLE_UPLOAD_CERT_FILE_NAME_EMPTY_ERROR.name()));
         }
@@ -173,6 +206,58 @@ public class UploadService4CertificateImpl extends AbstractUploadService impleme
             throw new ErrorMessageException(DmI18nUtils.getMessage(I18nDmMsgKeys.CONSOLE_UPLOAD_CERT_FILE_EXTENSION_EMPTY_ERROR.name()));
         }
         return fileName;
+    }
+
+    private static String certificateFormat(String fileName, Set<String> permittedFormats) {
+        int index = fileName.lastIndexOf('.');
+        String format = fileName.substring(index + 1).toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9]", "");
+        if (!permittedFormats.contains(format)) {
+            throw new ErrorMessageException(DmI18nUtils.getMessage(I18nDmMsgKeys.CONSOLE_UPLOAD_CERT_FORMAT_UNSUPPORTED_ERROR.name(), format));
+        }
+
+        return format;
+    }
+
+    private static KeyStore loadPkcs12(byte[] contents, char[] trustStorePassword) {
+        char[] password = trustStorePassword.clone();
+        try {
+            KeyStore trustStore = KeyStore.getInstance("PKCS12");
+            trustStore.load(new ByteArrayInputStream(contents), password);
+            return trustStore;
+        } catch (IOException | GeneralSecurityException e) {
+            if (e.getCause() instanceof UnrecoverableKeyException) {
+                throw new ErrorMessageException(DmI18nUtils.getMessage(I18nDmMsgKeys.CONSOLE_UPLOAD_CERT_PKCS12_PASSWORD_INVALID_ERROR));
+            }
+            log.error("Failed to parse PKCS#12 truststore", e);
+            throw new ErrorMessageException(DmI18nUtils.getMessage(I18nDmMsgKeys.CONSOLE_UPLOAD_CERT_PKCS12_PARSE_FAILED_ERROR));
+        } finally {
+            Arrays.fill(password, '\0');
+        }
+    }
+
+    private static String trustedCertificatesPem(KeyStore trustStore) {
+        StringBuilder pem = new StringBuilder();
+        try {
+            Enumeration<String> aliases = trustStore.aliases();
+            while (aliases.hasMoreElements()) {
+                String alias = aliases.nextElement();
+                if (trustStore.isKeyEntry(alias)) {
+                    throw new ErrorMessageException(DmI18nUtils.getMessage(I18nDmMsgKeys.CONSOLE_UPLOAD_CERT_PKCS12_KEY_ENTRY_ERROR));
+                }
+                if (trustStore.isCertificateEntry(alias) && trustStore.getCertificate(alias) instanceof X509Certificate certificate) {
+                    pem.append("-----BEGIN CERTIFICATE-----\n").append(PEM_ENCODER.encodeToString(certificate.getEncoded())).append("\n-----END CERTIFICATE-----\n");
+                }
+            }
+        } catch (GeneralSecurityException e) {
+            log.error("Failed to extract trusted X.509 certificates from PKCS#12 truststore", e);
+            throw new ErrorMessageException(DmI18nUtils.getMessage(I18nDmMsgKeys.CONSOLE_UPLOAD_CERT_PKCS12_PARSE_FAILED_ERROR));
+        }
+
+        if (pem.isEmpty()) {
+            throw new ErrorMessageException(DmI18nUtils.getMessage(I18nDmMsgKeys.CONSOLE_UPLOAD_CERT_PKCS12_TRUST_ENTRY_MISSING_ERROR));
+        }
+
+        return pem.toString();
     }
 
     private static ErrorMessageException fileTooLarge() {
