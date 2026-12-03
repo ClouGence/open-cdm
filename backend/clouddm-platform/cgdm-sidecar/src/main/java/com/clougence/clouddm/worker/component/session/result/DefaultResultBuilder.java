@@ -92,12 +92,7 @@ public class DefaultResultBuilder implements ResultBuilder {
         this.checkStatus();
 
         AtomicLong executionQueryCount = this.queryCount;
-        ImplResultSetMetaBuild build = new ImplResultSetMetaBuild(resultId,
-            this.sessionId,
-            query,
-            this.listeners,
-            this.ss,
-            executionQueryCount::addAndGet);
+        ImplResultSetMetaBuild build = new ImplResultSetMetaBuild(resultId, this.sessionId, query, this.listeners, this.ss, executionQueryCount::addAndGet);
         build.initBuild();
         return build;
     }
