@@ -4658,5 +4658,18 @@
   "teng-xun-yun": "腾讯云",
   "hua-wei-yun-deploy": "华为云",
   "datasource-classify-document": "文档数据库",
-  "datasource-classify-search": "搜索引擎"
+  "datasource-classify-search": "搜索引擎",
+  "mongo-editor-unset-field": "删除字段 \"{field}\" ($unset)",
+  "data-editor-filter-by": "按 {expr} 过滤",
+  "data-editor-exclude-by": "排除 {expr}",
+  "data-editor-copy-as": "复制为",
+  "data-editor-set-default": "设置为 DEFAULT",
+  "data-editor-paste": "粘贴",
+  "data-editor-sort-asc": "升序排序",
+  "data-editor-sort-desc": "降序排序",
+  "data-editor-clear-sort": "清除排序",
+  "data-editor-pin-column": "固定到左侧",
+  "data-editor-unpin-column": "取消固定",
+  "data-editor-auto-fit-width": "自适应列宽",
+  "data-editor-hide-column": "隐藏列"
 }

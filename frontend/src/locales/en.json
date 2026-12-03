@@ -4679,5 +4679,18 @@
   "teng-xun-yun": "Tencent Cloud",
   "hua-wei-yun-deploy": "Huawei Cloud",
   "datasource-classify-document": "Document databases",
-  "datasource-classify-search": "Search engines"
+  "datasource-classify-search": "Search engines",
+  "mongo-editor-unset-field": "Unset Field \"{field}\" ($unset)",
+  "data-editor-filter-by": "Filter by {expr}",
+  "data-editor-exclude-by": "Exclude {expr}",
+  "data-editor-copy-as": "Copy As",
+  "data-editor-set-default": "Set DEFAULT",
+  "data-editor-paste": "Paste",
+  "data-editor-sort-asc": "Sort Ascending",
+  "data-editor-sort-desc": "Sort Descending",
+  "data-editor-clear-sort": "Clear Sort",
+  "data-editor-pin-column": "Pin Column Left",
+  "data-editor-unpin-column": "Unpin Column",
+  "data-editor-auto-fit-width": "Auto-fit Width",
+  "data-editor-hide-column": "Hide Column"
 }

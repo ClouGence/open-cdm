@@ -7,6 +7,7 @@
 ## Scope
 
 - `/#/sql` 表数据页，`fetchData`、`generateDml`、`saveData`；查询结果区的服务端 SQL 导出。
+- 关系表的 `fetchData` 响应使用 `editorMode: RDB`，页面提供 SQL `WHERE` 和 `ORDER BY`。
 - SQL 编辑器粘贴回放；工单上传 SQL 文件的完整审核、执行与取消见第 12 步。
 - 不把表数据页的本地 CSV 下载当作完整数据库备份。当前没有通用 CSV/XLSX 数据导入向导。
 - 导出转换没有独立的页面取消入口；关闭结果页签不等于取消服务端转换。查询取消与转换线程中断分别验证。
@@ -32,9 +33,9 @@
 ### HDE-SMOKE-01 / Smoke（P0）
 
 - 初始状态：`/#/sql`，准备表已创建，完整权限账号。
-- 操作：展开测试 schema，打开 `EDIT_COLUMN`、`EDIT_ROW` 的表数据页；打开新增、修改、删除的 SQL 预览。
-- 预期：不出现 `$rowid$`；UPDATE/DELETE 包含完整主键；预览可以关闭而不改变数据库。
-- 清理：取消预览，关闭页签。
+- 操作：展开测试 schema，打开 `EDIT_COLUMN`、`EDIT_ROW` 的表数据页；在 `EDIT_ROW` 用 `K1 = 1` 筛选，点击 `K2` 列头升序排序。打开新增、修改、删除的 SQL 预览。
+- 预期：筛选后只显示 `K1 = 1` 的两行，按 `K2` 显示 A、B，排序框为 `K2 asc`。预览中不出现 `$rowid$`，UPDATE/DELETE 包含完整主键。
+- 清理：取消预览，清空筛选和排序，关闭页签。
 
 ### HDE-MAIN-01 / Main Flow（P0）
 

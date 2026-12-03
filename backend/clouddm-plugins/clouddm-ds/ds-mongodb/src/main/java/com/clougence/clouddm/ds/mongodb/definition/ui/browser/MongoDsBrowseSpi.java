@@ -69,7 +69,7 @@ public class MongoDsBrowseSpi extends AbstractDsBrowseSpi {
             case RdbTable: {
                 List<String> menus = RdbUiMenuDef.DEFAULT_RDB_TABLE;
                 return filterMenus(menus, Arrays.asList(MENU_BROWSE_TABLE_CREATE, MENU_BROWSE_TRIGGER_CREATE, MENU_BROWSE_TABLE_ALTER,//
-                        MENU_BROWSE_TABLE_DATA, MENU_BROWSE_PROPERTY, MENU_BROWSE_TABLE_TRUNCATE, MENU_BROWSE_TABLE_FAKER, MENU_BROWSE_TABLE_FAKER_INCREMENT,//
+                        MENU_BROWSE_PROPERTY, MENU_BROWSE_TABLE_TRUNCATE, MENU_BROWSE_TABLE_FAKER, MENU_BROWSE_TABLE_FAKER_INCREMENT,//
                         MENU_BROWSE_TABLE_GENERATE, MENU_BROWSE_TABLE_GET_DDL, MENU_BROWSE_PERMISSIONS));
             }
             case RdbView: {

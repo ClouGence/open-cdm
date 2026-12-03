@@ -167,12 +167,14 @@ public class EditorConvertUtils {
     public static DataEditorUpdateDTO convertRenewDataFO2DTO(ChangeRowFO data) {
         Map<String, String> whereData = data.getWhereData();
         Map<String, String> newData = data.getNewData();
+        List<String> unsetFields = data.getUnsetFields();
 
         DataEditorUpdateDTO paramDTO = new DataEditorUpdateDTO();
         paramDTO.setSequence(data.getSequence());
         paramDTO.setUpdateData(newData);
         paramDTO.setWhereData(whereData);
-        boolean hasNewData = newData != null && !newData.isEmpty();
+        paramDTO.setUnsetFields(unsetFields);
+        boolean hasNewData = (newData != null && !newData.isEmpty()) || CollectionUtils.isNotEmpty(unsetFields);
         boolean hasWhereData = whereData != null && !whereData.isEmpty();
         if (hasNewData && hasWhereData) {
             paramDTO.setDmlType(DataEditorSqlType.UPDATE);
@@ -222,6 +224,7 @@ public class EditorConvertUtils {
         vo.setCatalog(resultDto.getCatalog());
         vo.setSchema(resultDto.getSchema());
         vo.setTable(resultDto.getTable());
+        vo.setEditorMode(resultDto.getEditorMode());
         vo.setOffset(resultDto.getOffset());
         vo.setHasNext(resultDto.getHasNext());
         vo.setPageSize(resultDto.getPageSize());
