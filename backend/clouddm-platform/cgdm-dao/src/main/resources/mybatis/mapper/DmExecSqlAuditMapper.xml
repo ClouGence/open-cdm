@@ -21,6 +21,7 @@
                 typeHandler="com.clougence.clouddm.platform.dal.handler.json.BehaviorRelationListTypeHandler"/>
         <result column="session_id" property="sessionId"/>
         <result column="ds_id" property="dsId"/>
+        <result column="env_id" property="envId"/>
         <result column="affect_line" property="affectLine"/>
         <result column="status" property="status"/>
         <result column="ds_desc" property="dsDesc"/>
@@ -38,6 +39,7 @@
         user_name,
         affect_line,
         ds_id,
+        env_id,
         ds_desc,
         session_id,
         status,
@@ -89,6 +91,10 @@
             <if test="dsId != null">
                 AND
                 ds_id = #{dsId}
+            </if>
+            <if test="envId != null">
+                AND
+                env_id = #{envId}
             </if>
     </sql>
 
