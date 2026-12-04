@@ -4099,6 +4099,7 @@
   "preference-language-max-request-kb-help": "补全、校验和拆分请求中的 SQL 内容超过该大小时，前后端均跳过语言服务处理。",
   "preference-online-max-record-count": "最大记录数",
   "preference-online-max-record-count-help": "一次在线查询允许返回的最大记录数。",
+  "data-editor-page-size-limit-tip": "受「{label}」({max}) 限制，可在系统设置 → 偏好设置中调整",
   "preference-online-max-result-set-mb": "最大结果集大小",
   "preference-online-max-result-set-mb-help": "一次在线查询所有结果数据允许占用的最大空间。",
   "preference-online-max-column-mb": "单列最大大小",
@@ -4660,5 +4661,18 @@
   "teng-xun-yun": "腾讯云",
   "hua-wei-yun-deploy": "华为云",
   "datasource-classify-document": "文档数据库",
-  "datasource-classify-search": "搜索引擎"
+  "datasource-classify-search": "搜索引擎",
+  "mongo-editor-unset-field": "删除字段 \"{field}\" ($unset)",
+  "data-editor-filter-by": "按 {expr} 过滤",
+  "data-editor-exclude-by": "排除 {expr}",
+  "data-editor-copy-as": "复制为",
+  "data-editor-set-default": "设置为 DEFAULT",
+  "data-editor-paste": "粘贴",
+  "data-editor-sort-asc": "升序排序",
+  "data-editor-sort-desc": "降序排序",
+  "data-editor-clear-sort": "清除排序",
+  "data-editor-pin-column": "固定到左侧",
+  "data-editor-unpin-column": "取消固定",
+  "data-editor-auto-fit-width": "自适应列宽",
+  "data-editor-hide-column": "隐藏列"
 }

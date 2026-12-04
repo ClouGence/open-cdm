@@ -15,6 +15,7 @@
  */
 package com.clougence.clouddm.console.web.service.editor.model;
 
+import java.util.List;
 import java.util.Map;
 
 import com.clougence.clouddm.sdk.ui.editor.data.DataEditorSqlType;
@@ -29,6 +30,8 @@ public class DataEditorUpdateDTO {
     private Map<String, String> whereData;
 
     private Map<String, String> updateData;
+
+    private List<String>        unsetFields;
 
     private DataEditorSqlType   dmlType;
 

@@ -21,6 +21,8 @@ import java.util.*;
 
 import org.bson.Document;
 import org.bson.types.Binary;
+import org.bson.types.Decimal128;
+import org.bson.types.ObjectId;
 
 import com.clougence.drivers.adapter.AdapterCursor;
 import com.clougence.drivers.adapter.AdapterRequest;
@@ -68,20 +70,44 @@ public class MongoResultCursor implements AdapterCursor {
         if (iterator.hasNext()) {
             Document next = this.iterator.next();
             HashMap<String, Object> map = new HashMap<>();
-            next.forEach((k, v) -> {
-                if (v instanceof Document) {
-                    map.put(k, ((Document) v).toJson());
-                } else if (v instanceof Binary) {
-                    map.put(k, ((Binary) v).getData());
-                } else {
-                    map.put(k, v);
-                }
-            });
+            next.forEach((k, v) -> map.put(k, formatCellValue(v)));
             this.currentRow = map;
             return true;
         } else {
             return false;
         }
+    }
+
+    // Keep BSON type markers in cell text so filters and edits can distinguish values
+    // such as an ObjectId and a string with the same hex characters.
+    private static Object formatCellValue(Object value) {
+        if (value instanceof Document doc) {
+            return doc.toJson();
+        }
+
+        if (value instanceof ObjectId oid) {
+            return "ObjectId(\"" + oid.toHexString() + "\")";
+        }
+
+        if (value instanceof Date date) {
+            return "ISODate(\"" + date.toInstant().toString() + "\")";
+        }
+
+        if (value instanceof Decimal128 dec) {
+            return "NumberDecimal(\"" + dec.toString() + "\")";
+        }
+
+        if (value instanceof List<?> list) {
+            String wrapped = new Document("v", list).toJson();
+            int start = wrapped.indexOf('[');
+            int end = wrapped.lastIndexOf(']');
+            return start >= 0 && end >= start ? wrapped.substring(start, end + 1) : wrapped;
+        }
+
+        if (value instanceof Binary bin) {
+            return bin.getData();
+        }
+        return value;
     }
 
     @Override

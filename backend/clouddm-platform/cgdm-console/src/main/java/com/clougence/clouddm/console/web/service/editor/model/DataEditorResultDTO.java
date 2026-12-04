@@ -20,6 +20,7 @@ import java.util.List;
 import java.util.Map;
 
 import com.clougence.clouddm.sdk.ui.editor.data.DataEditorColumn;
+import com.clougence.clouddm.sdk.ui.editor.data.DataEditorMode;
 import com.fasterxml.jackson.annotation.JsonInclude;
 
 import lombok.Getter;
@@ -34,6 +35,8 @@ public class DataEditorResultDTO {
     private String                    schema;
 
     private String                    table;
+
+    private DataEditorMode            editorMode    = DataEditorMode.RDB;
 
     private List<DataEditorColumn>    columnList    = new ArrayList<>();
 
