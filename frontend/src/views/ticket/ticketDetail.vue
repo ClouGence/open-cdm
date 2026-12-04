@@ -2191,14 +2191,21 @@ export default {
           ticketDetail.ticketProcessVOList.forEach((item) => {
             item.execUserName = '';
             item.execMsg = '';
+            const systemHandler = this.$t('clouddm-system-handler');
             if (item.stageContext) {
               const stageContext = JSON.parse(item.stageContext);
               item.execUserName = stageContext.execUserName ? stageContext.execUserName.join(', ') : '';
               item.execUserNameList = stageContext.execUserName;
               item.execMsg = stageContext.execMsg;
+              // 分析由系统完成；执行步骤只在系统执行时归到系统，“已手动完成”保留操作人。
+              // 审批通过后自动执行已记为 CloudDM 并显示产品图标，保持原样。
+              const systemExecuted = item.ticketStage === 'EXPLAIN' || (item.ticketStage === 'EXECUTION' && stageContext.autoExecute);
+              if (systemExecuted && item.execUserName !== 'CloudDM') {
+                item.execUserName = systemHandler;
+                item.execUserNameList = [systemHandler];
+              }
             }
             if (!item.execUserName && ['EXPLAIN', 'EXECUTION'].includes(item.ticketStage)) {
-              const systemHandler = this.$t('clouddm-system-handler');
               item.execUserName = systemHandler;
               item.execUserNameList = [systemHandler];
             }

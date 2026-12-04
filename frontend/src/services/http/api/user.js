@@ -37,6 +37,8 @@ export const userApi = {
   rdpUserManagerCtrlAddSubAccount: '/api/entry/user/manager/ctrlAddSubAccount',
   rdpUserManagerAddSubAccount: '/api/entry/user/manager/addSubAccount',
   rdpUserManagerDeleteSubAccount: '/api/entry/user/manager/deleteSubAccount',
+  rdpUserManagerListTransferResources: '/api/entry/user/manager/listTransferResources',
+  rdpUserManagerTransferResources: '/api/entry/user/manager/transferResources',
   rdpUserManagerCheckSubAccountDuplicate: '/api/entry/user/manager/checkSubAccountDuplicate',
 
   rdpUserConfigGetUserSpecifiedConfs: '/api/entry/user/config/getUserSpecifiedConfs',
