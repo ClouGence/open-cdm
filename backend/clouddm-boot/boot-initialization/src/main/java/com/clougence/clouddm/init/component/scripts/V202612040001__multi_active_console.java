@@ -31,7 +31,7 @@ import com.clougence.clouddm.api.common.GlobalConfUtils;
 import com.clougence.clouddm.console.web.component.config.ConsoleClusterProperties;
 import com.clougence.clouddm.init.component.flyway.AbstractUpgradeJavaMigration;
 
-public class V202611120001__multi_active_console extends AbstractUpgradeJavaMigration {
+public class V202612040001__multi_active_console extends AbstractUpgradeJavaMigration {
 
     private static final Pattern SCRIPT_NAME = Pattern.compile("[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\\.sql");
 
@@ -47,10 +47,55 @@ public class V202611120001__multi_active_console extends AbstractUpgradeJavaMigr
                     advertise_url VARCHAR(512) NOT NULL,
                     state VARCHAR(16) NOT NULL,
                     lease_until DATETIME(3) NOT NULL,
+                    sdk_version VARCHAR(64) NULL,
                     PRIMARY KEY (id),
                     UNIQUE KEY uk_instance_id (instance_id),
                     UNIQUE KEY uk_console_instance_id (console_instance_id),
                     KEY idx_console_state_lease (state, lease_until)
+                ) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4
+                """, """
+                CREATE TABLE IF NOT EXISTS dm_sys_console_plugin (
+                    id BIGINT NOT NULL AUTO_INCREMENT,
+                    gmt_create DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+                    gmt_modified DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
+                    plugin_key VARCHAR(255) COLLATE utf8mb4_bin NOT NULL,
+                    plugin_name VARCHAR(128) NOT NULL,
+                    active_version_id BIGINT NULL,
+                    enabled TINYINT(1) NOT NULL DEFAULT 1,
+                    operator_uid VARCHAR(127) NULL,
+                    PRIMARY KEY (id),
+                    UNIQUE KEY uk_console_plugin_key (plugin_key)
+                ) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4
+                """, """
+                CREATE TABLE IF NOT EXISTS dm_sys_console_plugin_version (
+                    id BIGINT NOT NULL AUTO_INCREMENT,
+                    plugin_id BIGINT NOT NULL,
+                    plugin_version VARCHAR(64) COLLATE utf8mb4_bin NOT NULL,
+                    sdk_version VARCHAR(64) NOT NULL,
+                    file_name VARCHAR(255) NOT NULL,
+                    file_size BIGINT NOT NULL,
+                    file_sha256 CHAR(64) NOT NULL,
+                    operator_uid VARCHAR(127) NULL,
+                    jar_content LONGBLOB NOT NULL,
+                    gmt_create DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+                    gmt_modified DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
+                    PRIMARY KEY (id),
+                    UNIQUE KEY uk_console_plugin_version (plugin_id, plugin_version)
+                ) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4
+                """, """
+                CREATE TABLE IF NOT EXISTS dm_sys_console_plugin_state (
+                    id BIGINT NOT NULL AUTO_INCREMENT,
+                    gmt_create DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+                    gmt_modified DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
+                    console_instance_id VARCHAR(64) COLLATE utf8mb4_bin NOT NULL,
+                    plugin_key VARCHAR(255) COLLATE utf8mb4_bin NOT NULL,
+                    plugin_name VARCHAR(128) NOT NULL,
+                    version_id BIGINT NOT NULL,
+                    plugin_version VARCHAR(64) COLLATE utf8mb4_bin NOT NULL,
+                    loaded TINYINT(1) NOT NULL DEFAULT 0,
+                    PRIMARY KEY (id),
+                    UNIQUE KEY uk_console_plugin_state (console_instance_id, plugin_key),
+                    KEY idx_console_plugin_state_key (plugin_key)
                 ) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4
                 """, """
                 ALTER TABLE dm_sys_worker

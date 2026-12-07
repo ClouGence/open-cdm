@@ -31,7 +31,13 @@ import javax.crypto.spec.SecretKeySpec;
 import org.springframework.stereotype.Component;
 
 import com.clougence.clouddm.api.common.boot.UnifiedPostConstruct;
+import com.clougence.clouddm.api.common.exception.ErrorMessageException;
+import com.clougence.clouddm.console.web.component.cluster.model.ConsoleInternalAction;
+import com.clougence.clouddm.console.web.component.cluster.model.ConsoleInternalRequest;
 import com.clougence.clouddm.console.web.component.config.ConsoleClusterProperties;
+import com.clougence.clouddm.console.web.constants.ConsoleInternalPaths;
+import com.clougence.clouddm.console.web.global.i18n.DmI18nUtils;
+import com.clougence.clouddm.console.web.global.i18n.I18nDmMsgKeys;
 import com.clougence.clouddm.platform.dal.model.system.DmSysConsoleDO;
 import com.clougence.utils.JsonUtils;
 import com.clougence.utils.StringUtils;
@@ -78,7 +84,21 @@ public class ConsoleInternalClient implements UnifiedPostConstruct {
             this.mac = mac;
         }
 
-        this.client = new OkHttpClient.Builder().retryOnConnectionFailure(false).followRedirects(false).followSslRedirects(false).build();
+        this.client = new OkHttpClient.Builder() //
+                .retryOnConnectionFailure(false) //
+                .followRedirects(false) //
+                .followSslRedirects(false) //
+                .build();
+    }
+
+    public String dispatch(String consoleInstanceId, ConsoleInternalAction action, Object payload, long timeoutMs) throws Exception {
+        DmSysConsoleDO target = this.cluster.findAliveByConsoleInstanceId(consoleInstanceId);
+        if (target == null) {
+            throw new ErrorMessageException(DmI18nUtils.getMessage(I18nDmMsgKeys.CONSOLE_NODE_NOT_ONLINE.name(), consoleInstanceId));
+        }
+
+        ConsoleInternalRequest request = new ConsoleInternalRequest(action, payload);
+        return post(target, ConsoleInternalPaths.DISPATCH, request, System.currentTimeMillis() + timeoutMs);
     }
 
     public String post(DmSysConsoleDO target, String path, Object value, long deadline) throws Exception {

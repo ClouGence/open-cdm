@@ -15,7 +15,14 @@
  */
 package com.clougence.clouddm.console.web.component.cluster.model;
 
+/**
+ * Internal peer-to-peer cluster dispatch actions handled by {@code ConsoleInternalController#dispatch}.
+ */
 public enum ConsoleInternalAction {
+    /** Forward a pause or cancel command to the Console node owning an async execution task. */
     CONTROL_TASK,
-    DELIVER_USER_EVENT
+    /** Push a WebSocket user notification (async task, export, or driver download event) to a peer Console node. */
+    DELIVER_USER_EVENT,
+    /** Trigger a graceful local restart on the target Console node (e.g., to apply commercial plugin changes). */
+    RESTART_CONSOLE
 }

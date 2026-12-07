@@ -40,6 +40,8 @@ public interface DmSysConsoleMapper extends BaseMapper<DmSysConsoleDO> {
 
     List<DmSysConsoleDO> listConsolesWithStatus();
 
+    int updateSdkVersion(@Param("instanceId") String instanceId, @Param("sdkVersion") String sdkVersion);
+
     String querySchedulerOwnerInstanceId();
 
     int updateSchedulerOwnerInstanceId(@Param("expectedOwnerInstanceId") String expectedOwnerInstanceId, @Param("ownerInstanceId") String ownerInstanceId);

@@ -17,6 +17,7 @@ package com.clougence.clouddm.console.web.component.cluster;
 
 import java.net.URI;
 import java.util.List;
+import java.util.Objects;
 import java.util.UUID;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
@@ -128,6 +129,10 @@ public class ConsoleClusterService implements UnifiedPostConstruct {
     }
 
     public String getConsoleInstanceId() { return properties.getInstanceId(); }
+
+    public boolean isLocal(String consoleInstanceId) {
+        return Objects.equals(getConsoleInstanceId(), StringUtils.trimToNull(consoleInstanceId));
+    }
 
     public DmSysConsoleDO findAliveByConsoleInstanceId(String consoleInstanceId) {
         return mapper.queryAliveByConsoleInstanceId(consoleInstanceId);

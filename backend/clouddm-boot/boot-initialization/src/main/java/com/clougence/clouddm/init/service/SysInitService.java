@@ -47,6 +47,7 @@ import com.clougence.clouddm.init.component.fixtasks.InitConsolePluginLoader;
 import com.clougence.clouddm.init.component.fixtasks.RdpFixUserRole;
 import com.clougence.clouddm.init.component.flyway.DmFlywayInit;
 import com.clougence.clouddm.init.component.log.InstallUpgradeLogBus;
+import com.clougence.clouddm.console.web.component.restart.AppRestartService;
 import com.clougence.clouddm.init.constant.I18nInitFieldKeys;
 import com.clougence.clouddm.init.constant.InitSeedConstants;
 import com.clougence.clouddm.init.model.InitFieldDef;
@@ -88,6 +89,8 @@ public class SysInitService {
             InitSeedConstants.RUNTIME_ADMIN_PASSWORD_KEY);
     @Resource
     private SysInitDefService        defService;
+    @Resource
+    private AppRestartService        appRestartService;
 
     // Database connectivity and installation-state checks.
     // ========================================================================
@@ -659,21 +662,10 @@ public class SysInitService {
     /** Triggers a system restart by writing the restart marker file and then exiting the current process. */
     public void scheduleRestart() {
         try {
-            Path restartFlag = Paths.get(GlobalConfUtils.getAppHome(), ".restarting");
-            Files.createDirectories(restartFlag.getParent());
-            Files.write(restartFlag, String.valueOf(System.currentTimeMillis()).getBytes(StandardCharsets.UTF_8));
-            log.info("[SysInitService] Restart flag written: {}", restartFlag);
+            this.appRestartService.scheduleRestart(2000L);
         } catch (IOException e) {
             log.error("[SysInitService] Failed to write restart flag", e);
         }
-
-        new Thread(() -> {
-            try {
-                Thread.sleep(2000);
-            } catch (InterruptedException ignored) {
-            }
-            System.exit(0);
-        }, "restart-thread").start();
     }
 
     private static class DatabaseInspection {

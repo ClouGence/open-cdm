@@ -1277,8 +1277,6 @@ public class ConfigRServiceDispatchTest {
 
             assertTrue(worker.isDaemon());
             assertEquals("console-peer-rpc", worker.getName());
-            ReflectionTestUtils.invokeMethod(controller, "init");
-            assertSame(executor, ReflectionTestUtils.getField(controller, "calls"));
             executor.setCorePoolSize(1);
             executor.setMaximumPoolSize(1);
             executor.submit(() -> MDC.setContextMap(Map.of("module", "executor-module", "trace", "executor-trace"))).get(5, TimeUnit.SECONDS);
@@ -1310,8 +1308,6 @@ public class ConfigRServiceDispatchTest {
             }).get(5, TimeUnit.SECONDS));
             controller.stop();
             controller.stop();
-            ReflectionTestUtils.invokeMethod(controller, "init");
-            assertSame(executor, ReflectionTestUtils.getField(controller, "calls"));
             assertTrue(executor.isShutdown());
         } finally {
             controller.stop();
@@ -1320,24 +1316,6 @@ public class ConfigRServiceDispatchTest {
             } else {
                 MDC.setContextMap(previous);
             }
-        }
-    }
-
-    @Test
-    public void internalControllerStoppedBeforeInitDoesNotCreateAnExecutor() {
-        ConsoleInternalController controller = new ConsoleInternalController();
-        ReflectionTestUtils.setField(controller, "internalClient", mock(ConsoleInternalClient.class));
-        ReflectionTestUtils.setField(controller, "cluster", mock(ConsoleClusterService.class));
-        ReflectionTestUtils.setField(controller, "sender", mock(RSocketServerSender.class));
-        ReflectionTestUtils.setField(controller, "channels", mock(WsChannel.class));
-        try {
-            assertNull(ReflectionTestUtils.getField(controller, "calls"));
-            controller.stop();
-            controller.stop();
-            ReflectionTestUtils.invokeMethod(controller, "init");
-            assertNull(ReflectionTestUtils.getField(controller, "calls"));
-        } finally {
-            controller.stop();
         }
     }
 

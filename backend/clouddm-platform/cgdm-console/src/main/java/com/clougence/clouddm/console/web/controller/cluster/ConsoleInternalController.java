@@ -42,6 +42,7 @@ import com.clougence.clouddm.console.web.component.cluster.model.ConsoleNotifica
 import com.clougence.clouddm.console.web.component.execute.AsyncTaskService;
 import com.clougence.clouddm.console.web.component.execute.model.ConsoleTaskControlAction;
 import com.clougence.clouddm.console.web.component.execute.model.ConsoleTaskControlRequest;
+import com.clougence.clouddm.console.web.component.plugin.ConsolePluginSyncService;
 import com.clougence.clouddm.console.web.constants.ConsoleInternalPaths;
 import com.clougence.clouddm.console.web.global.rsocket.DmServerSender;
 import com.clougence.clouddm.console.web.global.ws.WsChannel;
@@ -60,26 +61,23 @@ import jakarta.servlet.http.HttpServletRequest;
 @RestController
 public class ConsoleInternalController implements UnifiedPostConstruct {
     @Resource
-    private ConsoleInternalClient internalClient;
+    private ConsoleInternalClient    internalClient;
     @Resource
-    private ConsoleClusterService cluster;
+    private ConsoleClusterService    cluster;
     @Resource
-    private RSocketServerSender   sender;
+    private RSocketServerSender      sender;
     @Resource
-    private WsChannel             channels;
+    private WsChannel                channels;
     @Resource
-    private ExecutionDal          executionDal;
+    private ExecutionDal             executionDal;
     @Resource
-    private AsyncTaskService      asyncTasks;
-    private ThreadPoolExecutor    calls;
-    private boolean               stopped;
+    private AsyncTaskService         asyncTasks;
+    @Resource
+    private ConsolePluginSyncService consolePluginSyncService;
+    private ThreadPoolExecutor       calls;
 
     @Override
-    public synchronized void init() {
-        if (this.stopped || this.calls != null) {
-            return;
-        }
-
+    public void init() {
         this.calls = new ThreadPoolExecutor(4, 16, 30, TimeUnit.SECONDS, new ArrayBlockingQueue<>(64), r -> {
             Thread thread = new Thread(r, "console-peer-rpc");
             thread.setDaemon(true);
@@ -133,6 +131,10 @@ public class ConsoleInternalController implements UnifiedPostConstruct {
                     ConsoleNotification notification = mapper.convertValue(payload, ConsoleNotification.class);
                     deliverUserEvent(notification);
                     return CompletableFuture.completedFuture(null);
+                }
+                case RESTART_CONSOLE: {
+                    this.consolePluginSyncService.scheduleLocalRestart();
+                    return CompletableFuture.completedFuture("ok");
                 }
                 default: {
                     throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "invalid cluster dispatch action");
@@ -219,8 +221,7 @@ public class ConsoleInternalController implements UnifiedPostConstruct {
 
     @PreDestroy
     @Override
-    public synchronized void stop() {
-        this.stopped = true;
+    public void stop() {
         if (this.calls != null) {
             this.calls.shutdownNow();
         }

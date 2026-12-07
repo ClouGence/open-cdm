@@ -43,4 +43,6 @@ public class DmSysConsoleDO {
     private String state;
 
     private Date   leaseUntil;
+
+    private String sdkVersion;
 }

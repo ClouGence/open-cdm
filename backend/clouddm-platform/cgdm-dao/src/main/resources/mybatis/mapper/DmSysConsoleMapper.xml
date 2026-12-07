@@ -11,6 +11,7 @@
         <result column="advertise_url" property="advertiseUrl"/>
         <result column="state" property="state"/>
         <result column="lease_until" property="leaseUntil"/>
+        <result column="sdk_version" property="sdkVersion"/>
     </resultMap>
 
     <sql id="console">
@@ -47,6 +48,7 @@
             advertise_url = #{advertiseUrl},
             state         = #{state},
             lease_until   = DATE_ADD(CURRENT_TIMESTAMP(3), INTERVAL 10 SECOND),
+            sdk_version   = NULL,
             gmt_modified  = CURRENT_TIMESTAMP(3)
         WHERE
             console_instance_id = #{consoleInstanceId}
@@ -127,12 +129,23 @@
                 WHEN lease_until <![CDATA[ > ]]> CURRENT_TIMESTAMP(3) THEN state
                 ELSE 'OFFLINE'
             END AS state,
-            lease_until
+            lease_until,
+            sdk_version
         FROM
             dm_sys_console
         ORDER BY
             console_instance_id ASC
     </select>
+
+    <update id="updateSdkVersion">
+        UPDATE
+            dm_sys_console
+        SET
+            sdk_version  = #{sdkVersion},
+            gmt_modified = CURRENT_TIMESTAMP(3)
+        WHERE
+            instance_id = #{instanceId}
+    </update>
 
     <select id="querySchedulerOwnerInstanceId" resultType="java.lang.String">
         SELECT

@@ -20,6 +20,7 @@ import java.io.File;
 import org.springframework.stereotype.Service;
 
 import com.clougence.clouddm.api.common.GlobalConfUtils;
+import com.clougence.clouddm.console.web.component.plugin.ConsolePluginSyncService;
 import com.clougence.clouddm.console.web.service.sdk.ConsoleCacheServiceImpl;
 import com.clougence.clouddm.platform.plugin.PluginLoadHelper;
 import com.clougence.clouddm.platform.plugin.PluginManager;
@@ -61,6 +62,8 @@ public class DmConsolePluginLoader {
     private SessionService           sessionServices;
     @Resource
     private ConfigService            pluginConfigService;
+    @Resource
+    private ConsolePluginSyncService consolePluginSyncService;
 
     public void loadPlugin(ClassLoader parentClassLoader) throws Exception {
         this.cacheService.init();
@@ -78,6 +81,7 @@ public class DmConsolePluginLoader {
         // load Plugins
         File pluginPath1 = new File(GlobalConfUtils.getPluginDir("plugins"));
         File pluginPath2 = new File(GlobalConfUtils.getAppDataHome(), "plugins");
+        this.consolePluginSyncService.prepareCommercialPluginsForStartup();
         PluginLoadHelper.loadPlugins(parentClassLoader, pluginPath1, pluginPath2);
     }
 }
