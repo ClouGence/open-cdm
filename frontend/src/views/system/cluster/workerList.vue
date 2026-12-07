@@ -61,7 +61,7 @@
                 </div>
               </template>
               <template #actions="{ row }">
-                <div class="work-list-table-actions">
+                <div class="table-row-actions">
                   <Button
                     :disabled="!canStart(row)"
                     size="small"
@@ -80,12 +80,12 @@
                   >
                     {{ $t('ting-zhi') }}
                   </Button>
-                  <div v-if="row.cloudOrIdcName === CLUSTER_ENV.SELF_MAINTENANCE">
+                  <template v-if="row.cloudOrIdcName === CLUSTER_ENV.SELF_MAINTENANCE">
                     <Button size="small" type="text" @click="handleAction('conf', row)">
                       {{ $t('cha-kan-pei-zhi-wen-jian') }}
                     </Button>
-                  </div>
-                  <div v-else>
+                  </template>
+                  <template v-else>
                     <Button
                       :disabled="!canInstall(row)"
                       v-if="myAuth.includes('DM_WORKER_MANAGE')"
@@ -113,7 +113,7 @@
                     >
                       {{ $t('xie-zai') }}
                     </Button>
-                  </div>
+                  </template>
                   <Poptip
                     :disabled="!canDelete(row)"
                     confirm
@@ -631,9 +631,5 @@ export default {
       margin-left: 10px;
     }
   }
-}
-
-.work-list-table-actions {
-  display: flex;
 }
 </style>
