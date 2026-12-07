@@ -7,7 +7,6 @@
     @on-cancel="handleVisibility(false)"
   >
     <div class="plugin-upload-modal">
-      <p>{{ $t('console-plugin.upload-staged-hint') }}</p>
       <label class="plugin-upload-drop" :class="{ 'is-disabled': submitting }" @dragover.prevent @drop.prevent="handleDrop">
         <input ref="fileInputRef" type="file" accept=".jar" :disabled="submitting" @change="handleFileChange" />
         <Icon type="ios-cloud-upload-outline" size="36" class="plugin-upload-drop__icon" />
@@ -24,7 +23,7 @@
     <template #footer>
       <Button :disabled="submitting" @click="handleVisibility(false)">{{ $t('guan-bi') }}</Button>
       <Button type="primary" :loading="submitting" :disabled="!selectedFile" @click="handleSubmit">
-        {{ $t('console-plugin.upload-btn') }}
+        {{ $t('que-ren') }}
       </Button>
     </template>
   </CCModal>

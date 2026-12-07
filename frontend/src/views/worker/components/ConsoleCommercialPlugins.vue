@@ -85,7 +85,6 @@
     <CCModal v-model="showDeleteModal" :title="$t('console-plugin.uninstall-confirm-title')" width="460px">
       <div class="plugin-delete-confirm">
         <p>{{ $t('console-plugin.uninstall-confirm-message', [deletingPlugin?.pluginName || '']) }}</p>
-        <p class="plugin-delete-confirm__tip">{{ $t('console-plugin.uninstall-restart-hint') }}</p>
       </div>
       <template #footer>
         <Button :disabled="deleting" @click="showDeleteModal = false">{{ $t('qu-xiao') }}</Button>
@@ -303,12 +302,6 @@ export default {
 
   p {
     margin: 0;
-  }
-
-  &__tip {
-    margin-top: 8px !important;
-    color: var(--text-secondary);
-    font-size: 13px;
   }
 }
 </style>
