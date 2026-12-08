@@ -67,7 +67,7 @@ public class DmDriverDownloadTaskTest {
     }
 
     @Test
-    public void syncFileToWorkers_shouldRejectCorruptedArchive() throws Exception {
+    public void validateDriverFiles_shouldRejectCorruptedArchive() throws Exception {
         File versionDir = this.temporaryFolder.newFolder("Kafka", "4.1.2");
         File driverJar = new File(versionDir, "kafka-clients-4.1.2.jar");
         Files.writeString(driverJar.toPath(), "not a jar", StandardCharsets.UTF_8);
@@ -77,9 +77,8 @@ public class DmDriverDownloadTaskTest {
         driverFile.setRelativePath(driverJar.getName());
         driverFile.setPrepared(true);
 
-        DmDriverDownloadTask task = new DmDriverDownloadTask("uid", 1L, "Kafka", "4.1.2", null, null);
         try {
-            task.syncFileToWorkers(new ArrayList<>(), driverFile, 1, 1);
+            DmDriverDownloadTask.validateDriverFiles(List.of(driverFile));
             throw new AssertionError("Expected corrupted archive rejection");
         } catch (IllegalStateException e) {
             assertTrue(e.getMessage().startsWith("corrupted driver archive: "));
@@ -87,7 +86,7 @@ public class DmDriverDownloadTaskTest {
     }
 
     @Test
-    public void syncFileToWorkers_shouldAcceptValidArchive() throws Exception {
+    public void validateDriverFiles_shouldAcceptValidArchive() throws Exception {
         File versionDir = this.temporaryFolder.newFolder("Kafka", "4.1.2");
         File driverJar = new File(versionDir, "kafka-clients-4.1.2.jar");
         writeJar(driverJar);
@@ -97,8 +96,7 @@ public class DmDriverDownloadTaskTest {
         driverFile.setRelativePath(driverJar.getName());
         driverFile.setPrepared(true);
 
-        DmDriverDownloadTask task = new DmDriverDownloadTask("uid", 1L, "Kafka", "4.1.2", null, null);
-        task.syncFileToWorkers(new ArrayList<>(), driverFile, 1, 1);
+        DmDriverDownloadTask.validateDriverFiles(List.of(driverFile));
     }
 
     @Test
@@ -190,11 +188,15 @@ public class DmDriverDownloadTaskTest {
         doThrow(new IllegalStateException("transfer failed")).when(driversRService).transferDriverResource(any(), anyString(), anyString(), anyString(), anyLong(), any());
         DmDriverDownloadTask task = new DmDriverDownloadTask("uid", 1L, "Kafka", "4.1.2", null, driversRService);
 
+        DmSysWorkerDO worker = new DmSysWorkerDO();
+        worker.setWorkerIp("127.0.0.1");
+        worker.setWorkerSeqNumber("wsn-1");
+
         try {
-            task.syncFileToWorkers(List.of(new DmSysWorkerDO()), driverFile, 1, 1);
+            task.syncFileToWorkers(List.of(worker), driverFile, 1, 1);
             throw new AssertionError("Expected worker transfer failure");
         } catch (IllegalStateException e) {
-            assertEquals("sync driver resource file failed: " + fileName, e.getMessage());
+            assertEquals("sync driver resource file failed: " + fileName + ", workerIp=127.0.0.1, workerWsn=wsn-1", e.getMessage());
         }
     }
 }
