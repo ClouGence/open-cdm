@@ -15,12 +15,10 @@
  */
 package com.clougence.clouddm.console.web.component.dsconfig.impl;
 
-import java.io.File;
-import java.io.FileInputStream;
-import java.util.ArrayList;
-import java.util.List;
-import java.util.Set;
+import java.io.*;
+import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.zip.ZipFile;
 
 import com.clougence.clouddm.api.sidecar.session.drivers.DriversRService;
 import com.clougence.clouddm.api.sidecar.session.drivers.DsDriverRes;
@@ -77,6 +75,7 @@ public class DmDriverDownloadTask implements Runnable {
         ensurePreparedResources(localVersion);
         refreshPreparedState(localVersion);
         List<DriverFile> transferFiles = resolveTransferFiles(localVersion);
+        validateDriverFiles(transferFiles);
         int totalFileCount = transferFiles.size();
         DmDriverServiceImpl
             .publishProgress(this.uid, this.clusterId, this.driverFamily, this.driverVersion, totalFileCount, 0, 0, "SYNCING", false, null, i18n(I18nDmMsgKeys.DS_DRIVER_SYNC_STARTED_MESSAGE));
@@ -266,7 +265,7 @@ public class DmDriverDownloadTask implements Runnable {
         }
     }
 
-    private void syncFileToWorkers(List<DmSysWorkerDO> workers, DriverFile driverFile, int totalFileCount, int currentIndex) {
+    void syncFileToWorkers(List<DmSysWorkerDO> workers, DriverFile driverFile, int totalFileCount, int currentIndex) {
         File sourceFile = new File(driverFile.getAbsolutePath());
         if (!sourceFile.isFile() || !sourceFile.canRead()) {
             throw new IllegalStateException("driver resource file not found: " + sourceFile.getAbsolutePath());
@@ -300,10 +299,39 @@ public class DmDriverDownloadTask implements Runnable {
             } catch (Exception e) {
                 log.warn("sync driver resource file to worker failed, family={}, version={}, workerIp={}, workerSeqNumber={}, file={}", this.driverFamily, this.driverVersion, worker
                     .getWorkerIp(), worker.getWorkerSeqNumber(), targetFileName, e);
+                throw new IllegalStateException(
+                    "sync driver resource file failed: " + targetFileName + ", workerIp=" + worker.getWorkerIp() + ", workerWsn=" + worker.getWorkerSeqNumber(),
+                    e);
             }
         }
         DmDriverServiceImpl
             .publishProgress(this.uid, this.clusterId, this.driverFamily, this.driverVersion, totalFileCount, currentIndex, 100, "SYNCING", false, targetFileName, i18n(I18nDmMsgKeys.DS_DRIVER_FILE_SYNC_COMPLETE_MESSAGE));
+    }
+
+    static void validateDriverFiles(List<DriverFile> driverFiles) {
+        for (DriverFile driverFile : driverFiles) {
+            File sourceFile = new File(driverFile.getAbsolutePath());
+            if (!sourceFile.isFile() || !sourceFile.canRead()) {
+                throw new IllegalStateException("driver resource file not found: " + sourceFile.getAbsolutePath());
+            }
+            if (isArchiveFile(sourceFile) && !isValidArchive(sourceFile)) {
+                throw new IllegalStateException("corrupted driver archive: " + sourceFile.getAbsolutePath());
+            }
+        }
+    }
+
+    private static boolean isArchiveFile(File file) {
+        String fileName = file.getName().toLowerCase(Locale.ROOT);
+        return fileName.endsWith(".jar") || fileName.endsWith(".zip");
+    }
+
+    private static boolean isValidArchive(File file) {
+        try (ZipFile archiveFile = new ZipFile(file)) {
+            return archiveFile.entries().hasMoreElements();
+        } catch (IOException | RuntimeException e) {
+            log.error("driver archive validation failed, file={}", file.getAbsolutePath(), e);
+            return false;
+        }
     }
 
     private List<DmSysWorkerDO> queryTargetWorkers() {
