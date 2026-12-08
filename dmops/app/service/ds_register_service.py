@@ -151,7 +151,7 @@ def build_add_ds_body(instance_desc: str, ds_config_body: dict, env_id: int) -> 
     }
 
 
-def register_to_clouddm(jwt_token: str, resource: dict, body: dict) -> dict:
+def register_to_clouddm(session_token: str, resource: dict, body: dict) -> dict:
     """提交注册：再验证一次 connectDs，查重后 addDs 或复用已有数据源。
 
     提交前重测而非信任前端"已测试"状态——表单在测试后可能被改动。
@@ -166,7 +166,7 @@ def register_to_clouddm(jwt_token: str, resource: dict, body: dict) -> dict:
     instance_desc = clean_str(body.get('instance_desc')) or (
         f"{resource.get('region') or ''}/{level}/{resource.get('instance_name') or resource.get('cloud_id') or ''}"
     )
-    console_client.connect_ds(jwt_token, ds_body)
+    console_client.connect_ds(session_token, ds_body)
 
     existing = cdm_meta_repo.find_alive_ds_by_host(
         ds_body['configMap']['address'], ds_body['configMap']['port'],
@@ -179,6 +179,6 @@ def register_to_clouddm(jwt_token: str, resource: dict, body: dict) -> dict:
             ds_id,
         )
     else:
-        ds_id = console_client.add_ds(jwt_token, build_add_ds_body(instance_desc, ds_body, env_id))
+        ds_id = console_client.add_ds(session_token, build_add_ds_body(instance_desc, ds_body, env_id))
         reused = False
     return {'ds_id': ds_id, 'reused': reused}

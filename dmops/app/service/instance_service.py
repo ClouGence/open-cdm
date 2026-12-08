@@ -199,14 +199,14 @@ def register_ds_prefill(account_id: int, region: str, instance_id: str) -> dict:
 def register_ds_test(account_id: int, region: str, instance_id: str, body: dict) -> dict:
     """实例注册弹窗的「测试连接」：connectDs 真实建连，不产生任何落库。"""
     _require_registerable_resource(account_id, region, instance_id)
-    console_client.connect_ds(_current_jwt_token(), ds_register.build_ds_config_body(body))
+    console_client.connect_ds(_current_session_token(), ds_register.build_ds_config_body(body))
     return {'tested': True}
 
 
 def register_ds_submit(account_id: int, region: str, instance_id: str, body: dict) -> dict:
     """实例注册弹窗的「提交新增」：connectDs 重测 → 查重复用或 addDs → 回写 cdm_ds_id。"""
     resource = _require_registerable_resource(account_id, region, instance_id)
-    result = ds_register.register_to_clouddm(_current_jwt_token(), resource, body)
+    result = ds_register.register_to_clouddm(_current_session_token(), resource, body)
     resource_repo.mark_cdm_ds_registered(account_id, region, instance_id, result['ds_id'])
     logger.info(
         '[dmops] instance %s registered ds_id=%s reused=%s by=%s',
@@ -245,16 +245,16 @@ def _require_registerable_resource(account_id: int, region: str, instance_id: st
     return resource
 
 
-def _current_jwt_token() -> str:
-    """从当前请求 Cookie 提取 CloudDM JWT（仅内存传递，不落库不打印）。"""
+def _current_session_token() -> str:
+    """从当前请求 Cookie 提取 CloudDM Session（仅内存传递，不落库不打印）。"""
     from flask import request
 
-    token = request.cookies.get('dm_jwt_token', '')
+    token = request.cookies.get('dm_session_token', '')
     if not token:
         raise ApiError(
             code=-401,
             user_message='CloudDM 登录态已过期，请刷新页面后重试',
-            message='dm_jwt_token cookie missing',
+            message='dm_session_token cookie missing',
             http_status=401,
         )
     return token
