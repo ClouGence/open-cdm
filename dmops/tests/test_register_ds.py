@@ -1,4 +1,4 @@
-"""注册数据源（源端/克隆）单测：mock console 接口与 JWT 上下文。"""
+"""注册数据源（源端/克隆）单测：mock console 接口与 Session 上下文。"""
 
 import pytest
 
@@ -29,18 +29,18 @@ def register_env(sqlite_engine, monkeypatch):
 
     calls = {'connect': [], 'add': []}
 
-    def fake_connect(jwt_token, body):
-        calls['connect'].append({'jwt': jwt_token, 'body': body})
+    def fake_connect(session_token, body):
+        calls['connect'].append({'session': session_token, 'body': body})
         if body['configMap'].get('password') == 'bad':
             raise ApiError(-500, '连接测试失败：密码错误', 'bad password', 502)
 
-    def fake_add(jwt_token, body):
-        calls['add'].append({'jwt': jwt_token, 'body': body})
+    def fake_add(session_token, body):
+        calls['add'].append({'session': session_token, 'body': body})
         return 4321
 
     monkeypatch.setattr(backup_drill_service.console_client, 'connect_ds', fake_connect)
     monkeypatch.setattr(backup_drill_service.console_client, 'add_ds', fake_add)
-    monkeypatch.setattr(backup_drill_service, '_current_jwt_token', lambda: 'fake-jwt')
+    monkeypatch.setattr(backup_drill_service, '_current_session_token', lambda: 'fake-session')
     monkeypatch.setattr(
         backup_drill_service.cdm_meta_repo, 'list_clusters',
         lambda: [{'id': 1, 'cluster_desc': 'Default Cluster'}, {'id': 2, 'cluster_desc': 'Backup'}],

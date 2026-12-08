@@ -31,17 +31,17 @@ def instance_register_env(sqlite_engine, monkeypatch):
 
     calls = {'connect': [], 'add': []}
 
-    def fake_connect(jwt_token, body):
-        calls['connect'].append({'jwt': jwt_token, 'body': body})
+    def fake_connect(session_token, body):
+        calls['connect'].append({'session': session_token, 'body': body})
 
-    def fake_add(jwt_token, body):
-        calls['add'].append({'jwt': jwt_token, 'body': body})
+    def fake_add(session_token, body):
+        calls['add'].append({'session': session_token, 'body': body})
         return 5678
 
     from app.service import instance_service
     monkeypatch.setattr(instance_service.console_client, 'connect_ds', fake_connect)
     monkeypatch.setattr(instance_service.console_client, 'add_ds', fake_add)
-    monkeypatch.setattr(instance_service, '_current_jwt_token', lambda: 'fake-jwt')
+    monkeypatch.setattr(instance_service, '_current_session_token', lambda: 'fake-session')
     monkeypatch.setattr(
         instance_service.account_repo, 'get_account',
         lambda account_id: {'id': account_id, 'name': 'test', 'cloud_account_id': '123'},

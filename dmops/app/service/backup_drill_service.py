@@ -201,7 +201,7 @@ def get_drill(drill_id: int) -> dict:
 
 
 # ---------------------------------------------------------------------------
-# 注册数据源（源端/克隆实例，§3.3 v8：JWT 透传调 console 接口）。
+# 注册数据源（源端/克隆实例，§3.3 v8：Session 透传调 console 接口）。
 # 引擎映射 / 默认凭证 / 请求体组装等共享逻辑在 ds_register_service。
 # ---------------------------------------------------------------------------
 
@@ -284,8 +284,8 @@ def register_ds_test(drill_id: int, target: str, body: dict) -> dict:
     drill = _require_drill(drill_id)
     _assert_registerable(drill, target)
 
-    jwt_token = _current_jwt_token()
-    console_client.connect_ds(jwt_token, ds_register.build_ds_config_body(body))
+    session_token = _current_session_token()
+    console_client.connect_ds(session_token, ds_register.build_ds_config_body(body))
     return {'tested': True}
 
 
@@ -300,11 +300,11 @@ def register_ds_submit(drill_id: int, target: str, body: dict) -> dict:
     drill = _require_drill(drill_id)
     _assert_registerable(drill, target)
 
-    jwt_token = _current_jwt_token()
+    session_token = _current_session_token()
     ds_body = ds_register.build_ds_config_body(body)
     env_id = ds_register.body_int(body, 'env_id') or config.Cdm.env_id
     instance_desc = clean_str(body.get('instance_desc')) or f"drill-{drill['drill_no']}-{target}"
-    console_client.connect_ds(jwt_token, ds_body)
+    console_client.connect_ds(session_token, ds_body)
 
     existing = cdm_meta_repo.find_alive_ds_by_host(
         ds_body['configMap']['address'], ds_body['configMap']['port'],
@@ -317,7 +317,7 @@ def register_ds_submit(drill_id: int, target: str, body: dict) -> dict:
             drill_id, target, ds_id,
         )
     else:
-        ds_id = console_client.add_ds(jwt_token, ds_register.build_add_ds_body(instance_desc, ds_body, env_id))
+        ds_id = console_client.add_ds(session_token, ds_register.build_add_ds_body(instance_desc, ds_body, env_id))
         reused = False
 
     with get_engine().begin() as conn:
@@ -972,16 +972,16 @@ def _assert_registerable(drill: dict, target: str) -> None:
         )
 
 
-def _current_jwt_token() -> str:
-    """从当前请求 Cookie 提取 CloudDM JWT（仅内存传递，不落库不打印）。"""
+def _current_session_token() -> str:
+    """从当前请求 Cookie 提取 CloudDM Session（仅内存传递，不落库不打印）。"""
     from flask import request
 
-    token = request.cookies.get('dm_jwt_token', '')
+    token = request.cookies.get('dm_session_token', '')
     if not token:
         raise ApiError(
             code=-401,
             user_message='CloudDM 登录态已过期，请刷新页面后重试',
-            message='dm_jwt_token cookie missing',
+            message='dm_session_token cookie missing',
             http_status=401,
         )
     return token

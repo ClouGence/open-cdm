@@ -120,7 +120,7 @@ class Drill:
 
 
 class Cdm:
-    """CloudDM console 出向调用配置（注册数据源，JWT 透传）。"""
+    """CloudDM console 出向调用配置（注册数据源，Session 透传）。"""
 
     # 本机调试默认指向 console 单机模式；生产为同集群 console 地址。
     console_url: str = _env_str('DMOPS_CDM_CONSOLE_URL', 'http://127.0.0.1:8222')

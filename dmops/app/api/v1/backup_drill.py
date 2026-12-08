@@ -60,7 +60,7 @@ def confirm_offline(drill_id: int):
     return response.success_response(data=data)
 
 
-# ---- 注册数据源（源端/克隆实例，JWT 透传调 console）----
+# ---- 注册数据源（源端/克隆实例，Session 透传调 console）----
 
 @bp.get('/backup-drills/<int:drill_id>/register-ds/<target>/prefill')
 def register_ds_prefill(drill_id: int, target: str):

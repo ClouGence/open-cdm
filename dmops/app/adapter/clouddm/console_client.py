@@ -1,7 +1,7 @@
-"""console 页面接口 HTTP 客户端（JWT 透传）。
+"""console 页面接口 HTTP 客户端（Session Cookie 透传）。
 
 只承载 connectDs / addDs 两个数据源接口的调用，认证用调用方（演练详情页）
-浏览器随请求带来的 dm_jwt_token（JwtManager 24h 有效；401 语义即登录态过期，
+浏览器随请求带来的 dm_session_token（服务端 Session；401 语义即登录态过期，
 由上层转成"刷新页面重试"提示）。
 """
 
@@ -23,15 +23,14 @@ def _console_url(path: str) -> str:
     return base + path
 
 
-def _post(path: str, jwt_token: str, body: dict, timeout: int = 30) -> dict:
+def _post(path: str, session_token: str, body: dict, timeout: int = 30) -> dict:
     """POST JSON 并解包 console 信封；HTTP/信封失败抛 ApiError。"""
     req = urllib.request.Request(
         _console_url(path),
         data=json.dumps(body).encode('utf-8'),
         headers={
             'Content-Type': 'application/json',
-            # console JwtService.verify 取值顺序：query dm_jwt_token → header → Cookie。
-            'dm_jwt_token': jwt_token,
+            'Cookie': f'dm_session_token={session_token}',
         },
         method='POST',
     )
@@ -48,7 +47,7 @@ def _post(path: str, jwt_token: str, body: dict, timeout: int = 30) -> dict:
             raise ApiError(
                 code=-401,
                 user_message='CloudDM 登录态已过期，请刷新页面后重试',
-                message=f'console rejected jwt token: {detail}',
+                message=f'console rejected session cookie: {detail}',
                 http_status=401,
             ) from error
         raise ApiError(
@@ -94,9 +93,9 @@ def _unwrap(payload: dict, action: str) -> dict | None:
     return payload.get('data')
 
 
-def connect_ds(jwt_token: str, body: dict) -> None:
+def connect_ds(session_token: str, body: dict) -> None:
     """连接测试（connectDs）。失败时抛 ApiError（userMessage 即服务端失败原因）。"""
-    payload = _post('/api/entry/datasource/connectDs', jwt_token, body)
+    payload = _post('/api/entry/datasource/connectDs', session_token, body)
     data = _unwrap(payload, '连接测试')
     if not isinstance(data, dict) or data.get('success') is not True:
         reason = (data or {}).get('message') if isinstance(data, dict) else ''
@@ -108,9 +107,9 @@ def connect_ds(jwt_token: str, body: dict) -> None:
         )
 
 
-def add_ds(jwt_token: str, body: dict) -> int:
+def add_ds(session_token: str, body: dict) -> int:
     """录入数据源（addDs），成功返回新数据源 dsId。"""
-    payload = _post('/api/entry/datasource/addDs', jwt_token, body)
+    payload = _post('/api/entry/datasource/addDs', session_token, body)
     ds_id = _unwrap(payload, '录入数据源')
     if not isinstance(ds_id, int):
         raise ApiError(
