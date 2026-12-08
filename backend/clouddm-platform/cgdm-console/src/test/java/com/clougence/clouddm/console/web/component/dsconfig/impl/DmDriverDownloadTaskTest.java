@@ -15,24 +15,30 @@
  */
 package com.clougence.clouddm.console.web.component.dsconfig.impl;
 
-import com.clougence.drivers.DriverFile;
-import com.clougence.drivers.DriverVersion;
-import com.clougence.drivers.def.ResDef;
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.mock;
+
+import java.io.*;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.util.*;
+import java.util.jar.JarEntry;
+import java.util.jar.JarOutputStream;
+
 import org.junit.Rule;
 import org.junit.Test;
 import org.junit.rules.TemporaryFolder;
 
-import java.io.File;
-import java.io.IOException;
-import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
-import java.util.ArrayList;
-import java.util.List;
-import java.util.jar.JarEntry;
-import java.util.jar.JarOutputStream;
-
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertTrue;
+import com.clougence.clouddm.api.sidecar.session.drivers.DriversRService;
+import com.clougence.clouddm.platform.dal.model.system.DmSysWorkerDO;
+import com.clougence.drivers.DriverFile;
+import com.clougence.drivers.DriverVersion;
+import com.clougence.drivers.def.ResDef;
 
 public class DmDriverDownloadTaskTest {
 
@@ -95,6 +101,16 @@ public class DmDriverDownloadTaskTest {
         task.syncFileToWorkers(new ArrayList<>(), driverFile, 1, 1);
     }
 
+    @Test
+    public void syncFileToWorkers_shouldFailWhenWorkerTransferJarFails() throws Exception {
+        assertWorkerTransferFailure("kafka-clients-4.1.2.jar", true);
+    }
+
+    @Test
+    public void syncFileToWorkers_shouldFailWhenNonArchiveTransferFails() throws Exception {
+        assertWorkerTransferFailure("files.idx", false);
+    }
+
     private static class TestDriverVersion implements DriverVersion {
 
         private final File             versionDir;
@@ -153,6 +169,32 @@ public class DmDriverDownloadTaskTest {
             output.putNextEntry(new JarEntry("META-INF/Manifest"));
             output.write("Manifest-Version: 1.0".getBytes(StandardCharsets.UTF_8));
             output.closeEntry();
+        }
+    }
+
+    private void assertWorkerTransferFailure(String fileName, boolean archive) throws IOException {
+        File versionDir = this.temporaryFolder.newFolder();
+        File sourceFile = new File(versionDir, fileName);
+        if (archive) {
+            writeJar(sourceFile);
+        } else {
+            Files.writeString(sourceFile.toPath(), "relative 1 kafka-clients-4.1.2.jar", StandardCharsets.UTF_8);
+        }
+
+        DriverFile driverFile = new DriverFile();
+        driverFile.setAbsolutePath(sourceFile.getAbsolutePath());
+        driverFile.setRelativePath(fileName);
+        driverFile.setPrepared(true);
+
+        DriversRService driversRService = mock(DriversRService.class);
+        doThrow(new IllegalStateException("transfer failed")).when(driversRService).transferDriverResource(any(), anyString(), anyString(), anyString(), anyLong(), any());
+        DmDriverDownloadTask task = new DmDriverDownloadTask("uid", 1L, "Kafka", "4.1.2", null, driversRService);
+
+        try {
+            task.syncFileToWorkers(List.of(new DmSysWorkerDO()), driverFile, 1, 1);
+            throw new AssertionError("Expected worker transfer failure");
+        } catch (IllegalStateException e) {
+            assertEquals("sync driver resource file failed: " + fileName, e.getMessage());
         }
     }
 }
