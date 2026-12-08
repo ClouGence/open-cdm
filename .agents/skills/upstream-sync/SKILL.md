@@ -1,11 +1,11 @@
 ---
 name: upstream-sync
-description: 将上游 ClouGence/open-cdm 的最新变更（upstream/main）同步到 siliconflow fork 并发起 sync PR。当用户提到同步上游、sync upstream、合并 upstream/main、准备或评审上游同步 PR 时使用。
+description: 将上游 ClouGence/open-cdm 的最新变更（upstream/main）同步到内部主仓库（GitLab）并发起 sync MR。当用户提到同步上游、sync upstream、合并 upstream/main、准备或评审上游同步 MR 时使用。
 ---
 
 # 上游同步流程
 
-将上游（https://github.com/ClouGence/open-cdm）最新变更合并进内部 fork（https://github.com/siliconflow/open-cdm）。
+将上游（https://github.com/ClouGence/open-cdm）最新变更合并进内部主仓库（https://git.silexflow.com/platform/open-cdm）。
 
 ## 步骤 0：前置检查
 
@@ -80,7 +80,7 @@ git merge upstream/main -m "Merge upstream/main (v<目标版本>) into siliconfl
 
 ## 步骤 5：验证与功能确认
 
-merge 和冲突处理完成后，开 PR 前先做：
+merge 和冲突处理完成后，开 MR 前先做：
 
 1. **人工构建验证**（按仓库规则）：
     - 前端有改动：`cd package && ./all_build.sh web`，必须退出码 0；
@@ -106,19 +106,19 @@ git diff --name-only --diff-filter=A <BASE_SHA> upstream/main -- \
 同时确认：
 
 - 上游没有**修改**历史 migration（`--diff-filter=M` 应为空）；
-- 若撞号，改上游新文件的序号为其日期序列的下一个可用号，并在 PR 说明中记录。
+- 若撞号，改上游新文件的序号为其日期序列的下一个可用号，并在 MR 说明中记录。
 
-## 步骤 7：推送并开 PR
+## 步骤 7：推送并开 MR
 
 ```bash
 git push origin sync/upstream-v<目标版本>
-gh pr create --repo siliconflow/open-cdm \
-  --base main --head sync/upstream-v<目标版本> \
+glab mr create \
+  --source-branch sync/upstream-v<目标版本> --target-branch main \
   --title "sync: merge upstream/main (v<目标版本>)" \
-  --body-file <PR描述文件>
+  --description-file <MR描述文件>
 ```
 
-PR 描述固定四部分：
+MR 描述固定四部分：
 
 1. **同步范围**：merge-base SHA + 基点版本（如 `e68697d0a (v4.7.0)`）；
 2. **上游变更清单**：由 `$BASE..upstream/main` 生成的 PR 列表；
@@ -127,11 +127,11 @@ PR 描述固定四部分：
 
 ## 步骤 8：合并（关键约束）
 
-> **sync PR 必须用 merge commit 合并，禁止 squash / rebase。**
+> **sync MR 必须用 merge commit 合并，禁止 squash / rebase。**
 > squash 会消除与 upstream 的共同历史，导致下次 merge-base 失效、冲突全量重演。
 
 ```bash
-gh pr merge <N> --repo siliconflow/open-cdm --merge
+glab mr merge <N>
 ```
 
 ## 合并后
