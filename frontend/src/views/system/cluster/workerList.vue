@@ -145,7 +145,7 @@
         />
       </div>
     </div>
-    <CCModal v-model="showAddWorkerModal" :mask-closable="false" footerHide :width="1260" :title="$t('tian-jia-ji-qi')">
+    <CCModal v-model="showAddWorkerModal" :mask-closable="false" footerHide width="min(980px, calc(100vw - 64px))" :title="$t('tian-jia-ji-qi')">
       <add-machine-modal
         v-if="showAddWorkerModal"
         :clusterId="parseInt(clusterId, 10)"
