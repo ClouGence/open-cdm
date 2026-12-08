@@ -12,7 +12,8 @@
 ## 项目来源
 
 - 开源上游仓库：https://github.com/ClouGence/open-cdm
-- 本仓库为 siliconflow 组织的 fork：https://github.com/siliconflow/open-cdm
+- 内部主仓库（GitLab，即 `origin`）：https://git.silexflow.com/platform/open-cdm
+- GitHub 组织 fork：https://github.com/siliconflow/open-cdm（`github` remote），仅用于向上游提交 PR 时推送分支
 
 ## 项目定位
 
