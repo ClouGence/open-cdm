@@ -33,7 +33,8 @@ public interface QueryService {
 
     void testSessionWorker(String curUid, String sessionId);
 
-    boolean hasSession(String curUid, String sessionId);
+    /** Returns the session record if it is open on Sidecar, or null if absent. */
+    DmExecSessionDO findActiveSession(String curUid, String sessionId);
 
     DmExecSessionDO getSessionInfo(String curUid, String sessionId);
 
@@ -41,13 +42,17 @@ public interface QueryService {
 
     void closeSession(String curUid, String sessionId);
 
+    void closeEphemeralSession(String curUid, String sessionId);
+
     void commitSession(String curUid, String sessionId);
 
     void rollbackSession(String curUid, String sessionId);
 
     void cancelQuery(String curUid, String sessionId);
 
-    void asyncExecuteQuery(String curUid, String sessionId, String batchId, List<QueryRequest> queryRequest);
+    void asyncExecuteQuery(DmExecSessionDO sessionDO, String batchId, List<QueryRequest> queryRequest);
+
+    void asyncExecuteQuery(DmExecSessionDO sessionDO, String batchId, List<QueryRequest> queryRequest, Runnable beforeSubmit);
 
     ResultList syncExecuteQuery(String curUid, String sessionId, QueryRequest queryRequest);
 

@@ -16,7 +16,9 @@
 package com.clougence.clouddm.console.web.component.execute.impl;
 
 import java.util.*;
+
 import org.springframework.stereotype.Service;
+
 import com.clougence.clouddm.api.common.exception.DmErrorCode;
 import com.clougence.clouddm.api.common.exception.ErrorMessageException;
 import com.clougence.clouddm.api.sidecar.session.execute.AsyncWaitResult;
@@ -125,14 +127,17 @@ public class QueryServiceImpl implements QueryService {
     }
 
     @Override
-    public boolean hasSession(String curUid, String sessionId) {
-        DmExecSessionDO sessionDO = this.execDal.sessionMapper().queryBySessionId(curUid, sessionId);
+    public DmExecSessionDO findActiveSession(String curUid, String sessionId) {
+        DmExecSessionDO sessionDO = getSessionInfo(curUid, sessionId);
         if (sessionDO == null) {
-            return false;
+            return null;
         }
 
         RSocketSendDTO sendDTO = buildRSocketSendDTO(sessionDO);
-        return this.sessionRService.hasSession(sendDTO, sessionId);
+        if (!this.sessionRService.hasSession(sendDTO, sessionId)) {
+            return null;
+        }
+        return sessionDO;
     }
 
     @Override
@@ -209,6 +214,15 @@ public class QueryServiceImpl implements QueryService {
 
     @Override
     public void closeSession(String curUid, String sessionId) {
+        this.closeSession(curUid, sessionId, false);
+    }
+
+    @Override
+    public void closeEphemeralSession(String curUid, String sessionId) {
+        this.closeSession(curUid, sessionId, true);
+    }
+
+    private void closeSession(String curUid, String sessionId, boolean discardRecord) {
         if (StringUtils.isBlank(sessionId)) {
             return;
         }
@@ -218,10 +232,17 @@ public class QueryServiceImpl implements QueryService {
             return;
         }
 
-        DmSysWorkerDO worker = this.systemDal.workerMapper().queryConnectedByWsn(sessionDO.getWsn());
-        if (worker != null) {
-            RSocketSendDTO sendDTO = this.buildRSocketSendDTO(worker);
-            this.sessionRService.closeSession(sendDTO, sessionId);
+        try {
+            DmSysWorkerDO worker = this.systemDal.workerMapper().queryConnectedByWsn(sessionDO.getWsn());
+            if (worker != null) {
+                RSocketSendDTO sendDTO = this.buildRSocketSendDTO(worker);
+                this.sessionRService.closeSession(sendDTO, sessionId);
+            }
+        } catch (RuntimeException e) {
+            if (discardRecord) {
+                this.execDal.sessionMapper().deleteBySessionId(sessionId);
+            }
+            throw e;
         }
 
         this.execDal.sessionMapper().deleteBySessionId(sessionId);
@@ -270,22 +291,20 @@ public class QueryServiceImpl implements QueryService {
     }
 
     @Override
-    public void asyncExecuteQuery(String curUid, String sessionId, String batchId, List<QueryRequest> queryRequest) {
-        DmExecSessionDO sessionDO = this.execDal.sessionMapper().queryBySessionId(curUid, sessionId);
-        if (sessionDO == null) {
-            throw new ErrorMessageException(DmI18nUtils.getMessage(I18nDmMsgKeys.CONSOLE_QUERY_SESSION_NOT_EXIST_ERROR.name()));
-        }
+    public void asyncExecuteQuery(DmExecSessionDO sessionDO, String batchId, List<QueryRequest> queryRequest) {
+        this.asyncExecuteQuery(sessionDO, batchId, queryRequest, () -> {});
+    }
 
-        // update SessionInfo
-        this.execDal.sessionMapper().updateSessionQueryTime(curUid, sessionId);
-
-        // record Statistics
-        //this.recordStatistics(sessionDO);
+    @Override
+    public void asyncExecuteQuery(DmExecSessionDO sessionDO, String batchId, List<QueryRequest> queryRequest, Runnable beforeSubmit) {
+        String sessionId = sessionDO.getSessionId();
+        this.execDal.sessionMapper().updateSessionQueryTime(sessionId, sessionDO.getWsn());
 
         // exec query
         try {
             RSocketSendDTO sendDTO = buildRSocketSendDTO(sessionDO);
             DmDsUtils.fillRequestConfig(queryRequest, sessionDO.getDatasourceId());
+            beforeSubmit.run();
             AsyncWaitResult result = this.sessionRService.asyncExecuteQuery(sendDTO, sessionId, batchId, queryRequest);
             if (!result.isSuccess()) {
                 throw new ErrorMessageException(result.getMessage());

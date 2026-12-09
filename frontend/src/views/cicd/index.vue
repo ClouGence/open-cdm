@@ -62,12 +62,12 @@
                 </div>
               </template>
               <template #action="{ row }">
-                <div class="action flow-actions">
+                <div class="action flow-actions table-row-actions">
                   <span class="flow-action-item">
                     <Button type="text" @click="goDetail(row)" :disabled="rowFlowStatus(row) === 'DELETE'">{{ $t('xiang-qing') }}</Button>
                   </span>
                   <span v-if="flowDescendantCount(row)" class="flow-action-item">
-                    <Button class="flow-dependency-action" type="text" @click="showDependency(row)">{{ $t('cicd-dependency-action') }}</Button>
+                    <Button type="text" @click="showDependency(row)">{{ $t('cicd-dependency-action') }}</Button>
                   </span>
                   <Dropdown
                     v-if="canManageFlow"
@@ -132,12 +132,12 @@
                   <span>{{ row.flowManagerName || '-' }}</span>
                   <span>{{ row.createTime || '-' }}</span>
                 </div>
-                <div class="flow-actions flow-mobile-actions">
+                <div class="flow-actions flow-mobile-actions table-row-actions">
                   <span class="flow-action-item">
                     <Button type="text" @click="goDetail(row)" :disabled="rowFlowStatus(row) === 'DELETE'">{{ $t('xiang-qing') }}</Button>
                   </span>
                   <span v-if="flowDescendantCount(row)" class="flow-action-item">
-                    <Button class="flow-dependency-action" type="text" @click="showDependency(row)">{{ $t('cicd-dependency-action') }}</Button>
+                    <Button type="text" @click="showDependency(row)">{{ $t('cicd-dependency-action') }}</Button>
                   </span>
                   <Dropdown
                     v-if="canManageFlow"
@@ -532,7 +532,6 @@
 import appLogger from '@/utils/logger';
 import { mapGetters, mapState } from 'vuex';
 import copyMixin from '@/mixins/copyMixin';
-import enterOpPwdMixin from '@/mixins/modal/enterOpPwdMixin';
 import { handleCopy } from '@/utils/clipboard';
 import { encryptMixin } from '@/mixins/encryptMixin';
 import CCTitle from '@/components/widgets/CCTitle';
@@ -552,7 +551,7 @@ import { DEFAULT_DEVOPS_INFO, DEFAULT_FLOW_INFO, getRepoSelectionKey, getScmDisp
 
 export default {
   name: 'CicdFlowList',
-  mixins: [copyMixin, enterOpPwdMixin, encryptMixin],
+  mixins: [copyMixin, encryptMixin],
   data() {
     return {
       searchKeywords: '',
@@ -1496,32 +1495,6 @@ export default {
   }
 }
 
-.flow-actions {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  white-space: nowrap;
-
-  :deep(.ivu-tooltip) {
-    display: inline-flex;
-    align-items: center;
-  }
-
-  :deep(.ivu-tooltip-rel) {
-    display: inline-flex;
-    align-items: center;
-  }
-
-  :deep(.dm-button.ant-btn-link) {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    height: 22px;
-    padding: 0 2px;
-    line-height: 22px;
-  }
-}
-
 .flow-table-container {
   border: 1px solid var(--border-light);
   border-radius: 8px;
@@ -1580,15 +1553,6 @@ export default {
 
 .flow-more-delete:not(.ivu-dropdown-item-disabled) {
   color: #ed4014;
-}
-
-.flow-dependency-action,
-.flow-dependency-action:hover,
-.flow-dependency-action:focus,
-.flow-dependency-action:active {
-  border-color: transparent !important;
-  background: transparent !important;
-  box-shadow: none !important;
 }
 
 .flow-mobile-list {
@@ -2154,5 +2118,26 @@ export default {
   font-size: 16px;
   font-weight: bold;
   justify-content: center;
+}
+
+[data-theme='dark'] .flow-product-icon {
+  filter: brightness(0) invert(1);
+}
+
+[data-theme='dark'] .flow-status-tag {
+  &.is-normal {
+    color: var(--success-color);
+    background: var(--success-bg);
+  }
+
+  &.is-archive {
+    color: var(--text-secondary);
+    background: var(--bg-tertiary);
+  }
+
+  &.is-delete {
+    color: var(--error-color);
+    background: var(--error-bg);
+  }
 }
 </style>

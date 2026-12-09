@@ -31,7 +31,6 @@ import com.clougence.clouddm.api.common.rpc.ResWebData;
 import com.clougence.clouddm.api.common.rpc.ResWebDataUtils;
 import com.clougence.clouddm.console.web.component.auth.DmAuthServiceForBiz;
 import com.clougence.clouddm.console.web.component.auth.DmResAuthService;
-import com.clougence.clouddm.console.web.component.auth.model.ResourceAccessInfo;
 import com.clougence.clouddm.console.web.component.dsconfig.DmDsConfigService;
 import com.clougence.clouddm.console.web.component.dsconfig.mode.DsLevels;
 import com.clougence.clouddm.console.web.constants.DmControllerUrlPrefix;
@@ -45,8 +44,6 @@ import com.clougence.clouddm.console.web.service.browse.BrowseService;
 import com.clougence.clouddm.console.web.service.browse.model.rdb.BrowseObjectMO;
 import com.clougence.clouddm.console.web.service.datasource.DmDsWebService;
 import com.clougence.clouddm.console.web.util.DmConvertUtils;
-import com.clougence.clouddm.console.web.util.DsResPath;
-import com.clougence.clouddm.console.web.util.RdpAuthUtils;
 import com.clougence.clouddm.platform.dal.access.ObjectCacheDao;
 import com.clougence.clouddm.platform.dal.model.datasource.DmDsDO;
 import com.clougence.clouddm.platform.dal.model.system.DmSysEnvDO;
@@ -115,19 +112,7 @@ public class BrowseController {
         } else {
             // ds object list
             DsLevels levels = this.dmDsConfigService.parseLevels(fo.getLevels());
-            this.objectCacheDao.ownDataSource(puid, levels.dsDO().getId());
-            DsResPath dsResource = RdpAuthUtils.genResPathByList(levels.dbLevels());
-            this.dmAuthServiceForBiz.checkBrowseAuth(puid, uid, levels.dsDO().getId(), AuthKind.DataSource, dsResource, SecDataAuthLabel.DM_DAUTH_QUERY);
-            List<BrowseLevelsVO> vos = this.browseService.listLevels(puid, uid, levels, fo.isRefreshCache());
-
-            // filter
-            ResourceAccessInfo resourceAccessInfo = this.dmDsAuthService.getAllowBrowseInfo(levels, uid);
-            if (!resourceAccessInfo.isAllAllow()) {
-                vos = vos.stream().filter(obj -> {
-                    return resourceAccessInfo.getAllowQueryList().contains(obj.getObjName());
-                }).collect(Collectors.toList());
-            }
-            return ResWebDataUtils.buildSuccess(vos);
+            return ResWebDataUtils.buildSuccess(this.browseService.listVisibleLevels(puid, uid, levels, fo.isRefreshCache()));
         }
     }
 
@@ -174,18 +159,8 @@ public class BrowseController {
         }
 
         DsLevels levels = this.dmDsConfigService.parseLevels(fo.getLevels());
-        this.objectCacheDao.ownDataSource(puid, levels.dsDO().getId());
-        DsResPath dsResource = RdpAuthUtils.genResPathByList(levels.dbLevels());
         UmiTypes leafType = UmiTypes.valueOfCode(fo.getLeafType());
-        this.dmAuthServiceForBiz.checkBrowseAuth(puid, uid, levels.dsDO().getId(), AuthKind.DataSource, dsResource, SecDataAuthLabel.DM_DAUTH_QUERY);
-        List<BrowseLevelsVO> vos = this.browseService.listLeaf(puid, uid, levels, leafType, fo.getPattern(), fo.isRefreshCache());
-
-        ResourceAccessInfo resourceAccessInfo = this.dmDsAuthService.getAllowBrowseInfo(levels, uid);
-        if (!resourceAccessInfo.isAllAllow()) {
-            vos = vos.stream().filter(vo -> {
-                return resourceAccessInfo.getAllowQueryList().contains(vo.getObjName());
-            }).collect(Collectors.toList());
-        }
+        List<BrowseLevelsVO> vos = this.browseService.listVisibleLeaves(puid, uid, levels, List.of(leafType), fo.getPattern(), fo.isRefreshCache());
         return ResWebDataUtils.buildSuccess(vos);
     }
 
@@ -199,10 +174,6 @@ public class BrowseController {
         }
 
         DsLevels levels = this.dmDsConfigService.parseLevels(fo.getLevels());
-        this.objectCacheDao.ownDataSource(puid, levels.dsDO().getId());
-        DsResPath dsResource = RdpAuthUtils.genResPathByList(levels.dbLevels(), fo.getTargetName());
-        this.dmAuthServiceForBiz.checkBrowseAuth(puid, uid, levels.dsDO().getId(), AuthKind.DataSource, dsResource, SecDataAuthLabel.DM_DAUTH_QUERY);
-
         UmiTypes leafType = UmiTypes.valueOfCode(fo.getTargetType());
         String leafName = fo.getTargetName();
         BrowseObjectMO result = this.browseService.rdbObjectDetail(puid, uid, levels, leafType, leafName, fo.isRefreshCache());

@@ -33,6 +33,7 @@ import com.clougence.clouddm.sdk.execute.tools.ToolFactory;
 import com.clougence.clouddm.sdk.service.Service;
 import com.clougence.clouddm.sdk.sql.SqlEngineSpi;
 import com.clougence.clouddm.sdk.sql.analysis.security.SecRulesSupportSpi;
+import com.clougence.clouddm.sdk.sql.analysis.sysobj.SysObjectRegistrySpi;
 import com.clougence.clouddm.sdk.ui.browser.DsBrowseSpi;
 import com.clougence.clouddm.sdk.ui.ddl.ConvertTableDDLSpi;
 import com.clougence.clouddm.sdk.ui.editor.data.DataEditorSpi;
@@ -75,7 +76,8 @@ public class PluginManager {
     private static final GlobalMeta                      globalMeta;
     private static final Map<String, DsMeta>             dsMetaMap;
     private static final Map<String, Map<Class<?>, Spi>> dsSpiCache;
-    private static final AtomicBoolean                   ready = new AtomicBoolean(false);
+    private static final AtomicBoolean                   ready             = new AtomicBoolean(false);
+    private static volatile List<PluginLoadResult>       pluginLoadResults = List.of();
 
     private PluginManager(){
     }
@@ -173,6 +175,13 @@ public class PluginManager {
     }
 
     public static boolean isReady() { return ready.get(); }
+
+    static void publishPluginLoadResults(List<PluginLoadResult> results) {
+        pluginLoadResults = List.copyOf(results);
+    }
+
+    /** Returns the outcomes of the latest completed plugin scan on this node. */
+    public static List<PluginLoadResult> getPluginLoadResults() { return pluginLoadResults; }
 
     public static DsPluginInfo findDsPlugin(DataSourceType dsProduct) {
         return dsProduct == null ? null : dsMetaMap.get(dsProduct.getTypeName());
@@ -316,6 +325,15 @@ public class PluginManager {
                 return list.get(0);
             }
         });
+    }
+
+    /** Datasource registries own their product and compatibility-version boundaries. */
+    public static SysObjectRegistrySpi findSysObjectRegistry(DataSourceType dsProduct, String engineName) {
+        SysObjectRegistrySpi datasourceRegistry = (SysObjectRegistrySpi) findOneSpi(dsProduct, SysObjectRegistrySpi.class);
+        if (datasourceRegistry != null) {
+            return datasourceRegistry;
+        }
+        return findSpi(SysObjectRegistrySpi.class, engineName);
     }
 
     public static SessionSpi findSessionSpi(DataSourceType dsProduct) {

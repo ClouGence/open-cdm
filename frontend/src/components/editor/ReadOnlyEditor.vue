@@ -1,5 +1,5 @@
 <script>
-import * as monaco from 'monaco-editor';
+import { monaco } from '@/components/editor/monaco';
 import { markRaw } from 'vue';
 import { mapState } from 'vuex';
 import { applySqlEditorLanguage, resolveSqlEditorLanguage } from './sqlLanguage';
@@ -125,7 +125,7 @@ export default {
       return targetHeight;
     },
     borderStyle() {
-      return this.border > 0 ? `${this.border}px solid #ccc` : 'none';
+      return this.border > 0 ? `${this.border}px solid var(--border-primary)` : 'none';
     }
   },
   methods: {
@@ -147,13 +147,13 @@ export default {
             monaco.editor.create(this.$refs.readOnlyEditor, {
               value: this.text, // The editor 's value
               language,
-              ...(language === 'json' ? { wordWrap: 'on' } : SQL_EDITOR_TYPOGRAPHY),
+              ...SQL_EDITOR_TYPOGRAPHY,
+              ...(language === 'json' ? { wordWrap: 'on' } : {}),
               fontSize: this.fontSize,
               scrollBeyondLastLine: false,
               readOnly: true,
               domReadOnly: true,
               contextmenu: false,
-              theme: 'vs', // Editor theme: vs, hc-black, or vs-dark; more options in the official docs.
               padding: {
                 top: this.contentPadding,
                 bottom: this.contentPadding

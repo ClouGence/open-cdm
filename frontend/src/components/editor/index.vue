@@ -1,5 +1,5 @@
 <script>
-import * as monaco from 'monaco-editor';
+import { monaco } from '@/components/editor/monaco';
 import * as actions from 'monaco-editor/esm/vs/platform/actions/common/actions';
 import { mapGetters, mapState } from 'vuex';
 import { markRaw, toRaw } from 'vue';
@@ -8,7 +8,7 @@ import { getLanguage } from '@/utils/tools';
 import { getPluginResourceUrl } from '@/utils/pluginResource';
 import { requestWebSocket } from '@/services/socket';
 import { WS_TYPE } from '@/utils';
-import { getDsSetting, resolveSqlEditorLanguage } from './sqlLanguage';
+import { getCompletionTriggerCharacters, getDsSetting, resolveSqlEditorLanguage } from './sqlLanguage';
 import { SQL_EDITOR_SCROLLBAR, SQL_EDITOR_TYPOGRAPHY } from './sqlEditorTypography';
 import { canFormatSql, formatSqlDocument } from './sqlFormat';
 
@@ -56,7 +56,6 @@ export default {
         scrollBeyondLastLine: false,
         hideCursorInOverviewRuler: true,
         overviewRulerBorder: false,
-        theme: 'vs', // Editor theme: vs, hc-black, or vs-dark; more options in the official docs.
         minimap: {
           enabled: false
         },
@@ -132,7 +131,6 @@ export default {
         this.currentTab.text = editorText;
       }
       this.defaultOpts.value = editorText;
-      this.defaultOpts.theme = 'vs';
       if (this.monacoEditor) {
         this.handleDispose();
       }
@@ -435,7 +433,7 @@ export default {
     },
     registerCompletion(lang) {
       const providerItem = monaco.languages.registerCompletionItemProvider(lang, {
-        triggerCharacters: [' ', '.', '`', '/', '$', '"', '?', '&'],
+        triggerCharacters: getCompletionTriggerCharacters(lang),
         provideCompletionItems: async (model, position) => {
           if (model !== this.monacoEditor?.getModel()) {
             return { suggestions: [] };
@@ -546,6 +544,10 @@ export default {
     },
     isHana() {
       return (this.currentTab?.dsType || this.currentTab?.node?.INSTANCE?.attr?.dsType) === 'Hana';
+    },
+    usesServerStatementRanges() {
+      const dsType = this.currentTab?.dsType || this.currentTab?.node?.INSTANCE?.attr?.dsType;
+      return this.isHana() || getLanguage(dsType) === 'es';
     },
     getDsLanguageCapability() {
       return this.currentTab?.support?.language || null;
@@ -680,7 +682,7 @@ export default {
       if (model.getVersionId() === this.splitModelVersionId) {
         statement = this.findStatementAtPosition(position, model);
       }
-      if (!statement && !this.isHana() && this.currentTab?.dsType !== 'ElasticSearch') {
+      if (!statement && !this.usesServerStatementRanges()) {
         statement = this.findLocalStatementAtPosition(position, model);
       }
       if (!statement) {
@@ -1009,7 +1011,7 @@ export default {
       );
     },
     findSqlFragmentRanges(text) {
-      if (this.isHana() || this.currentTab?.dsType === 'ElasticSearch') {
+      if (this.usesServerStatementRanges()) {
         return [{ startOffset: 0, endOffset: text.length }];
       }
       const ranges = [];
@@ -1151,7 +1153,7 @@ export default {
         return false;
       }
       this.showLanguageServiceError(
-        response?.msg || response?.result?.msg || response?.entities?.[0]?.message || response?.code || '语言服务请求失败'
+        response?.msg || response?.result?.msg || response?.entities?.[0]?.message || response?.code || this.$t('query-language-request-failed')
       );
       return true;
     },
@@ -1480,7 +1482,7 @@ export default {
         };
       }
 
-      if (this.isHana() || this.currentTab?.dsType === 'ElasticSearch') {
+      if (this.usesServerStatementRanges()) {
         return { sql: '', position: null };
       }
       if (!position) {
@@ -1832,10 +1834,10 @@ export default {
 .language-service-error {
   max-width: 360px;
   padding: 4px 8px;
-  border: 1px solid #ffccc7;
+  border: 1px solid var(--error-color);
   border-radius: 4px;
-  background: #fff2f0;
-  color: #cf1322;
+  background: var(--error-bg);
+  color: var(--error-color);
   font-size: 12px;
   line-height: 18px;
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.12);

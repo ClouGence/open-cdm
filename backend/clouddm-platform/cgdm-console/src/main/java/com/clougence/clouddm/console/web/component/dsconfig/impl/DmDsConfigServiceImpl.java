@@ -116,7 +116,9 @@ public class DmDsConfigServiceImpl implements DmDsConfigService, UnifiedPostCons
         for (DataSourceType dsType : DataSourceType.values()) {
             DsConfig dsConfig = this.dsConstantSettings(dsType);
             if (dsConfig != null) {
-                data.put(dsType, dsConfig.clone());
+                DsConfig copy = dsConfig.clone();
+                copy.getIsolations().forEach(isolation -> isolation.setI18n(DmI18nUtils.getMessage(isolation.getI18n())));
+                data.put(dsType, copy);
             }
         }
         return data;
@@ -138,6 +140,7 @@ public class DmDsConfigServiceImpl implements DmDsConfigService, UnifiedPostCons
 
             DsConfig config = new DsConfig();
             config.setFeatures(PluginManager.hasFeature(dsType));
+            config.setClassify(dsType.getClassify());
             config.setConstant(new DsConstantConfig());
             config.setCategories(new DsCategories());
             config.setMenus(new HashMap<>());
@@ -155,7 +158,7 @@ public class DmDsConfigServiceImpl implements DmDsConfigService, UnifiedPostCons
             if (supportSpi != null) {
                 config.setIsolations(supportSpi.supportIsolation().stream().map(isolation -> {
                     I18nDmLabelKeys i18nKey = I18nDmLabelKeys.valueOf("RDB_ISOLATION_" + isolation.getName());
-                    return new DsIsolation(isolation.getName(), DmI18nUtils.getMessage(i18nKey.name()));
+                    return new DsIsolation(isolation.getName(), i18nKey.name());
                 }).collect(Collectors.toList()));
             } else {
                 config.setIsolations(Collections.emptyList());
@@ -168,6 +171,8 @@ public class DmDsConfigServiceImpl implements DmDsConfigService, UnifiedPostCons
                 option.setDelimited(true);
                 option.setDefaultLimit(20);
                 constant.setQuickQueryMap(loadQuickQueryMap(cmdTemplate, option));
+            } else {
+                constant.setQuickQueryMap(Collections.emptyMap());
             }
             DsBrowseSpi browseSpi = PluginManager.findDsBrowseSpi(dsType);
             if (browseSpi != null) {
@@ -303,10 +308,24 @@ public class DmDsConfigServiceImpl implements DmDsConfigService, UnifiedPostCons
             throw new IllegalArgumentException("levels format error.");
         }
 
-        String envId = levels.get(0);
         String dsId = levels.get(1);
+        return this.parseLevels(this.dsDal.dsMapper().selectById(dsId), levels);
+    }
 
-        DmDsDO dsDO = this.dsDal.dsMapper().selectById(dsId);
+    @Override
+    public DsLevels parseLevels(long dataSourceId, List<String> namespacePath) {
+        DmDsDO dsDO = this.dsDal.dsMapper().selectById(dataSourceId);
+        if (dsDO == null) {
+            throw new ErrorMessageException(DmI18nUtils.getMessage(I18nDmMsgKeys.DS_NOT_EXIST_ERROR.name()));
+        }
+        List<String> levels = new ArrayList<>(namespacePath.size() + 2);
+        levels.add(String.valueOf(dsDO.getDsEnvId()));
+        levels.add(Long.toString(dataSourceId));
+        levels.addAll(namespacePath);
+        return this.parseLevels(dsDO, levels);
+    }
+
+    private DsLevels parseLevels(DmDsDO dsDO, List<String> levels) {
         if (dsDO == null || dsDO.getLifeCycleState() == LifeCycleState.DELETED || dsDO.getLifeCycleState() == LifeCycleState.DELETING) {
             throw new ErrorMessageException(DmI18nUtils.getMessage(I18nDmMsgKeys.DS_NOT_EXIST_ERROR.name()));
         }
@@ -320,14 +339,14 @@ public class DmDsConfigServiceImpl implements DmDsConfigService, UnifiedPostCons
 
         List<UmiTypes> curLevelsDef = new ArrayList<>();
         Map<UmiTypes, Object> curLevelsParam = new HashMap<>();
-        for (int i = 2; i < levels.size(); i++) {
+        for (int i = 2; i < levels.size() && i < levelsDef.size(); i++) {
             UmiTypes umiType = UmiTypes.valueOfCode(levelsDef.get(i));
             curLevelsParam.put(umiType, levels.get(i));
             curLevelsDef.add(umiType);
         }
 
         List<String> dbLevels = new ArrayList<>(levels.subList(2, levels.size()));
-        return new DsLevels(envId, dsDO, levels, dbLevels, curLevelsDef, curLevelsParam);
+        return new DsLevels(levels.get(0), dsDO, levels, dbLevels, curLevelsDef, curLevelsParam);
     }
 
     @Override

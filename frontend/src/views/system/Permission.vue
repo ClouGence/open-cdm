@@ -92,12 +92,12 @@
                       <span
                         class="auth-tabs__item"
                         :class="{
-                          'is-active': curRightTreeTab === 'TABLE',
-                          'is-disabled': !['Table', 'TABLE', 'AllType'].includes(curElementType)
+                          'is-active': curRightTreeTab === leafAuthTab,
+                          'is-disabled': !['Table', 'TABLE', 'Topic', 'TOPIC', 'Timeseries', 'TIMESERIES', 'AllType'].includes(curElementType)
                         }"
-                        @click="handleAuthTabClick('TABLE')"
+                        @click="handleAuthTabClick(leafAuthTab)"
                       >
-                        {{ $t('biao-quan-xian') }}
+                        {{ leafAuthTabLabel }}
                       </span>
                     </div>
                     <div class="auth-tabs__extra">
@@ -163,7 +163,7 @@
                         :disableAll="previewMode || isView"
                       />
                     </div>
-                    <div v-show="curRightTreeTab === 'TABLE'">
+                    <div v-show="['TABLE', 'TOPIC', 'TIMESERIES'].includes(curRightTreeTab)">
                       <v-tree
                         :emptyText="$t('zan-wu-shu-ju')"
                         :render="renderAuthNode"
@@ -269,6 +269,7 @@ import dayjs from '@/utils/dayjsSetup';
 import VTree from '@wsfe/vue-tree';
 import { cloneDeep as deepClone } from '@/utils/lodash';
 import { mapState } from 'vuex';
+import { filterLeafGroup } from '@/utils/datasourceBrowser';
 import i18n from '@/i18n';
 import {
   AUTH_ELEMENT_TYPES,
@@ -514,15 +515,28 @@ export default {
     showCustomAuthTime() {
       return this.curRangeKey === 'custom';
     },
+    leafAuthTab() {
+      const nodeType = this.getNormalizedNodeType(this.curNode);
+      if (['TABLE', 'TOPIC', 'TIMESERIES'].includes(nodeType)) return nodeType;
+      const dsType = this.getNodeDataSourceType(this.curNode);
+      const categories = this.dmGlobalSetting.dsSettingDef?.[dsType]?.categories || {};
+      const leaves = filterLeafGroup(Object.values(categories.leafGroup || {}).flat(), this.curNode?.objAttr);
+      if (leaves.some((leaf) => (leaf.type || leaf) === 'TIMESERIES')) return 'TIMESERIES';
+      if (leaves.some((leaf) => (leaf.type || leaf) === 'TOPIC')) return 'TOPIC';
+      return 'TABLE';
+    },
+    leafAuthTabLabel() {
+      const labels = { TIMESERIES: 'timeseries-permissions', TOPIC: 'topic-permissions', TABLE: 'biao-quan-xian' };
+      return this.$t(labels[this.leafAuthTab]);
+    },
     disableAuthTab() {
       return () => this.previewMode;
     }
   },
   watch: {
-    '$route.query.type': {
-      handler(newVal) {
-        appLogger.debug(newVal);
-        if (newVal === 'apply') {
+    '$route.query': {
+      handler(query) {
+        if (query.type === 'apply') {
           this.goApplAuth();
         } else {
           this.initData();
@@ -589,7 +603,8 @@ export default {
         (name === 'Instance' && !['Instance', 'INSTANCE', 'AllType'].includes(this.curElementType)) ||
         (name === 'CATALOG' && !['Catalog', 'CATALOG', 'EXTERNAL_CATALOG', 'AllType'].includes(this.curElementType)) ||
         (name === 'SCHEMA' && !['Schema', 'SCHEMA', 'EXTERNAL_SCHEMA', 'AllType'].includes(this.curElementType)) ||
-        (name === 'TABLE' && !['Table', 'TABLE', 'AllType'].includes(this.curElementType))
+        (['TABLE', 'TOPIC', 'TIMESERIES'].includes(name) &&
+          !['Table', 'TABLE', 'Topic', 'TOPIC', 'Timeseries', 'TIMESERIES', 'AllType'].includes(this.curElementType))
       ) {
         return;
       }
@@ -792,6 +807,8 @@ export default {
           case 'ENV':
             iconType = 'MachineENV';
             break;
+          case 'TIMESERIES':
+          case 'TOPIC':
           case 'TABLE':
             iconType = 'TABLE';
             break;
@@ -839,14 +856,12 @@ export default {
       );
     },
     renderAuthNode(node) {
-      const style = {
-        color: '#000'
-      };
+      const style = {};
       if (this.previewMode && node?.isLeaf) {
         if (node?.action === 'deletes') {
-          style.color = 'red';
+          style.color = 'var(--error-color)';
         } else if (node?.action === 'appends') {
-          style.color = 'green';
+          style.color = 'var(--success-color)';
         }
       }
       return (
@@ -974,7 +989,7 @@ export default {
           return;
         }
 
-        if (node?.objType === 'TABLE') {
+        if (['TABLE', 'TOPIC', 'TIMESERIES'].includes(node?.objType)) {
           const final = this.getFilterOfTypeAndSearch(this.originLeftTree);
           this.$refs.dataSourceTree.setData(final);
           if (node?.key && shouldLoadAuthTree) {
@@ -1148,7 +1163,7 @@ export default {
       }
 
       return tree.map((node) => {
-        if (node.objType === 'TABLE') {
+        if (['TABLE', 'TOPIC', 'TIMESERIES'].includes(node.objType)) {
           const { children, ...rest } = node;
           return rest;
         }
@@ -1228,7 +1243,7 @@ export default {
       return AUTH_ELEMENT_TYPES.includes(this.normalizeAuthElementType(elementType));
     },
     isResourceLeafNode(node) {
-      return !!node?.isLeaf || this.getNormalizedNodeType(node) === 'TABLE';
+      return !!node?.isLeaf || ['TABLE', 'TOPIC', 'TIMESERIES'].includes(this.getNormalizedNodeType(node));
     },
     canUseLazyPlaceholder(node) {
       return !this.isResourceLeafNode(node);
@@ -1299,7 +1314,7 @@ export default {
     },
     async canLoadResourceChildren(node) {
       const nodeType = this.getNormalizedNodeType(node);
-      if (!node || nodeType === 'TABLE') {
+      if (!node || ['TABLE', 'TOPIC', 'TIMESERIES'].includes(nodeType)) {
         return false;
       }
       if (nodeType === 'ENV' || nodeType === 'Env') {
@@ -1328,7 +1343,7 @@ export default {
           if (idx < typeLevels.length - 1) {
             return ELEMENT_REVERSE_TYPE_MAP[typeLevels[idx + 1]] || typeLevels[idx + 1]; // +1 elemenType pointing to subnodes;
           }
-          const leafGroup = categories.leafGroup?.[typeLevels[idx]] || [];
+          const leafGroup = filterLeafGroup(categories.leafGroup?.[typeLevels[idx]], node.objAttr);
           const leafTypes = leafGroup.map((leaf) => (typeof leaf === 'string' ? leaf : leaf?.type)).filter(Boolean);
           const tableLeafType = leafTypes.find((leafType) => this.normalizeAuthElementType(leafType) === 'Table');
           const authLeafType = tableLeafType || leafTypes.find((leafType) => this.isSupportedAuthElementType(leafType));
@@ -1453,8 +1468,8 @@ export default {
           }
           const hasAuthList = [];
           hasAutn.data.forEach((authWrap) => {
-            if (authWrap.startTime) this.authTime.startTime = dayjs(authWrap.startTime);
-            if (authWrap.endTime) this.authTime.endTime = dayjs(authWrap.endTime);
+            if (authWrap.startTimeMs != null) this.authTime.startTime = dayjs(authWrap.startTimeMs);
+            if (authWrap.endTimeMs != null) this.authTime.endTime = dayjs(authWrap.endTimeMs);
             if (authWrap?.dsAuthKinds.length) hasAuthList.push(...authWrap.dsAuthKinds);
             if (!this.timeList[node.key]) {
               this.timeList[node.key] = [];
@@ -1465,8 +1480,8 @@ export default {
             if (!exists && allExistInFlatten) {
               this.timeList[node.key].push({
                 auths: authWrap?.dsAuthKinds,
-                startTime: authWrap.startTime ? dayjs(authWrap.startTime) : null,
-                endTime: authWrap.endTime ? dayjs(authWrap.endTime) : null,
+                startTime: authWrap.startTimeMs != null ? dayjs(authWrap.startTimeMs) : null,
+                endTime: authWrap.endTimeMs != null ? dayjs(authWrap.endTimeMs) : null,
                 level: authWrap.level
               });
             }
@@ -1504,6 +1519,10 @@ export default {
             case 'EXTERNAL_CATALOG':
               this.$refs.catalogTree.setData(filterAuth);
               break;
+            case 'Timeseries':
+            case 'TIMESERIES':
+            case 'Topic':
+            case 'TOPIC':
             case 'Table':
             case 'TABLE':
               this.$refs.tableTree.setData(filterAuth);
@@ -1692,6 +1711,8 @@ export default {
         case 'EXTERNAL_CATALOG':
           this.$refs.schemaTree.filter(this.rightTreeKeyword);
           break;
+        case 'TIMESERIES':
+        case 'TOPIC':
         case 'TABLE':
           this.$refs.tableTree.filter(this.rightTreeKeyword);
           break;
@@ -1713,6 +1734,10 @@ export default {
         CATALOG: 'catalogTree',
         EXTERNAL_CATALOG: 'catalogTree',
         Table: 'tableTree',
+        Topic: 'tableTree',
+        TOPIC: 'tableTree',
+        Timeseries: 'tableTree',
+        TIMESERIES: 'tableTree',
         TABLE: 'tableTree'
       };
       const normalizedTab =
@@ -1861,6 +1886,10 @@ export default {
       this.uid = this.$route.params.uid || this.userInfo.uid;
       this.subAccount = this.$route.params.uid ? this.$route.query.name : '';
       await this.listLevelsForDM();
+      if (this.$route.query.levels) {
+        await this.selectRequestedResource();
+        return;
+      }
       this.$nextTick(async () => {
         if (this.originLeftTree && this.originLeftTree.length > 0) {
           const firstRoot = this.originLeftTree[0];
@@ -1875,6 +1904,39 @@ export default {
           }
         }
       });
+    },
+    async selectRequestedResource() {
+      let levels;
+      try {
+        levels = JSON.parse(this.$route.query.levels);
+        if (!Array.isArray(levels) || levels.length < 2 || !levels.every((level) => typeof level === 'string')) {
+          throw new Error('Invalid resource levels');
+        }
+      } catch {
+        this.$Message.warning(this.$t('permission-target-unavailable'));
+        return;
+      }
+      let children = this.originLeftTree;
+      let selected = null;
+      for (let index = 0; index < levels.length; index++) {
+        selected = children.find((item) => String(item.objId) === levels[index] || item.objName === levels[index]);
+        if (!selected) break;
+        if (index < levels.length - 1 || this.$route.query.targetName) {
+          await this.listLevelsForDM(selected, { loadAuthTree: false });
+          children = findNodeByKey(this.originLeftTree, selected.key)?.children || [];
+        }
+      }
+      if (selected && this.$route.query.targetName) {
+        selected = children.find((item) => item.objName === this.$route.query.targetName && item.objType === this.$route.query.targetType);
+      }
+      if (!selected) {
+        this.$Message.warning(this.$t('permission-target-unavailable'));
+        return;
+      }
+      this.curNode = selected;
+      this.selectedNodeKey = selected.key;
+      this.lastLeftTreeClickNode = selected;
+      await this.handleGetAuthTreeForDm(selected);
     },
     async submitAuthApply() {
       if (this.isRootAccount) {
@@ -1921,8 +1983,8 @@ export default {
           if (authLabels.length > 0) {
             applyAuths.push({
               resPaths,
-              startTime: item?.authTime?.startTime?.format?.('YYYY-MM-DD HH:mm:ss'),
-              endTime: item?.authTime?.endTime?.format?.('YYYY-MM-DD HH:mm:ss'),
+              startTimeMs: item?.authTime?.startTime?.valueOf() ?? null,
+              endTimeMs: item?.authTime?.endTime?.valueOf() ?? null,
               authId: 1,
               resId,
               authLabels
@@ -2021,7 +2083,7 @@ export default {
   padding: 16px;
   padding-bottom: 0;
   overflow: hidden;
-  background: #f7f8fb;
+  background: var(--bg-secondary);
 
   .auth-content {
     flex: 1;
@@ -2050,8 +2112,8 @@ export default {
           display: flex;
           flex-direction: column;
           overflow: hidden;
-          background: #fff;
-          border: 1px solid #e6eaf0;
+          background: var(--bg-card);
+          border: 1px solid var(--border-primary);
           border-radius: 8px;
           box-shadow: 0 2px 8px rgba(18, 38, 63, 0.04);
 
@@ -2059,7 +2121,7 @@ export default {
             display: flex;
             flex-shrink: 0;
             height: 56px;
-            border-bottom: 1px solid #eef1f5;
+            border-bottom: 1px solid var(--border-secondary);
 
             :deep(.ant-select) {
               height: 100%;
@@ -2068,7 +2130,7 @@ export default {
             :deep(.ant-select-selector) {
               height: 100% !important;
               border: 0 !important;
-              border-right: 1px solid #eef1f5 !important;
+              border-right: 1px solid var(--border-secondary) !important;
               border-radius: 0 !important;
               box-shadow: none !important;
             }
@@ -2113,7 +2175,7 @@ export default {
             :deep(.ant-input-search-button) {
               height: 100%;
               border: 0 !important;
-              border-left: 1px solid #eef1f5 !important;
+              border-left: 1px solid var(--border-secondary) !important;
               border-radius: 0 !important;
               display: flex;
               align-items: center;
@@ -2162,7 +2224,7 @@ export default {
               display: flex;
               align-items: center;
               justify-content: center;
-              background: rgba(255, 255, 255, 0.78);
+              background: color-mix(in srgb, var(--bg-card) 78%, transparent);
               border-radius: 8px;
             }
 
@@ -2181,8 +2243,8 @@ export default {
               justify-content: flex-start;
               min-height: 82px;
               padding: 16px 22px;
-              background: #fff;
-              border: 1px solid #e0f3e9;
+              background: var(--bg-card);
+              border: 1px solid var(--border-primary);
               border-radius: 8px;
               box-shadow: 0 2px 8px rgba(18, 38, 63, 0.04);
 
@@ -2192,7 +2254,7 @@ export default {
 
               &__label {
                 margin-bottom: 8px;
-                color: #6b778c;
+                color: var(--text-secondary);
                 font-size: 13px;
                 line-height: 18px;
               }
@@ -2201,7 +2263,7 @@ export default {
                 display: flex;
                 align-items: center;
                 min-width: 0;
-                color: #27364b;
+                color: var(--text-primary);
                 font-size: 15px;
                 line-height: 22px;
                 white-space: nowrap;
@@ -2218,7 +2280,7 @@ export default {
               &__separator {
                 flex: none;
                 margin: 0 7px;
-                color: #33c785;
+                color: var(--primary-color);
                 font-weight: 600;
               }
             }
@@ -2229,8 +2291,8 @@ export default {
               display: flex;
               flex-direction: column;
               overflow: hidden;
-              background: #fff;
-              border: 1px solid #e6eaf0;
+              background: var(--bg-card);
+              border: 1px solid var(--border-primary);
               border-radius: 8px;
               box-shadow: 0 2px 8px rgba(18, 38, 63, 0.04);
             }
@@ -2242,7 +2304,7 @@ export default {
               flex-shrink: 0;
               min-height: 58px;
               padding: 0 22px;
-              border-bottom: 1px solid #edf1f5;
+              border-bottom: 1px solid var(--border-secondary);
 
               &__items {
                 display: flex;
@@ -2255,17 +2317,17 @@ export default {
                 display: inline-flex;
                 align-items: center;
                 min-height: 58px;
-                color: #6b778c;
+                color: var(--text-secondary);
                 font-size: 14px;
                 cursor: pointer;
                 transition: color 0.12s ease;
 
                 &:hover {
-                  color: #253044;
+                  color: var(--text-primary);
                 }
 
                 &.is-active {
-                  color: #18b978;
+                  color: var(--primary-color);
                   font-weight: 600;
 
                   &::after {
@@ -2275,13 +2337,13 @@ export default {
                     right: 0;
                     bottom: -1px;
                     height: 2px;
-                    background: #33c785;
+                    background: var(--primary-color);
                     border-radius: 2px;
                   }
                 }
 
                 &.is-disabled {
-                  color: #c1c7d0;
+                  color: var(--text-disabled);
                   cursor: not-allowed;
                 }
               }
@@ -2291,12 +2353,12 @@ export default {
               }
 
               &__time-link {
-                color: #6b778c;
+                color: var(--text-secondary);
                 font-size: 13px;
                 cursor: pointer;
 
                 &:hover {
-                  color: #18b978;
+                  color: var(--primary-color);
                 }
               }
 
@@ -2325,25 +2387,25 @@ export default {
                 }
 
                 :deep(.vtree-tree-node__checkbox:hover) {
-                  border-color: #3ecf8e;
+                  border-color: var(--primary-color);
                 }
 
                 :deep(.vtree-tree-node__checkbox_checked),
                 :deep(.vtree-tree-node__checkbox_indeterminate) {
-                  border-color: #3ecf8e;
-                  background-color: #3ecf8e;
+                  border-color: var(--primary-color);
+                  background-color: var(--primary-color);
                 }
 
                 :deep(.vtree-tree-node__checkbox_checked:hover),
                 :deep(.vtree-tree-node__checkbox_indeterminate:hover) {
-                  border-color: #3ecf8e;
-                  background-color: #3ecf8e;
+                  border-color: var(--primary-color);
+                  background-color: var(--primary-color);
                 }
 
                 :deep(.vtree-tree-node__checkbox_checked.vtree-tree-node__checkbox_disabled),
                 :deep(.vtree-tree-node__checkbox_indeterminate.vtree-tree-node__checkbox_disabled) {
-                  border-color: #3ecf8e;
-                  background-color: #3ecf8e;
+                  border-color: var(--primary-color);
+                  background-color: var(--primary-color);
                   opacity: 0.68;
                 }
 
@@ -2353,12 +2415,12 @@ export default {
                 }
 
                 :deep(.vtree-tree-node__title:hover) {
-                  background-color: #eefaf4;
+                  background-color: var(--bg-hover);
                 }
 
                 :deep(.vtree-tree-node__title_selected),
                 :deep(.vtree-tree-node__title_selected:hover) {
-                  background-color: #def6eb;
+                  background-color: var(--bg-select);
                 }
               }
             }
@@ -2367,8 +2429,8 @@ export default {
               flex: 0 0 320px;
               min-height: 0;
               overflow: hidden;
-              background: #fff;
-              border: 1px solid #e6eaf0;
+              background: var(--bg-card);
+              border: 1px solid var(--border-primary);
               border-radius: 8px;
               box-shadow: 0 2px 8px rgba(18, 38, 63, 0.04);
 
@@ -2383,8 +2445,8 @@ export default {
                 flex-shrink: 0;
                 height: 58px;
                 padding: 18px 22px;
-                border-bottom: 1px solid #edf1f5;
-                color: #253044;
+                border-bottom: 1px solid var(--border-secondary);
+                color: var(--text-primary);
                 font-size: 16px;
                 font-weight: 600;
                 line-height: 22px;
@@ -2393,7 +2455,7 @@ export default {
               .option-section {
                 flex-shrink: 0;
                 padding: 20px 22px;
-                border-bottom: 1px solid #edf1f5;
+                border-bottom: 1px solid var(--border-secondary);
               }
 
               .option-section-title {
@@ -2401,7 +2463,7 @@ export default {
                 align-items: center;
                 justify-content: space-between;
                 margin-bottom: 14px;
-                color: #253044;
+                color: var(--text-primary);
                 font-size: 14px;
                 font-weight: 600;
 
@@ -2409,7 +2471,7 @@ export default {
                   height: 24px;
                   padding: 0;
                   border: 0;
-                  color: #18b978;
+                  color: var(--primary-color);
                   background: transparent;
                   box-shadow: none;
                 }
@@ -2425,7 +2487,7 @@ export default {
 
                 .required-mark {
                   margin-right: 4px;
-                  color: #ff4d4f;
+                  color: var(--error-color);
                   font-weight: 600;
                 }
               }
@@ -2450,9 +2512,9 @@ export default {
                 width: 100%;
                 height: 38px;
                 padding: 0;
-                color: #536079;
-                background: #fff;
-                border: 1px solid #dcdee2;
+                color: var(--text-secondary);
+                background: var(--bg-card);
+                border: 1px solid var(--border-primary);
                 border-radius: 6px;
                 text-align: center;
                 line-height: 36px;
@@ -2463,14 +2525,14 @@ export default {
                   background-color 0.12s ease;
 
                 &:hover {
-                  color: #18b978;
-                  border-color: #3ecf8e;
+                  color: var(--primary-color);
+                  border-color: var(--primary-color);
                 }
 
                 &:disabled {
-                  color: #8a94a6;
-                  background: #f7f8fa;
-                  border-color: #e4e7ec;
+                  color: var(--text-disabled);
+                  background: var(--disabled-bg);
+                  border-color: var(--border-primary);
                   cursor: not-allowed;
                 }
 
@@ -2482,9 +2544,9 @@ export default {
                 }
 
                 &.is-active {
-                  color: #18b978;
-                  background: #eaf9f3;
-                  border-color: #3ecf8e;
+                  color: var(--primary-color);
+                  background: var(--success-bg);
+                  border-color: var(--primary-color);
                 }
               }
 
@@ -2498,7 +2560,7 @@ export default {
               .time-mid {
                 display: flex;
                 justify-content: center;
-                color: #6b778c;
+                color: var(--text-secondary);
                 line-height: 18px;
               }
 
@@ -2533,10 +2595,96 @@ export default {
   height: 72px;
   margin: 12px 0 16px;
   padding: 14px 16px;
-  background: #fff;
-  border: 1px solid #e6eaf0;
+  background: var(--bg-card);
+  border: 1px solid var(--border-primary);
   border-radius: 8px;
   box-shadow: 0 2px 8px rgba(18, 38, 63, 0.04);
+}
+
+@media (max-width: 1279px) {
+  .auth-container-wrapper .auth-content .auth-container .auth .middle .auth-tree-container {
+    flex-direction: column;
+
+    .auth-main {
+      flex: none;
+      min-height: 360px;
+    }
+
+    .auth-tree-container-right {
+      flex: none;
+      width: 100%;
+      overflow: visible;
+
+      .setting {
+        height: auto;
+      }
+    }
+  }
+
+  .auth-container-wrapper .auth-content {
+    overflow-y: auto;
+
+    .auth-container {
+      height: auto;
+      min-height: 100%;
+
+      .auth {
+        height: auto;
+        min-height: 100%;
+
+        .left {
+          min-height: 480px;
+        }
+      }
+    }
+  }
+}
+
+@media (max-width: 1023px) {
+  .auth-container-wrapper .auth-content .auth-container .auth {
+    flex-direction: column;
+
+    .left {
+      width: 100% !important;
+      min-width: 0;
+      max-width: none;
+      height: 320px;
+      min-height: 320px;
+    }
+
+    .divider {
+      display: none;
+    }
+
+    .middle {
+      flex: none;
+    }
+  }
+}
+
+@media (max-width: 767px) {
+  .auth-container-wrapper .auth-content .auth-container .auth .middle .auth-tree-container {
+    .resource-summary,
+    .auth-tabs {
+      padding-right: 16px;
+      padding-left: 16px;
+    }
+
+    .auth-tabs {
+      flex-wrap: wrap;
+
+      &__items {
+        min-width: 0;
+        max-width: 100%;
+        gap: 16px;
+        overflow-x: auto;
+      }
+
+      &__item {
+        flex-shrink: 0;
+      }
+    }
+  }
 }
 
 :deep(.node),
@@ -2548,7 +2696,7 @@ export default {
     display: inline-block;
     width: 15px;
     height: 15px;
-    border: 1.5px solid #474747;
+    border: 1.5px solid var(--text-secondary);
     border-radius: 50%;
     border-top-color: transparent;
     margin-right: 5px;
@@ -2580,7 +2728,7 @@ export default {
 }
 
 .time-range {
-  color: #515a6e;
+  color: var(--text-secondary);
   font-size: 12px;
   margin-bottom: 6px;
   display: flex;
@@ -2599,12 +2747,12 @@ export default {
 
 .ivu-icon-ios-time-outline {
   margin-right: 6px;
-  color: #808695;
+  color: var(--text-tertiary);
 }
 
 .divider {
   width: 3px;
-  background: linear-gradient(to bottom, #e0e0e0, #f8f8f8, #e0e0e0);
+  background: var(--border-secondary);
   cursor: col-resize;
   transition:
     background 0.2s,
@@ -2613,12 +2761,12 @@ export default {
 }
 
 .divider:hover {
-  background: linear-gradient(to bottom, #c8c8c8, #eaeaea, #c8c8c8);
+  background: var(--border-primary);
   box-shadow: 0 0 5px rgba(0, 0, 0, 0.1);
 }
 
 .divider:active {
-  background: #b0b0b0;
+  background: var(--border-primary);
   box-shadow: 0 0 6px rgba(0, 0, 0, 0.15) inset;
 }
 
@@ -2629,7 +2777,7 @@ export default {
   top: 0;
   right: 0;
   bottom: 0;
-  background: rgba(255, 255, 255, 0.7);
+  background: color-mix(in srgb, var(--bg-card) 70%, transparent);
   display: flex;
   align-items: center;
   justify-content: center;

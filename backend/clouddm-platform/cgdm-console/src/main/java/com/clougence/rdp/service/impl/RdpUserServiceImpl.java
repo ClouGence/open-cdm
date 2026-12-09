@@ -23,7 +23,6 @@ import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.clougence.clouddm.api.common.crypt.CryptService;
-import com.clougence.clouddm.api.common.crypt.PasswordInfo;
 import com.clougence.clouddm.api.common.exception.ErrorMessageException;
 import com.clougence.clouddm.api.common.rpc.ResWebData;
 import com.clougence.clouddm.api.common.rpc.ResWebDataUtils;
@@ -32,9 +31,9 @@ import com.clougence.clouddm.console.web.component.auth.DmUserService;
 import com.clougence.clouddm.console.web.component.config.RootUserConfig;
 import com.clougence.clouddm.console.web.component.config.UserConfigService;
 import com.clougence.clouddm.console.web.constants.CheckSubAccountType;
-import com.clougence.clouddm.console.web.constants.MfaAccountType;
 import com.clougence.clouddm.console.web.global.i18n.DmI18nUtils;
 import com.clougence.clouddm.console.web.global.i18n.I18nRdpMsgKeys;
+import com.clougence.clouddm.console.web.global.session.SessionService;
 import com.clougence.clouddm.console.web.model.fo.*;
 import com.clougence.clouddm.console.web.model.fo.role.UpdateUserRoleFO;
 import com.clougence.clouddm.console.web.model.fo.user.*;
@@ -61,9 +60,11 @@ import com.clougence.clouddm.sdk.security.login.LoginRequest;
 import com.clougence.clouddm.sdk.security.login.LoginResponse;
 import com.clougence.rdp.service.RdpNotifyService;
 import com.clougence.rdp.service.RdpVerifyService;
-import com.clougence.rdp.service.enumeration.OpVerifyErrType;
 import com.clougence.rdp.service.enumeration.UserOperationType;
-import com.clougence.rdp.service.model.*;
+import com.clougence.rdp.service.model.AddSubAccountMO;
+import com.clougence.rdp.service.model.CheckSubAccountMO;
+import com.clougence.rdp.service.model.UpdateUserInfoMO;
+import com.clougence.rdp.service.model.ValidateResultMO;
 import com.clougence.utils.StringUtils;
 
 import jakarta.annotation.Resource;
@@ -94,6 +95,8 @@ public class RdpUserServiceImpl implements RdpUserService, DmUserService {
     private List<RdpNotifyService> notifyServices;
     @Resource
     private LoginMFAService        loginMFAService;
+    @Resource
+    private SessionService         sessionService;
 
     @Override
     public List<AuthInfo> allAuthLabelByUser(String puid, String uid) {
@@ -249,37 +252,6 @@ public class RdpUserServiceImpl implements RdpUserService, DmUserService {
     //
 
     @Override
-    public UpdateUserInfoMO resetOpPasswd(ResetOpPasswdFO fo, String uid) {
-        DmAuthUserDO userDO = authDal.userMapper().queryByUid(uid);
-
-        if (userDO == null) {
-            return new UpdateUserInfoMO(false, DmI18nUtils.getMessage(I18nRdpMsgKeys.USER_NOT_EXIST_ERROR.name()));
-        }
-
-        String opPassword = CryptService.INSTANCE.encryptForOneWay(fo.getOpPassword()).getEncryptPassword();
-        authDal.userMapper().updateOpPasswdById(userDO.getId(), opPassword);
-        return new UpdateUserInfoMO(true, null);
-    }
-
-    @Override
-    public OpPasswdVerifyMO opPasswdVerify(String opPassword, String uid) {
-        DmAuthUserDO dmUserDO = authDal.userMapper().queryByUid(uid);
-        if (dmUserDO.getOpPassword() == null) {
-            return new OpPasswdVerifyMO(false, OpVerifyErrType.OP_PASSWD_NOT_SET, DmI18nUtils.getMessage(I18nRdpMsgKeys.VERIFY_OP_PASSWORD_NOT_SET_ERROR.name()));
-        }
-
-        PasswordInfo passInfo = new PasswordInfo();
-        passInfo.setEncryptPassword(dmUserDO.getOpPassword());
-        passInfo.setPlainPassword(opPassword);
-        boolean match = CryptService.INSTANCE.isMatchForOneWay(passInfo);
-        if (match) {
-            return new OpPasswdVerifyMO(true);
-        } else {
-            return new OpPasswdVerifyMO(false, OpVerifyErrType.OP_PASSWD_ERROR, DmI18nUtils.getMessage(I18nRdpMsgKeys.VERIFY_OP_PASSWORD_ERROR.name()));
-        }
-    }
-
-    @Override
     @Transactional(rollbackFor = Throwable.class, propagation = Propagation.REQUIRED)
     public UpdateUserInfoMO updateUserPhone(String uid, UpdateUserPhoneFO fo) {
         DmAuthUserDO consoleUserDO = authDal.userMapper().queryByUid(uid);
@@ -300,13 +272,6 @@ public class RdpUserServiceImpl implements RdpUserService, DmUserService {
             }
         }
 
-        if (!StringUtils.equals(oldPhone, newPhone)) {
-            try {
-                this.loginMFAService.invalidateMFAIfAccountChanged(uid, Collections.singleton(MfaAccountType.PHONE), Boolean.TRUE.equals(fo.getConfirmMfaInvalid()));
-            } catch (ErrorMessageException e) {
-                return new UpdateUserInfoMO(false, e.getErrorMessage());
-            }
-        }
         // phone console_user,alert_config_detail,system
         authDal.userMapper().updateUserContactInfo(uid, newPhone, null);
 
@@ -337,13 +302,6 @@ public class RdpUserServiceImpl implements RdpUserService, DmUserService {
             }
         }
 
-        if (!StringUtils.equals(oldEmail, newEmail)) {
-            try {
-                this.loginMFAService.invalidateMFAIfAccountChanged(uid, Collections.singleton(MfaAccountType.EMAIL), Boolean.TRUE.equals(fo.getConfirmMfaInvalid()));
-            } catch (ErrorMessageException e) {
-                return new UpdateUserInfoMO(false, e.getErrorMessage());
-            }
-        }
         // phone console_user,alert_config_detail,system
         authDal.userMapper().updateUserContactInfo(uid, null, newEmail);
 
@@ -500,42 +458,30 @@ public class RdpUserServiceImpl implements RdpUserService, DmUserService {
     // -- for Other Manager
     //
 
+    @Transactional(rollbackFor = Throwable.class, propagation = Propagation.REQUIRED)
     @Override
-    public UpdateUserInfoMO resetPassword(ResetPasswdFO fo) {
-        DmAuthUserDO userDO = null;
-        if (fo.getAccountType() == AccountType.PRIMARY_ACCOUNT) {
-            if (fo.getVerifyType() == VerifyType.SMS_VERIFY_CODE) {
-                userDO = this.authDal.userMapper().queryPrimaryByPhone(fo.getPhone());
-            } else if (fo.getVerifyType() == VerifyType.EMAIL_VERIFY_CODE) {
-                userDO = this.authDal.userMapper().queryPrimaryByEmail(fo.getEmail());
-            } else {
-                throw new IllegalArgumentException("Unsupported verify type:" + fo.getVerifyType());
-            }
-        } else if (fo.getAccountType() == AccountType.SUB_ACCOUNT) {
-            if (StringUtils.isBlank(fo.getAccount())) {
-                return new UpdateUserInfoMO(false, DmI18nUtils.getMessage(I18nRdpMsgKeys.USER_ACCOUNT_EMPTY_ERROR.name()));
-            }
-
-            userDO = this.authDal.userMapper().queryBySubAccount(fo.getAccount());
-        }
-
-        if (userDO == null) {
+    public UpdateUserInfoMO resetPassword(ResetPasswdFO fo, String targetUid) {
+        // lock the controller-authorized target
+        DmAuthUserDO lockedUser = this.authDal.userMapper().lockByUid(targetUid);
+        if (lockedUser == null) {
             return new UpdateUserInfoMO(false, DmI18nUtils.getMessage(I18nRdpMsgKeys.USER_NOT_EXIST_ERROR.name()));
         }
 
-        if (userDO.isDisable()) {
+        if (lockedUser.isDisable()) {
             return new UpdateUserInfoMO(false, DmI18nUtils.getMessage(I18nRdpMsgKeys.USER_IS_DISABLED_ERROR.name()));
         }
 
         String password = CryptService.INSTANCE.encryptForOneWay(fo.getPassword()).getEncryptPassword();
-        authDal.userMapper().updatePasswdById(userDO.getId(), password);
+        authDal.userMapper().updatePasswdById(lockedUser.getId(), password);
+        this.sessionService.revokeUserSessions(lockedUser.getUid());
 
         return new UpdateUserInfoMO(true, null);
     }
 
+    @Transactional(rollbackFor = Throwable.class, propagation = Propagation.REQUIRED)
     @Override
     public UpdateUserInfoMO resetPwdWithOriginPwd(ResetPwdWithOriginPwdFO fo, String targetUid, String puid) {
-        DmAuthUserDO userDO = this.authDal.userMapper().queryByUid(targetUid);
+        DmAuthUserDO userDO = this.authDal.userMapper().lockByUid(targetUid);
 
         UpdateUserInfoMO mo = new UpdateUserInfoMO();
         boolean notSame = RdpAuthUtils.isErrorPasswd(userDO.getPassword(), fo.getNewPassword());
@@ -567,14 +513,61 @@ public class RdpUserServiceImpl implements RdpUserService, DmUserService {
         }
 
         String encryptPwd = CryptService.INSTANCE.encryptForOneWay(fo.getNewPassword()).getEncryptPassword();
-        authDal.userMapper().updatePasswdById(userDO.getId(), encryptPwd);
+        authDal.userMapper().updatePasswdAndClearNeedChangePwd(userDO.getId(), encryptPwd);
+        this.sessionService.revokeUserSessions(userDO.getUid());
 
         mo.setSuccess(true);
         return mo;
     }
 
+    @Transactional(rollbackFor = Throwable.class, propagation = Propagation.REQUIRED)
+    @Override
+    public UpdateUserInfoMO changePwdOnFirstLogin(String uid, String newPassword) {
+        DmAuthUserDO userDO = this.authDal.userMapper().queryByUid(uid);
+        if (userDO == null) {
+            return new UpdateUserInfoMO(false, DmI18nUtils.getMessage(I18nRdpMsgKeys.USER_NOT_EXIST_ERROR.name()));
+        }
+
+        if (StringUtils.isBlank(newPassword)) {
+            return new UpdateUserInfoMO(false, DmI18nUtils.getMessage(I18nRdpMsgKeys.LOGIN_FAIL_PASSWD_CAN_NOT_BE_BLANK.name()));
+        }
+
+        if (!RdpAuthUtils.isErrorPasswd(userDO.getPassword(), newPassword)) {
+            return new UpdateUserInfoMO(false, DmI18nUtils.getMessage(I18nRdpMsgKeys.RESET_WITH_SAME_PASSWORD_ERROR.name()));
+        }
+
+        ValidateResultMO validatePwdMO;
+        if (userDO.getAccountType() == AccountType.PRIMARY_ACCOUNT) {
+            validatePwdMO = validatePrimaryAccountPwd(newPassword);
+        } else {
+            String puid = null;
+            if (userDO.getParentId() != null) {
+                DmAuthUserDO primaryUser = this.authDal.userMapper().queryById(userDO.getParentId());
+                if (primaryUser != null) {
+                    puid = primaryUser.getUid();
+                }
+            }
+            validatePwdMO = validateSubAccountPwd(puid, newPassword);
+        }
+
+        if (validatePwdMO != null && !validatePwdMO.isSuccess()) {
+            return new UpdateUserInfoMO(false, validatePwdMO.getErrorMsg());
+        }
+
+        String encryptPwd = CryptService.INSTANCE.encryptForOneWay(newPassword).getEncryptPassword();
+        int updated = authDal.userMapper().updatePasswdAndClearNeedChangePwdIfRequired(userDO.getId(), encryptPwd);
+        if (updated == 0) {
+            return new UpdateUserInfoMO(false, DmI18nUtils.getMessage(I18nRdpMsgKeys.FIRST_LOGIN_PWD_CHANGE_NOT_REQUIRED.name()));
+        }
+        this.sessionService.revokeUserSessions(userDO.getUid());
+
+        return new UpdateUserInfoMO(true, null);
+    }
+
+    @Transactional(rollbackFor = Throwable.class, propagation = Propagation.REQUIRED)
     @Override
     public UpdateUserInfoMO resetSubAccountPwd(ResetSubAccountPwdFO fo, String operatorUid) {
+        // fresh operator check first; only the target row is locked to avoid inversion
         DmAuthUserDO opUserDO = this.authDal.userMapper().queryByUid(operatorUid);
 
         boolean re = RdpAuthUtils.isErrorPasswd(opUserDO.getPassword(), fo.getOperatorPwd());
@@ -585,10 +578,16 @@ public class RdpUserServiceImpl implements RdpUserService, DmUserService {
             return mo;
         }
 
-        DmAuthUserDO userDO = this.authDal.userMapper().queryByUid(fo.getSubAccountUid());
+        DmAuthUserDO userDO = this.authDal.userMapper().lockByUid(fo.getSubAccountUid());
+        if (userDO == null) {
+            mo.setSuccess(false);
+            mo.setErrorMsg(DmI18nUtils.getMessage(I18nRdpMsgKeys.USER_NOT_EXIST_ERROR.name()));
+            return mo;
+        }
 
         String encryptPwd = CryptService.INSTANCE.encryptForOneWay(fo.getNewPassword()).getEncryptPassword();
         authDal.userMapper().updatePasswdById(userDO.getId(), encryptPwd);
+        this.sessionService.revokeUserSessions(userDO.getUid());
 
         mo.setSuccess(true);
         return mo;
@@ -601,7 +600,7 @@ public class RdpUserServiceImpl implements RdpUserService, DmUserService {
     }
 
     @Override
-    public List<ListUserVO> listSubAccounts(String puid, ListSubAccountsFO fo) {
+    public List<ListUserVO> listSubAccounts(String puid, String operatorUid, ListSubAccountsFO fo) {
         DmAuthUserDO parentUser = this.authDal.userMapper().queryByUid(puid);
 
         String prefix = StringUtils.isBlank(fo.getUserNameOrSubAccountPrefix()) ? null : fo.getUserNameOrSubAccountPrefix();
@@ -612,8 +611,9 @@ public class RdpUserServiceImpl implements RdpUserService, DmUserService {
             roleMap.put(role.getId(), role);
         }
 
+        DmAuthUserDO operator = puid.equals(operatorUid) ? parentUser : this.authDal.userMapper().queryByUid(operatorUid);
         return subAccounts.stream().map(u -> {
-            ListUserVO vo = RdpConvertUtils.convertToListUserVO(u, roleMap);
+            ListUserVO vo = RdpConvertUtils.convertToListUserVO(u, parentUser, operator, roleMap);
             fillMfaInfo(vo, u.getUid());
             return vo;
         }).collect(Collectors.toList());
@@ -736,7 +736,7 @@ public class RdpUserServiceImpl implements RdpUserService, DmUserService {
     @Transactional(rollbackFor = Throwable.class, propagation = Propagation.REQUIRED)
     @Override
     public AddSubAccountMO addSubAccountForInternal(String puid, AddSubAccountFO fo) {
-        DmAuthUserDO primaryUser = this.authDal.userMapper().queryByUid(puid);
+        DmAuthUserDO primaryUser = lockSubAccountOwner(puid, true);
 
         try {
             this.addSubAccountCheck(fo, primaryUser, false, false);
@@ -758,6 +758,7 @@ public class RdpUserServiceImpl implements RdpUserService, DmUserService {
         userDO.setParentId(primaryUser.getId());
         userDO.setRoleId(fo.getRoleId());
         userDO.setDisable(Boolean.TRUE.equals(fo.getDisable()));
+        userDO.setNeedChangePwd(true);
         boolean loginLocked = Boolean.TRUE.equals(fo.getLoginLocked());
         userDO.setLoginLocked(loginLocked);
         userDO.setLoginFailCount(loginLocked ? 1 : 0);
@@ -773,17 +774,26 @@ public class RdpUserServiceImpl implements RdpUserService, DmUserService {
         return new AddSubAccountMO(true, null, userDO.getUid());
     }
 
+    @Transactional(rollbackFor = Throwable.class, propagation = Propagation.REQUIRED)
     @Override
     public UpdateUserInfoMO updateSubAccount(UpdateSubAccountFO fo, String puid) {
         UpdateUserInfoMO mo = new UpdateUserInfoMO();
 
-        DmAuthUserDO oldUser = this.authDal.userMapper().queryByUid(fo.getTargetUid());
+        DmAuthUserDO primaryUser = null;
+        if (fo.getAccount() != null || fo.getPhone() != null || fo.getEmail() != null) {
+            primaryUser = lockSubAccountOwner(puid, fo.getAccount() != null);
+        }
+
+        // locked even for profile-only edits: the write below is a full-row update
+        DmAuthUserDO oldUser = this.authDal.userMapper().lockByUid(fo.getTargetUid());
         if (oldUser == null) {
             mo.setSuccess(false);
             mo.setErrorMsg(DmI18nUtils.getMessage(I18nRdpMsgKeys.USER_NOT_EXIST_ERROR.name()));
             return mo;
         }
-        DmAuthUserDO primaryUser = this.authDal.userMapper().queryByUid(puid);
+        if (primaryUser == null) {
+            primaryUser = this.authDal.userMapper().queryByUid(puid);
+        }
         if (fo.getRoleId() != null) {
             DmAuthRoleDO roleDO = this.rdpRoleService.fetchRoleById(fo.getRoleId());
             if (roleDO == null) {
@@ -836,15 +846,6 @@ public class RdpUserServiceImpl implements RdpUserService, DmUserService {
             return mo;
         }
 
-        Set<MfaAccountType> changedMfaAccountTypes = changedMfaAccountTypes(oldUser, fo);
-        try {
-            this.loginMFAService.invalidateMFAIfAccountChanged(oldUser.getUid(), changedMfaAccountTypes, Boolean.TRUE.equals(fo.getConfirmMfaInvalid()));
-        } catch (ErrorMessageException e) {
-            mo.setSuccess(false);
-            mo.setErrorMsg(e.getErrorMessage());
-            return mo;
-        }
-
         UpdateUserInfoLO lo = new UpdateUserInfoLO();
         lo.setTargetUid(fo.getTargetUid());
         lo.setOldSubAccount(oldUser.getAccount());
@@ -882,6 +883,9 @@ public class RdpUserServiceImpl implements RdpUserService, DmUserService {
         }
 
         this.authDal.userMapper().updateById(oldUser);
+        if (((internalAccount || allowLocal) && fo.getPassword() != null) || Boolean.TRUE.equals(fo.getDisable())) {
+            this.sessionService.revokeUserSessions(oldUser.getUid());
+        }
 
         mo.setConfigLO(lo);
         mo.setSuccess(true);
@@ -889,18 +893,12 @@ public class RdpUserServiceImpl implements RdpUserService, DmUserService {
         return mo;
     }
 
-    private Set<MfaAccountType> changedMfaAccountTypes(DmAuthUserDO oldUser, UpdateSubAccountFO fo) {
-        Set<MfaAccountType> changedTypes = EnumSet.noneOf(MfaAccountType.class);
-        if (fo.getAccount() != null && !StringUtils.equals(oldUser.getAccount(), fo.getAccount())) {
-            changedTypes.add(MfaAccountType.ACCOUNT);
+    private DmAuthUserDO lockSubAccountOwner(String puid, boolean changesAccount) {
+        // Login names are global. Contact details are unique within the primary account.
+        if (changesAccount && !AuthDal.ROOT_USER_UID.equals(puid)) {
+            this.authDal.userMapper().lockByUid(AuthDal.ROOT_USER_UID);
         }
-        if (fo.getPhone() != null && !StringUtils.equals(oldUser.getPhone(), fo.getPhone())) {
-            changedTypes.add(MfaAccountType.PHONE);
-        }
-        if (fo.getEmail() != null && !StringUtils.equals(oldUser.getEmail(), fo.getEmail())) {
-            changedTypes.add(MfaAccountType.EMAIL);
-        }
-        return changedTypes;
+        return this.authDal.userMapper().lockByUid(puid);
     }
 
     @Override
@@ -943,12 +941,16 @@ public class RdpUserServiceImpl implements RdpUserService, DmUserService {
 
     @Transactional(rollbackFor = Throwable.class, propagation = Propagation.REQUIRED)
     @Override
-    public ResWebData<Boolean> deleteSubAccount(String puid, DeleteSubAccountFO fo) {
-        DmAuthUserDO userDO = this.authDal.userMapper().queryBySubAccount(fo.getAccount());
+    public ResWebData<Boolean> deleteSubAccount(String puid, DeleteSubAccountFO fo, String targetUid) {
+        DmAuthUserDO userDO = this.authDal.userMapper().lockByUid(targetUid);
+        if (userDO == null) {
+            throw new ErrorMessageException(DmI18nUtils.getMessage(I18nRdpMsgKeys.USER_NOT_EXIST_ERROR.name()));
+        }
         rdpVerifyService.dropUserVerify(userDO.getUid());
         authDal.userMapper().deleteById(userDO.getId());
         authDal.resMapper().deleteByUser(userDO.getUid());
         authDal.mfaMapper().deleteByUid(userDO.getUid());
+        this.sessionService.revokeUserSessions(userDO.getUid());
 
         this.notifyServices.forEach(s -> s.notifyUser(puid, userDO.getUid(), UserOperationType.DELETE));
         return ResWebDataUtils.buildSuccess();
@@ -992,8 +994,13 @@ public class RdpUserServiceImpl implements RdpUserService, DmUserService {
         if (!fo.getDisable()) {
             //rdpLicenseCheckService.checkSubAccountCount();
         }
-        this.authDal.userMapper().updateAbilityByUid(fo.getUid(), fo.getDisable());
+        DmAuthUserDO userDO = this.authDal.userMapper().lockByUid(fo.getUid());
+        if (userDO == null) {
+            throw new ErrorMessageException(DmI18nUtils.getMessage(I18nRdpMsgKeys.USER_NOT_EXIST_ERROR.name()));
+        }
+        this.authDal.userMapper().updateAbilityByUid(userDO.getUid(), fo.getDisable());
         if (fo.getDisable()) {
+            this.sessionService.revokeUserSessions(userDO.getUid());
             this.notifyServices.forEach(s -> s.notifyUser(puid, fo.getUid(), UserOperationType.DISABLE));
         } else {
             this.notifyServices.forEach(s -> s.notifyUser(puid, fo.getUid(), UserOperationType.ENABLE));

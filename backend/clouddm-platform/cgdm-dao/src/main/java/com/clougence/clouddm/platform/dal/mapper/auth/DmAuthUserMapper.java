@@ -29,6 +29,8 @@ import com.clougence.clouddm.platform.dal.model.auth.*;
  **/
 public interface DmAuthUserMapper extends BaseMapper<DmAuthUserDO> {
 
+    DmAuthUserDO lockByUid(@Param("uid") String uid);
+
     DmAuthUserDO queryById(long id);
 
     List<RsAuthPersonObj> searchUserByKeywords(@Param("primaryId") Long primaryId, @Param("keywords") String keywords);
@@ -112,7 +114,9 @@ public interface DmAuthUserMapper extends BaseMapper<DmAuthUserDO> {
 
     void updatePasswdById(Long id, String password);
 
-    void updateOpPasswdById(Long id, String opPassword);
+    void updatePasswdAndClearNeedChangePwd(Long id, String password);
+
+    int updatePasswdAndClearNeedChangePwdIfRequired(Long id, String password);
 
     void updateAbilityByUid(String uid, boolean disable);
 

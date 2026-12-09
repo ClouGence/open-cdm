@@ -25,7 +25,7 @@
               <Button v-if="myAuth.includes('RDP_AUTH_MANAGE')" style="margin-right: 10px" @click="goBatchAuthorizationPage">
                 {{ $t('pi-liang-shou-quan') }}
               </Button>
-              <Button @click="handleClickAddBtn" type="primary" style="margin-right: 10px" icon="md-add">
+              <Button v-if="myAuth.includes('RDP_USER_MANAGE')" @click="handleClickAddBtn" type="primary" style="margin-right: 10px" icon="md-add">
                 {{ $t('tian-jia-zi-zhang-hao') }}
               </Button>
             </div>
@@ -82,21 +82,25 @@
                 </div>
               </template>
               <template #action="{ row }">
-                <div class="action">
-                  <a
-                    v-if="myAuth.includes('RDP_AUTH_READ')"
-                    :style="{ color: row.disable ? '#ccc' : '' }"
-                    @click="!row.disable && goAuthPage('edit', row)"
-                    type="primary"
-                  >
+                <div class="table-row-actions">
+                  <Button v-if="myAuth.includes('RDP_AUTH_READ')" type="text" size="small" :disabled="row.disable" @click="goAuthPage('edit', row)">
                     {{ $t('shou-quan') }}
-                  </a>
-                  <a v-if="myAuth.includes('RDP_USER_MANAGE')" @click="handleShowModifyAccount(row)">
+                  </Button>
+                  <Button v-if="myAuth.includes('RDP_USER_MANAGE')" type="text" size="small" @click="handleShowModifyAccount(row)">
                     {{ $t('xiu-gai') }}
-                  </a>
-                  <a v-if="myAuth.includes('RDP_USER_MANAGE')" @click="handleShowDeleteConfirm(row)">
+                  </Button>
+                  <Button
+                    v-if="row.canManageOpenApiCredentials"
+                    type="text"
+                    size="small"
+                    :aria-label="$t('openapi-credentials')"
+                    @click="openOpenApiCredentials(row)"
+                  >
+                    {{ $t('aksk') }}
+                  </Button>
+                  <Button v-if="myAuth.includes('RDP_USER_MANAGE')" type="text" size="small" @click="handleShowDeleteConfirm(row)">
                     {{ $t('shan-chu') }}
-                  </a>
+                  </Button>
                 </div>
               </template>
             </Table>
@@ -225,6 +229,16 @@
         </FormItem>
         <FormItem v-if="accountFormMode === 'edit'" :label="$t('duo-yin-zi-ren-zheng')">
           <span class="readonly-status-text">{{ newAccountForm.useMfa ? $t('yi-qi-yong') : $t('wei-qi-yong') }}</span>
+          <Button
+            v-if="canResetInvalidMfa"
+            style="margin-left: 8px"
+            type="text"
+            size="small"
+            :loading="resetMfaLoading"
+            @click="handleShowResetInvalidMfaConfirm"
+          >
+            {{ $t('zhong-zhi-shi-xiao-mfa') }}
+          </Button>
         </FormItem>
         <FormItem v-if="accountFormMode === 'edit' && newAccountForm.loginLocked" :label="$t('suo-ding-shi-jian')">
           <div class="lock-time-row">
@@ -240,6 +254,42 @@
         </Button>
       </template>
     </CCModal>
+    <CCModal
+      :model-value="openApiCredentialTarget !== null"
+      :title="$t(confirmOpenApiCredentialReset ? 'que-ren-chong-zhi-aksk' : 'openapi-credentials')"
+      :width="520"
+      :closable="!openApiCredentialLoading"
+      :keyboard="!openApiCredentialLoading"
+      @on-cancel="closeOpenApiCredentials"
+    >
+      <Form v-if="openApiCredentialTarget" class="account-form" :label-width="100">
+        <FormItem :label="$t('zhang-hao')">
+          <span class="openapi-credential-account">{{ openApiCredentialTarget.account }}</span>
+        </FormItem>
+        <p v-if="confirmOpenApiCredentialReset">{{ $t('chong-zhi-aksk-hou-jiu-de-aksk-jiang-li-ji-shi-xiao-que-ren-yao-ji-xu-ma') }}</p>
+        <template v-else-if="openApiCredential">
+          <FormItem :label="$t('openapi-access-key-id')">
+            <Input :model-value="openApiCredential.accessKeyId" :aria-label="$t('openapi-access-key-id')" readonly />
+          </FormItem>
+          <FormItem :label="$t('sk')">
+            <Input :model-value="openApiCredential.secretKey" :aria-label="$t('sk')" type="password" password readonly autocomplete="off" />
+          </FormItem>
+          <p>{{ $t('wei-bao-zheng-nin-de-zhang-hao-an-quan-qing-wu-bi-bao-guan-hao-nin-de-aksk') }}</p>
+        </template>
+      </Form>
+      <template #footer>
+        <template v-if="confirmOpenApiCredentialReset">
+          <Button :disabled="openApiCredentialLoading" @click="confirmOpenApiCredentialReset = false">{{ $t('qu-xiao') }}</Button>
+          <Button type="error" :loading="openApiCredentialLoading" @click="requestOpenApiCredential(true)">{{ $t('chong-zhi-aksk') }}</Button>
+        </template>
+        <template v-else>
+          <Button :disabled="openApiCredentialLoading" @click="closeOpenApiCredentials">{{ $t('guan-bi') }}</Button>
+          <Button :disabled="openApiCredentialLoading" @click="confirmOpenApiCredentialReset = true">{{ $t('chong-zhi-aksk') }}</Button>
+          <Button v-if="openApiCredential" type="primary" @click="copyText(JSON.stringify(openApiCredential))">{{ $t('fu-zhi') }}</Button>
+          <Button v-else type="primary" :loading="openApiCredentialLoading" @click="requestOpenApiCredential(false)">{{ $t('huo-qu-aksk') }}</Button>
+        </template>
+      </template>
+    </CCModal>
   </div>
 </template>
 
@@ -248,7 +298,6 @@ import appLogger from '@/utils/logger';
 import { mapState, mapGetters } from 'vuex';
 import { generateData } from '@/utils';
 import copyMixin from '@/mixins/copyMixin';
-import enterOpPwdMixin from '@/mixins/modal/enterOpPwdMixin';
 import { encryptMixin } from '@/mixins/encryptMixin';
 import { cloneDeep as deepClone } from '@/utils/lodash';
 
@@ -282,9 +331,17 @@ const EMPTY_SUB_ACCOUNT = {
 // Data and methodology are related to database management privileges.
 export default {
   name: 'SubAccount',
-  mixins: [copyMixin, enterOpPwdMixin, encryptMixin],
+  mixins: [copyMixin, encryptMixin],
   computed: {
     ...mapState(['userInfo', 'globalSetting', 'myCatLog', 'myAuth']),
+    canResetInvalidMfa() {
+      return (
+        this.newAccountForm.useMfa &&
+        this.newAccountForm.mfaStatus !== 'ACTIVE' &&
+        this.newAccountForm.uid !== this.userInfo?.uid &&
+        this.myAuth.includes('RDP_USER_MANAGE')
+      );
+    },
     accountFormTitle() {
       return this.accountFormMode === 'create' ? this.$t('chuang-jian-zi-zhang-hao') : this.$t('xiu-gai');
     },
@@ -295,7 +352,16 @@ export default {
       return !this.isExternalAccount || this.newAccountForm.allowLocal;
     },
     accountTableColumns() {
-      return this.subAccountColumns;
+      const hasCredentialActions = this.subAccountList.some((row) => row.canManageOpenApiCredentials);
+      return [
+        ...this.subAccountColumns,
+        {
+          title: this.$t('cao-zuo'),
+          slot: 'action',
+          fixed: 'right',
+          width: hasCredentialActions ? 240 : 190
+        }
+      ];
     },
     accountTableData() {
       return this.showSubAccountList;
@@ -344,18 +410,17 @@ export default {
           title: this.$t('jiao-se'),
           slot: 'roleName',
           minWidth: 120
-        },
-        {
-          title: this.$t('cao-zuo'),
-          slot: 'action',
-          fixed: 'right',
-          width: 190
         }
       ],
       subAccountListLoading: false,
       accountFormVisible: false,
       accountFormMode: 'create',
       showManageRoleModal: false,
+      resetMfaLoading: false,
+      openApiCredentialTarget: null,
+      openApiCredential: null,
+      openApiCredentialLoading: false,
+      confirmOpenApiCredentialReset: false,
       selectedSubaccount: {
         name: '',
         account: '',
@@ -397,6 +462,42 @@ export default {
         return row.bindAccount || row.account || '';
       }
       return row.account || '';
+    },
+    openOpenApiCredentials(row) {
+      this.openApiCredentialTarget = { uid: row.uid, account: this.displayAccount(row) || row.uid };
+    },
+    closeOpenApiCredentials() {
+      this.openApiCredentialTarget = null;
+      this.openApiCredential = null;
+      this.openApiCredentialLoading = false;
+      this.confirmOpenApiCredentialReset = false;
+    },
+    async requestOpenApiCredential(reset) {
+      const target = this.openApiCredentialTarget;
+      if (!target || this.openApiCredentialLoading) {
+        return;
+      }
+
+      let request = this.$services.rdpUserManagerIssueOpenApiCredential;
+      if (reset) {
+        request = this.$services.rdpUserManagerResetOpenApiCredential;
+        this.openApiCredential = null;
+      }
+      this.openApiCredentialLoading = true;
+      try {
+        const res = await request({ data: { targetUid: target.uid } });
+        if (target === this.openApiCredentialTarget && res.success) {
+          this.openApiCredential = res.data;
+          this.confirmOpenApiCredentialReset = false;
+          if (reset) {
+            this.$Message.success(this.$t('aksk-chong-zhi-cheng-gong'));
+          }
+        }
+      } finally {
+        if (target === this.openApiCredentialTarget) {
+          this.openApiCredentialLoading = false;
+        }
+      }
     },
     emptyText() {
       return '(空)';
@@ -503,14 +604,6 @@ export default {
         if (valid) {
           const payload = this.buildAccountPayload();
           const updatePayload = this.accountFormMode === 'edit' ? this.buildUpdateAccountPayload() : null;
-          const confirmMfaInvalid = this.accountFormMode === 'edit' ? await this.confirmMfaInvalidIfNeeded(updatePayload) : false;
-          if (confirmMfaInvalid === null) {
-            this.loading = false;
-            return;
-          }
-          if (confirmMfaInvalid) {
-            updatePayload.confirmMfaInvalid = true;
-          }
           const request =
             this.accountFormMode === 'create'
               ? this.$services.rdpUserManagerAddSubAccount({
@@ -530,44 +623,6 @@ export default {
         }
         this.loading = false;
       });
-    },
-    confirmMfaInvalidIfNeeded(payload) {
-      const fieldTypeMap = {
-        account: 'ACCOUNT',
-        phone: 'PHONE',
-        email: 'EMAIL'
-      };
-      const affectedFields = Object.keys(fieldTypeMap).filter((field) => {
-        const type = fieldTypeMap[field];
-        return (
-          Object.prototype.hasOwnProperty.call(payload, field) &&
-          this.originAccount.useMfa &&
-          this.originAccount.mfaStatus === 'ACTIVE' &&
-          (!this.originAccount.mfaAccountType || this.originAccount.mfaAccountType === type)
-        );
-      });
-      if (!affectedFields.length) {
-        return Promise.resolve(false);
-      }
-      const fieldNames = affectedFields.map((field) => this.mfaFieldLabel(field)).join('、');
-      return new Promise((resolve) => {
-        this.$Modal.confirm({
-          title: this.$t('mfa-shi-xiao-que-ren'),
-          content: this.$t('mfa-guan-lian-ziduan-xiugai-tishi', [fieldNames]),
-          okText: this.$t('ji-xu'),
-          cancelText: this.$t('qu-xiao'),
-          onOk: () => resolve(true),
-          onCancel: () => resolve(null)
-        });
-      });
-    },
-    mfaFieldLabel(field) {
-      const labelMap = {
-        account: this.$t('zhang-hao'),
-        phone: this.$t('shou-ji'),
-        email: this.$t('you-xiang')
-      };
-      return labelMap[field] || field;
     },
     generateRandomPwd() {
       const length = Math.max(this.passwordRule.minLength || DEFAULT_PASSWORD_MIN_LENGTH, this.passwordRule.strongPolicy ? 3 : 1);
@@ -671,6 +726,42 @@ export default {
       this.resetDuplicateValid();
       this.accountFormVisible = true;
     },
+    handleShowResetInvalidMfaConfirm() {
+      if (this.resetMfaLoading) {
+        return;
+      }
+      const targetUid = this.newAccountForm.uid;
+      this.$Modal.confirm({
+        title: this.$t('que-ding-zhong-zhi-shi-xiao-mfa-ma'),
+        content: this.$t('zhong-zhi-shi-xiao-mfa-ti-shi'),
+        okText: this.$t('que-ding'),
+        cancelText: this.$t('qu-xiao'),
+        onOk: () => {
+          this.handleResetInvalidMfa(targetUid);
+        }
+      });
+    },
+    async handleResetInvalidMfa(targetUid) {
+      if (this.resetMfaLoading) {
+        return;
+      }
+      this.resetMfaLoading = true;
+      try {
+        const res = await this.$services.rdpUserManagerResetInvalidMfa({
+          data: { targetUid },
+          msg: this.$t('zhong-zhi-shi-xiao-mfa-cheng-gong')
+        });
+        if (res.success) {
+          if (this.newAccountForm.uid === targetUid) {
+            this.newAccountForm.useMfa = false;
+            this.newAccountForm.mfaStatus = '';
+          }
+          await this.getSubAccountList();
+        }
+      } finally {
+        this.resetMfaLoading = false;
+      }
+    },
     handleCloseModal() {
       this.newAccountForm = deepClone(EMPTY_SUB_ACCOUNT);
       this.originAccount = {};
@@ -715,7 +806,7 @@ export default {
         const roleList = [];
         roleListRes.data.forEach((role) => {
           roleList.push({
-            name: role.aliasName,
+            name: role.aliasName || role.roleName,
             value: role.roleId
           });
         });
@@ -734,6 +825,9 @@ export default {
       this.resetDuplicateValid();
       this.accountFormVisible = true;
     }
+  },
+  deactivated() {
+    this.closeOpenApiCredentials();
   },
   async created() {
     await this.getRoleList();
@@ -962,14 +1056,6 @@ export default {
     line-height: 18px;
   }
 
-  .action {
-    white-space: nowrap;
-
-    a {
-      margin-right: 16px;
-    }
-  }
-
   .actions {
     font-size: 12px;
   }
@@ -1030,11 +1116,15 @@ export default {
   }
 }
 
+.openapi-credential-account {
+  overflow-wrap: anywhere;
+}
+
 .form-section-title {
   position: relative;
   margin: 9px 0 6px;
   padding-left: 12px;
-  color: #181d26;
+  color: var(--text-primary);
   font-size: 16px;
   font-weight: 500;
   line-height: 1.4;
