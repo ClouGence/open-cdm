@@ -21,59 +21,99 @@
         </div>
 
         <div class="role-auth-section">
-          <div class="role-editor-section-title">{{ $t('quan-xian-pei-zhi') }}</div>
-          <div class="role-auth-toolbar">
-            <Input
-              v-model.trim="authSearchText"
-              class="role-auth-search"
-              icon="ios-search"
-              :placeholder="$t('sou-suo-quan-xian-ming-cheng')"
-              clearable
-              @on-clear="handleAuthFilterChange"
-              @on-change="handleAuthFilterChange"
-            />
-            <div class="role-auth-switch">
-              <span>{{ $t('zhi-kan-yi-xuan') }}</span>
-              <i-switch v-model="onlyShowSelected" true-color="#18b566" @on-change="handleAuthFilterChange" />
-            </div>
+          <div v-if="roleForm.innerTag" class="role-editor-section-title">{{ $t('quan-xian-pei-zhi') }}</div>
+          <div v-else class="role-editor-tabs">
+            <button
+              type="button"
+              class="role-editor-section-title role-editor-tab"
+              :class="{ 'is-active': activeTab === 'auth' }"
+              @click="activeTab = 'auth'"
+            >
+              {{ $t('quan-xian-pei-zhi') }}
+            </button>
+            <button
+              type="button"
+              class="role-editor-section-title role-editor-tab"
+              :class="{ 'is-active': activeTab === 'resource' }"
+              @click="activeTab = 'resource'"
+            >
+              {{ $t('zi-yuan-pei-zhi') }}
+            </button>
           </div>
-          <div class="role-auth-tree-container">
-            <div v-if="displayTreeData.length" class="role-auth-tree-shell">
-              <aside ref="authIndexScroll" class="role-auth-index">
-                <div class="role-auth-index-list">
-                  <button
-                    v-for="item in authIndexItems"
-                    :key="item.key"
-                    type="button"
-                    class="role-auth-index-item"
-                    :class="{ active: activeAuthIndexKey === item.key }"
-                    :data-auth-key="item.key"
-                    @click="handleAuthIndexClick(item.key)"
-                  >
-                    {{ item.title }}
-                  </button>
-                </div>
-              </aside>
-              <div ref="authTreeScroll" class="role-auth-tree-scroll" @scroll.passive="handleAuthTreeScroll">
-                <a-tree
-                  class="role-auth-tree"
-                  :checked-keys="checkedKeys"
-                  :tree-data="displayTreeData"
-                  checkable
-                  :selectable="false"
-                  :disabled="!canEditAuth"
-                  :replace-fields="replaceFields"
-                  v-model:expandedKeys="expandedKeys"
-                  @check="handleAuthCheckedChange"
-                >
-                  <template #title="{ i18nName, title, key }">
-                    <span class="role-auth-tree-node-title" :data-auth-key="key">{{ i18nName || title }}</span>
-                  </template>
-                </a-tree>
+          <template v-if="activeTab === 'auth'">
+            <div class="role-auth-toolbar">
+              <Input
+                v-model.trim="authSearchText"
+                class="role-auth-search"
+                icon="ios-search"
+                :placeholder="$t('sou-suo-quan-xian-ming-cheng')"
+                clearable
+                @on-clear="handleAuthFilterChange"
+                @on-change="handleAuthFilterChange"
+              />
+              <div class="role-auth-switch">
+                <span>{{ $t('zhi-kan-yi-xuan') }}</span>
+                <i-switch v-model="onlyShowSelected" true-color="#18b566" @on-change="handleAuthFilterChange" />
               </div>
             </div>
-            <div v-else class="role-auth-empty">{{ $t('zan-wu-shu-ju') }}</div>
-          </div>
+            <div class="role-auth-tree-container">
+              <div v-if="displayTreeData.length" class="role-auth-tree-shell">
+                <aside ref="authIndexScroll" class="role-auth-index">
+                  <div class="role-auth-index-list">
+                    <button
+                      v-for="item in authIndexItems"
+                      :key="item.key"
+                      type="button"
+                      class="role-auth-index-item"
+                      :class="{ active: activeAuthIndexKey === item.key }"
+                      :data-auth-key="item.key"
+                      @click="handleAuthIndexClick(item.key)"
+                    >
+                      {{ item.title }}
+                    </button>
+                  </div>
+                </aside>
+                <div ref="authTreeScroll" class="role-auth-tree-scroll" @scroll.passive="handleAuthTreeScroll">
+                  <a-tree
+                    class="role-auth-tree"
+                    :checked-keys="checkedKeys"
+                    :tree-data="displayTreeData"
+                    checkable
+                    :selectable="false"
+                    :disabled="!canEditAuth"
+                    :replace-fields="replaceFields"
+                    v-model:expandedKeys="expandedKeys"
+                    @check="handleAuthCheckedChange"
+                  >
+                    <template #title="{ i18nName, title, key }">
+                      <span class="role-auth-tree-node-title" :data-auth-key="key">{{ i18nName || title }}</span>
+                    </template>
+                  </a-tree>
+                </div>
+              </div>
+              <div v-else class="role-auth-empty">{{ $t('zan-wu-shu-ju') }}</div>
+            </div>
+          </template>
+
+          <!-- 资源配置：工具栏和树的容器沿用“权限配置”的样式，两个页签切换时位置不变 -->
+          <template v-else>
+            <div class="role-auth-toolbar">
+              <Input
+                v-model.trim="resourceSearchText"
+                class="role-auth-search"
+                icon="ios-search"
+                :placeholder="$t('sou-suo-zi-yuan-ming-cheng')"
+                clearable
+              />
+              <div class="role-auth-switch">
+                <span>{{ $t('zhi-kan-yi-xuan') }}</span>
+                <i-switch v-model="resourceOnlySelected" true-color="#18b566" />
+              </div>
+            </div>
+            <div class="role-auth-tree-container">
+              <RoleResourceTree v-model="roleResPaths" :disabled="isView" :only-show-selected="resourceOnlySelected" :keyword="resourceSearchText" />
+            </div>
+          </template>
         </div>
       </section>
     </div>
@@ -81,12 +121,21 @@
 </template>
 
 <script>
+import RoleResourceTree from './RoleResourceTree';
+
 export default {
   name: 'RoleEditorPage',
+  components: {
+    RoleResourceTree
+  },
   data() {
     return {
       loading: false,
       submitLoading: false,
+      // 当前页签：auth 权限配置，resource 资源配置
+      activeTab: 'auth',
+      // 资源配置的“只看已选”，和权限配置自己的那个开关各管各的
+      resourceOnlySelected: false,
       replaceFields: {
         title: 'i18nName'
       },
@@ -95,6 +144,9 @@ export default {
         roleName: '',
         innerTag: false
       },
+      // 角色的资源配置，每一项是 { all }、{ envId } 或 { dsId, path }；为空表示不限制
+      roleResPaths: [],
+      resourceSearchText: '',
       checkedKeys: [],
       expandedKeys: [],
       authFilterExpandedKeys: [],
@@ -181,6 +233,7 @@ export default {
         roleName: res.data.aliasName || res.data.roleName,
         innerTag: res.data.innerTag
       };
+      this.roleResPaths = res.data.roleResPaths;
       this.checkedKeys = Array.isArray(res.data.selectedRoleLabels)
         ? [...res.data.selectedRoleLabels]
         : this.compactAuthKeys(res.data.roleLabels || []);
@@ -459,7 +512,9 @@ export default {
         const authLabelList = this.normalizeCheckedAuthKeys(this.checkedKeys);
         const data = {
           roleName: this.roleForm.roleName,
-          authLabelList
+          authLabelList,
+          // 没有勾选任何资源时是空数组，表示该角色的子账号申请时看到全部资源
+          roleResPaths: this.roleResPaths
         };
 
         this.submitLoading = true;
@@ -525,6 +580,26 @@ export default {
   font-size: 18px;
   font-weight: 600;
   line-height: 24px;
+}
+
+.role-editor-tabs {
+  display: flex;
+  align-items: center;
+  gap: 24px;
+}
+
+// 页签沿用原来的区块标题，选中的那个看起来和改动前的“权限配置”标题一样
+.role-editor-tab {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text-tertiary);
+  cursor: pointer;
+
+  &:hover,
+  &.is-active {
+    color: var(--text-primary);
+  }
 }
 
 .role-basic-section {

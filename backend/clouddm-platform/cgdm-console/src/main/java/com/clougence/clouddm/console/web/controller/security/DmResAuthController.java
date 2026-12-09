@@ -33,6 +33,7 @@ import com.clougence.clouddm.api.common.rpc.ResWebDataUtils;
 import com.clougence.clouddm.console.web.component.auth.DmAuthServiceForManage;
 import com.clougence.clouddm.console.web.component.auth.DmResAuthService;
 import com.clougence.clouddm.console.web.component.auth.model.ResourceAccessInfo;
+import com.clougence.clouddm.console.web.component.auth.model.RoleResScope;
 import com.clougence.clouddm.console.web.component.dsconfig.DmDsConfigService;
 import com.clougence.clouddm.console.web.component.dsconfig.mode.DsLevels;
 import com.clougence.clouddm.console.web.constants.DmControllerUrlPrefix;
@@ -87,20 +88,24 @@ public class DmResAuthController {
     public ResWebData<?> listElementsOfLevel(@Valid @RequestBody ListElementsOfLevelFO fo, HttpServletRequest request) {
         String puid = (String) request.getAttribute(RdpUserService.PUID);
         String uid = (String) request.getAttribute(RdpUserService.UID);
+        RoleResScope roleResScope = this.loadRoleResScope(fo.isFilterByRole(), uid);
         if (CollectionUtils.isEmpty(fo.getResPaths())) {
             // env list
             List<DmSysEnvDO> dsEnvDOList = this.envService.listDsEnv(puid, uid, null);
+            dsEnvDOList = this.dmDsAuthService.filterEnvByRoleRes(roleResScope, dsEnvDOList);
             List<BrowseLevelsVO> vos = dsEnvDOList.stream().map(DmConvertUtils::convertToBrowseLevelsVO).collect(Collectors.toList());
             return ResWebDataUtils.buildSuccess(vos.stream().map(this::convertToAuthObjectVO).collect(Collectors.toList()));
         } else if (fo.getResPaths().size() == 1) {
             // ds list
             List<RdpAuthObjectVO> vos = this.authServiceForManage.listElements(puid, fo.getResPaths().get(0), fo.getAuthKind());
+            vos = this.dmDsAuthService.filterInstanceByRoleRes(roleResScope, Long.parseLong(fo.getResPaths().get(0)), vos);
             return ResWebDataUtils.buildSuccess(vos);
         } else {
             // ds object list
             DsLevels levels = this.dsConfigService.parseLevels(fo.getResPaths());
             this.cacheDao.ownDataSource(puid, levels.dsDO().getId());
             List<BrowseLevelsVO> vos = this.browseService.listLevels(puid, uid, levels, false);
+            vos = this.filterByRoleRes(roleResScope, levels, vos);
             return ResWebDataUtils.buildSuccess(vos.stream().map(this::convertToAuthObjectVO).collect(Collectors.toList()));
         }
     }
@@ -119,8 +124,32 @@ public class DmResAuthController {
 
         UmiTypes leafType = UmiTypes.valueOfCode(fo.getLeafType());
         List<BrowseLevelsVO> vos = this.browseService.listLeaf(puid, uid, levels, leafType, fo.getPattern(), false);
+        vos = this.filterByRoleRes(this.loadRoleResScope(fo.isFilterByRole(), uid), levels, vos);
 
         return ResWebDataUtils.buildSuccess(vos.stream().map(this::convertToAuthObjectVO).collect(Collectors.toList()));
+    }
+
+    /**
+     * 子账号申请权限时按所用角色的资源配置过滤；scope 为 null 表示不限制。
+     * 这个过滤只影响显示，管理员授权页不带这个字段，看到的始终是完整的树。
+     */
+    private RoleResScope loadRoleResScope(boolean filterByRole, String uid) {
+        if (!filterByRole) {
+            return null;
+        }
+        return this.dmDsAuthService.getRoleResScope(uid);
+    }
+
+    private List<BrowseLevelsVO> filterByRoleRes(RoleResScope roleResScope, DsLevels levels, List<BrowseLevelsVO> vos) {
+        if (roleResScope == null) {
+            return vos;
+        }
+
+        ResourceAccessInfo accessInfo = this.dmDsAuthService.getRoleResBrowseInfo(roleResScope, levels);
+        if (accessInfo.isAllAllow()) {
+            return vos;
+        }
+        return vos.stream().filter(vo -> accessInfo.getAllowQueryList().contains(vo.getObjName())).collect(Collectors.toList());
     }
 
     @RequestAuth(RDP_AUTH_READ)

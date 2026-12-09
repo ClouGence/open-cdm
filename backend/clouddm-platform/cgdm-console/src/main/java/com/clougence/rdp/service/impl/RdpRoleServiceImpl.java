@@ -40,6 +40,7 @@ import com.clougence.clouddm.platform.dal.access.AuthDal;
 import com.clougence.clouddm.platform.dal.model.auth.AccountType;
 import com.clougence.clouddm.platform.dal.model.auth.DmAuthRoleDO;
 import com.clougence.clouddm.platform.dal.model.auth.DmAuthUserDO;
+import com.clougence.clouddm.platform.dal.model.auth.RsRoleResPathObj;
 import com.clougence.clouddm.platform.plugin.PluginManager;
 import com.clougence.clouddm.sdk.security.auth.AuthInfo;
 import com.clougence.clouddm.sdk.security.auth.AuthInfoSpi;
@@ -174,12 +175,19 @@ public class RdpRoleServiceImpl implements RdpRoleService, UnifiedPostConstruct 
             return new AddRoleMO(false, DmI18nUtils.getMessage(I18nRdpMsgKeys.ROLE_CRATE_NAME_IS_EXIST_ERROR.name(), fo.getRoleName()));
         }
 
+        // 没有勾选任何资源时存空数组，表示子账号申请时看到全部资源
+        List<RsRoleResPathObj> roleResPaths = fo.getRoleResPaths();
+        if (roleResPaths == null) {
+            roleResPaths = new ArrayList<>();
+        }
+
         DmAuthRoleDO roleDO = new DmAuthRoleDO();
         roleDO.setOwnerUid(puid);
         roleDO.setRoleName(fo.getRoleName());
         roleDO.setAliasName(fo.getRoleName());
         roleDO.setInnerTag(false);
         roleDO.setRoleAuthLabels(RdpConvertUtils.buildStoredRoleAuthLabels(this.authLabelService.normalizeRoleAuthLabels(fo.getAuthLabelList()), fo.getAuthLabelList()));
+        roleDO.setRoleResPaths(roleResPaths);
 
         int insert = this.authDal.roleMapper().insert(roleDO);
         return new AddRoleMO(insert != 0, roleDO.getId());
@@ -250,7 +258,14 @@ public class RdpRoleServiceImpl implements RdpRoleService, UnifiedPostConstruct 
         finalLabel.addAll(keepLabel);
 
         String labelJson = JsonUtils.toJson(RdpConvertUtils.buildStoredRoleAuthLabels(new ArrayList<>(finalLabel), fo.getAuthLabelList()));
-        int update = this.authDal.roleMapper().updateRole(roleDO.getId(), fo.getRoleName(), labelJson);
+
+        // 和创建时一致：没有勾选任何资源就存空数组
+        List<RsRoleResPathObj> roleResPaths = fo.getRoleResPaths();
+        if (roleResPaths == null) {
+            roleResPaths = new ArrayList<>();
+        }
+
+        int update = this.authDal.roleMapper().updateRole(roleDO.getId(), fo.getRoleName(), labelJson, JsonUtils.toJson(roleResPaths));
         return ResWebDataUtils.buildSuccess(update != 0);
     }
 
@@ -286,7 +301,7 @@ public class RdpRoleServiceImpl implements RdpRoleService, UnifiedPostConstruct 
                 String oldLabelJson = JsonUtils.toJson(innerRoleDO.getRoleAuthLabels());
                 String newLabelJson = JsonUtils.toJson(authLabels);
                 if (!StringUtils.equals(oldLabelJson, newLabelJson)) {
-                    this.authDal.roleMapper().updateRole(innerRoleDO.getId(), innerRoleDO.getRoleName(), newLabelJson);
+                    this.authDal.roleMapper().updateRole(innerRoleDO.getId(), innerRoleDO.getRoleName(), newLabelJson, null);
                 }
             } else {
                 // do insert

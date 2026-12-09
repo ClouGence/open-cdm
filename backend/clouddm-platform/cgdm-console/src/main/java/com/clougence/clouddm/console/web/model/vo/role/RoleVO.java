@@ -18,6 +18,7 @@ package com.clougence.clouddm.console.web.model.vo.role;
 import java.util.ArrayList;
 import java.util.List;
 
+import com.clougence.clouddm.platform.dal.model.auth.RsRoleResPathObj;
 import lombok.Getter;
 import lombok.Setter;
 
@@ -28,16 +29,19 @@ import lombok.Setter;
 @Setter
 public class RoleVO {
 
-    private long         roleId;
+    private long                   roleId;
 
-    private String       roleName;
+    private String                 roleName;
 
-    private String       aliasName;
+    private String                 aliasName;
 
-    private boolean      innerTag;
+    private boolean                innerTag;
 
-    private List<String> roleLabels = new ArrayList<>();
+    private List<String>           roleLabels = new ArrayList<>();
 
-    private List<String> selectedRoleLabels;
+    private List<String>           selectedRoleLabels;
+
+    /** 自定义角色的资源配置；内置角色和没有配置的角色为空。 */
+    private List<RsRoleResPathObj> roleResPaths;
 
 }

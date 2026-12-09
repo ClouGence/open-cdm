@@ -18,9 +18,12 @@ package com.clougence.clouddm.console.web.component.auth;
 import java.util.List;
 
 import com.clougence.clouddm.console.web.component.auth.model.ResourceAccessInfo;
+import com.clougence.clouddm.console.web.component.auth.model.RoleResScope;
 import com.clougence.clouddm.console.web.component.dsconfig.mode.DsLevels;
 import com.clougence.clouddm.console.web.util.DsResPath;
+import com.clougence.clouddm.console.web.model.vo.RdpAuthObjectVO;
 import com.clougence.clouddm.platform.dal.model.auth.DmAuthResDO;
+import com.clougence.clouddm.platform.dal.model.system.DmSysEnvDO;
 import com.clougence.clouddm.sdk.security.auth.AuthInfo;
 import com.clougence.clouddm.sdk.security.auth.AuthKind;
 
@@ -45,5 +48,19 @@ public interface DmResAuthService {
     AuthInfo getAuthInfo(String authKey);
 
     ResourceAccessInfo getAllowBrowseInfo(DsLevels levels, String uid);
+
+    /**
+     * 子账号所用角色的资源配置。主账号、内置角色、没有配置或勾了“全部”时返回 null，表示不限制。
+     */
+    RoleResScope getRoleResScope(String uid);
+
+    /** 环境这一层：只留被整个勾选的环境，以及下面有可见数据源的环境。scope 为 null 表示不限制，原样返回。 */
+    List<DmSysEnvDO> filterEnvByRoleRes(RoleResScope scope, List<DmSysEnvDO> envs);
+
+    /** 数据源这一层：只留环境被整个勾选的、有勾选记录的，以及子账号自己创建的数据源。scope 为 null 表示不限制，原样返回。 */
+    List<RdpAuthObjectVO> filterInstanceByRoleRes(RoleResScope scope, long envId, List<RdpAuthObjectVO> instances);
+
+    /** 数据源下面的某一层：当前路径已被勾选覆盖时全部显示，否则只显示通往勾选节点的名称。 */
+    ResourceAccessInfo getRoleResBrowseInfo(RoleResScope scope, DsLevels levels);
 
 }

@@ -1701,6 +1701,7 @@
   "ji-chu-xin-xi": "Basic information",
   "quan-xian-pei-zhi": "Permission configuration",
   "sou-suo-quan-xian-ming-cheng": "Search permission name",
+  "sou-suo-zi-yuan-ming-cheng": "Search resource name",
   "zhan-kai-quan-bu": "Expand all",
   "shou-qi-quan-bu": "Collapse all",
   "zhi-kan-yi-xuan": "Selected",
@@ -4676,5 +4677,7 @@
   "teng-xun-yun": "Tencent Cloud",
   "hua-wei-yun-deploy": "Huawei Cloud",
   "datasource-classify-document": "Document databases",
-  "datasource-classify-search": "Search engines"
+  "datasource-classify-search": "Search engines",
+  "zi-yuan-pei-zhi": "Resource access",
+  "zi-yuan-shu-jia-zai-shi-bai": "Failed to load resources"
 }

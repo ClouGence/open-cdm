@@ -1706,6 +1706,7 @@
   "ji-chu-xin-xi": "基础信息",
   "quan-xian-pei-zhi": "权限配置",
   "sou-suo-quan-xian-ming-cheng": "搜索权限名称",
+  "sou-suo-zi-yuan-ming-cheng": "搜索资源名称",
   "zhan-kai-quan-bu": "展开全部",
   "shou-qi-quan-bu": "收起全部",
   "zhi-kan-yi-xuan": "已选",
@@ -4655,5 +4656,7 @@
   "teng-xun-yun": "腾讯云",
   "hua-wei-yun-deploy": "华为云",
   "datasource-classify-document": "文档数据库",
-  "datasource-classify-search": "搜索引擎"
+  "datasource-classify-search": "搜索引擎",
+  "zi-yuan-pei-zhi": "资源配置",
+  "zi-yuan-shu-jia-zai-shi-bai": "资源加载失败"
 }

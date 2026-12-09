@@ -17,6 +17,7 @@ package com.clougence.clouddm.console.web.model.fo.role;
 
 import java.util.List;
 
+import com.clougence.clouddm.platform.dal.model.auth.RsRoleResPathObj;
 import lombok.Getter;
 import lombok.Setter;
 
@@ -27,7 +28,10 @@ import lombok.Setter;
 @Setter
 public class CreateRoleFO {
 
-    private String       roleName;
+    private String                 roleName;
 
-    private List<String> authLabelList;
+    private List<String>           authLabelList;
+
+    /** 角色的资源配置；为空表示不限制。 */
+    private List<RsRoleResPathObj> roleResPaths;
 }

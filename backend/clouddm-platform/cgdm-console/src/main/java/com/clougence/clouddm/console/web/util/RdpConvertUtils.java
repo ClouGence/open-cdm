@@ -172,6 +172,22 @@ public class RdpConvertUtils {
         return vo;
     }
 
+    /**
+     * 打开单个角色时用：在列表数据的基础上带上资源配置。
+     * 资源配置可能很长，角色列表用不到，所以列表接口不带，只有这里返回。
+     */
+    public static RoleVO convertToRoleDetailVO(DmAuthRoleDO info, List<String> currentAllAuth) {
+        RoleVO vo = convertToRoleVO(info, currentAllAuth);
+
+        // 内置角色和升级前已有的角色没有资源配置，统一返回空数组
+        List<RsRoleResPathObj> roleResPaths = info.getRoleResPaths();
+        if (roleResPaths == null) {
+            roleResPaths = new ArrayList<>();
+        }
+        vo.setRoleResPaths(roleResPaths);
+        return vo;
+    }
+
     public static boolean isSelectedRoleAuthLabelsMeta(String label) {
         return label != null && label.startsWith(ROLE_SELECTED_AUTH_LABELS_PREFIX);
     }

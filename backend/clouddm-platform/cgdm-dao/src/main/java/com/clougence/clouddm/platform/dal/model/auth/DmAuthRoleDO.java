@@ -33,23 +33,27 @@ import lombok.Setter;
 public class DmAuthRoleDO {
 
     @TableId(type = IdType.AUTO)
-    private Long         id;
+    private Long                   id;
 
     @TableField(insertStrategy = FieldStrategy.NOT_NULL, updateStrategy = FieldStrategy.NOT_NULL)
-    private Date         gmtCreate;
+    private Date                   gmtCreate;
 
     @TableField(insertStrategy = FieldStrategy.NOT_NULL, updateStrategy = FieldStrategy.NOT_NULL)
-    private Date         gmtModified;
+    private Date                   gmtModified;
 
-    private String       ownerUid;
+    private String                 ownerUid;
 
-    private String       roleName;
+    private String                 roleName;
 
-    private String       aliasName;
+    private String                 aliasName;
 
-    private boolean      innerTag;
+    private boolean                innerTag;
 
     @TableField(typeHandler = JacksonTypeHandler.class)
-    private List<String> roleAuthLabels;
+    private List<String>           roleAuthLabels;
+
+    /** 角色的资源配置，为空表示不限制。只对自定义角色有意义，内置角色没有。 */
+    @TableField(typeHandler = JacksonTypeHandler.class)
+    private List<RsRoleResPathObj> roleResPaths;
 
 }

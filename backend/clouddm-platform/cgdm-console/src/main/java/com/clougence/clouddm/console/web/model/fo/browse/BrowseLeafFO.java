@@ -38,4 +38,7 @@ public class BrowseLeafFO {
     private String       pattern;
 
     private boolean      refreshCache;
+
+    /** 只在子账号申请权限时使用：按所用角色的资源配置只显示勾选的内容。 */
+    private boolean      filterByRole;
 }

@@ -33,5 +33,8 @@ public class ListElementsOfLevelFO {
     @NotNull(message = "resPaths can not be null.")
     private List<String> resPaths;
 
+    /** 只在子账号申请权限时传 true：按所用角色的资源配置只显示勾选的内容。只影响显示，不影响权限判断。 */
+    private boolean      filterByRole;
+
     private String       uid;
 }
