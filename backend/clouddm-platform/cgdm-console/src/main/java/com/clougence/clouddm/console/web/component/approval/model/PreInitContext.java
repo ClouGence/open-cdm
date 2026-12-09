@@ -75,8 +75,10 @@ public class PreInitContext {
         DmApprovalProcessDO processDO = this.queryExplainProcess();
         ApprovalAnalysisStateMO state = new ApprovalAnalysisStateMO(this.taskType);
         state.setRunId(this.runId);
-        Date expiredBefore = new Date(System.currentTimeMillis() - TASK_LEASE_TIMEOUT_MILLIS);
-        boolean claimed = this.approvalDal.activityMapper().claimPreInitTask(processDO.getId(), this.taskType, expiredBefore, JsonUtils.toJson(state)) == 1;
+        long now = System.currentTimeMillis();
+        Date gmtModified = new Date(now);
+        Date expiredBefore = new Date(now - TASK_LEASE_TIMEOUT_MILLIS);
+        boolean claimed = this.approvalDal.activityMapper().claimPreInitTask(processDO.getId(), this.taskType, expiredBefore, JsonUtils.toJson(state), gmtModified) == 1;
         if (claimed) {
             this.processId = processDO.getId();
         }
@@ -208,7 +210,7 @@ public class PreInitContext {
         DmApprovalProcessActivityDO activityDO = this.requireActivity(processDO);
         ApprovalAnalysisStateMO state = this.readState(activityDO);
         updater.accept(state);
-        if (this.approvalDal.activityMapper().updatePreInitContext(processDO.getId(), this.taskType, this.runId, JsonUtils.toJson(state)) != 1) {
+        if (this.approvalDal.activityMapper().updatePreInitContext(processDO.getId(), this.taskType, this.runId, JsonUtils.toJson(state), new Date()) != 1) {
             throw new IllegalStateException("Analysis task lease lost, ticketId=" + this.approval.getId() + ", analysisType=" + this.taskType);
         }
     }
@@ -218,7 +220,7 @@ public class PreInitContext {
         DmApprovalProcessActivityDO activityDO = this.requireActivity(processDO);
         ApprovalAnalysisStateMO state = this.readState(activityDO);
         updater.accept(state);
-        if (this.approvalDal.activityMapper().completePreInitTask(processDO.getId(), this.taskType, taskStatus, this.runId, JsonUtils.toJson(state)) != 1) {
+        if (this.approvalDal.activityMapper().completePreInitTask(processDO.getId(), this.taskType, taskStatus, this.runId, JsonUtils.toJson(state), new Date()) != 1) {
             throw new IllegalStateException("Analysis task is not running, ticketId=" + this.approval.getId() + ", analysisType=" + this.taskType);
         }
     }

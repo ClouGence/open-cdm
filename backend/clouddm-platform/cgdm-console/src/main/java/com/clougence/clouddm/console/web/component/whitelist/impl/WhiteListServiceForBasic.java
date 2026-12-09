@@ -15,6 +15,14 @@
  */
 package com.clougence.clouddm.console.web.component.whitelist.impl;
 
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.atomic.AtomicBoolean;
+
+import org.springframework.stereotype.Service;
+
 import com.clougence.clouddm.api.common.boot.UnifiedPostConstruct;
 import com.clougence.clouddm.api.common.exception.ErrorMessageException;
 import com.clougence.clouddm.base.metadata.ds.DataSourceType;
@@ -24,14 +32,8 @@ import com.clougence.clouddm.console.web.component.whitelist.WhiteListService;
 import com.clougence.clouddm.console.web.global.i18n.DmI18nUtils;
 import com.clougence.clouddm.console.web.global.i18n.I18nDmMsgKeys;
 import com.clougence.clouddm.platform.plugin.PluginManager;
-import lombok.extern.slf4j.Slf4j;
-import org.springframework.stereotype.Service;
 
-import java.util.ArrayList;
-import java.util.HashMap;
-import java.util.List;
-import java.util.Map;
-import java.util.concurrent.atomic.AtomicBoolean;
+import lombok.extern.slf4j.Slf4j;
 
 @Slf4j
 @Service
@@ -55,6 +57,7 @@ public class WhiteListServiceForBasic implements WhiteListService, DsFeatureIDs,
             this.userConfigRange.put(RootUserConfig.Fields.approvalSqlFileMaxMegaByte, new Range(1, 20));
             this.userConfigRange.put(RootUserConfig.Fields.approvalDmlExplainMaxStatements, new Range(1, 10000));
             this.userConfigRange.put(RootUserConfig.Fields.approvalDmlExplainMaxStatementMegaByte, new Range(1, 20));
+            this.userConfigRange.put(RootUserConfig.Fields.approvalAiAnalysisTimeoutSec, new Range(15, 300));
             this.userConfigRange.put(RootUserConfig.Fields.languageMaxRequestKiloByte, new Range(64, 16384));
 
             // commons

@@ -159,6 +159,7 @@ public class ApprovalTaskProcessor {
 
             List<DmApprovalProcessActivityDO> activities = this.approvalDal.activityMapper().queryByTicketId(ticketId);
             boolean hasAnalysis = false;
+            boolean hasInit = false;
             boolean failed = false;
             String failureMessage = null;
             for (DmApprovalProcessActivityDO activity : activities) {
@@ -168,11 +169,16 @@ public class ApprovalTaskProcessor {
                 }
 
                 hasAnalysis = true;
+                if (ApprovalAnalysisStateMO.STATUS_INIT.equals(activity.getTaskStatus())) {
+                    hasInit = true;
+                    continue;
+                }
+
                 if (!ApprovalAnalysisStateMO.STATUS_FINISHED.equals(activity.getTaskStatus()) && !ApprovalAnalysisStateMO.STATUS_FAILED.equals(activity.getTaskStatus())) {
                     return;
                 }
 
-                if (ApprovalAnalysisStateMO.STATUS_FAILED.equals(activity.getTaskStatus())) {
+                if (ApprovalAnalysisStateMO.STATUS_FAILED.equals(activity.getTaskStatus()) && this.preInitService.isBlocking(activity.getActivityId())) {
                     failed = true;
                     if (StringUtils.isBlank(failureMessage) && StringUtils.isNotBlank(activity.getContext())) {
                         ApprovalAnalysisStateMO analysis = JsonUtils.toObj(activity.getContext(), ApprovalAnalysisStateMO.class);
@@ -191,6 +197,10 @@ public class ApprovalTaskProcessor {
                 }
 
                 this.approvalFlowService.failTicket(ticketId, failureMessage, approvalDO.getPrimaryUid());
+                return;
+            }
+
+            if (hasInit) {
                 return;
             }
 

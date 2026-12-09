@@ -33,27 +33,44 @@ import lombok.Getter;
 
 @Getter
 @Builder
-final class DmlExplainPreInitHandlerState {
+final class SqlExplainPreInitHandlerState {
 
     private final PreInitContext                context;
-    private final DmlExplainStatistics          statistics;
+
+    private final SqlExplainStatistics          statistics;
+
     private final AnalysisQueryOptions          options;
+
     private final ExplainPlanSpi                explainSpi;
+
     private final RewriteSpi                    rewriteSpi;
+
     private final SqlParserParameters           parameters;
+
     private final BufferedWriter                writer;
+
     private final int                           maxStatements;
+
     private final long                          maxStatementBytes;
 
     @Builder.Default
-    private final AtomicLong                    selectedCount = new AtomicLong();
+    private final AtomicLong                    selectedCount    = new AtomicLong();
+
     @Builder.Default
-    private final Semaphore                     parserSlots   = new Semaphore(Math.max(1, Runtime.getRuntime().availableProcessors()));
+    private final AtomicLong                    selectQueryCount = new AtomicLong();
+
     @Builder.Default
-    private final List<CompletableFuture<Void>> parsingTasks  = new ArrayList<>();
+    private final Semaphore                     parserSlots      = new Semaphore(Math.max(1, Runtime.getRuntime().availableProcessors()));
+
+    @Builder.Default
+    private final List<CompletableFuture<Void>> parsingTasks     = new ArrayList<>();
 
     boolean select() {
         return this.selectedCount.getAndIncrement() < this.maxStatements;
+    }
+
+    boolean selectQuery() {
+        return this.selectQueryCount.getAndIncrement() < this.maxStatements;
     }
 
     void submit(Runnable task) {
@@ -68,6 +85,8 @@ final class DmlExplainPreInitHandlerState {
     }
 
     void await() {
-        this.parsingTasks.forEach(CompletableFuture::join);
+        for (CompletableFuture<Void> task : this.parsingTasks) {
+            task.join();
+        }
     }
 }

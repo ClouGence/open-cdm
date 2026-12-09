@@ -80,15 +80,31 @@ public class AiEngineService {
         if (!authorization.checkRoleAuthWithoutError(puid, uid, SecRoleAuthLabel.DM_QUERY_CONSOLE)) {
             throw AiError.FORBIDDEN.exception();
         }
+        return this.listAllModels();
+    }
+
+    public List<AiModelVO> listOptions(String puid, String uid) {
+        boolean allowed = authorization.checkRoleAuthWithoutError(puid, uid, SecRoleAuthLabel.DM_AI_ENGINE_MANAGE)//
+                          || authorization.checkRoleAuthWithoutError(puid, uid, SecRoleAuthLabel.RDP_PRI_USER_KV_CONF_R)//
+                          || authorization.checkRoleAuthWithoutError(puid, uid, SecRoleAuthLabel.RDP_PRI_USER_KV_CONF_W);
+        if (!allowed) {
+            throw AiError.FORBIDDEN.exception();
+        }
+        return this.listAllModels();
+    }
+
+    private List<AiModelVO> listAllModels() {
         List<String> codes = aiDal.providerConfigMapper().findCodes();
         if (codes.isEmpty()) {
-            return List.of();
+            return Collections.emptyList();
         }
-        return aiDal.modelConfigMapper()
-            .findByProviderCodes(codes)
-            .stream()
-            .map(model -> new AiModelVO(model.getModelCode(), model.getVersion(), model.getLabel(), model.getUpstreamModelName()))
-            .toList();
+
+        List<DmAiModelConfigDO> modelDOS = aiDal.modelConfigMapper().findByProviderCodes(codes);
+        List<AiModelVO> vos = new ArrayList<>(modelDOS.size());
+        for (DmAiModelConfigDO model : modelDOS) {
+            vos.add(new AiModelVO(model.getModelCode(), model.getVersion(), model.getLabel(), model.getUpstreamModelName()));
+        }
+        return vos;
     }
 
     public AiEngineConfigVO requireAvailable(String puid, String uid, String id, int version) {

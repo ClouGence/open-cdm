@@ -12,11 +12,12 @@
       v-else-if="field.widget === 'select'"
       v-model="innerValue"
       :disabled="disabled"
+      :clearable="Boolean(field.clearable)"
       :placeholder="field.placeholderKey ? $t(field.placeholderKey) : ''"
       transfer
     >
-      <Option v-for="option in field.options" :key="option.value" :value="option.value">
-        {{ $t(option.labelKey) }}
+      <Option v-for="option in resolvedOptions" :key="option.value" :value="option.value">
+        {{ option.label || $t(option.labelKey) }}
       </Option>
     </Select>
 
@@ -46,10 +47,17 @@ export default {
       default: null,
       required: false
     },
+    options: {
+      type: Array,
+      default: null
+    },
     disabled: Boolean
   },
   emits: ['update:modelValue'],
   computed: {
+    resolvedOptions() {
+      return Array.isArray(this.options) ? this.options : this.field.options || [];
+    },
     innerValue: {
       get() {
         return this.modelValue;

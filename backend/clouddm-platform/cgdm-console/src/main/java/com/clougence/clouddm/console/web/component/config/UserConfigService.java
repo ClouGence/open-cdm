@@ -51,4 +51,10 @@ public interface UserConfigService {
     int sqlFileMaxSize();
 
     int approvalExplainMaxSize();
+
+    boolean approvalAiAnalysisEnabled();
+
+    String approvalAiAnalysisEngineId();
+
+    int approvalAiAnalysisTimeoutSec();
 }

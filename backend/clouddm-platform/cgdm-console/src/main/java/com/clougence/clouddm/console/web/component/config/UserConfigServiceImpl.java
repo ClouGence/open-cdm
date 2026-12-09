@@ -25,6 +25,7 @@ import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.clougence.clouddm.api.common.crypt.CryptService;
+import com.clougence.clouddm.api.common.exception.ErrorMessageException;
 import com.clougence.clouddm.console.web.model.fo.UpsertUserConfigFO;
 import com.clougence.clouddm.console.web.model.lo.UpsertUserConfigLO;
 import com.clougence.clouddm.console.web.model.vo.RdpUserConfigVO;
@@ -54,6 +55,7 @@ public class UserConfigServiceImpl implements UserConfigService {
     private static final int       DEFAULT_LANGUAGE_MAX_REQUEST_KB       = 1024;
     private static final int       DEFAULT_SQL_FILE_MAX_SIZE             = 20;
     private static final int       DEFAULT_DML_EXPLAIN_MAX_STATEMENTS    = 100;
+    private static final int       DEFAULT_AI_ANALYSIS_TIMEOUT_SEC       = 90;
     private static final String    DEFAULT_LANGUAGE                      = "zh_CN";
 
     @Resource
@@ -148,6 +150,7 @@ public class UserConfigServiceImpl implements UserConfigService {
     @Transactional(rollbackFor = Throwable.class, propagation = Propagation.REQUIRED)
     @Override
     public List<UpsertUserConfigLO> upsertConfigValue(String ownerUid, UpsertUserConfigFO config) {
+        this.validateAiAnalysisConfig(config);
         List<UserConfigMO> configList = new ArrayList<>();
         List<UpsertUserConfigLO> configLOs = new ArrayList<>();
         List<UserConfigKvDef> defaultConfigs = fetchUserDefinedDefaultConfig(ownerUid);
@@ -327,8 +330,48 @@ public class UserConfigServiceImpl implements UserConfigService {
 
     @Override
     public int approvalExplainMaxSize() {
-        return this.systemDal
-            .fetchSystemConf(RootUserConfig.Fields.approvalDmlExplainMaxStatements, Integer.class, DEFAULT_DML_EXPLAIN_MAX_STATEMENTS);
+        return this.systemDal.fetchSystemConf(RootUserConfig.Fields.approvalDmlExplainMaxStatements, Integer.class, DEFAULT_DML_EXPLAIN_MAX_STATEMENTS);
+    }
+
+    @Override
+    public boolean approvalAiAnalysisEnabled() {
+        Boolean enabled = this.systemDal.fetchSystemConf(RootUserConfig.Fields.approvalAiAnalysisEnabled, Boolean.class, Boolean.FALSE);
+        return Boolean.TRUE.equals(enabled);
+    }
+
+    private void validateAiAnalysisConfig(UpsertUserConfigFO config) {
+        Map<String, String> merged = new HashMap<>();
+        if (CollectionUtils.isNotEmpty(config.getUpdateConfigs())) {
+            merged.putAll(config.getUpdateConfigs());
+        }
+
+        if (CollectionUtils.isNotEmpty(config.getNeedCreateConfigs())) {
+            merged.putAll(config.getNeedCreateConfigs());
+        }
+
+        if (!merged.containsKey(RootUserConfig.Fields.approvalAiAnalysisEnabled) && !merged.containsKey(RootUserConfig.Fields.approvalAiAnalysisEngineId)) {
+            return;
+        }
+
+        boolean effectiveEnabled = merged.containsKey(RootUserConfig.Fields.approvalAiAnalysisEnabled) ? Boolean
+            .parseBoolean(merged.get(RootUserConfig.Fields.approvalAiAnalysisEnabled)) : this.approvalAiAnalysisEnabled();
+        String effectiveEngineId = merged.containsKey(RootUserConfig.Fields.approvalAiAnalysisEngineId) ? merged.get(RootUserConfig.Fields.approvalAiAnalysisEngineId) : this
+            .approvalAiAnalysisEngineId();
+        if (effectiveEnabled && StringUtils.isBlank(effectiveEngineId)) {
+            throw new ErrorMessageException("AI engine model is required when AI Approval Analysis is enabled");
+        }
+    }
+
+    @Override
+    public String approvalAiAnalysisEngineId() {
+        String engineId = this.systemDal.fetchSystemConf(RootUserConfig.Fields.approvalAiAnalysisEngineId, String.class, "");
+        return StringUtils.isBlank(engineId) ? "" : engineId.trim();
+    }
+
+    @Override
+    public int approvalAiAnalysisTimeoutSec() {
+        int timeoutSec = this.systemDal.fetchSystemConf(RootUserConfig.Fields.approvalAiAnalysisTimeoutSec, Integer.class, DEFAULT_AI_ANALYSIS_TIMEOUT_SEC);
+        return Math.max(15, Math.min(300, timeoutSec));
     }
 
     @Override

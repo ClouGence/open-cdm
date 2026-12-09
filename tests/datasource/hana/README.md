@@ -223,7 +223,7 @@ ngdbc 2.28.6   45ad4207c37f5502df4942b76fc1b1a7494d171c8c261f5a9373f7a56a4af59b
 
 - `AutoExecJob.jobWrap()` 的 catch 内直接回滚，未独立保护回滚异常；新的回滚异常可能覆盖原始执行错误，并跳过后面的日志及 FAILED/PAUSED 返回。finally 中还有自动提交恢复，需要一起审计。
 - `SessionAgent.commit()/rollback()` 在方法返回后发送确认通知，现状无法判断数据库操作是否失败；保持兼容不代表该反馈已经正确。
-- `DmlExplainPreInitHandler.closeExplainSession()` 已分别捕获回滚和关闭异常，清理路径需要保留原始错误并继续资源释放。
+- `SqlExplainPreInitHandler.closeExplainSession()` 已分别捕获回滚和关闭异常，清理路径需要保留原始错误并继续资源释放。
 
 后续应区分“用户主动提交/回滚，需要明确结果”和“异常清理中的尽力回滚，需要保护原始错误”，同步修正通知、任务终态及连接清理，并覆盖断网、提交结果未知、回滚再次失败和自动提交恢复失败。HANA-008 的失败反馈仍待解决，不能标为验收通过。
 

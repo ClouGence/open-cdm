@@ -52,6 +52,7 @@ public class WhiteListServiceForFull implements WhiteListService, DsFeatureIDs, 
             this.userConfigRange.put(RootUserConfig.Fields.approvalSqlFileMaxMegaByte, new Range(1, 20));
             this.userConfigRange.put(RootUserConfig.Fields.approvalDmlExplainMaxStatements, new Range(1, 10000));
             this.userConfigRange.put(RootUserConfig.Fields.approvalDmlExplainMaxStatementMegaByte, new Range(1, 20));
+            this.userConfigRange.put(RootUserConfig.Fields.approvalAiAnalysisTimeoutSec, new Range(15, 300));
             this.userConfigRange.put(RootUserConfig.Fields.languageMaxRequestKiloByte, new Range(64, 16384));
 
         }

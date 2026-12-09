@@ -632,7 +632,8 @@ public class ApprovalControlServiceImpl implements ApprovalControlService {
 
             String activityId = activity.getActivityId();
             if (!ApprovalAnalysisStateMO.TYPE_SQL_RECOGNITION.equals(activityId) && !ApprovalAnalysisStateMO.TYPE_BEHAVIOR_ANALYSIS.equals(activityId)
-                && !ApprovalAnalysisStateMO.TYPE_SECURITY_RULE.equals(activityId) && !ApprovalAnalysisStateMO.TYPE_DML_EXPLAIN.equals(activityId)) {
+                && !ApprovalAnalysisStateMO.TYPE_SECURITY_RULE.equals(activityId) && !ApprovalAnalysisStateMO.TYPE_DML_EXPLAIN.equals(activityId)
+                && !ApprovalAnalysisStateMO.TYPE_AI_ANALYSIS.equals(activityId)) {
                 continue;
             }
 

@@ -334,6 +334,42 @@ export const PREFERENCE_TABS = [
         ]
       },
       {
+        name: 'approval-ai-analysis',
+        titleKey: 'preference-section-approval-ai-analysis',
+        fields: [
+          {
+            key: 'approvalAiAnalysisEnabled',
+            labelKey: 'preference-approval-ai-analysis-enabled',
+            helpKey: 'preference-approval-ai-analysis-enabled-help',
+            widget: 'switch',
+            defaultValue: false
+          },
+          {
+            key: 'approvalAiAnalysisEngineId',
+            labelKey: 'preference-approval-ai-analysis-engine',
+            helpKey: 'preference-approval-ai-analysis-engine-help',
+            placeholderKey: 'preference-approval-ai-analysis-engine-placeholder',
+            requiredMessageKey: 'preference-approval-ai-analysis-engine-required',
+            widget: 'select',
+            defaultValue: '',
+            required: true,
+            optionsSource: 'aiEngines',
+            dependsOnToggle: 'approvalAiAnalysisEnabled'
+          },
+          {
+            key: 'approvalAiAnalysisTimeoutSec',
+            labelKey: 'preference-approval-ai-analysis-timeout-sec',
+            helpKey: 'preference-approval-ai-analysis-timeout-sec-help',
+            widget: 'number',
+            defaultValue: 90,
+            min: 15,
+            max: 300,
+            unitKey: 'preference-unit-seconds',
+            dependsOnToggle: 'approvalAiAnalysisEnabled'
+          }
+        ]
+      },
+      {
         name: 'approval-sync',
         titleKey: 'preference-section-approval-sync',
         fields: [
