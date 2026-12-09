@@ -9,12 +9,18 @@ ARG BASE_IMAGE=python:3.12-slim-bookworm
 FROM ${BASE_IMAGE}
 
 ARG DEBIAN_FRONTEND=noninteractive
+# CI overrides the apt mirror with a China mirror reachable from the builder
+# network; empty (default) keeps the upstream Debian sources for local builds.
+ARG APT_MIRROR=
 # Aliyun PyPI mirror by default (the CI builder runs in a China region network);
 # override back to pypi.org on overseas builders:
 #   --build-arg PIP_INDEX_URL=https://pypi.org/simple
 ARG PIP_INDEX_URL=https://mirrors.aliyun.com/pypi/simple/
 
-RUN apt-get update \
+RUN if [ -n "$APT_MIRROR" ]; then \
+        sed -i "s|//deb.debian.org|//$APT_MIRROR|g" /etc/apt/sources.list.d/debian.sources; \
+    fi \
+    && apt-get update \
     && apt-get install -y --no-install-recommends ca-certificates tzdata \
     && rm -rf /var/lib/apt/lists/* \
     && groupadd -r dmops \

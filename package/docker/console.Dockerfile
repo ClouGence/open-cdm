@@ -2,11 +2,22 @@
 # Build context expected layout:
 #   <ctx>/cgdm-console.tar.gz
 #   <ctx>/shared/console/{console.properties,init.sh}
-FROM cloudcanal-registry.cn-shanghai.cr.aliyuncs.com/clougence/eclipse-temurin:17-jre-noble
+# CI overrides the base image with a mirror reachable from the builder network;
+# the default targets the ClouGence public registry used for released images.
+ARG BASE_IMAGE=cloudcanal-registry.cn-shanghai.cr.aliyuncs.com/clougence/eclipse-temurin:17-jre-noble
+FROM ${BASE_IMAGE}
 
 ARG DEBIAN_FRONTEND=noninteractive
+# CI overrides the apt mirror with a China mirror reachable from the builder
+# network; empty (default) keeps the upstream Ubuntu sources for local builds.
+# Both hostnames are covered by replacing ubuntu.com: the amd64 flavour uses
+# archive.ubuntu.com / security.ubuntu.com while arm64 uses ports.ubuntu.com.
+ARG APT_MIRROR=
 
-RUN apt-get update \
+RUN if [ -n "$APT_MIRROR" ]; then \
+        sed -i "s|//archive.ubuntu.com|//$APT_MIRROR|g; s|//security.ubuntu.com|//$APT_MIRROR|g; s|//ports.ubuntu.com|//$APT_MIRROR|g" /etc/apt/sources.list.d/ubuntu.sources; \
+    fi \
+    && apt-get update \
     && apt-get install -y --no-install-recommends ca-certificates curl fontconfig tzdata vim \
     && rm -rf /var/lib/apt/lists/* \
     && mkdir -p /docker-entrypoint-init

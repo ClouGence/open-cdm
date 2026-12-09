@@ -1,0 +1,210 @@
+# Build and push the CloudDM console, sidecar and dmops images to Aliyun ACR.
+#
+# Migrated from the Jenkins pipeline (Jenkinsfile + package/docker/ci-run*.sh).
+# The GitLab runner provides no docker daemon, so Jenkins' chain — build a
+# build-env container, run ci-run.sh inside it with the host docker socket
+# mounted, docker buildx --load + docker tag/push — cannot run here. Instead
+# the same work is split into daemonless BuildKit jobs:
+#
+#   toolchain: build the compile image (JDK 17 + Node 22) and push it to
+#              <registry>/ack/cgdm-build-env:ci every run, not only on
+#              Dockerfile changes: the registry buildcache makes a rebuild with
+#              unchanged layers nearly free, and it also self-heals a :ci tag
+#              wiped by registry GC;
+#   package:   run package/package.sh --build inside that image (gradle compile
+#              + tgz payloads, no docker involved) and stage the per-service
+#              build contexts as job artifacts;
+#   publish:   buildkit-daemonless multi-arch (amd64 + arm64) build of the
+#              console / sidecar / dmops images from the staged contexts,
+#              pushed straight to ACR. The existing service Dockerfiles are
+#              reused unchanged except for a CI-provided base image.
+#
+# Registry endpoints: the Jenkins agents pushed to maas-registry-vpc
+# (reachable only from inside the Shanghai VPC); the GitLab runner cannot
+# reach it, so images go to the public endpoint of the same registry
+# instance — repository contents are shared between endpoints, ArgoCD still
+# pulls via the VPC endpoint. Registry credentials are provided by the runner
+# environment (~/.docker/config.json, picked up by buildkitd), no login here.
+#
+# Images and tags — all three services of one commit share the same tag:
+#   <registry>/<ns>/cgdm-{console,sidecar,dmops}:<YYYYmmdd-HHMM-shorthash>
+# The date part comes from the commit timestamp (CI_COMMIT_TIMESTAMP — always
+# set by GitLab for pushed commits), so a pipeline retry of the same commit
+# does not mint a different tag. The wall-clock fallback only guards against
+# CI variables being absent.
+
+workflow:
+  # Publish-only pipeline: runs exactly when the protected default branch gets
+  # a new commit. Feature branches and MRs intentionally get no pipeline (same
+  # policy as platform/asset-manager) — lint/tests stay on the local flow.
+  rules:
+    - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH && $CI_COMMIT_REF_PROTECTED == "true"'
+
+stages:
+  - toolchain
+  - package
+  - publish
+
+variables:
+  REGISTRY: maas-registry.cn-shanghai.cr.aliyuncs.com
+  NAMESPACE: ack
+
+  # Multi-arch outputs. The compile step runs once (payloads are arch
+  # independent); only the runtime base layers differ per platform.
+  PLATFORMS: "linux/amd64,linux/arm64"
+
+  # Runtime base images through the m.daocloud.io docker.io mirror — what the
+  # runner network reaches. Each Dockerfile keeps its own public default for
+  # local / Jenkins builds and takes these via the BASE_IMAGE build arg.
+  # (The compile image base lives in ci-build-env.Dockerfile only.)
+  JRE_BASE_IMAGE: "m.daocloud.io/docker.io/library/eclipse-temurin:17-jre-noble"
+  PYTHON_BASE_IMAGE: "m.daocloud.io/docker.io/library/python:3.12-slim-bookworm"
+
+  # Apt mirror host passed to the service images via the APT_MIRROR build arg;
+  # same "China mirror because the runner network is unreliable" rationale as
+  # the other mirrors (empty value falls back to the upstream sources).
+  APT_MIRROR: mirrors.aliyun.com
+
+  # China mirrors for the toolchain downloads inside the package job.
+  # Scheme-less host/path: it replaces "services.gradle.org/distributions"
+  # inside gradle-wrapper.properties, keeping the original https:// prefix.
+  GRADLE_DIST_MIRROR: mirrors.cloud.tencent.com/gradle
+
+# Shared BuildKit setup: rootless daemonless, as provided by the company runner.
+.buildkit:
+  image:
+    name: main-registry-vpc.cn-beijing.cr.aliyuncs.com/ack/moby/buildkit:v0.34.2-rootless
+    entrypoint: [""]
+  variables:
+    BUILDKITD_FLAGS: --oci-worker-no-process-sandbox
+  timeout: 2h
+
+# Compile toolchain image: JDK 17 + Node 22, same toolchain versions the
+# Jenkins build-env used. Built every pipeline: with the registry buildcache
+# a rebuild of unchanged layers is nearly free, the package job always has a
+# fresh :ci to pull, and a :ci wiped by registry GC self-heals on the next
+# run. toolchain → package are separate stages, so package never starts
+# before this image has been pushed.
+build-env:
+  extends: .buildkit
+  stage: toolchain
+  script:
+    - |
+      set -eu
+      repo="$REGISTRY/$NAMESPACE/cgdm-build-env"
+      image="$repo:ci"
+
+      echo "========================================="
+      echo "Image: $image"
+      echo "========================================="
+
+      buildctl-daemonless.sh build \
+        --frontend dockerfile.v0 \
+        --local context=package/docker \
+        --local dockerfile=package/docker \
+        --opt filename=ci-build-env.Dockerfile \
+        --opt platform=linux/amd64 \
+        --opt "label:org.opencontainers.image.revision=$CI_COMMIT_SHA" \
+        --import-cache "type=registry,ref=$repo:buildcache" \
+        --export-cache "type=registry,ref=$repo:buildcache,mode=max,ignore-error=true" \
+        --output "type=image,name=$image,push=true"
+
+      echo "Pushed $image"
+
+# Same step the Jenkins job ran: package/package.sh --build does the gradle
+# compile (backend + frontend) and the tgz payloads, no docker is involved.
+# The contexts for the docker builds are staged in the exact layout the
+# service Dockerfiles and build-docker.sh expect (stage_build_contexts).
+package:
+  stage: package
+  image:
+    name: "$REGISTRY/$NAMESPACE/cgdm-build-env:ci"
+    entrypoint: [""]
+  timeout: 3h
+  # ~/.gradle of the job container would not survive between runs; keep the
+  # Gradle home inside the project dir so the runner can cache the Maven
+  # dependencies, the Gradle distribution and node_modules between pipelines.
+  variables:
+    GRADLE_USER_HOME: "$CI_PROJECT_DIR/.gradle-home"
+  cache:
+    key:
+      files:
+        - frontend/package-lock.json
+        - backend/buildSrc/build.gradle
+    paths:
+      - .gradle-home/caches/modules-2
+      - .gradle-home/wrapper/dists
+      - frontend/node_modules
+  script:
+    - |
+      set -eu
+
+      # Gradle 发行版与 Maven 依赖走国内镜像：Runner 网络对
+      # services.gradle.org / repo.maven.apache.org 不可靠。
+      sed -i "s|services.gradle.org/distributions|$GRADLE_DIST_MIRROR|" \
+        backend/gradle/wrapper/gradle-wrapper.properties
+      mkdir -p "$GRADLE_USER_HOME"
+      cp package/docker/ci/gradle-mirror.init.gradle "$GRADLE_USER_HOME/init.gradle"
+
+      ./package/package.sh --build
+
+      ctx="package/build/ci-ctx"
+      rm -rf "$ctx"
+      for svc in console sidecar dmops; do
+        mkdir -p "$ctx/$svc/shared"
+        cp "package/build/cgdm-$svc.tar.gz" "$ctx/$svc/"
+        cp -r "package/docker/shared/$svc" "$ctx/$svc/shared/$svc"
+      done
+
+      echo "Staged build contexts:"
+      find "$ctx" -maxdepth 4 -type f | sort
+  artifacts:
+    paths:
+      - package/build/ci-ctx
+    expire_in: 3 hours
+
+# Build the three service images from the staged contexts and push them to
+# ACR. console / sidecar / dmops all share the same pipeline tag.
+publish:
+  extends: .buildkit
+  stage: publish
+  script:
+    - |
+      set -eu
+
+      ts="${CI_COMMIT_TIMESTAMP:-$(date -u +%Y-%m-%dT%H:%M:%SZ)}"
+      tag="$(printf '%s' "$ts" | cut -c1-10 | tr -d '-')-$(printf '%s' "$ts" | cut -c12-13,15-16)-$CI_COMMIT_SHORT_SHA"
+
+      for svc in console sidecar dmops; do
+        case "$svc" in
+          dmops) base="$PYTHON_BASE_IMAGE" ;;
+          *)     base="$JRE_BASE_IMAGE" ;;
+        esac
+        repo="$REGISTRY/$NAMESPACE/cgdm-$svc"
+        image="$repo:$tag"
+
+        echo "========================================="
+        echo "Service: $svc"
+        echo "Image:   $image"
+        echo "========================================="
+
+        buildctl-daemonless.sh build \
+          --frontend dockerfile.v0 \
+          --local "context=package/build/ci-ctx/$svc" \
+          --local dockerfile=package/docker \
+          --opt "filename=$svc.Dockerfile" \
+          --opt "build-arg:BASE_IMAGE=$base" \
+          --opt "build-arg:APT_MIRROR=$APT_MIRROR" \
+          --opt "platform=$PLATFORMS" \
+          --opt "label:org.opencontainers.image.revision=$CI_COMMIT_SHA" \
+          --opt "label:org.opencontainers.image.version=$tag" \
+          --import-cache "type=registry,ref=$repo:buildcache" \
+          --export-cache "type=registry,ref=$repo:buildcache,mode=max,ignore-error=true" \
+          --output "type=image,name=$image,push=true"
+
+        echo "Pushed $image"
+      done
+
+      echo "========================================="
+      echo "All images pushed with tag: $tag"
+      echo "========================================="

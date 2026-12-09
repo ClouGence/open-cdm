@@ -1,0 +1,39 @@
+// Gradle init script for the GitLab CI package job. Prepends the Aliyun
+// mirrors in front of the mavenCentral() / gradlePluginPortal() repositories
+// declared by the build: the runner network (Beijing VPC) cannot reach
+// repo.maven.apache.org / plugins.gradle.org reliably.
+//
+// Installed by the CI job as ~/.gradle/init.gradle. Never used by local or
+// Jenkins builds.
+
+def aliyunPublic = 'https://maven.aliyun.com/repository/public'
+def aliyunPlugins = 'https://maven.aliyun.com/repository/gradle-plugin'
+
+// Project dependencies: the aliyun mirror is prepended in front of the
+// repositories each project declares (mavenCentral etc. follow as fallback).
+// Plugin resolution: this settings.gradle declares no pluginManagement of
+// its own, so the init script's repositories replace the defaults entirely —
+// the portals are therefore declared explicitly as fallback, after the
+// aliyun proxies, for artifacts not mirrored there.
+settingsEvaluated { settings ->
+    settings.pluginManagement {
+        repositories {
+            maven { url aliyunPlugins }
+            maven { url aliyunPublic }
+            gradlePluginPortal()
+        }
+    }
+}
+
+allprojects {
+    repositories {
+        maven { url aliyunPublic }
+        mavenCentral()
+    }
+    buildscript {
+        repositories {
+            maven { url aliyunPublic }
+            mavenCentral()
+        }
+    }
+}
