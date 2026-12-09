@@ -49,6 +49,8 @@ public interface DmResAuthService {
 
     ResourceAccessInfo getAllowBrowseInfo(DsLevels levels, String uid);
 
+    ResourceAccessInfo getAllowBrowseInfo(long dataSourceId, String uid, List<String> resourcePath);
+
     /**
      * 子账号所用角色的资源配置。主账号、内置角色、没有配置或勾了“全部”时返回 null，表示不限制。
      */
