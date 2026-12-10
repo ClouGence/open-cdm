@@ -2,10 +2,11 @@ import { getLanguage } from '@/utils/tools';
 import { getPluginResourceUrl } from '@/utils/pluginResource';
 import { kafkaLanguage } from './kafkaLanguage';
 import { esLanguage } from './esLanguage';
+import { mongoLanguage } from './mongoLanguage';
 
 const keywordCache = {};
 const registeredLanguages = new Set();
-const languageDefinitions = { kafka: kafkaLanguage, es: esLanguage };
+const languageDefinitions = { kafka: kafkaLanguage, es: esLanguage, mongodb: mongoLanguage };
 const defaultCompletionTriggerCharacters = [' ', '.', '`', '/', '$', '"', '?', '&'];
 
 export function getCompletionTriggerCharacters(languageId) {

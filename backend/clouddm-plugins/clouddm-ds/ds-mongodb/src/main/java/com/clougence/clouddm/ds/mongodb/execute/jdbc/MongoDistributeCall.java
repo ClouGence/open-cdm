@@ -54,11 +54,13 @@ class MongoDistributeCall {
             case INSERT:
             case DELETE:
             case UPDATE:
+                return ClientCallForCommand.runWriteCommand(sync, client, func.toBson(), request, receive, database);
+            case COUNT:
+                return ClientCallForCommand.runCountCommand(sync, client, func.toBson(), request, receive, database);
             case DROP:
             case CREATE_INDEXES:
             case DISTINCT:
             case DROP_INDEXES:
-            case COUNT:
             case FIND_AND_MODIFY:
             case ALTER_INDEX:
             case VALIDATE:

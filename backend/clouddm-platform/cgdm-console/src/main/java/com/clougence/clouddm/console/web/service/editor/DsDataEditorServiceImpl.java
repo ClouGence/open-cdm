@@ -37,15 +37,20 @@ import com.clougence.clouddm.console.web.service.editor.model.DataEditorChangeDT
 import com.clougence.clouddm.console.web.service.editor.model.DataEditorExecuteResultDTO;
 import com.clougence.clouddm.console.web.service.editor.model.DataEditorResultDTO;
 import com.clougence.clouddm.console.web.service.editor.model.DataEditorUpdateDTO;
+import com.clougence.clouddm.console.web.service.security.AuditService;
 import com.clougence.clouddm.console.web.util.DmConvertUtils;
 import com.clougence.clouddm.console.web.util.DmDsUtils;
 import com.clougence.clouddm.dsfamily.definition.TypeMapUtils;
+import com.clougence.clouddm.platform.dal.access.ExecutionDal;
 import com.clougence.clouddm.platform.dal.model.datasource.DmDsDO;
+import com.clougence.clouddm.platform.dal.model.execution.DmExecFileDO;
+import com.clougence.clouddm.platform.dal.model.execution.FileStatus;
 import com.clougence.clouddm.platform.plugin.PluginManager;
 import com.clougence.clouddm.sdk.execute.resultset.echo.*;
 import com.clougence.clouddm.sdk.execute.session.MessageLevel;
 import com.clougence.clouddm.sdk.execute.session.QueryRequest;
 import com.clougence.clouddm.sdk.execute.session.SessionContextDTO;
+import com.clougence.clouddm.sdk.model.exception.ThirdPartyApiException;
 import com.clougence.clouddm.sdk.security.auth.AuthKind;
 import com.clougence.clouddm.sdk.security.auth.def.SecDataAuthLabel;
 import com.clougence.clouddm.sdk.service.secrules.Requester;
@@ -73,6 +78,7 @@ import lombok.extern.slf4j.Slf4j;
 @Service
 public class DsDataEditorServiceImpl implements DsDataEditorService {
 
+    @Resource
     private DmDsConfigService   dmDsConfigService;
     @Resource
     private DsSchemaService     dsSchemaService;
@@ -80,6 +86,10 @@ public class DsDataEditorServiceImpl implements DsDataEditorService {
     private QueryService        queryService;
     @Resource
     private DmAuthServiceForBiz authCheckService;
+    @Resource
+    private ExecutionDal        executionDal;
+    @Resource
+    private AuditService        auditService;
 
     /** for service API '/editor/data/fetchData' */
     @Override
@@ -90,6 +100,12 @@ public class DsDataEditorServiceImpl implements DsDataEditorService {
         String schema = StringUtils.toString(levelsParam.get(UmiTypes.Schema));
         String table = selectFO.getTargetName();
         UmiTypes targetType = UmiTypes.valueOfCode(selectFO.getTargetType());
+
+        // enforce onlineMaxRecordCount limit on pageSize
+        int maxPageSize = DmDsUtils.fetchOnlineMaxRecordCount();
+        if (maxPageSize > 0 && (selectFO.getPageSize() == null || selectFO.getPageSize() > maxPageSize)) {
+            selectFO.setPageSize(maxPageSize);
+        }
 
         // create session/request
         String sessionId = null;
@@ -103,7 +119,7 @@ public class DsDataEditorServiceImpl implements DsDataEditorService {
             if (selectFO.getOffset() < 0) {
 
                 String countSql = selectCount(dsDO, catalog, schema, table, targetType, selectFO.getCondition());
-                EditorResultSet result = doFetchCount(sessionId, uid, dsConfig, countSql, table);
+                EditorResultSet result = doFetchCount(dsDO.getId(), sessionId, uid, dsConfig, countSql, table);
                 if (!result.isSuccess()) {
                     throw new ErrorMessageException(result.getMessage());
                 }
@@ -119,17 +135,17 @@ public class DsDataEditorServiceImpl implements DsDataEditorService {
                 throw new ErrorMessageException(DmI18nUtils.getMessage(I18nDmMsgKeys.CONSOLE_DATA_EDITOR_TABLE_NOT_EXIST_ERROR.name(), table));
             }
 
-            List<RdbColumn> columns = new ArrayList<>(rdbTable.getColumns().values());
-
             // execute select
-            DataEditorSpi spi = PluginManager.findDataEditorSpi(dsDO.getDataSourceType());
+            DataEditorSpi spi = requireDataEditorSpi(dsDO.getDataSourceType());
             String selectSQL = spi.buildSelect(rdbTable, selectFO.getCondition(), selectFO.getOrderBy(), selectFO.getOffset(), selectFO.getPageSize());
-            EditorResultSet dmlResult = doFetchData(puid, uid, clientIp, sessionId, levels, dsConfig, sessionCtx, selectSQL, table);
+            EditorResultSet dmlResult = doFetchData(puid, uid, clientIp, sessionId, levels, dsConfig, sessionCtx, selectSQL, table, true);
             if (!dmlResult.isSuccess()) {
                 throw new ErrorMessageException(dmlResult.getMessage());
             }
 
+            List<RdbColumn> columns = spi.resolveColumns(rdbTable, dmlResult);
             DataEditorResultDTO result = EditorConvertUtils.convertToDataEditorResultDTO(dmlResult);
+            result.setEditorMode(spi.editorMode());
 
             // improve result
             calculatePage(rdbTable, selectFO, result, toLast);
@@ -138,7 +154,7 @@ public class DsDataEditorServiceImpl implements DsDataEditorService {
 
             // config Table Header
             I18nUtils i18nUtils = PluginManager.findDsI18nUtil(dsDO.getDataSourceType());
-            Map<String, RdbColumn> columnAttr = columns.stream().collect(Collectors.toMap(RdbColumn::getName, c -> c));
+            Map<String, RdbColumn> columnAttr = columns.stream().collect(Collectors.toMap(RdbColumn::getName, c -> c, (a, b) -> a));
             spi.configTableHeader(rdbTable, result.getColumnList(), columnAttr, i18nUtils);
 
             // convert
@@ -150,16 +166,22 @@ public class DsDataEditorServiceImpl implements DsDataEditorService {
                         continue;
                     }
                     int index = dmlResult.getColumnList().indexOf(column.getColumn());
+                    if (index < 0) {
+                        continue;
+                    }
+
                     boolean incompleteKey = dmlResult.getRowSet().stream().anyMatch(row -> {
                         ResultSetValue value = row.getData().get(index);
                         // Scalar previews can be clipped without reporting moreSize.
-                        boolean atDisplayLimit = value.getValue() != null && value.getValue().length() >= dmlResult.getDisplayChars();
+                        boolean atDisplayLimit = dmlResult.getDisplayChars() > 0 && value.getValue() != null && value.getValue().length() >= dmlResult.getDisplayChars();
                         return value.isMask() || value.isError() || !value.isComplete() || value.getMoreSize() > 0 || atDisplayLimit;
                     });
                     readOnly |= incompleteKey;
                 }
             }
             resultVO.setReadOnly(readOnly);
+            resultVO.setMaxPageSize(maxPageSize > 0 ? maxPageSize : null);
+            resultVO.setResultId(dmlResult.getResultId());
             return resultVO;
         } finally {
             this.queryService.closeSession(uid, sessionId);
@@ -187,7 +209,7 @@ public class DsDataEditorServiceImpl implements DsDataEditorService {
             String countSql = selectCount(dsDO, catalog, schema, table, targetType, selectFO.getCondition());
 
             // fetch count
-            EditorResultSet result = doFetchCount(sessionId, uid, dsConfig, countSql, table);
+            EditorResultSet result = doFetchCount(dsDO.getId(), sessionId, uid, dsConfig, countSql, table);
 
             // result
             if (result.isSuccess()) {
@@ -219,7 +241,7 @@ public class DsDataEditorServiceImpl implements DsDataEditorService {
         }
 
         RdbTable tableMeta;
-        if (PluginManager.findDataEditorSpi(dsDO.getDataSourceType()).requiresServerMetadata()) {
+        if (requireDataEditorSpi(dsDO.getDataSourceType()).requiresServerMetadata()) {
             tableMeta = (RdbTable) this.dsSchemaService.detailLeaf(dsDO, levelsParam, targetType, table, true);
             if (tableMeta == null) {
                 throw new ErrorMessageException(DmI18nUtils.getMessage(I18nDmMsgKeys.CONSOLE_DATA_EDITOR_TABLE_NOT_EXIST_ERROR.name(), table));
@@ -246,7 +268,7 @@ public class DsDataEditorServiceImpl implements DsDataEditorService {
         DataEditorUpdateDTO updateData = EditorConvertUtils.convertRenewDataFO2DTO(data);
 
         RdbTable tableMeta;
-        if (PluginManager.findDataEditorSpi(dsDO.getDataSourceType()).requiresServerMetadata()) {
+        if (requireDataEditorSpi(dsDO.getDataSourceType()).requiresServerMetadata()) {
             tableMeta = (RdbTable) this.dsSchemaService.detailLeaf(dsDO, levelsParam, targetType, table, true);
             if (tableMeta == null) {
                 throw new ErrorMessageException(DmI18nUtils.getMessage(I18nDmMsgKeys.CONSOLE_DATA_EDITOR_TABLE_NOT_EXIST_ERROR.name(), table));
@@ -285,8 +307,9 @@ public class DsDataEditorServiceImpl implements DsDataEditorService {
             EditorResultSet result = reload.getResult();
             Map<String, Object> refreshData = new HashMap<>();
             boolean refresh = checkAndFillRefresh(updateData.getUpdateData(), tableMeta, refreshData, updateData.getDmlType());
-            if (reload.isEnable() && (!refresh || PluginManager.findDataEditorSpi(dsDO.getDataSourceType()).requiresServerMetadata())) {
-                result = doFetchData(puid, uid, clientIp, sessionId, levels, dsConfig, sessionCtx, reload.getReloadSql(), table);
+            DataEditorSpi dataEditorSpi = requireDataEditorSpi(dsDO.getDataSourceType());
+            if (reload.isEnable() && (!refresh || dataEditorSpi.requiresServerMetadata())) {
+                result = doFetchData(puid, uid, clientIp, sessionId, levels, dsConfig, sessionCtx, reload.getReloadSql(), table, false);
             }
 
             DataEditorResultDTO resultDTO = EditorConvertUtils.convertToDataEditorResultDTO(result);
@@ -311,7 +334,15 @@ public class DsDataEditorServiceImpl implements DsDataEditorService {
     // Utils Method
     //
 
-    private EditorResultSet doFetchCount(String sessionId, String uid, DataSourceConfig dsConfig, String countSql, String table) {
+    private void prepareDataEditorAudit(Long dsId, String uid, QueryRequest request) {
+        if (StringUtils.isBlank(request.getQueryId())) {
+            request.setQueryId(UUID.randomUUID().toString());
+        }
+
+        this.auditService.prepareAudit(dsId, uid, request);
+    }
+
+    private EditorResultSet doFetchCount(Long dsId, String sessionId, String uid, DataSourceConfig dsConfig, String countSql, String table) {
 
         // create session/request
         QueryRequest request = DmDsUtils.createRequestCtx(dsConfig);
@@ -322,26 +353,9 @@ public class DsDataEditorServiceImpl implements DsDataEditorService {
 
         // execute sql
         try {
+            prepareDataEditorAudit(dsId, uid, request);
             ResultList result = this.queryService.syncExecuteQuery(uid, sessionId, request);
-            for (Result r : result.getResultList()) {
-                if (r.getResultType() == ResultType.ResultSet) {
-                    return EditorConvertUtils.convertToEditorResultSet((ResultSet) r);
-                }
-                if (r.getResultType() == ResultType.Message) {
-                    ResultMessage resultMessage = (ResultMessage) r;
-                    if (resultMessage.getLevel() == MessageLevel.Error) {
-                        EditorResultSet resultDTO = new EditorResultSet();
-                        resultDTO.setSuccess(false);
-                        resultDTO.setMessage(resultMessage.getMessage());
-                        return resultDTO;
-                    }
-                }
-            }
-
-            EditorResultSet resultDTO = new EditorResultSet();
-            resultDTO.setSuccess(false);
-            resultDTO.setMessage(DmI18nUtils.getMessage(I18nDmMsgKeys.CONSOLE_DATA_EDITOR_QUERY_MISSING_RESULT_ERROR.name()));
-            return resultDTO;
+            return extractEditorResultSet(result, null);
         } catch (Exception e) {
             EditorResultSet resultDTO = new EditorResultSet();
             resultDTO.setSuccess(false);
@@ -351,7 +365,7 @@ public class DsDataEditorServiceImpl implements DsDataEditorService {
     }
 
     private EditorResultSet doFetchData(String puid, String uid, String clientIp, String sessionId, DsLevels levels, DataSourceConfig dsConfig, SessionContextDTO sessionCtx,
-                                        String fetchSql, String table) {
+                                        String fetchSql, String table, boolean cacheResult) {
         Map<UmiTypes, Object> levelsParam = levels.levelsParam();
 
         // create session/request
@@ -360,20 +374,69 @@ public class DsDataEditorServiceImpl implements DsDataEditorService {
         request.setQueryArgs(Collections.emptyList());
         request.setQueryTypes(Set.of(SplitQueryType.SELECT));
         request.setRequester(Requester.CONSOLE);
+        request.getResultConf().setReceiveMode(ReceiveMode.PAGE_FULL);
+
+        if (cacheResult) {
+            request.getResultConf().setCacheResult(true);
+        }
+
         request.setUsingValueProcess(!this.authCheckService
             .checkResPathWithoutError(puid, uid, levels.dsDO().getId(), AuthKind.DataSource, levels.asResPath(), SecDataAuthLabel.DM_DAUTH_SENSITIVE));
 
         // execute sql
         try {
+            prepareDataEditorAudit(levels.dsDO().getId(), uid, request);
             ResultList result = this.queryService.syncExecuteQuery(uid, sessionId, request);
-            for (Result r : result.getResultList()) {
-                if (r.getResultType() == ResultType.ResultSet) {
-                    EditorResultSet editorResult = EditorConvertUtils.convertToEditorResultSet((ResultSet) r);
-                    editorResult.setDisplayChars(request.getResultConf().getDisplayChars());
-                    return editorResult;
+            EditorResultSet editorResult = extractEditorResultSet(result, request.getResultConf().getDisplayChars());
+            if (cacheResult && editorResult.isSuccess()) {
+                registerCacheFileIfPresent(puid, uid, result);
+            }
+            return editorResult;
+        } catch (Exception e) {
+            EditorResultSet resultDTO = new EditorResultSet();
+            resultDTO.setSuccess(false);
+            resultDTO.setMessage(e.getMessage());
+            return resultDTO;
+        }
+    }
+
+    private void registerCacheFileIfPresent(String puid, String uid, ResultList result) {
+        if (result == null || result.getResultList() == null) {
+            return;
+        }
+
+        for (Result r : result.getResultList()) {
+            if (r.getResultType() == ResultType.ResultSetMeta) {
+                ResultSetMeta rm = (ResultSetMeta) r;
+                if (StringUtils.isNotBlank(rm.getCacheFileUri()) && StringUtils.isNotBlank(rm.getResultId())) {
+                    DmExecFileDO fileDO = new DmExecFileDO();
+                    fileDO.setFileUri(rm.getCacheFileUri());
+                    fileDO.setFileFormat(rm.getCacheFileFormat() != null ? rm.getCacheFileFormat().name() : null);
+                    fileDO.setInnerFormat(true);
+                    fileDO.setOwnerUid(puid);
+                    fileDO.setUserId(uid);
+                    fileDO.setStatus(FileStatus.Ready);
+                    fileDO.setQueryId(rm.getQueryId());
+                    fileDO.setUniqueId(rm.getResultId());
+                    fileDO.setHeartbeat(new Date());
+                    this.executionDal.fileMapper().insert(fileDO);
                 }
 
-                if (r.getResultType() == ResultType.Message) {
+                break;
+            }
+        }
+    }
+
+    private EditorResultSet extractEditorResultSet(ResultList result, Integer displayChars) {
+        ResultSetMeta meta = null;
+        List<ResultSet> resultSets = new ArrayList<>();
+        if (result != null && result.getResultList() != null) {
+            for (Result r : result.getResultList()) {
+                if (r.getResultType() == ResultType.ResultSetMeta) {
+                    meta = (ResultSetMeta) r;
+                } else if (r.getResultType() == ResultType.ResultSet) {
+                    resultSets.add((ResultSet) r);
+                } else if (r.getResultType() == ResultType.Message) {
                     ResultMessage resultMessage = (ResultMessage) r;
                     if (resultMessage.getLevel() == MessageLevel.Error) {
                         EditorResultSet resultDTO = new EditorResultSet();
@@ -383,17 +446,20 @@ public class DsDataEditorServiceImpl implements DsDataEditorService {
                     }
                 }
             }
-
-            EditorResultSet resultDTO = new EditorResultSet();
-            resultDTO.setSuccess(false);
-            resultDTO.setMessage(DmI18nUtils.getMessage(I18nDmMsgKeys.CONSOLE_DATA_EDITOR_QUERY_MISSING_RESULT_ERROR.name()));
-            return resultDTO;
-        } catch (Exception e) {
-            EditorResultSet resultDTO = new EditorResultSet();
-            resultDTO.setSuccess(false);
-            resultDTO.setMessage(e.getMessage());
-            return resultDTO;
         }
+
+        if (meta != null || !resultSets.isEmpty()) {
+            EditorResultSet editorResult = EditorConvertUtils.convertToEditorResultSet(meta, resultSets);
+            if (displayChars != null) {
+                editorResult.setDisplayChars(displayChars);
+            }
+            return editorResult;
+        }
+
+        EditorResultSet resultDTO = new EditorResultSet();
+        resultDTO.setSuccess(false);
+        resultDTO.setMessage(DmI18nUtils.getMessage(I18nDmMsgKeys.CONSOLE_DATA_EDITOR_QUERY_MISSING_RESULT_ERROR.name()));
+        return resultDTO;
     }
 
     private Reload doExecuteDml(String puid, String uid, String clientIp, String sessionId, DsLevels levels,//
@@ -416,6 +482,7 @@ public class DsDataEditorServiceImpl implements DsDataEditorService {
 
         // execute sql
         try {
+            prepareDataEditorAudit(dsDO.getId(), uid, request);
             ResultCount rc;
             ResultOut ro;
             ResultList list = this.queryService.syncExecuteQuery(uid, sessionId, request);
@@ -448,7 +515,7 @@ public class DsDataEditorServiceImpl implements DsDataEditorService {
                 return Reload.failed(result.getMessage());
             }
 
-            PluginManager.findDataEditorSpi(levels.dsDO().getDataSourceType()).validateUpdateCount(result.getUpdateCount());
+            requireDataEditorSpi(levels.dsDO().getDataSourceType()).validateUpdateCount(result.getUpdateCount());
             if (DataEditorSqlType.DELETE.equals(updateData.getDmlType())) {
                 return Reload.success(result);
             }
@@ -459,6 +526,8 @@ public class DsDataEditorServiceImpl implements DsDataEditorService {
             } else {
                 return Reload.success(result);
             }
+        } catch (ThirdPartyApiException e) {
+            return Reload.failed(PluginManager.findDsI18nUtil(dsDO.getDataSourceType()).getMessage(e.getMessageKey(), e.getMessageArgs()));
         } catch (Exception e) {
             return Reload.failed(e.getMessage());
         }
@@ -467,6 +536,11 @@ public class DsDataEditorServiceImpl implements DsDataEditorService {
     private static void fillUiType(DataEditorResultDTO resultDto, DataSourceType dsType) {
         resultDto.getColumnList().forEach(item -> {
             FieldType fieldType = TypeMapUtils.findColumnTypes(dsType, item.getColumnType());
+            if (fieldType == null) {
+                item.setUiType(DataEditorUiStyle.INPUT);
+                return;
+            }
+
             if (fieldType.hasDate() && fieldType.hasTime()) {
                 item.setUiType(DataEditorUiStyle.DATE_TIME_PICKER);
             } else if (fieldType.hasDate()) {
@@ -506,8 +580,16 @@ public class DsDataEditorServiceImpl implements DsDataEditorService {
         }
     }
 
+    private static DataEditorSpi requireDataEditorSpi(DataSourceType dsType) {
+        DataEditorSpi spi = PluginManager.findDataEditorSpi(dsType);
+        if (spi == null) {
+            throw new ErrorMessageException("Data editor is not supported for datasource type: " + (dsType == null ? "null" : dsType.getTypeName()));
+        }
+        return spi;
+    }
+
     private static String selectCount(DmDsDO dsDO, String catalog, String schema, String table, UmiTypes targetType, String condition) {
-        DataEditorSpi spi = PluginManager.findDataEditorSpi(dsDO.getDataSourceType());
+        DataEditorSpi spi = requireDataEditorSpi(dsDO.getDataSourceType());
 
         RdbTable tableMeta = new RdbTable();
         tableMeta.setCatalog(catalog);
@@ -518,7 +600,7 @@ public class DsDataEditorServiceImpl implements DsDataEditorService {
     }
 
     private static List<DataEditorChangeDTO> buildDML(DmDsDO dsDO, RdbTable tableMeta, List<DataEditorUpdateDTO> dataSet, boolean sem) {
-        DataEditorSpi spi = PluginManager.findDataEditorSpi(dsDO.getDataSourceType());
+        DataEditorSpi spi = requireDataEditorSpi(dsDO.getDataSourceType());
         Map<DataEditorSqlType, List<DataEditorUpdateDTO>> groupMap = dataSet.stream().collect(Collectors.groupingBy(DataEditorUpdateDTO::getDmlType));
         List<DataEditorChangeDTO> sqlScript = new ArrayList<>();
         if (groupMap.containsKey(DataEditorSqlType.DELETE)) {
@@ -534,7 +616,7 @@ public class DsDataEditorServiceImpl implements DsDataEditorService {
         if (groupMap.containsKey(DataEditorSqlType.UPDATE)) {
             for (DataEditorUpdateDTO data : groupMap.get(DataEditorSqlType.UPDATE)) {
                 DataEditorChangeDTO dto = new DataEditorChangeDTO();
-                String updateSql = spi.buildUpdate(tableMeta, data.getWhereData(), data.getUpdateData());
+                String updateSql = spi.buildUpdate(tableMeta, data.getWhereData(), data.getUpdateData(), data.getUnsetFields());
                 dto.setSql(updateSql + (sem ? ";" : ""));
                 dto.setSqlType(DataEditorSqlType.UPDATE);
                 dto.setSequence(data.getSequence());
@@ -558,6 +640,11 @@ public class DsDataEditorServiceImpl implements DsDataEditorService {
         if (!DataEditorSqlType.INSERT.equals(dmlSql)) {
             return false;
         }
+
+        if (tableMeta == null || tableMeta.getColumns() == null || tableMeta.getColumns().isEmpty()) {
+            return true;
+        }
+
         boolean refresh = false;
         for (RdbColumn colDef : tableMeta.getColumns().values()) {
             String colValue = recordData.get(colDef.getName());
