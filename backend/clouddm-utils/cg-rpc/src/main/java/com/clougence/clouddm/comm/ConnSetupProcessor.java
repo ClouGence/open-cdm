@@ -64,7 +64,7 @@ public class ConnSetupProcessor {
                 .onClose()
                 .publishOn(Schedulers.boundedElastic())
                 .doFinally(signal -> serverSideRegistry.unRegister(registerInfo))
-                .subscribe(null, error -> log.debug("Worker connection closed: {}", authInfo.getWsn()));
+                .subscribe(null, error -> log.info("Worker connection closed: {}", authInfo.getWsn()));
 
             return Mono.empty();
         } catch (Exception e) {

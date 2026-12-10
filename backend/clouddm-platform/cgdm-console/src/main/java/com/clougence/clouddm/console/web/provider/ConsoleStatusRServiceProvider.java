@@ -52,7 +52,7 @@ public class ConsoleStatusRServiceProvider extends AbstractBasicProvider impleme
             return WorkerState.NOT_EXIST;
         }
 
-        log.debug("receive worker request,date:" + heartbeat);
+        log.info("receive worker request,date:" + heartbeat);
         this.workerService.upsertWorkerHeartbeat(identity);
         return workerDO.getWorkerState();
     }
