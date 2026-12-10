@@ -304,7 +304,7 @@ public class DefaultRdbSession extends AbstractDsSession implements Session, Kil
                 throw ex;
             }
 
-            if (this.rdbCancelSignal.get()) {
+            if (this.reportCancellation(query, builder)) {
                 ResultMessageBuild rb = builder.newMessage(query);
                 rb.collectCost(System.currentTimeMillis() - exeStartTime);
                 rb.receiveMessage(MessageLevel.Error, "The query has been cancelled.");
@@ -387,6 +387,15 @@ public class DefaultRdbSession extends AbstractDsSession implements Session, Kil
         }
     }
 
+    private boolean reportCancellation(QueryRequest query, ResultBuilder builder) {
+        if (!this.rdbCancelSignal.get()) {
+            return false;
+        }
+
+        builder.reportQueryFailure(query, QueryFailure.CANCELED);
+        return true;
+    }
+
     protected void handleRs(QueryRequest query, boolean retVal, //
                             Statement ps, ResultBuilder builder, KillCurrentQueryAble killAble) throws SQLException, IOException {
         long fetchTimeMs = System.currentTimeMillis();
@@ -452,7 +461,7 @@ public class DefaultRdbSession extends AbstractDsSession implements Session, Kil
         }
 
         // mores
-        while (!this.rdbCancelSignal.get()) {
+        while (!this.reportCancellation(query, builder)) {
             boolean moreResults = ps.getMoreResults();
             if (moreResults) {
                 try (ResultSet rs = ps.getResultSet()) {
@@ -531,7 +540,7 @@ public class DefaultRdbSession extends AbstractDsSession implements Session, Kil
             // process rows
             boolean silentReceive = false;
             long lastPageFetchCount = 0;
-            while (!this.rdbCancelSignal.get() && rs.next()) {
+            while (!this.reportCancellation(query, b) && rs.next()) {
                 rb.receiveRow(silentReceive, rs);
                 fetchCount++;
                 lastPageFetchCount++;

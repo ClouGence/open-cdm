@@ -22,6 +22,7 @@ import java.util.ArrayList;
 import java.util.LinkedList;
 import java.util.List;
 import java.util.Map;
+import java.util.function.LongConsumer;
 
 import com.clougence.clouddm.api.common.GlobalConfUtils;
 import com.clougence.clouddm.component.resultfile.ResultSetOutputStream;
@@ -49,12 +50,15 @@ class ImplResultSetMetaBuild extends AbstractResultBuild<ResultSetMeta> implemen
     private final QueryRequest     query;
     private final ReaderOptions    options;
     private final SessionSupport   ss;
+    private final LongConsumer     rowCountCollector;
     private ImplResultSetRowsBuild resultBuild;
 
-    public ImplResultSetMetaBuild(String resultId, String sessionID, QueryRequest query, ResultListenerContainer listeners, SessionSupport ss){
+    public ImplResultSetMetaBuild(String resultId, String sessionID, QueryRequest query, ResultListenerContainer listeners, //
+                                  SessionSupport ss, LongConsumer rowCountCollector){
         super(resultId, sessionID, query, listeners);
         this.query = query;
         this.ss = ss;
+        this.rowCountCollector = rowCountCollector;
 
         this.options = new ReaderOptions();
         this.options.setColumnBytesLimit(query.getResultConf().getFetchColumnBytesLimit());
@@ -142,7 +146,7 @@ class ImplResultSetMetaBuild extends AbstractResultBuild<ResultSetMeta> implemen
 
             String resultId = this.get().getResultId();
             String sessionId = this.get().getSessionId();
-            this.resultBuild = new ImplResultSetRowsBuild(resultId, sessionId, this.query, this.listeners, this.ss, storage, metaCtx);
+            this.resultBuild = new ImplResultSetRowsBuild(resultId, sessionId, this.query, this.listeners, this.ss, storage, metaCtx, this.rowCountCollector);
             this.resultBuild.initBuild();
         }
 
