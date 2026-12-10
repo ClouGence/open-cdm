@@ -15,22 +15,6 @@
  */
 package com.clougence.clouddm.ds.secdomain;
 
-import java.beans.IntrospectionException;
-import java.beans.Introspector;
-import java.beans.PropertyDescriptor;
-import java.io.IOException;
-import java.io.StringReader;
-import java.lang.reflect.InvocationTargetException;
-import java.util.*;
-import java.util.stream.Stream;
-
-import org.junit.Assert;
-import org.junit.jupiter.api.Assertions;
-import org.junit.jupiter.api.DynamicTest;
-import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.TestFactory;
-import org.junit.jupiter.api.function.Executable;
-
 import com.clougence.clouddm.base.metadata.ds.DataSourceType;
 import com.clougence.clouddm.base.metadata.ds.SslMode;
 import com.clougence.clouddm.ds.SqlTestSupport;
@@ -49,6 +33,21 @@ import com.clougence.clouddm.sdk.sql.analysis.security.ContextInfo;
 import com.clougence.clouddm.sdk.sql.analysis.security.SecDomainResolveSpi;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import org.junit.Assert;
+import org.junit.jupiter.api.Assertions;
+import org.junit.jupiter.api.DynamicTest;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.TestFactory;
+import org.junit.jupiter.api.function.Executable;
+
+import java.beans.IntrospectionException;
+import java.beans.Introspector;
+import java.beans.PropertyDescriptor;
+import java.io.IOException;
+import java.io.StringReader;
+import java.lang.reflect.InvocationTargetException;
+import java.util.*;
+import java.util.stream.Stream;
 
 public final class SecDomainTextTest {
 
@@ -198,7 +197,7 @@ public final class SecDomainTextTest {
 
     private static List<Fixture> fixtures() {
         return List
-            .of(fixture("ob4my", "secdomain/ob4my"), fixture("adb", "secdomain/mysql"), fixture("clickhouse", "secdomain/clickhouse"), fixture("dameng", "secdomain/dameng"), fixture("db2", "secdomain/db2"), fixture("doris", "secdomain/doris"), fixture("gauss", "secdomain/postgres"), fixture("gauss_og", "secdomain/postgres"), fixture("goldendb", "secdomain/mysql"), fixture("greenplum", "secdomain/postgres"), fixture("hologres", "secdomain/postgres"), fixture("mariadb", "secdomain/mysql"), fixture("maxcompute", "secdomain/maxcompute"), fixture("mongodb", "secdomain/mongodb"), fixture("mysql", "secdomain/mysql"), fixture("ob4my", "secdomain/mysql"), fixture("ob4ora", "secdomain/oracle"), fixture("oracle", "secdomain/oracle"), fixture("por4my", "secdomain/mysql"), fixture("por4pg", "secdomain/postgres"), fixture("por4x", "secdomain/mysql/por4x_generated.txt"), fixture("postgres", "secdomain/postgres"), fixture("redis", "secdomain/redis"), fixture("selectdb", "secdomain/doris"), fixture("sql2003", "secdomain/sql2003"), fixture("sql92", "secdomain/sql92"), fixture("sql99", "secdomain/sql99"), fixture("sqlserver", "secdomain/sqlserver"), fixture("starrocks", "secdomain/starrocks"), fixture("tidb", "secdomain/mysql"));
+            .of(fixture("ob4my", "secdomain/ob4my"), fixture("adb", "secdomain/mysql"), fixture("clickhouse", "secdomain/clickhouse"), fixture("dameng", "secdomain/dameng"), fixture("db2", "secdomain/db2"), fixture("doris", "secdomain/doris"), fixture("gauss", "secdomain/postgres"), fixture("gauss_og", "secdomain/postgres"), fixture("goldendb", "secdomain/mysql"), fixture("greenplum", "secdomain/postgres"), fixture("halo", "secdomain/halo"), fixture("hologres", "secdomain/postgres"), fixture("mariadb", "secdomain/mysql"), fixture("maxcompute", "secdomain/maxcompute"), fixture("mongodb", "secdomain/mongodb"), fixture("mysql", "secdomain/mysql"), fixture("ob4my", "secdomain/mysql"), fixture("ob4ora", "secdomain/oracle"), fixture("oracle", "secdomain/oracle"), fixture("por4my", "secdomain/mysql"), fixture("por4pg", "secdomain/postgres"), fixture("por4x", "secdomain/mysql/por4x_generated.txt"), fixture("postgres", "secdomain/postgres"), fixture("redis", "secdomain/redis"), fixture("selectdb", "secdomain/doris"), fixture("sql2003", "secdomain/sql2003"), fixture("sql92", "secdomain/sql92"), fixture("sql99", "secdomain/sql99"), fixture("sqlserver", "secdomain/sqlserver"), fixture("starrocks", "secdomain/starrocks"), fixture("tidb", "secdomain/mysql"));
     }
 
     private static List<String> resourceFiles(Fixture fixture) {

@@ -30,6 +30,7 @@ import cloudDmMark from '@/assets/logo-clouddm-mark.svg';
 import cockroachdbIcon from '@/assets/datasource/cockroachdb.svg';
 import etcdIcon from '@/assets/datasource/etcd.svg';
 import goldendbIcon from '@/assets/datasource/goldendb.png';
+import haloIcon from '@/assets/datasource/halo.png';
 import opensearchIcon from '@/assets/datasource/opensearch.svg';
 import valkeyIcon from '@/assets/datasource/valkey.svg';
 import yashandbIcon from '@/assets/datasource/yashandb.svg';
@@ -47,6 +48,7 @@ const bundledIcons = {
   GoldenDB: goldendbIcon,
   GoldenDBMySQL: goldendbIcon,
   GoldenDBOracle: goldendbIcon,
+  Halo: haloIcon,
   OpenSearch: opensearchIcon,
   Valkey: valkeyIcon,
   YashanDBOracle: yashandbIcon,

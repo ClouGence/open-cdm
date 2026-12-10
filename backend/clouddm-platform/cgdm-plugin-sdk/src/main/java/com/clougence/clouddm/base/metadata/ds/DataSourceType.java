@@ -15,11 +15,11 @@
  */
 package com.clougence.clouddm.base.metadata.ds;
 
-import static com.clougence.clouddm.base.metadata.ds.DeployTypes.SELF_MAINTENANCE;
+import lombok.Getter;
 
 import java.util.Set;
 
-import lombok.Getter;
+import static com.clougence.clouddm.base.metadata.ds.DeployTypes.SELF_MAINTENANCE;
 
 /**
  * The enum Db type.
@@ -37,6 +37,7 @@ public enum DataSourceType {
     SQLServer("ms", "SQLServer", DsClassify.RDB, 0, 30, DeployTypes.sqlServer()),
     PostgreSQL("pg", "PostgreSQL", DsClassify.RDB, 0, 40, DeployTypes.postgresql()),
     CockroachDB("crdb", "CockroachDB", DsClassify.RDB, 0, 45),
+    Halo("halo", "Halo", DsClassify.RDB, 0, 46),
     MariaDB("mar", "MariaDB", DsClassify.RDB, 0, 50, DeployTypes.mariaDb()),
     TiDB("ti", "TiDB", DsClassify.RDB, 0, 60),
     Dameng("dm", "Dameng", DsClassify.RDB, 0, 70),

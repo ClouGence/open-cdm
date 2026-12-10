@@ -68,6 +68,7 @@ const FOUNTAIN_TYPES = [
   'YashanDBOracle',
   'YashanDBMySQL',
   'Greenplum',
+  'Halo',
   'TDengine',
   'DynamoDB',
   'Redshift',

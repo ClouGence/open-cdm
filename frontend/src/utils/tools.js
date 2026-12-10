@@ -12,6 +12,7 @@ export const getLanguage = (type) => {
     case 'MySQL':
       return 'mysql';
     case 'PostgreSQL':
+    case 'Halo':
     case 'CockroachDB':
       return 'pgsql';
     case 'Redis':
