@@ -37,8 +37,16 @@ workflow:
   # Publish-only pipeline: runs exactly when the protected default branch gets
   # a new commit. Feature branches and MRs intentionally get no pipeline (same
   # policy as platform/asset-manager) — lint/tests stay on the local flow.
+  # Internal-only agent documentation does not affect build outputs, so changes
+  # limited to AGENTS*.md must not trigger image publishing.
   rules:
     - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH && $CI_COMMIT_REF_PROTECTED == "true"'
+      changes:
+        - backend/**/*
+        - frontend/**/*
+        - dmops/**/*
+        - package/**/*
+        - .gitlab-ci.yml
 
 stages:
   - toolchain
