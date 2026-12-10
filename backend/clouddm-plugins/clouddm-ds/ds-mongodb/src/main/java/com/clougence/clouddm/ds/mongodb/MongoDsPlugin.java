@@ -20,6 +20,7 @@ import com.clougence.clouddm.base.metadata.ds.DataSourceType;
 import com.clougence.clouddm.base.metadata.ui.DsFeatureIDs;
 import com.clougence.clouddm.ds.mongodb.definition.secrules.MongoSecRulesSupportSpi;
 import com.clougence.clouddm.ds.mongodb.definition.ui.browser.MongoDsBrowseSpi;
+import com.clougence.clouddm.ds.mongodb.definition.ui.editor.data.MongoDataEditorSpi;
 import com.clougence.clouddm.ds.mongodb.definition.ui.template.MongoCmdTemplateSpi;
 import com.clougence.clouddm.ds.mongodb.dsconf.MongoConfigSpi;
 import com.clougence.clouddm.ds.mongodb.dsconf.MongoSerializationSpi;
@@ -93,6 +94,7 @@ public class MongoDsPlugin implements DsPlugin, SchemaPlugin, DsFeatureIDs {
         //dsPlugin.addUiSpi(new MySQLTableEditorUiDataSpi());
         dsPlugin.addPluginSpi(new MongoDsBrowseSpi());
         dsPlugin.addPluginSpi(new MongoCmdTemplateSpi());
+        dsPlugin.addPluginSpi(new MongoDataEditorSpi());
         //dsPlugin.addSpi(new RedisDetermineExceptionSpi());
     }
 

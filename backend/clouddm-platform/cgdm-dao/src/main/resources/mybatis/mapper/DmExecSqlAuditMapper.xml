@@ -17,11 +17,13 @@
         <result column="original_sql" property="originalSql"/>
         <result column="requester" property="requester"/>
         <result column="query_id" property="queryId"/>
+        <result column="execution_attempt" property="executionAttempt"/>
         <result column="behaviors" property="behaviors"
                 typeHandler="com.clougence.clouddm.platform.dal.handler.json.BehaviorRelationListTypeHandler"/>
         <result column="session_id" property="sessionId"/>
         <result column="ds_id" property="dsId"/>
         <result column="affect_line" property="affectLine"/>
+        <result column="query_count" property="queryCount"/>
         <result column="status" property="status"/>
         <result column="ds_desc" property="dsDesc"/>
         <result column="message" property="message"/>
@@ -37,6 +39,7 @@
         uid,
         user_name,
         affect_line,
+        query_count,
         ds_id,
         ds_desc,
         session_id,
@@ -46,11 +49,29 @@
         work_seq_number,
         requester,
         query_id,
+        execution_attempt,
         behaviors,
         exec_sql,
         original_sql,
         message,
         data_source_type
+    </sql>
+
+    <sql id="finalAuditSnapshot">
+        id,
+        query_id,
+        uid,
+        user_name,
+        ds_id,
+        data_source_type,
+        ds_desc,
+        requester,
+        exec_sql,
+        execution_attempt,
+        affect_line,
+        query_count,
+        operate_time,
+        end_time
     </sql>
 
     <sql id="sqlAuditCondition">
@@ -92,23 +113,42 @@
             </if>
     </sql>
 
+    <!-- MySQL evaluates the attempt increment before replacing the previous status. -->
     <update id="markRunningByQueryId">
         UPDATE
             dm_exec_sql_audit
         SET
-            status          = 'RUNNING',
-            session_id      = #{sessionId},
-            client_ip       = #{clientIp},
-            work_seq_number = #{workSeqNumber},
-            operate_time    = #{operateTime},
-            affect_line     = 0,
-            end_time        = NULL,
-            message         = NULL,
-            gmt_modified    = CURRENT_TIMESTAMP
+            execution_attempt = execution_attempt + CASE WHEN status IN ('FAILURE', 'ERROR') THEN 1 ELSE 0 END,
+            status            = 'RUNNING',
+            session_id        = #{sessionId},
+            client_ip         = #{clientIp},
+            work_seq_number   = #{workSeqNumber},
+            operate_time      = #{operateTime},
+            affect_line       = 0,
+            query_count       = 0,
+            end_time          = NULL,
+            message           = NULL,
+            gmt_modified      = CURRENT_TIMESTAMP
         WHERE
             query_id = #{queryId}
             AND
             status   IN ('PENDING', 'FAILURE', 'ERROR')
+            AND
+            (
+                status = 'PENDING'
+                OR
+                operate_time IS NULL
+                OR
+                NOT (work_seq_number <![CDATA[ <=> ]]> #{workSeqNumber})
+                OR
+                operate_time <![CDATA[ < ]]> #{operateTime}
+                OR
+                (
+                    operate_time = #{operateTime}
+                    AND
+                    NOT (session_id <![CDATA[ <=> ]]> #{sessionId})
+                )
+            )
     </update>
 
     <update id="completeByQueryId">
@@ -118,46 +158,49 @@
             status       = #{status},
             session_id   = COALESCE(#{sessionId}, session_id),
             affect_line  = #{affectLine},
+            query_count  = #{queryCount},
             message      = #{message},
             end_time     = #{time},
             gmt_modified = CURRENT_TIMESTAMP
         WHERE
             query_id = #{queryId}
             AND
-            status   IN ('PENDING', 'RUNNING')
+            (
+                status = 'PENDING'
+                OR
+                (
+                    status = 'RUNNING'
+                    AND
+                    (#{sessionId} IS NULL OR session_id IS NULL OR session_id = #{sessionId})
+                    AND
+                    (#{wsn} IS NULL OR work_seq_number IS NULL OR work_seq_number = #{wsn})
+                    AND
+                    (
+                        execution_attempt = 1
+                        OR
+                        #{wsn} IS NULL
+                        OR
+                        operate_time IS NULL
+                        OR
+                        #{time} IS NULL
+                        OR
+                        operate_time <![CDATA[ <= ]]> #{time}
+                    )
+                )
+            )
     </update>
 
-    <update id="confirmSession">
+    <update id="finalizeByIds">
         UPDATE
             dm_exec_sql_audit
         SET
-            status = 'SUCCESS'
+            status       = #{status},
+            gmt_modified = CURRENT_TIMESTAMP
         WHERE
-            session_id = #{sessionId}
-            AND
-            status     = 'WAIT_CONFIRM'
-    </update>
-
-    <update id="rollbackSession">
-        UPDATE
-            dm_exec_sql_audit
-        SET
-            status = 'ROLLBACK'
-        WHERE
-            session_id = #{sessionId}
-            AND
-            status     = 'WAIT_CONFIRM'
-    </update>
-
-    <update id="updateErrorSql">
-        UPDATE
-            dm_exec_sql_audit
-        SET
-            status = 'ERROR'
-        WHERE
-            work_seq_number = #{wsn}
-            AND
-            status          IN ('RUNNING', 'WAIT_CONFIRM')
+            id IN
+            <foreach collection="ids" item="id" open="(" separator="," close=")">
+                #{id}
+            </foreach>
     </update>
 
     <delete id="deleteAuditBeforeDate">
@@ -192,16 +235,34 @@
             query_id = #{queryId}
     </select>
 
-    <select id="queryWaitConfirmBySessionId" resultMap="dmSqlAudit">
+    <select id="lockWaitConfirmBySessionId" resultMap="dmSqlAudit">
         SELECT
-            <include refid="dmSqlAuditDOMap"/>
+            <include refid="finalAuditSnapshot"/>
         FROM
             dm_exec_sql_audit
         WHERE
             session_id = #{sessionId}
             AND
             status     = 'WAIT_CONFIRM'
-        ORDER BY id
+            AND
+            (end_time IS NULL OR end_time <![CDATA[ <= ]]> #{time})
+        ORDER BY
+            id
+        FOR UPDATE
+    </select>
+
+    <select id="lockUnfinishedByWorker" resultMap="dmSqlAudit">
+        SELECT
+            <include refid="finalAuditSnapshot"/>
+        FROM
+            dm_exec_sql_audit
+        WHERE
+            work_seq_number = #{wsn}
+            AND
+            status          IN ('RUNNING', 'WAIT_CONFIRM')
+        ORDER BY
+            id
+        FOR UPDATE
     </select>
 
     <select id="queryByCondition" resultMap="dmSqlAudit">

@@ -84,7 +84,14 @@ public enum AuditType {
 
     UPDATE_SYSTEM_CONFIG,
     AUTHORIZE_ACCESS_TO_ALIYUN,
-    REVOKE_ACCESS_TO_ALIYUN;
+    REVOKE_ACCESS_TO_ALIYUN,
+    //******* CONSOLE PLUGIN *******
+    UPLOAD_CONSOLE_PLUGIN,
+    SET_CONSOLE_PLUGIN_ACTIVE_VERSION,
+    ENABLE_CONSOLE_PLUGIN,
+    DISABLE_CONSOLE_PLUGIN,
+    DELETE_CONSOLE_PLUGIN,
+    RESTART_CONSOLE_NODE;
 
     public static String genUK(AuditType type, String UUIDKey, Object resId) {
         OperationDTO operationDTO = new OperationDTO();

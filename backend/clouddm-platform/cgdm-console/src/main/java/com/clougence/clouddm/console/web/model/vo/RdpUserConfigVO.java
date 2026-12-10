@@ -17,6 +17,7 @@ package com.clougence.clouddm.console.web.model.vo;
 
 import com.clougence.clouddm.base.metadata.ds.ConfigValType;
 import com.clougence.clouddm.platform.dal.model.system.UserConfigTagType;
+import com.fasterxml.jackson.annotation.JsonInclude;
 
 import lombok.Getter;
 import lombok.Setter;
@@ -41,4 +42,10 @@ public class RdpUserConfigVO {
     private ConfigValType     confValType;
     private boolean           isSecret;
     private boolean           needCreated;
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    private Boolean           pluginAvailable;
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    private Boolean           effectiveEnabled;
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    private Boolean           secretConfigured;
 }

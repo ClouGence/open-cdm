@@ -18,7 +18,6 @@ package com.clougence.clouddm.console.web.service.sdk;
 import static com.clougence.clouddm.sdk.openapi.OpenApiErrorCode.*;
 import static com.clougence.clouddm.sdk.security.auth.def.SecRoleAuthLabel.DM_QUERY_CONSOLE;
 
-import java.util.Date;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
@@ -28,9 +27,6 @@ import java.util.regex.Pattern;
 import org.springframework.stereotype.Service;
 
 import com.clougence.clouddm.api.common.exception.ErrorMessageException;
-import com.clougence.clouddm.api.console.sqlaudit.SqlExecNotifyDTO;
-import com.clougence.clouddm.api.console.sqlaudit.SqlStatus;
-import com.clougence.clouddm.api.console.sqlaudit.Type;
 import com.clougence.clouddm.api.sidecar.session.execute.ResultList;
 import com.clougence.clouddm.console.web.component.auth.DmAuthServiceForBiz;
 import com.clougence.clouddm.console.web.component.auth.DmResAuthService;
@@ -122,6 +118,8 @@ public class ConsoleOpenApiDataService implements OpenApiDataService {
         String uid = caller.uid();
         boolean openingSession = false;
         boolean cancel = false;
+        Throwable failure = null;
+        List<OpenApiOperationResult> success = null;
         try {
             DsLevels levels = this.authorizeNamespace(caller, dataSourceId, path);
             WsQueryFO query = new WsQueryFO();
@@ -151,34 +149,38 @@ public class ConsoleOpenApiDataService implements OpenApiDataService {
             openingSession = true;
             DmExecSessionDO session = this.openSession(uid, ctx, parameters);
             checkDeadline(result, deadline);
+            request.getResultConf().setQueryTimeoutSec((int) (TimeUnit.NANOSECONDS.toSeconds(deadline - System.nanoTime()) + 1));
             this.auditService.prepareAudit(dataSourceId, uid, request);
 
             String batchId = UUID.randomUUID().toString().replace("-", "");
             try {
-                checkDeadline(result, deadline);
-                request.getResultConf().setQueryTimeoutSec((int) (TimeUnit.NANOSECONDS.toSeconds(deadline - System.nanoTime()) + 1));
                 cancel = true;
                 this.queryService.asyncExecuteQuery(session, batchId, List.of(request), () -> checkDeadline(result, deadline));
             } catch (RuntimeException e) {
-                this.recordSubmissionFailure(request, sessionId);
                 checkDeadline(result, deadline);
                 log.warn("Could not submit SQL for OpenAPI session {}.", sessionId, e);
                 throw new OpenApiException(SQL_EXECUTION_FAILED);
             }
 
             OpenApiResultCollector collector = new OpenApiResultCollector(batchId, rowLimit, request.getResultConf().getFetchRecordCountLimit());
-            this.readResults(uid, sessionId, result, deadline, collector);
+            this.readResults(uid, sessionId, batchId, result, deadline, collector);
             cancel = false;
-            result.complete(collector.finish());
+            success = collector.finish();
         } catch (InterruptedException e) {
-            result.completeExceptionally(new OpenApiException(SQL_EXECUTION_FAILED));
+            failure = new OpenApiException(SQL_EXECUTION_FAILED);
             Thread.currentThread().interrupt();
         } catch (RuntimeException e) {
-            result.completeExceptionally(e);
+            failure = e;
         } finally {
             if (openingSession) {
                 this.releaseSession(uid, sessionId, cancel);
             }
+        }
+
+        if (failure != null) {
+            result.completeExceptionally(failure);
+        } else if (success != null) {
+            result.complete(success);
         }
     }
 
@@ -241,12 +243,13 @@ public class ConsoleOpenApiDataService implements OpenApiDataService {
         return session;
     }
 
-    private void readResults(String uid, String sessionId, CompletableFuture<?> result, long deadline, OpenApiResultCollector collector) throws InterruptedException {
+    private void readResults(String uid, String sessionId, String batchId, CompletableFuture<?> result, long deadline,
+                             OpenApiResultCollector collector) throws InterruptedException {
         while (true) {
             checkDeadline(result, deadline);
             ResultList batch;
             try {
-                batch = this.queryService.fetchQueryResult(uid, sessionId);
+                batch = this.queryService.fetchQueryResult(uid, sessionId, batchId);
             } catch (RuntimeException e) {
                 log.warn("Could not read results from OpenAPI session {}.", sessionId, e);
                 throw new OpenApiException(SQL_EXECUTION_FAILED);
@@ -263,20 +266,6 @@ public class ConsoleOpenApiDataService implements OpenApiDataService {
             if (batch.getResultList().isEmpty()) {
                 TimeUnit.NANOSECONDS.sleep(Math.min(TimeUnit.MILLISECONDS.toNanos(100), deadline - System.nanoTime()));
             }
-        }
-    }
-
-    private void recordSubmissionFailure(QueryRequest request, String sessionId) {
-        SqlExecNotifyDTO audit = new SqlExecNotifyDTO();
-        audit.setSessionId(sessionId);
-        audit.setQueryId(request.getQueryId());
-        audit.setTime(new Date());
-        audit.setType(Type.SQL_END);
-        audit.setStatus(SqlStatus.ERROR);
-        try {
-            this.auditService.recordAudit(audit, null);
-        } catch (RuntimeException e) {
-            log.error("Could not record submission failure for OpenAPI SQL query {}.", request.getQueryId(), e);
         }
     }
 

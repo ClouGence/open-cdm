@@ -15,15 +15,26 @@
  */
 package com.clougence.clouddm.sdk.ui.editor.data;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
 import com.clougence.clouddm.sdk.Spi;
+import com.clougence.clouddm.sdk.ui.editor.data.reload.EditorResultSet;
 import com.clougence.schema.umi.special.rdb.RdbColumn;
 import com.clougence.schema.umi.special.rdb.RdbTable;
 import com.clougence.utils.i18n.I18nUtils;
 
 public interface DataEditorSpi extends Spi {
+
+    default DataEditorMode editorMode() {
+        return DataEditorMode.RDB;
+    }
+
+    /** Resolve editor columns from metadata or dynamic query results (for schemaless sources). */
+    default List<RdbColumn> resolveColumns(RdbTable tableMeta, EditorResultSet resultSet) {
+        return new ArrayList<>(tableMeta.getColumns().values());
+    }
 
     /** Use database metadata instead of editor headers when generating write statements. */
     default boolean requiresServerMetadata() {
@@ -40,6 +51,10 @@ public interface DataEditorSpi extends Spi {
     String buildInsert(RdbTable tableMeta, Map<String, String> recordData);
 
     String buildUpdate(RdbTable tableMeta, Map<String, String> whereData, Map<String, String> setData);
+
+    default String buildUpdate(RdbTable tableMeta, Map<String, String> whereData, Map<String, String> setData, List<String> unsetFields) {
+        return buildUpdate(tableMeta, whereData, setData);
+    }
 
     String buildDelete(RdbTable tableMeta, Map<String, String> whereData);
 

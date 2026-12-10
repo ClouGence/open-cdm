@@ -1,0 +1,102 @@
+name: Offline drivers
+run-name: Offline drivers ${{ github.sha }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      maven_repository:
+        description: "Maven repository used to resolve drivers"
+        required: true
+        type: string
+        default: "https://repo1.maven.org/maven2"
+      threads:
+        description: "Parallel resolution threads"
+        required: true
+        type: string
+        default: "8"
+  workflow_call:
+    inputs:
+      maven_repository:
+        description: "Maven repository used to resolve drivers"
+        required: false
+        type: string
+        default: "https://repo1.maven.org/maven2"
+      threads:
+        description: "Parallel resolution threads"
+        required: false
+        type: string
+        default: "8"
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build offline drivers package
+    runs-on: ubuntu-24.04
+    concurrency:
+      group: offline-drivers
+      cancel-in-progress: false
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v5
+
+      - name: Cache offline drivers bundle
+        uses: actions/cache@v6
+        with:
+          path: package/pkg/builtin-drivers/offline-bundle
+          key: offline-drivers-${{ hashFiles('backend/clouddm-plugins/**/drivers.xml', 'package/pkg/builtin-drivers/offline-drivers-exclusions.txt', 'package/pkg/builtin-drivers/offline-drivers-compatibility.txt') }}
+          restore-keys: |
+            offline-drivers-
+
+      - name: Build drivers.tar.gz
+        env:
+          CG_DRIVER_MAVEN_REPOSITORY: ${{ inputs.maven_repository }}
+          CG_OFFLINE_DRIVER_THREADS: ${{ inputs.threads }}
+        run: ./package/build-offline-drivers.sh
+
+      - name: Verify package layout
+        run: |
+          set -euo pipefail
+          test -f package/build/drivers.tar.gz
+          tar -tzf package/build/drivers.tar.gz > package/build/drivers-file-list.txt
+          grep -q '^drivers/' package/build/drivers-file-list.txt
+          if grep -qv '^drivers/' package/build/drivers-file-list.txt; then
+            echo "::error::drivers.tar.gz contains entries outside drivers/"
+            exit 1
+          fi
+          if grep -Eq '(^|/)\.maven-analysis(/|$)|\.offline-bundle-hash' package/build/drivers-file-list.txt; then
+            echo "::error::drivers.tar.gz contains build cache or analysis leftovers"
+            exit 1
+          fi
+          bundle_count=$(find package/pkg/builtin-drivers/offline-bundle -mindepth 3 -name files.idx -type f | wc -l)
+          tar_count=$(grep -c '/files\.idx$' package/build/drivers-file-list.txt)
+          if [[ "$bundle_count" -eq 0 || "$bundle_count" != "$tar_count" ]]; then
+            echo "::error::files.idx count mismatch: bundle=$bundle_count archive=$tar_count"
+            exit 1
+          fi
+          {
+            echo "files.idx in bundle: $bundle_count"
+            echo "files.idx in archive: $tar_count"
+            echo "archive bytes: $(stat -c %s package/build/drivers.tar.gz)"
+          } | tee package/build/drivers-validation.txt
+
+      - name: Upload offline drivers artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: offline-drivers
+          path: |
+            package/build/drivers.tar.gz
+            package/build/drivers-file-list.txt
+            package/build/drivers-validation.txt
+          if-no-files-found: error
+          retention-days: 30
