@@ -144,7 +144,7 @@ public class PluginLoadHelper {
         return pluginLoader;
     }
 
-    private static ResourceLoader loadPluginsFromJar(File jarFile) throws IOException {
+    static ResourceLoader loadPluginsFromJar(File jarFile) throws IOException {
         List<String> nestedList = new ArrayList<>();
         try (JarFile jarFileItem = new JarFile(jarFile)) {
             for (JarEntry jarEntry : jarFileItem) {
