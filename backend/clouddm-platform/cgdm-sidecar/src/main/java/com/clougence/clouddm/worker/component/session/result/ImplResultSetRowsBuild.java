@@ -20,6 +20,7 @@ import java.sql.SQLException;
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.function.LongConsumer;
 import java.util.stream.Collectors;
 
 import com.clougence.clouddm.base.metadata.ds.ColMetaData;
@@ -47,6 +48,7 @@ import lombok.extern.slf4j.Slf4j;
 class ImplResultSetRowsBuild extends AbstractResultBuild<ResultSet> implements ResultSetRowsBuild {
 
     private final AtomicLong            rowId;
+    private final LongConsumer          rowCountCollector;
     private final QueryRequest          query;
     private final ValueProcessService   processSpi;
     private ResultStorage               localCache;
@@ -59,9 +61,10 @@ class ImplResultSetRowsBuild extends AbstractResultBuild<ResultSet> implements R
     private long                        echoBytes;
 
     public ImplResultSetRowsBuild(String resultId, String sessionID, QueryRequest query, ResultListenerContainer listeners, //
-                                  SessionSupport ss, ResultStorage localCache, List<ValueFetcherContext> metaCtx){
+                                  SessionSupport ss, ResultStorage localCache, List<ValueFetcherContext> metaCtx, LongConsumer rowCountCollector){
         super(resultId, sessionID, query, listeners);
         this.rowId = new AtomicLong();
+        this.rowCountCollector = rowCountCollector;
         this.query = query;
         this.localCache = localCache;
         this.processSpi = ss.getResultProcessSpi();
@@ -316,6 +319,12 @@ class ImplResultSetRowsBuild extends AbstractResultBuild<ResultSet> implements R
         this.resetCurrent();
 
         super.finishRecord(success, message, e);
+    }
+
+    @Override
+    protected void publishFinishedResult() {
+        this.rowCountCollector.accept(this.rowId.get());
+        super.publishFinishedResult();
     }
 
     private void doMask() {

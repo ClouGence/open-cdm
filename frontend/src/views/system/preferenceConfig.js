@@ -390,6 +390,60 @@ export const PREFERENCE_TABS = [
     ]
   },
   {
+    name: 'sql-audit',
+    labelKey: 'preference-tab-sql-audit',
+    sections: [
+      {
+        name: 'kafka',
+        titleKey: 'preference-section-sql-audit-kafka',
+        pluginStatusField: 'sqlAuditKafkaEnabled',
+        fields: [
+          {
+            key: 'sqlAuditKafkaEnabled',
+            labelKey: 'preference-kafka-enabled',
+            widget: 'switch',
+            defaultValue: false
+          },
+          {
+            key: 'sqlAuditKafkaAddr',
+            labelKey: 'preference-kafka-addr',
+            helpKey: 'preference-kafka-addr-help',
+            widget: 'text'
+          },
+          {
+            key: 'sqlAuditKafkaTopic',
+            labelKey: 'preference-kafka-topic',
+            widget: 'text'
+          },
+          {
+            key: 'sqlAuditKafkaSecurityProtocol',
+            labelKey: 'preference-kafka-security-protocol',
+            widget: 'select',
+            defaultValue: 'PLAINTEXT',
+            options: ['PLAINTEXT', 'SSL', 'SASL_PLAINTEXT', 'SASL_SSL'].map((value) => ({ value }))
+          },
+          {
+            key: 'sqlAuditKafkaSaslMechanism',
+            labelKey: 'preference-kafka-sasl-mechanism',
+            widget: 'select',
+            clearable: true,
+            options: [{ value: 'PLAIN' }, { value: 'SCRAM-SHA-256' }, { value: 'SCRAM-SHA-512' }]
+          },
+          {
+            key: 'sqlAuditKafkaUsername',
+            labelKey: 'preference-kafka-username',
+            widget: 'text'
+          },
+          {
+            key: 'sqlAuditKafkaPassword',
+            labelKey: 'preference-kafka-password',
+            widget: 'password'
+          }
+        ].map((field) => ({ ...field, requiresPlugin: true }))
+      }
+    ]
+  },
+  {
     name: 'mcp',
     hidden: true,
     labelKey: 'preference-tab-mcp',

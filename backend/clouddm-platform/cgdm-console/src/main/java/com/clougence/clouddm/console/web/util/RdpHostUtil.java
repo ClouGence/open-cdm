@@ -39,7 +39,7 @@ public class RdpHostUtil {
     private static String             hostIpCache  = null;
 
     public static String getHostIp() {
-        if (com.clougence.utils.StringUtils.isNotBlank(hostIpCache)) {
+        if (StringUtils.isNotBlank(hostIpCache)) {
             return hostIpCache;
         } else {
             hostIpCache = getHostIpOrHostNameInner();

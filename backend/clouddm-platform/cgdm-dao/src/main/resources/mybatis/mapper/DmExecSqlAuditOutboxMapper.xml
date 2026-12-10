@@ -1,0 +1,130 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.clougence.clouddm.platform.dal.mapper.execution.DmExecSqlAuditOutboxMapper">
+    <resultMap id="outboxDO" type="com.clougence.clouddm.platform.dal.model.execution.DmExecSqlAuditOutboxDO">
+        <id column="id" property="id"/>
+        <result column="event_type" property="eventType"/>
+        <result column="payload" property="payload"/>
+    </resultMap>
+
+    <insert id="insertIfAbsent">
+        INSERT INTO
+            dm_exec_sql_audit_outbox (event_id, primary_uid, query_id, execution_attempt, event_type, payload)
+        VALUES
+            (#{eventId}, #{primaryUid}, #{queryId}, #{executionAttempt}, #{eventType}, #{payload})
+        ON DUPLICATE KEY UPDATE
+            id = id
+    </insert>
+
+    <select id="lockClaimable" resultMap="outboxDO">
+        SELECT
+            candidate.id,
+            candidate.event_type,
+            candidate.payload
+        FROM
+            dm_exec_sql_audit_outbox AS candidate
+        WHERE
+            (
+                (
+                    candidate.status = 'PENDING'
+                    AND
+                    candidate.next_retry_time_ms <![CDATA[ <= ]]> UNIX_TIMESTAMP(CURRENT_TIMESTAMP(3)) * 1000
+                )
+                OR
+                (
+                    candidate.status = 'SENDING'
+                    AND
+                    candidate.lease_expire_time_ms <![CDATA[ <= ]]> UNIX_TIMESTAMP(CURRENT_TIMESTAMP(3)) * 1000
+                )
+            )
+            AND
+            (
+                candidate.event_type != 'FINAL'
+                OR
+                NOT EXISTS (
+                    SELECT
+                        1
+                    FROM
+                        dm_exec_sql_audit_outbox AS prepare_event
+                    WHERE
+                        prepare_event.primary_uid = candidate.primary_uid
+                        AND
+                        prepare_event.query_id = candidate.query_id
+                        AND
+                        prepare_event.event_type = 'PREPARE'
+                        AND
+                        prepare_event.execution_attempt = 1
+                        AND
+                        prepare_event.status != 'SENT'
+                )
+            )
+        ORDER BY candidate.id
+        LIMIT #{limit}
+        FOR UPDATE SKIP LOCKED
+    </select>
+
+    <update id="markSending">
+        UPDATE
+            dm_exec_sql_audit_outbox
+        SET
+            status               = 'SENDING',
+            lease_token          = #{leaseToken},
+            lease_expire_time_ms = UNIX_TIMESTAMP(CURRENT_TIMESTAMP(3)) * 1000 + #{leaseMs},
+            delivery_attempts    = delivery_attempts + 1
+        WHERE
+            id IN
+            <foreach collection="ids" item="id" open="(" separator="," close=")">
+                #{id}
+            </foreach>
+    </update>
+
+    <sql id="currentLease">
+        event_id    = #{eventId}
+        AND
+        primary_uid = #{primaryUid}
+        AND
+        status      = 'SENDING'
+        AND
+        lease_token = #{leaseToken}
+        AND
+        lease_expire_time_ms <![CDATA[ > ]]> UNIX_TIMESTAMP(CURRENT_TIMESTAMP(3)) * 1000
+    </sql>
+
+    <update id="confirmDelivery">
+        UPDATE
+            dm_exec_sql_audit_outbox
+        SET
+            status               = 'SENT',
+            sent_time_ms         = UNIX_TIMESTAMP(CURRENT_TIMESTAMP(3)) * 1000,
+            lease_token          = NULL,
+            lease_expire_time_ms = NULL
+        WHERE
+            <include refid="currentLease"/>
+    </update>
+
+    <update id="scheduleRetry">
+        UPDATE
+            dm_exec_sql_audit_outbox
+        SET
+            status               = 'PENDING',
+            next_retry_time_ms   = UNIX_TIMESTAMP(CURRENT_TIMESTAMP(3)) * 1000
+                + LEAST(#{maxDelayMs}, #{initialDelayMs} * POW(2, LEAST(GREATEST(delivery_attempts, 1) - 1, 10))),
+            lease_token          = NULL,
+            lease_expire_time_ms = NULL
+        WHERE
+            <include refid="currentLease"/>
+    </update>
+
+    <delete id="deleteExpiredSent">
+        DELETE FROM
+            dm_exec_sql_audit_outbox
+        WHERE
+            status = 'SENT'
+            AND
+            sent_time_ms <![CDATA[ < ]]> UNIX_TIMESTAMP(CURRENT_TIMESTAMP(3)) * 1000 - #{retentionMs}
+        ORDER BY
+            sent_time_ms, id
+        LIMIT #{limit}
+    </delete>
+</mapper>

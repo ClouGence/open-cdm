@@ -351,8 +351,11 @@ public class RdpConvertUtils {
         String value = configValue == null ? config.getConfigValue() : configValue.getConfigValue();
         if (config.isSecret()) {
             vo.setSecret(true);
+            vo.setSecretConfigured(configValue != null && StringUtils.isNotBlank(value));
+            vo.setDefaultValue("");
         } else {
             vo.setConfigValue(value);
+            vo.setDefaultValue(config.getDefaultValue());
         }
 
         vo.setDescription(DmI18nUtils.getMessage(config.getDescKey()));
@@ -364,7 +367,6 @@ public class RdpConvertUtils {
 
         vo.setConfBelong(config.getConfBelong().getCloudAliasName());
         vo.setUid(config.getUid());
-        vo.setDefaultValue(config.getDefaultValue());
         vo.setReadOnly(config.isReadOnly());
         vo.setValueRange(config.getValueRange());
         vo.setConfValType(config.getConfValType() == null ? ConfigValType.TEXT : config.getConfValType());

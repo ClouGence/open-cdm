@@ -33,6 +33,8 @@ public interface DmSysUserConfMapper extends BaseMapper<DmSysUserConfDO> {
 
     List<DmSysUserConfDO> listByUidAndConfigNames(String uid, List<String> configNames);
 
+    List<DmSysUserConfDO> listValidSqlAuditExportConfigs(@Param("uid") String uid, @Param("configNames") List<String> configNames);
+
     void updateUserConfig(String uid, String configName, String configValue);
 
     DmSysUserConfDO queryByUidAndConfigNameForUpdate(@Param("uid") String uid, @Param("configName") String configName);
