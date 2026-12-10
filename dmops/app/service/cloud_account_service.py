@@ -8,7 +8,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 from app import config
 from app.adapter.aliyun import client as client_factory
-from app.adapter.aliyun import credentials, errors, rds
+from app.adapter.aliyun import credentials, errors, rds, redis
 from app.infra import (
     cloud_account_repository as account_repo,
     cloud_credential_repository as credential_repo,
@@ -116,6 +116,7 @@ def create_account(payload: dict) -> dict:
         'name': name[:128],
         'description': _clean_str(payload.get('description'))[:512],
         'default_region': _clean_str(payload.get('default_region')) or 'cn-hangzhou',
+        'sync_regions': _clean_sync_regions(payload.get('sync_regions')),
         'enabled': 1 if _to_bool(payload.get('enabled'), default=True) else 0,
     }
     account_id = account_repo.create_account(data)
@@ -134,6 +135,8 @@ def update_account(account_id: int, payload: dict) -> dict:
         fields['description'] = _clean_str(payload.get('description'))[:512]
     if 'default_region' in payload:
         fields['default_region'] = _clean_str(payload.get('default_region')) or 'cn-hangzhou'
+    if 'sync_regions' in payload:
+        fields['sync_regions'] = _clean_sync_regions(payload.get('sync_regions'))
     if 'enabled' in payload:
         fields['enabled'] = 1 if _to_bool(payload.get('enabled'), default=True) else 0
 
@@ -256,14 +259,35 @@ def _validate_session_expiration(value) -> int:
 
 def list_regions(account_id: int) -> dict:
     account = _require_account(account_id)
-    credential = _require_credential(account_id)
 
+    return {
+        'account_id': account_id,
+        'regions': sorted(resource_repo.list_regions(account_id)),
+        'error': '',
+    }
+
+
+def _list_sync_regions(account: dict, credential: dict, sync_regions: str) -> dict:
+    account_id = account['id']
     region = account.get('default_region') or 'cn-hangzhou'
     cloud_regions: list[str] = []
     cloud_error = ''
     try:
         rds_client = client_factory.get_rds_client(account_id, credential, region)
         cloud_regions = rds.describe_region_infos(rds_client)
+
+        try:
+            cloud_regions.extend(redis.describe_regions(
+                redis.RedisRpcClient(account_id, credential),
+            ))
+        except Exception as error:  # noqa: BLE001 - Redis 地域失败不阻断 RDS 地域查询
+            logger.warning(
+                '[dmops] describe redis regions failed account=%s: %s', account_id, error,
+            )
+        if sync_regions != 'all':
+            configured_regions = _parse_sync_regions(sync_regions)
+            configured_regions.add(account.get('default_region') or region)
+            cloud_regions = [item for item in cloud_regions if item in configured_regions]
     except ApiError:
         # 认证配置错误属于账号自身问题，直接让调用方看到明确提示。
         raise
@@ -272,15 +296,9 @@ def list_regions(account_id: int) -> dict:
         cloud_error = translated.message
         logger.warning('[dmops] describe regions failed account=%s: %s', account_id, translated.message)
 
-    regions = set(cloud_regions)
-    regions.update(resource_repo.list_regions(account_id))
-    if not regions:
-        # 云上接口失败且本地没有同步记录时，至少让调用方有一个默认地域可用。
-        regions.add(region)
-
     return {
         'account_id': account_id,
-        'regions': sorted(regions),
+        'regions': sorted(set(cloud_regions)),
         'error': cloud_error,
     }
 
@@ -294,7 +312,7 @@ def sync_instances(account_id: int) -> dict:
     if not credential.get('enabled'):
         raise ApiError(response.CODE_BAD_REQUEST, '账号认证已停用', 'credential is disabled', 400)
 
-    regions = list_regions(account_id)['regions']
+    regions = _list_sync_regions(account, credential, _sync_region_scope(account))['regions']
     if not regions:
         raise ApiError(response.CODE_BAD_REQUEST, '没有可同步的地域', 'no regions to sync', 400)
 
@@ -328,7 +346,7 @@ def sync_instances(account_id: int) -> dict:
                     account_id, region, attribute_failed, attribute_error,
                 )
 
-            existing_ids = resource_repo.list_cloud_ids(account_id, region)
+            existing_ids = resource_repo.list_cloud_ids(account_id, region, resource_repo.RDS_TYPE)
 
             created = 0
             updated = 0
@@ -347,10 +365,12 @@ def sync_instances(account_id: int) -> dict:
                 else:
                     created += 1
 
-            resource_repo.upsert_resources(account_id, region, mapped)
+            resource_repo.upsert_resources(account_id, region, mapped, resource_repo.RDS_TYPE)
 
             # 实例被截断时不能判断哪些实例已经不存在，跳过 Released 标记。
-            missing = 0 if truncated else resource_repo.mark_missing(account_id, region, seen)
+            missing = 0 if truncated else resource_repo.mark_missing(
+                account_id, region, seen, resource_repo.RDS_TYPE,
+            )
             return {
                 'region': region,
                 'total': len(seen),
@@ -385,6 +405,91 @@ def sync_instances(account_id: int) -> dict:
 
     with ThreadPoolExecutor(max_workers=max(1, config.Aliyun.sync_workers)) as pool:
         region_results = list(pool.map(sync_region, regions))
+
+    redis_client = redis.RedisRpcClient(account_id, credential)
+
+    def sync_redis_region(region: str) -> dict:
+        try:
+            instances, truncated = redis.describe_all_instances(
+                redis_client, region, config.Aliyun.max_instances_per_region,
+            )
+            try:
+                instance_ids = [item.get('InstanceId') or '' for item in instances]
+                tags = redis.describe_instance_tags(
+                    redis_client, region, [item for item in instance_ids if item],
+                )
+            except Exception as error:
+                tags = None
+                error_text = error.message if isinstance(error, ApiError) else str(error)
+                logger.warning(
+                    '[dmops] describe redis instance tags failed account=%s region=%s: %s',
+                    account_id, region, error_text,
+                )
+
+            existing_ids = resource_repo.list_cloud_ids(account_id, region, resource_repo.REDIS_TYPE)
+            memory_usages = redis.describe_memory_usages(
+                redis_client, region,
+                [item.get('InstanceId') or '' for item in instances if item.get('InstanceId')],
+            )
+            mapped: list[dict] = []
+            seen: set[str] = set()
+            created = 0
+            updated = 0
+            for instance in instances:
+                cloud_id = instance.get('InstanceId') or ''
+                if not cloud_id:
+                    continue
+                seen.add(cloud_id)
+                resource = _redis_resource_from_instance(region, instance, tags)
+                usage = memory_usages.get(cloud_id)
+                if usage:
+                    # disk_used_bytes 复用为 Redis 已用内存；storage_gb 复用为内存容量 GB。
+                    resource['disk_used_bytes'] = usage['used_bytes']
+                    resource['storage_gb'] = usage['quota_bytes'] / 1024 ** 3
+                mapped.append(resource)
+                if cloud_id in existing_ids:
+                    updated += 1
+                else:
+                    created += 1
+
+            resource_repo.upsert_resources(account_id, region, mapped, resource_repo.REDIS_TYPE)
+            missing = 0 if truncated else resource_repo.mark_missing(
+                account_id, region, seen, resource_repo.REDIS_TYPE,
+            )
+            return {
+                'resource_type': resource_repo.REDIS_TYPE,
+                'region': region,
+                'total': len(seen),
+                'created': created,
+                'updated': updated,
+                'missing': missing,
+                'truncated': truncated,
+                'error': '',
+            }
+        except Exception as error:  # noqa: BLE001 - SDK 异常类型不统一
+            if isinstance(error, ApiError):
+                error_text = error.message
+            else:
+                error_text = errors.translate_sdk_error(
+                    error, f'DescribeInstances({region})',
+                ).message
+            logger.warning(
+                '[dmops] sync redis region failed account=%s region=%s: %s', account_id, region, error_text,
+            )
+            return {
+                'resource_type': resource_repo.REDIS_TYPE,
+                'region': region,
+                'total': 0,
+                'created': 0,
+                'updated': 0,
+                'missing': 0,
+                'truncated': False,
+                'error': error_text,
+            }
+
+    with ThreadPoolExecutor(max_workers=max(1, config.Aliyun.sync_workers)) as pool:
+        redis_region_results = list(pool.map(sync_redis_region, regions))
+        region_results.extend(redis_region_results)
 
     failed = [item for item in region_results if item['error']]
     if not failed:
@@ -445,6 +550,53 @@ def _describe_attributes(client, instances) -> tuple[dict[str, object], int, str
     return attributes, failed, first_error
 
 
+def _redis_resource_from_instance(region: str, instance: dict,
+                                  tags: dict[str, dict[str, str]] | None) -> dict:
+    data = {
+        'region': region,
+        'cloud_id': instance.get('InstanceId') or '',
+        'instance_name': (instance.get('InstanceName') or '')[:config.Aliyun.instance_name_max_len],
+        'engine': instance.get('InstanceType') or 'Redis',
+        'engine_version': instance.get('EngineVersion') or '',
+        'instance_class': instance.get('InstanceClass') or '',
+        'instance_type': instance.get('EditionType') or '',
+        'status': instance.get('InstanceStatus') or '',
+        'pay_type': instance.get('ChargeType') or '',
+        'network_type': instance.get('NetworkType') or '',
+        'connection_string': instance.get('ConnectionDomain') or '',
+        'port': instance.get('Port'),
+        'vpc_id': instance.get('VpcId') or '',
+        'vswitch_id': instance.get('VSwitchId') or '',
+        'zone_id': instance.get('ZoneId') or '',
+        'memory_mb': instance.get('Capacity'),
+        'create_time': _parse_cloud_time(instance.get('CreateTime')),
+        'expire_time': _parse_cloud_time(instance.get('EndTime')),
+    }
+    if tags is not None:
+        instance_tags = tags.get(instance.get('InstanceId') or '') or {}
+        for key in _TAG_KEYS:
+            data[key] = _tag_value(instance_tags, key)
+    return data
+
+
+def _clean_sync_regions(value) -> str:
+    if _clean_str(value) == 'all':
+        return 'all'
+    regions = [region.strip() for region in _clean_str(value).split(',') if region.strip()]
+    if len(','.join(regions)) > 256:
+        raise ApiError(
+            code=response.CODE_BAD_REQUEST,
+            user_message='同步地域过长',
+            message='sync_regions must be at most 256 characters',
+            http_status=400,
+        )
+    return ','.join(regions)
+
+
+def _parse_sync_regions(value: str) -> set[str]:
+    return {region.strip() for region in (value or '').split(',') if region.strip()}
+
+
 def _resource_from_instance(region: str, instance,
                             tags: dict[str, dict[str, str]] | None,
                             attribute=None) -> dict:
@@ -492,6 +644,11 @@ def _resource_from_instance(region: str, instance,
     return data
 
 
+def _sync_region_scope(account: dict) -> str:
+    value = (account.get('sync_regions') or '').strip()
+    return value if value else (account.get('default_region') or 'cn-hangzhou')
+
+
 def _tag_value(tags: dict[str, str], key: str) -> str:
     value = _clean_str(tags.get(key))
     if value:
@@ -534,6 +691,7 @@ def _account_item(row: dict) -> dict:
         'name': row['name'],
         'description': row.get('description') or '',
         'default_region': row.get('default_region') or '',
+        'sync_regions': row.get('sync_regions') or '',
         'enabled': bool(row.get('enabled')),
         'credential_type': row.get('credential_type') or '',
         'credential_configured': bool(row.get('credential_type')),

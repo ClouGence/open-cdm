@@ -60,7 +60,7 @@ def test_default_rds_credentials_invalid_json_raises(sqlite_engine, encrypt_secr
         '''), {'value': 'not-a-json{{{'})
 
     with pytest.raises(ApiError) as exc:
-        ds_register_service.default_rds_credentials()
+        ds_register_service.default_credentials('MySQL')
     assert '不是合法 JSON' in exc.value.user_message
 
 
@@ -78,7 +78,7 @@ def test_default_rds_credentials_encrypted_roundtrip(sqlite_engine, encrypt_secr
                 ('t', 'rds', 'json', 'rds_default_u_p', :value, 1, 'tester', '')
         '''), {'value': encrypt_value(plain)})
 
-    user, passwd = ds_register_service.default_rds_credentials()
+    user, passwd = ds_register_service.default_credentials('MySQL')
     assert user == 'admin'
     assert passwd == 'secret'
 
@@ -96,4 +96,4 @@ def test_default_rds_credentials_empty_value_falls_back(sqlite_engine, encrypt_s
                 ('t', 'rds', 'json', 'rds_default_u_p', '', 0, 'tester', '')
         '''))
 
-    assert ds_register_service.default_rds_credentials() == ('', '')
+    assert ds_register_service.default_credentials('MySQL') == ('', '')

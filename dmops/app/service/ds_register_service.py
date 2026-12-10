@@ -18,8 +18,7 @@ from app.util.web import response
 
 logger = logging.getLogger(__name__)
 
-# 引擎 → CloudDM 数据源类型映射（端口/驱动为预填默认值，可被请求覆盖）。
-# 目前只登记 MySQL 与 PostgreSQL；其他引擎在入口用 register_ds_supported 预判。
+# 引擎 → CloudDM 数据源类型映射（端口/驱动为预填默认值，端口优先实例快照）。
 ENGINE_DS_TYPES = {
     'mysql': {
         'ds_type': 'MySQL',
@@ -33,10 +32,17 @@ ENGINE_DS_TYPES = {
         'driver_family': 'PostgreSQL JDBC',
         'driver_version': '42.7.10',
     },
+    'redis': {
+        'ds_type': 'Redis',
+        'port': '6379',
+        'driver_family': 'Jedis',
+        'driver_version': '7.4.1',
+    },
 }
 
-# 配置管理里 RDS 默认账号密码的键（JSON {user, passwd}）。
+# 配置管理里默认账号密码的键（JSON {user, passwd}）。
 DEFAULT_RDS_CREDENTIAL_KEY = 'rds_default_u_p'
+DEFAULT_REDIS_CREDENTIAL_KEY = 'redis_default_u_p'
 
 
 def register_ds_supported(engine: str) -> bool:
@@ -57,13 +63,15 @@ def resolve_ds_type(engine: str) -> dict:
     return ds_type
 
 
-def default_rds_credentials() -> tuple[str, str]:
-    """从配置管理读 RDS 默认账号密码。
+def default_credentials(engine: str) -> tuple[str, str]:
+    """从配置管理读取指定引擎的默认账号密码。
 
     配置缺失返回空串（用户手填，非错误）；已配置但值不是合法 JSON（如加密存了但
     解密失败拿到密文）时显式报错——静默空白会让用户误以为没配置过。
     """
-    row = config_repo.get_by_key(DEFAULT_RDS_CREDENTIAL_KEY)
+    ds_type = resolve_ds_type(engine)
+    credential_key = DEFAULT_REDIS_CREDENTIAL_KEY if ds_type['ds_type'] == 'Redis' else DEFAULT_RDS_CREDENTIAL_KEY
+    row = config_repo.get_by_key(credential_key)
     if row is None:
         return '', ''
     value = row.get('config_value') or ''
@@ -74,8 +82,8 @@ def default_rds_credentials() -> tuple[str, str]:
     except ValueError as error:
         raise ApiError(
             code=-500,
-            user_message=f'配置项 {DEFAULT_RDS_CREDENTIAL_KEY} 值不是合法 JSON（{{"user","passwd"}}），请在配置管理中修正',
-            message=f'{DEFAULT_RDS_CREDENTIAL_KEY} invalid json: {error}',
+            user_message=f'配置项 {credential_key} 值不是合法 JSON（{{"user","passwd"}}），请在配置管理中修正',
+            message=f'{credential_key} invalid json: {error}',
             http_status=500,
         ) from error
     return clean_str(parsed.get('user')), clean_str(parsed.get('passwd'))

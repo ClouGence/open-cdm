@@ -5043,5 +5043,10 @@
   "teng-xun-yun": "Tencent Cloud",
   "hua-wei-yun-deploy": "Huawei Cloud",
   "datasource-classify-document": "Document databases",
-  "datasource-classify-search": "Search engines"
+  "datasource-classify-search": "Search engines",
+  "rds": "RDS",
+  "redis": "Redis",
+  "tong-bu-di-qu": "Sync regions",
+  "tong-bu-di-qu-ge-shi": "cn-hangzhou,cn-shanghai; all means all regions",
+  "nei-cun-shui-wei": "Memory Usage"
 }

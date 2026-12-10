@@ -142,21 +142,21 @@ export const submitRegisterDs = (drillId, target, data) => dmops.post(`/v1/backu
 // ---- 注册数据源（实例列表直接注册，与演练注册同一套弹窗）----
 
 // 注册弹窗预填：实例连接地址/端口/默认描述。
-export const getInstanceRegisterDsPrefill = (accountId, region, instanceId) =>
+export const getInstanceRegisterDsPrefill = (accountId, region, instanceId, resourceType) =>
   dmops.get(`/v1/instances/${encodeURIComponent(instanceId)}/register-ds/prefill`, {
-    params: { account_id: accountId, region }
+    params: { account_id: accountId, region, resource_type: resourceType }
   });
 
 // 测试连接（connectDs 真实建连，不落库）。
-export const testInstanceRegisterDs = (accountId, region, instanceId, data) =>
+export const testInstanceRegisterDs = (accountId, region, instanceId, resourceType, data) =>
   dmops.post(`/v1/instances/${encodeURIComponent(instanceId)}/register-ds/test`, data, {
-    params: { account_id: accountId, region }
+    params: { account_id: accountId, region, resource_type: resourceType }
   });
 
 // 提交新增（addDs 或复用同 host 数据源，dsId 回写 ops_resource.cdm_ds_id）。
-export const submitInstanceRegisterDs = (accountId, region, instanceId, data) =>
+export const submitInstanceRegisterDs = (accountId, region, instanceId, resourceType, data) =>
   dmops.post(`/v1/instances/${encodeURIComponent(instanceId)}/register-ds/submit`, data, {
-    params: { account_id: accountId, region }
+    params: { account_id: accountId, region, resource_type: resourceType }
   });
 
 // ---- 数据校验（半自动）----

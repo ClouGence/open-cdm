@@ -41,10 +41,11 @@ def sqlite_engine(monkeypatch):
     from app.infra import db as db_module
     from app.infra import resource_repository as resource_repo_module
     from app.service import backup_drill_service as service_module
+    from app.infra import cloud_account_repository as cloud_account_repo_module
     from app.worker import backup_drill_worker as worker_module
 
     for module in (db_module, drill_repo_module, credential_repo_module, config_repo_module,
-                   resource_repo_module, service_module, worker_module):
+                   resource_repo_module, service_module, worker_module, cloud_account_repo_module):
         monkeypatch.setattr(module, 'get_engine', lambda: engine)
     return engine
 
@@ -153,7 +154,29 @@ CREATE TABLE ops_resource (
   connection_string TEXT,
   engine            TEXT,
   instance_name     TEXT,
+  instance_class    TEXT,
+  category          TEXT,
+  instance_type     TEXT,
+  status            TEXT,
+  pay_type          TEXT,
+  network_type      TEXT,
+  port              TEXT,
+  vpc_id            TEXT,
+  vswitch_id        TEXT,
+  zone_id           TEXT,
+  owner             TEXT,
   level             TEXT,
+  prodline          TEXT,
+  cpu               TEXT,
+  memory_mb        INTEGER,
+  storage_gb       INTEGER,
+  disk_used_bytes  INTEGER,
+  storage_type      TEXT,
+  create_time      TEXT,
+  expire_time      TEXT,
+  lock_mode         TEXT,
+  deletion_protection INTEGER,
+  master_instance_id TEXT,
   cdm_ds_id         INTEGER,
   cdm_ds_synced_at  TEXT,
   last_sync_at      TEXT,
@@ -165,6 +188,10 @@ CREATE TABLE ops_resource (
 CREATE TABLE ops_cloud_account (
   id               INTEGER PRIMARY KEY AUTOINCREMENT,
   cloud_account_id TEXT,
-  name             TEXT
+  name             TEXT,
+  default_region   TEXT,
+  sync_regions     TEXT,
+  last_sync_at     TEXT,
+  last_sync_status TEXT
 );
 '''

@@ -93,7 +93,7 @@ export default {
       default: false
     },
     // 演练模式 { drillId, target: 'source' | 'clone' }；
-    // 实例模式 { accountId, region, instanceId }（实例列表直接注册）。
+    // 实例模式 { accountId, region, instanceId, resourceType }（实例列表直接注册）。
     context: {
       type: Object,
       default: null
@@ -197,7 +197,7 @@ export default {
       this.prefillLoading = true;
       try {
         const data = this.instanceMode
-          ? await getInstanceRegisterDsPrefill(context.accountId, context.region, context.instanceId)
+          ? await getInstanceRegisterDsPrefill(context.accountId, context.region, context.instanceId, context.resourceType)
           : await getRegisterDsPrefill(context.drillId, this.target);
         this.prefilled = data;
         this.form.host = data.host || '';
@@ -237,7 +237,7 @@ export default {
       this.testing = true;
       try {
         if (this.instanceMode) {
-          await testInstanceRegisterDs(context.accountId, context.region, context.instanceId, this.buildPayload());
+          await testInstanceRegisterDs(context.accountId, context.region, context.instanceId, context.resourceType, this.buildPayload());
         } else {
           await testRegisterDs(context.drillId, this.target, this.buildPayload());
         }
@@ -258,7 +258,7 @@ export default {
       this.submitting = true;
       try {
         const data = this.instanceMode
-          ? await submitInstanceRegisterDs(context.accountId, context.region, context.instanceId, this.buildPayload())
+          ? await submitInstanceRegisterDs(context.accountId, context.region, context.instanceId, context.resourceType, this.buildPayload())
           : await submitRegisterDs(context.drillId, this.target, this.buildPayload());
         // 以服务端提交时的查重结果为准（data.reused），不依赖 prefill 时的预检状态。
         if (data.reused) {
