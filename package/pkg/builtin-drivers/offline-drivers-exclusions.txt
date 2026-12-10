@@ -1,0 +1,12 @@
+# Offline driver bundle exclusions, one "<driverFamily>/<version>" per line.
+#
+# Entries listed here are skipped by OfflineDriverBundler and reported as excluded in the
+# build summary instead of failing the build. Every entry must carry a comment explaining
+# why the version cannot be resolved, so the list stays auditable in review. When the
+# upstream problem is fixed (or the version is dropped from the plugin drivers.xml),
+# the entry must be removed again.
+#
+# jTDS 1.2.8 declares an optional transitive dependency on jcifs:jcifs:1.3.12 (only needed
+# for named pipe / NTLM connections). That artifact was never published to Maven Central
+# (only 1.3.17 exists there), so the version is unresolvable both online and offline.
+jTDS/1.2.8
