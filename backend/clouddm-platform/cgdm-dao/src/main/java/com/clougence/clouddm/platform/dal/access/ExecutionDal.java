@@ -31,6 +31,8 @@ public interface ExecutionDal {
 
     DmExecSqlAuditMapper sqlAuditMapper();
 
+    DmExecSqlAuditOutboxMapper sqlAuditOutboxMapper();
+
     DmExecSqlScriptMapper sqlScriptMapper();
 
     // ---------- dal service methods ----------

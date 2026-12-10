@@ -139,4 +139,6 @@ public interface DmAuthUserMapper extends BaseMapper<DmAuthUserDO> {
     String queryUsernameByUid(String uid);
 
     void updateMfaStatus(@Param("uid") String uid, @Param("useMfa") boolean useMfa);
+
+    void updateAuditExportValid(@Param("uid") String uid, @Param("auditExportValid") boolean auditExportValid);
 }
