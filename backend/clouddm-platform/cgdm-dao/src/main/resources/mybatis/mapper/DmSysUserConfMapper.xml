@@ -40,7 +40,7 @@
             uid = #{uid}
     </select>
 
-    <select id="listByUidAndConfigNames" resultMap="rdpUserKvBaseConfigDO">
+    <sql id="selectByUidAndConfigNames">
         SELECT
             <include refid="rdpUserKvBaseConfig"/>
         FROM
@@ -52,6 +52,24 @@
             <foreach collection="configNames" item="item" separator="," open="(" close=")">
                 #{item}
             </foreach>
+    </sql>
+
+    <select id="listByUidAndConfigNames" resultMap="rdpUserKvBaseConfigDO">
+        <include refid="selectByUidAndConfigNames"/>
+    </select>
+
+    <select id="listValidSqlAuditExportConfigs" resultMap="rdpUserKvBaseConfigDO">
+        <include refid="selectByUidAndConfigNames"/>
+        AND EXISTS (
+            SELECT
+                1
+            FROM
+                dm_auth_user
+            WHERE
+                uid = #{uid}
+                AND
+                audit_export_valid = 1
+        )
     </select>
 
     <update id="updateUserConfig">

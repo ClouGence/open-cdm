@@ -28,19 +28,21 @@ import lombok.extern.slf4j.Slf4j;
 public class ExecutionDalImpl implements ExecutionDal {
 
     @Resource
-    private DmExecAsyncTaskMapper asyncTaskMapper;
+    private DmExecAsyncTaskMapper      asyncTaskMapper;
     @Resource
-    private DmExecAutoJobMapper   autoJobMapper;
+    private DmExecAutoJobMapper        autoJobMapper;
     @Resource
-    private DmExecAutoTaskMapper  autoTaskMapper;
+    private DmExecAutoTaskMapper       autoTaskMapper;
     @Resource
-    private DmExecFileMapper      fileMapper;
+    private DmExecFileMapper           fileMapper;
     @Resource
-    private DmExecSessionMapper   sessionMapper;
+    private DmExecSessionMapper        sessionMapper;
     @Resource
-    private DmExecSqlAuditMapper  sqlAuditMapper;
+    private DmExecSqlAuditMapper       sqlAuditMapper;
     @Resource
-    private DmExecSqlScriptMapper sqlScriptMapper;
+    private DmExecSqlAuditOutboxMapper sqlAuditOutboxMapper;
+    @Resource
+    private DmExecSqlScriptMapper      sqlScriptMapper;
 
     @Override
     public DmExecAsyncTaskMapper asyncTaskMapper() {
@@ -70,6 +72,11 @@ public class ExecutionDalImpl implements ExecutionDal {
     @Override
     public DmExecSqlAuditMapper sqlAuditMapper() {
         return sqlAuditMapper;
+    }
+
+    @Override
+    public DmExecSqlAuditOutboxMapper sqlAuditOutboxMapper() {
+        return sqlAuditOutboxMapper;
     }
 
     @Override

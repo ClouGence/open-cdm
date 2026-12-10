@@ -1636,6 +1636,13 @@ export default {
       }
     },
     async confirmSqlExportOption() {
+      if (!(this.insertOption.columns || []).some((c) => c.export)) {
+        Modal.info({
+          title: this.$t('ti-shi'),
+          content: this.$t('qing-zhi-shao-xuan-ze-yi-ge-yao-dao-chu-de-zi-duan')
+        });
+        return;
+      }
       try {
         const res = await this.$services.dmQueryExportResult({
           data: {
@@ -1663,10 +1670,17 @@ export default {
       }
     },
     async confirmExportOption({ dstFormatName, exportRangeType, option } = {}) {
+      const baseOption = option || this.insertOption;
+      if (!(baseOption.columns || []).some((c) => c.export)) {
+        Modal.info({
+          title: this.$t('ti-shi'),
+          content: this.$t('qing-zhi-shao-xuan-ze-yi-ge-yao-dao-chu-de-zi-duan')
+        });
+        return;
+      }
       try {
         const rangeType = exportRangeType || this.exportRangeType;
         const formatName = dstFormatName || this.currentExportType;
-        const baseOption = option || this.insertOption;
         let offset = 0;
         let limit = -1;
 

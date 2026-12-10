@@ -5,27 +5,57 @@
       v-model="innerValue"
       :disabled="disabled"
       true-color="var(--primary-color)"
+      role="switch"
       :aria-label="$t(field.labelKey)"
+      :aria-checked="innerValue"
+      :aria-disabled="disabled"
     />
 
     <Select
       v-else-if="field.widget === 'select'"
       v-model="innerValue"
+      :element-id="field.key"
       :disabled="disabled"
+      :clearable="field.clearable"
       :placeholder="field.placeholderKey ? $t(field.placeholderKey) : ''"
       transfer
     >
       <Option v-for="option in field.options" :key="option.value" :value="option.value">
-        {{ $t(option.labelKey) }}
+        {{ option.labelKey ? $t(option.labelKey) : option.value }}
       </Option>
     </Select>
 
     <div v-else-if="field.widget === 'number'" class="preference-setting-field__number">
-      <InputNumber v-model="innerValue" :disabled="disabled" :min="field.min" :max="field.max" :step="1" :precision="0" style="width: 100%" />
+      <InputNumber
+        v-model="innerValue"
+        :element-id="field.key"
+        :disabled="disabled"
+        :min="field.min"
+        :max="field.max"
+        :step="1"
+        :precision="0"
+        style="width: 100%"
+      />
       <span v-if="field.unitKey" class="preference-setting-field__unit">{{ $t(field.unitKey) }}</span>
     </div>
 
-    <Input v-else v-model="innerValue" :disabled="disabled" :placeholder="field.placeholderKey ? $t(field.placeholderKey) : ''" />
+    <Input
+      v-else-if="field.widget === 'password'"
+      v-model="innerValue"
+      :element-id="field.key"
+      type="password"
+      autocomplete="new-password"
+      :disabled="disabled"
+      :placeholder="$t(secretConfigured ? 'yi-she-zhi-0' : 'wei-she-zhi')"
+    />
+
+    <Input
+      v-else
+      v-model="innerValue"
+      :element-id="field.key"
+      :disabled="disabled"
+      :placeholder="field.placeholderKey ? $t(field.placeholderKey) : ''"
+    />
 
     <div v-if="field.specialValueKey" class="preference-setting-field__special">
       {{ $t(field.specialValueKey, [field.specialValue]) }}
@@ -46,7 +76,8 @@ export default {
       default: null,
       required: false
     },
-    disabled: Boolean
+    disabled: Boolean,
+    secretConfigured: Boolean
   },
   emits: ['update:modelValue'],
   computed: {
