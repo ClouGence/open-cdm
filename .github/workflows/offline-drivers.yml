@@ -14,18 +14,29 @@ on:
         required: true
         type: string
         default: "8"
+  workflow_call:
+    inputs:
+      maven_repository:
+        description: "Maven repository used to resolve drivers"
+        required: false
+        type: string
+        default: "https://repo1.maven.org/maven2"
+      threads:
+        description: "Parallel resolution threads"
+        required: false
+        type: string
+        default: "8"
 
 permissions:
   contents: read
-
-concurrency:
-  group: offline-drivers
-  cancel-in-progress: false
 
 jobs:
   build:
     name: Build offline drivers package
     runs-on: ubuntu-24.04
+    concurrency:
+      group: offline-drivers
+      cancel-in-progress: false
     steps:
       - name: Checkout
         uses: actions/checkout@v7

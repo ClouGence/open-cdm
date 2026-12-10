@@ -7,7 +7,7 @@
 | `generateBuiltinDrivers`                           | `built-in-drivers.xml`             | 构建随发行包内置的少量驱动，嵌入 tgz 和 Docker 镜像     |
 | `generateOfflineDrivers` / `packageOfflineDrivers` | 所有已注册插件模块的 `drivers.xml` | 构建完整离线驱动包 `drivers.tar.gz`，供离线环境手工安装 |
 
-离线包只按需生成，不会嵌入发行包，也不会自动上传下载站点。
+离线包不会嵌入发行包（tgz / Docker 镜像），也不会自动上传 OSS 或下载站点；除手动按需构建外，CD 发版工作流也会自动构建并将其作为 `drivers.tar.gz` 上传到 GitHub Release。
 
 ## 构建离线包
 
@@ -141,7 +141,10 @@ Maven Central 不存在这个无 classifier 构件；当前项目使用可解析
 .github/workflows/offline-drivers.yml
 ```
 
-只支持手动触发：`Actions → Offline drivers → Run workflow`。
+支持两种触发方式：
+
+- 手动触发：`Actions → Offline drivers → Run workflow`。
+- 发版自动触发：`.github/workflows/cd.yml` 在 `build-tgz` 完成后通过 `workflow_call` 调用本工作流，并将产出的 `drivers.tar.gz` 自动上传为 GitHub Release 资产。
 
 输入参数：
 
@@ -159,7 +162,7 @@ offline-drivers
 └── drivers-validation.txt
 ```
 
-Action 做基础结构校验，但不会上传 OSS 或下载桶。发布下载站点仍是单独的人工步骤。
+本工作流做基础结构校验并产出 workflow artifact；通过 CD 发版触发时，`drivers.tar.gz` 会自动上传到对应的 GitHub Release，但不会上传 OSS 或下载桶，发布下载站点仍是单独的人工步骤。
 
 ## 构建后检查
 

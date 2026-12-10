@@ -4,7 +4,8 @@
  *   (tgz packages and Docker images).
  * - generateOfflineDrivers / packageOfflineDrivers: the full offline bundle covering every
  *   plugin drivers.xml, packed as drivers.tar.gz for offline deployments (not embedded in
- *   any release artifact; produced on demand via package/build-offline-drivers.sh).
+ *   tgz packages or Docker images; published separately as a GitHub Release asset during CD
+ *   or produced on demand via package/build-offline-drivers.sh).
  */
 import java.security.MessageDigest
 
