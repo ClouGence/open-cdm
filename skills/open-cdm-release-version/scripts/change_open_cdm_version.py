@@ -11,8 +11,19 @@ from pathlib import Path
 
 VERSION_RE = re.compile(r"^v?(\d+\.\d+\.\d+(?:[-+][0-9A-Za-z][0-9A-Za-z._-]*)?)$")
 
+BOOT_VERSION_FILES = {
+    "backend/clouddm-boot/boot-alone/src/main/resources/conf/version",
+    "backend/clouddm-boot/boot-console/src/main/resources/conf/version",
+    "backend/clouddm-boot/boot-initialization/src/main/resources/conf/version",
+    "backend/clouddm-boot/boot-sidecar/src/main/resources/conf/version",
+}
+
 TARGET_FILES = [
     "backend/gradle.properties",
+    "backend/clouddm-boot/boot-alone/src/main/resources/conf/version",
+    "backend/clouddm-boot/boot-console/src/main/resources/conf/version",
+    "backend/clouddm-boot/boot-initialization/src/main/resources/conf/version",
+    "backend/clouddm-boot/boot-sidecar/src/main/resources/conf/version",
     "README.md",
     "docs/README.cn.md",
     "docs/README.en.md",
@@ -125,6 +136,12 @@ def update_text(
             return f"{match.group('prefix')}{version}{match.group('suffix')}"
 
         return MAIN_VERSION_PROPERTY_RE.sub(replace_main_version, text), change_count
+
+    if relative_path in BOOT_VERSION_FILES:
+        expected = f"{version}\n"
+        if text == expected:
+            return text, 0
+        return expected, 1
 
     def replace_version_row(match: re.Match[str]) -> str:
         nonlocal change_count

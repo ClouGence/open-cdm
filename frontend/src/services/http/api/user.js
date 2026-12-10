@@ -43,5 +43,6 @@ export const userApi = {
 
   rdpUserConfigGetUserSpecifiedConfs: '/api/entry/user/config/getUserSpecifiedConfs',
   rdpUserConfigGetCurrUserConfigs: '/api/entry/user/config/getCurrUserConfigs',
-  rdpUserConfigUpsertUserConfigs: '/api/entry/user/config/upsertUserConfigs'
+  rdpUserConfigUpsertUserConfigs: '/api/entry/user/config/upsertUserConfigs',
+  rdpUserConfigUpsertSqlAuditExportConfig: '/api/entry/user/config/upsertSqlAuditExportConfig'
 };

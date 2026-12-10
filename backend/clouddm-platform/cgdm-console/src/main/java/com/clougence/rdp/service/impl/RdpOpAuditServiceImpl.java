@@ -88,7 +88,8 @@ public class RdpOpAuditServiceImpl implements RdpOpAuditService {
                 ResourceType.DATA_EXPORT, //
                 ResourceType.ACCOUNT, //
                 ResourceType.ROLE, //
-                ResourceType.DS_ENV));
+                ResourceType.DS_ENV, //
+                ResourceType.CONSOLE));
 
         auditTypes.addAll(Arrays.asList(AuditType.ADD_DATA_SOURCE, //
                 AuditType.DELETE_DATA_SOURCE, //
@@ -124,7 +125,13 @@ public class RdpOpAuditServiceImpl implements RdpOpAuditService {
                 AuditType.UPDATE_ACCOUNT_OP_PWD, //
                 AuditType.UPDATE_SYSTEM_CONFIG, //
                 AuditType.AUTHORIZE_ACCESS_TO_ALIYUN, //
-                AuditType.REVOKE_ACCESS_TO_ALIYUN));
+                AuditType.REVOKE_ACCESS_TO_ALIYUN, //
+                AuditType.UPLOAD_CONSOLE_PLUGIN, //
+                AuditType.SET_CONSOLE_PLUGIN_ACTIVE_VERSION, //
+                AuditType.ENABLE_CONSOLE_PLUGIN, //
+                AuditType.DISABLE_CONSOLE_PLUGIN, //
+                AuditType.DELETE_CONSOLE_PLUGIN, //
+                AuditType.RESTART_CONSOLE_NODE));
 
         isExistsLogSet.add(AuditType.QUERY_DATA_SOURCE_CONFIG.name());
         isExistsLogSet.add(AuditType.UPDATE_DATA_SOURCE_CONFIG.name());
@@ -138,6 +145,10 @@ public class RdpOpAuditServiceImpl implements RdpOpAuditService {
         isExistsLogSet.add(AuditType.MODIFY_SUB_ACCOUNT_AUTH.name());
         isExistsLogSet.add(AuditType.UPDATE_DS_ENV.name());
         isExistsLogSet.add(AuditType.LOGIN_FAIL.name());
+        isExistsLogSet.add(AuditType.UPLOAD_CONSOLE_PLUGIN.name());
+        isExistsLogSet.add(AuditType.SET_CONSOLE_PLUGIN_ACTIVE_VERSION.name());
+        isExistsLogSet.add(AuditType.ENABLE_CONSOLE_PLUGIN.name());
+        isExistsLogSet.add(AuditType.DISABLE_CONSOLE_PLUGIN.name());
     }
 
     @Override
@@ -270,6 +281,7 @@ public class RdpOpAuditServiceImpl implements RdpOpAuditService {
                 DmSysEnvDO rdpDsEnvDO = systemDal.envMapper().selectById(Long.valueOf(resourceIdStr));
                 yield rdpDsEnvDO.getEnvName();
             }
+            case CONSOLE -> resourceIdStr;
             default -> throw new UnsupportedOperationException("Unsupported resource type: " + type);
         };
     }

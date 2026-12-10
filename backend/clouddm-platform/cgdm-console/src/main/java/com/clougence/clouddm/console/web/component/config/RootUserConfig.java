@@ -231,10 +231,26 @@ public class RootUserConfig {
      * SQL Console
      */
 
-    @UserConfigDef(name = "dmEnableMCP", defaultValue = "false", descKey = I18nUserConfigMsgKeys.AI_DM_ENABLE_MCP, valueRange = "true / false", configTagType = UserConfigTagType.COMMON, confBelong = ConfBelong.CloudDM)
-    private Boolean       dmEnableMCP;
     @UserConfigDef(name = "sqlAuditRetentionDays", defaultValue = "30", descKey = I18nUserConfigMsgKeys.SQL_AUDIT_RETENTION_DAYS, valueRange = "1 - 60", configTagType = UserConfigTagType.COMMON, confBelong = ConfBelong.CloudDM)
     private String        sqlAuditRetentionDays;
+    @UserConfigDef(name = "sqlAuditKafkaEnabled", defaultValue = "false", descKey = I18nUserConfigMsgKeys.SQL_AUDIT_KAFKA_ENABLED, kvConfWebOp = ConfigValType.BOOLEAN, confBelong = ConfBelong.CloudDM)
+    private Boolean       sqlAuditKafkaEnabled;
+    @UserConfigDef(name = "sqlAuditKafkaAddr", descKey = I18nUserConfigMsgKeys.SQL_AUDIT_KAFKA_ADDR, confBelong = ConfBelong.CloudDM)
+    private String        sqlAuditKafkaAddr;
+    @UserConfigDef(name = "sqlAuditKafkaTopic", descKey = I18nUserConfigMsgKeys.SQL_AUDIT_KAFKA_TOPIC, confBelong = ConfBelong.CloudDM)
+    private String        sqlAuditKafkaTopic;
+    @UserConfigDef(name = "sqlAuditKafkaSecurityProtocol", defaultValue = "PLAINTEXT", descKey = I18nUserConfigMsgKeys.SQL_AUDIT_KAFKA_SECURITY_PROTOCOL, valueRange = "PLAINTEXT / SSL / SASL_PLAINTEXT / SASL_SSL", confBelong = ConfBelong.CloudDM)
+    private String        sqlAuditKafkaSecurityProtocol;
+    @UserConfigDef(name = "sqlAuditKafkaSaslMechanism", descKey = I18nUserConfigMsgKeys.SQL_AUDIT_KAFKA_SASL_MECHANISM, valueRange = "PLAIN / SCRAM-SHA-256 / SCRAM-SHA-512", confBelong = ConfBelong.CloudDM)
+    private String        sqlAuditKafkaSaslMechanism;
+    @UserConfigDef(name = "sqlAuditKafkaUsername", descKey = I18nUserConfigMsgKeys.SQL_AUDIT_KAFKA_USERNAME, confBelong = ConfBelong.CloudDM)
+    private String        sqlAuditKafkaUsername;
+    @UserConfigDef(name = "sqlAuditKafkaPassword", descKey = I18nUserConfigMsgKeys.SQL_AUDIT_KAFKA_PASSWORD, isSecret = true, confBelong = ConfBelong.CloudDM)
+    private String        sqlAuditKafkaPassword;
+    @UserConfigDef(name = "sqlAuditKafkaTrustStoreMode", defaultValue = "JVM_DEFAULT", descKey = I18nUserConfigMsgKeys.SQL_AUDIT_KAFKA_TRUST_STORE_MODE, valueRange = "JVM_DEFAULT / PKCS12", readOnly = true, confBelong = ConfBelong.CloudDM)
+    private String        sqlAuditKafkaTrustStoreMode;
+    @UserConfigDef(name = "sqlAuditKafkaTrustCertificatesPem", descKey = I18nUserConfigMsgKeys.SQL_AUDIT_KAFKA_TRUST_CERTIFICATES, readOnly = true, isSecret = true, confBelong = ConfBelong.CloudDM)
+    private String        sqlAuditKafkaTrustCertificatesPem;
     @UserConfigDef(name = "approvalSqlFileMaxMegaByte", defaultValue = "20", descKey = I18nUserConfigMsgKeys.APPROVAL_SQL_FILE_MAX_MB, valueRange = "1 ~ 20 MB", configTagType = UserConfigTagType.COMMON, confBelong = ConfBelong.CloudDM)
     private Integer       approvalSqlFileMaxMegaByte;
     @UserConfigDef(name = "approvalDmlExplainMaxStatements", defaultValue = "100", descKey = I18nUserConfigMsgKeys.APPROVAL_DML_EXPLAIN_MAX_STATEMENTS, valueRange = "1 ~ 10000", configTagType = UserConfigTagType.COMMON, confBelong = ConfBelong.CloudDM)

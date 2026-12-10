@@ -1,0 +1,67 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.clougence.clouddm.platform.dal.mapper.system.DmSysConsolePluginStateMapper">
+    <resultMap id="consolePluginStateDO" type="com.clougence.clouddm.platform.dal.model.system.DmSysConsolePluginStateDO">
+        <id column="id" property="id"/>
+        <result column="gmt_create" property="gmtCreate"/>
+        <result column="gmt_modified" property="gmtModified"/>
+        <result column="console_instance_id" property="consoleInstanceId"/>
+        <result column="plugin_key" property="pluginKey"/>
+        <result column="plugin_name" property="pluginName"/>
+        <result column="version_id" property="versionId"/>
+        <result column="plugin_version" property="pluginVersion"/>
+        <result column="loaded" property="loaded"/>
+    </resultMap>
+
+    <select id="listAll" resultMap="consolePluginStateDO">
+        SELECT
+            `id`,
+            `gmt_create`,
+            `gmt_modified`,
+            `console_instance_id`,
+            `plugin_key`,
+            `plugin_name`,
+            `version_id`,
+            `plugin_version`,
+            `loaded`
+        FROM
+            `dm_sys_console_plugin_state`
+        ORDER BY
+            `id` ASC
+    </select>
+
+    <delete id="deleteByConsoleInstanceId">
+        DELETE FROM
+            `dm_sys_console_plugin_state`
+        WHERE
+            `console_instance_id` = #{consoleInstanceId}
+    </delete>
+
+    <insert id="batchInsert">
+        INSERT INTO
+            `dm_sys_console_plugin_state` (
+                `console_instance_id`,
+                `plugin_key`,
+                `plugin_name`,
+                `version_id`,
+                `plugin_version`,
+                `loaded`,
+                `gmt_create`,
+                `gmt_modified`
+            )
+        VALUES
+            <foreach collection="states" item="item" separator=",">
+                (
+                    #{item.consoleInstanceId},
+                    #{item.pluginKey},
+                    #{item.pluginName},
+                    #{item.versionId},
+                    #{item.pluginVersion},
+                    #{item.loaded},
+                    CURRENT_TIMESTAMP(3),
+                    CURRENT_TIMESTAMP(3)
+                )
+            </foreach>
+    </insert>
+</mapper>
