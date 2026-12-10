@@ -120,6 +120,7 @@ package:
   image:
     name: "$REGISTRY/$NAMESPACE/cgdm-build-env:ci"
     entrypoint: [""]
+  tags: [hk-highmem]
   timeout: 3h
   # ~/.gradle of the job container would not survive between runs; keep the
   # Gradle home inside the project dir so the runner can cache the Maven
