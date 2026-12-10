@@ -24,6 +24,7 @@ import com.clougence.clouddm.console.web.component.plugin.ConsolePluginSyncServi
 import com.clougence.clouddm.console.web.service.sdk.ConsoleCacheServiceImpl;
 import com.clougence.clouddm.platform.plugin.PluginLoadHelper;
 import com.clougence.clouddm.platform.plugin.PluginManager;
+import com.clougence.clouddm.sdk.audit.SqlAuditExportService;
 import com.clougence.clouddm.sdk.openapi.account.OpenApiAccountService;
 import com.clougence.clouddm.sdk.openapi.data.OpenApiDataService;
 import com.clougence.clouddm.sdk.openapi.datasource.OpenApiDataSourceService;
@@ -66,6 +67,8 @@ public class DmAlonePluginLoader {
     @Resource
     private OpenApiDataService         openApiDataService;
     @Resource
+    private SqlAuditExportService      sqlAuditExportService;
+    @Resource
     private SidecarSessionServicesImpl sessionServices;
     @Resource
     private ConsolePluginSyncService   consolePluginSyncService;
@@ -81,6 +84,7 @@ public class DmAlonePluginLoader {
         PluginManager.putService(OpenApiDataSourceService.class, this.openApiDataSourceService);
         PluginManager.putService(OpenApiAccountService.class, this.openApiAccountService);
         PluginManager.putService(OpenApiDataService.class, this.openApiDataService);
+        PluginManager.putService(SqlAuditExportService.class, this.sqlAuditExportService);
         PluginManager.putService(ApprovalRefreshService.class, this.refreshService);
         PluginManager.putService(ConsoleConfigService.class, this.consoleConfigService);
 

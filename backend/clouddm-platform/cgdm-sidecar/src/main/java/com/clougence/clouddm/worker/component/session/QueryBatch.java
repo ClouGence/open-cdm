@@ -31,7 +31,7 @@ public class QueryBatch {
 
     private String              batchId;
     private Queue<QueryRequest> requests;
-    private boolean             canceled;
+    private volatile boolean    canceled;
     private long                beginTime;
     private QueryFailure        failure;
 

@@ -860,6 +860,7 @@ public class ConfigRServiceDispatchTest {
 
     @Test
     public void providerNotificationsRunOnlyAfterConfigurationCommit() {
+        String configName = RootUserConfig.Fields.oidcLoginClientId;
         for (String failure : List.of("none", "validation", "write", "commit")) {
             PlatformTransactionManager transactions = mock(PlatformTransactionManager.class);
             SimpleTransactionStatus transaction = new SimpleTransactionStatus();
@@ -867,41 +868,43 @@ public class ConfigRServiceDispatchTest {
             SystemDal systemDal = mock(SystemDal.class);
             DmSysUserConfMapper configs = mock(DmSysUserConfMapper.class);
             when(systemDal.userConfMapper()).thenReturn(configs);
+            AuthDal authDal = mock(AuthDal.class);
+            DmAuthUserMapper users = mock(DmAuthUserMapper.class);
+            when(authDal.userMapper()).thenReturn(users);
+            when(users.lockByUid("owner")).thenReturn(new DmAuthUserDO());
             DmSysUserConfDO oldConfig = new DmSysUserConfDO();
             oldConfig.setConfigValue("before");
-            when(configs.queryByUidAndConfigName("owner", "setting")).thenReturn(oldConfig);
-            UserConfigKvDef definition = new UserConfigKvDef();
-            definition.setConfigName("setting");
-            definition.setUserConfigTagType(UserConfigTagType.OIDC);
+            when(configs.queryByUidAndConfigName("owner", configName)).thenReturn(oldConfig);
             RdpNotifyService validator = mock(RdpNotifyService.class);
             ProviderConfigRefresh refresh = mock(ProviderConfigRefresh.class);
-            UserConfigServiceImpl service = spy(new UserConfigServiceImpl());
+            UserConfigServiceImpl service = new UserConfigServiceImpl();
             ReflectionTestUtils.setField(service, "txManager", transactions);
             ReflectionTestUtils.setField(service, "systemDal", systemDal);
+            ReflectionTestUtils.setField(service, "authDal", authDal);
             ReflectionTestUtils.setField(service, "providerConfig", refresh);
             ReflectionTestUtils.setField(service, "notifyServices", List.of(validator));
-            doReturn(List.of(definition)).when(service).fetchUserDefinedDefaultConfig("owner");
             IllegalStateException expected = new IllegalStateException(failure);
             if ("validation".equals(failure)) {
                 doThrow(expected).when(validator).notifyUserConfig(eq("owner"), anyList());
             } else if ("write".equals(failure)) {
-                doThrow(expected).when(configs).updateUserConfig("owner", "setting", "after");
+                doThrow(expected).when(configs).updateUserConfig("owner", configName, "after");
             } else if ("commit".equals(failure)) {
                 doThrow(expected).when(transactions).commit(transaction);
             }
 
             UpsertUserConfigFO update = new UpsertUserConfigFO();
-            update.setUpdateConfigs(Map.of("setting", "after"));
+            update.setUpdateConfigs(Map.of(configName, "after"));
             try {
                 List<UpsertUserConfigLO> result = service.upsertConfigValue("owner", update);
                 assertEquals("none", failure);
                 assertEquals(1, result.size());
-                InOrder order = inOrder(configs, validator, transactions, refresh);
-                order.verify(configs).updateUserConfig("owner", "setting", "after");
+                InOrder order = inOrder(users, configs, validator, transactions, refresh);
+                order.verify(users).lockByUid("owner");
+                order.verify(configs).updateUserConfig("owner", configName, "after");
                 order.verify(validator).notifyUserConfig(eq("owner"), anyList());
                 order.verify(transactions).commit(transaction);
                 order.verify(refresh)
-                    .notifyUserConfig(eq("owner"), argThat(changes -> changes.size() == 1 && "setting".equals(changes.get(0).getConfig())
+                    .notifyUserConfig(eq("owner"), argThat(changes -> changes.size() == 1 && configName.equals(changes.get(0).getConfig())
                                                                       && changes.get(0).getTagType() == UserConfigTagType.OIDC));
             } catch (IllegalStateException error) {
                 assertSame(expected, error);

@@ -185,7 +185,7 @@ public class DmConvertUtils {
     public static SqlAuditVO convertToSqlAuditVO(DmExecSqlAuditDO auditDO) {
         SqlAuditVO vo = new SqlAuditVO();
         vo.setId(auditDO.getId());
-        if (auditDO.getEndTime() != null) {
+        if (auditDO.getOperateTime() != null && auditDO.getEndTime() != null) {
             long cost = auditDO.getEndTime().getTime() - auditDO.getOperateTime().getTime();
             vo.setCost(cost == 0 ? 1 : cost);
         }
@@ -211,6 +211,7 @@ public class DmConvertUtils {
         }
         vo.setRequests(new ArrayList<>(requests.values()));
         vo.setAffectLine(auditDO.getAffectLine());
+        vo.setQueryCount(auditDO.getQueryCount());
         vo.setStatus(auditDO.getStatus());
         vo.setDsId(auditDO.getDsId());
         vo.setDsDesc(auditDO.getDsDesc());

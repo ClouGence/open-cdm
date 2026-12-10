@@ -23,6 +23,12 @@ public interface UploadService4Certificate {
 
     ConsoleUploadVO uploadCertificate(String uid, MultipartFile file);
 
+    /**
+     * Returns the trusted X.509 certificates in a PKCS#12 truststore as PEM.
+     * The caller owns and clears the password array after use.
+     */
+    String parsePkcs12TrustStore(MultipartFile file, char[] trustStorePassword);
+
     String readCertificateData(String uid, String value);
 
     void deleteCertificateData(String uid, String value);
