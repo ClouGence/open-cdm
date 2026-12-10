@@ -253,7 +253,7 @@ def register_ds_prefill(drill_id: int, target: str) -> dict:
 
     ds_type = ds_register.resolve_ds_type(engine)
 
-    default_user, default_passwd = ds_register.default_rds_credentials()
+    default_user, default_passwd = ds_register.default_credentials(engine)
     clusters = cdm_meta_repo.list_clusters()
     envs = cdm_meta_repo.list_envs()
     # 集群默认选清单第一项（现网通常只有一个默认集群）；清单为空才回落 dmops 配置。

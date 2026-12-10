@@ -31,6 +31,11 @@
             <span v-if="record.credential_configured">{{ typeLabel(record.credential_type) }}</span>
             <span v-else class="dmops-muted">{{ $t('wei-pei-zhi') }}</span>
           </template>
+          <template v-else-if="column.key === 'sync_regions'">
+            <span v-if="record.sync_regions === 'all'">{{ $t('quan-bu-di-qu') }}</span>
+            <span v-else-if="record.sync_regions">{{ record.sync_regions }}</span>
+            <span v-else class="dmops-muted">-</span>
+          </template>
           <template v-else-if="column.key === 'last_sync'">
             <div v-if="record.last_sync_at" class="dmops-sync">
               <span>{{ record.last_sync_at }}</span>
@@ -117,6 +122,7 @@ export default {
         { title: this.$t('ming-cheng'), dataIndex: 'name', key: 'name', width: 180 },
         { title: this.$t('miao-shu'), dataIndex: 'description', key: 'description', ellipsis: true },
         { title: this.$t('mo-ren-di-qu'), dataIndex: 'default_region', key: 'default_region', width: 130 },
+        { title: this.$t('tong-bu-di-qu'), key: 'sync_regions', width: 170, ellipsis: true },
         { title: this.$t('ren-zheng-fang-shi'), key: 'credential', width: 150 },
         { title: this.$t('zhuang-tai'), key: 'enabled', width: 100 },
         { title: this.$t('zui-jin-tong-bu'), key: 'last_sync', width: 220 },

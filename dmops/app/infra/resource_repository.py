@@ -1,10 +1,13 @@
-"""云资源表（当前为 RDS 实例）访问。"""
+"""云资源表访问。"""
 
 import datetime
 
 from sqlalchemy import bindparam, text
 
 from app.infra.db import get_engine
+
+RDS_TYPE = 'RDS_INSTANCE'
+REDIS_TYPE = 'REDIS_INSTANCE'
 
 # 同步时需要写入的资源字段。
 _RESOURCE_FIELDS = (
@@ -39,10 +42,11 @@ _RESOURCE_FIELDS = (
 
 
 def list_resources(account_id: int, region: str = '', keyword: str = '', status: str = '',
-                   page: int = 1, page_size: int = 20) -> tuple[list[dict], int]:
+                   page: int = 1, page_size: int = 20,
+                   resource_type: str = RDS_TYPE) -> tuple[list[dict], int]:
     conditions = ['r.resource_type = :resource_type', 'r.account_id = :account_id']
     params: dict = {
-        'resource_type': 'RDS_INSTANCE',
+        'resource_type': resource_type,
         'account_id': account_id,
         'offset': (page - 1) * page_size,
         'limit': page_size,
@@ -75,19 +79,25 @@ def list_resources(account_id: int, region: str = '', keyword: str = '', status:
     return [dict(row) for row in rows], int(total)
 
 
-def get_resource(account_id: int, region: str, cloud_id: str) -> dict | None:
+def get_resource(account_id: int, region: str, cloud_id: str,
+                 resource_type: str = RDS_TYPE) -> dict | None:
     with get_engine().connect() as conn:
         row = conn.execute(
             text('''
                 SELECT r.*, a.cloud_account_id, a.name AS account_name
                 FROM ops_resource r
                 JOIN ops_cloud_account a ON a.id = r.account_id
-                WHERE r.resource_type = 'RDS_INSTANCE'
+                WHERE r.resource_type = :resource_type
                   AND r.account_id = :account_id
                   AND r.region = :region
                   AND r.cloud_id = :cloud_id
             '''),
-            {'account_id': account_id, 'region': region, 'cloud_id': cloud_id},
+            {
+                'account_id': account_id,
+                'region': region,
+                'cloud_id': cloud_id,
+                'resource_type': resource_type,
+            },
         ).mappings().first()
     return dict(row) if row else None
 
@@ -98,44 +108,46 @@ def list_regions(account_id: int) -> list[str]:
             text('''
                 SELECT DISTINCT region
                 FROM ops_resource
-                WHERE resource_type = 'RDS_INSTANCE' AND account_id = :account_id
+                WHERE account_id = :account_id
             '''),
             {'account_id': account_id},
         ).all()
     return [row[0] for row in rows if row[0]]
 
 
-def list_cloud_ids(account_id: int, region: str) -> set[str]:
+def list_cloud_ids(account_id: int, region: str, resource_type: str) -> set[str]:
     with get_engine().connect() as conn:
         rows = conn.execute(
             text('''
                 SELECT cloud_id
                 FROM ops_resource
-                WHERE resource_type = 'RDS_INSTANCE'
+                WHERE resource_type = :resource_type
                   AND account_id = :account_id
                   AND region = :region
             '''),
-            {'account_id': account_id, 'region': region},
+            {'account_id': account_id, 'region': region, 'resource_type': resource_type},
         ).all()
     return {row[0] for row in rows}
 
 
-def upsert_resource(account_id: int, region: str, data: dict) -> None:
+def upsert_resource(account_id: int, region: str, data: dict,
+                    resource_type: str = RDS_TYPE) -> None:
     """按 (resource_type, account_id, region, cloud_id) upsert 单条资源。"""
     with get_engine().begin() as conn:
-        _upsert_one(conn, account_id, region, data)
+        _upsert_one(conn, account_id, region, data, resource_type)
 
 
-def upsert_resources(account_id: int, region: str, items: list[dict]) -> None:
+def upsert_resources(account_id: int, region: str, items: list[dict],
+                     resource_type: str = RDS_TYPE) -> None:
     """批量 upsert 一个地域的实例，共用一个事务，避免逐条建连接。"""
     if not items:
         return
     with get_engine().begin() as conn:
         for data in items:
-            _upsert_one(conn, account_id, region, data)
+            _upsert_one(conn, account_id, region, data, resource_type)
 
 
-def _upsert_one(conn, account_id: int, region: str, data: dict) -> None:
+def _upsert_one(conn, account_id: int, region: str, data: dict, resource_type: str) -> None:
     """只更新 data 中出现的字段，避免列表同步把详情接口回填的 storage_gb 等字段清空。"""
     fields = [field for field in _RESOURCE_FIELDS if field in data]
     if not fields:
@@ -155,7 +167,7 @@ def _upsert_one(conn, account_id: int, region: str, data: dict) -> None:
     ''')
 
     params = {
-        'resource_type': 'RDS_INSTANCE',
+        'resource_type': resource_type,
         'account_id': account_id,
         'region': region,
     }
@@ -166,17 +178,17 @@ def _upsert_one(conn, account_id: int, region: str, data: dict) -> None:
     conn.execute(sql, params)
 
 
-def mark_missing(account_id: int, region: str, seen_cloud_ids: set[str]) -> int:
+def mark_missing(account_id: int, region: str, seen_cloud_ids: set[str], resource_type: str) -> int:
     """把本次同步未返回的实例标记为 Released，保留历史记录。"""
     base_sql = '''
         UPDATE ops_resource
         SET status = 'Released', last_sync_at = NOW()
-        WHERE resource_type = 'RDS_INSTANCE'
-          AND account_id = :account_id
+        WHERE account_id = :account_id
           AND region = :region
           AND status <> 'Released'
+          AND resource_type = :resource_type
     '''
-    params: dict = {'account_id': account_id, 'region': region}
+    params: dict = {'account_id': account_id, 'region': region, 'resource_type': resource_type}
 
     if seen_cloud_ids:
         sql = text(base_sql + ' AND cloud_id NOT IN :seen').bindparams(
@@ -201,7 +213,12 @@ def update_snapshot(account_id: int, region: str, cloud_id: str, data: dict) -> 
         'master_instance_id',
     )
     sets: list[str] = []
-    params: dict = {'account_id': account_id, 'region': region, 'cloud_id': cloud_id}
+    params: dict = {
+        'account_id': account_id,
+        'region': region,
+        'cloud_id': cloud_id,
+        'resource_type': RDS_TYPE,
+    }
     for field in allowed:
         if field in data:
             sets.append(f'{field} = :{field}')
@@ -213,7 +230,7 @@ def update_snapshot(account_id: int, region: str, cloud_id: str, data: dict) -> 
     sql = text(f'''
         UPDATE ops_resource
         SET {', '.join(sets)}
-        WHERE resource_type = 'RDS_INSTANCE'
+        WHERE resource_type = :resource_type
           AND account_id = :account_id
           AND region = :region
           AND cloud_id = :cloud_id
@@ -222,8 +239,8 @@ def update_snapshot(account_id: int, region: str, cloud_id: str, data: dict) -> 
         conn.execute(sql, params)
 
 
-def mark_cdm_ds_registered(account_id: int, region: str, cloud_id: str, cdm_ds_id: int) -> None:
-    """注册为 CloudDM 数据源成功后回写 ops_resource.cdm_ds_id（含 cdm_ds_synced_at）。"""
+def mark_cdm_ds_registered(account_id: int, region: str, cloud_id: str, cdm_ds_id: int,
+                           resource_type: str = RDS_TYPE) -> None:
     # 时间按 Python 侧字面量传参（MySQL/sqlite 方言中立），与 backup_drill_repository._now 同口径。
     synced_at = datetime.datetime.now(datetime.timezone.utc).replace(tzinfo=None) + datetime.timedelta(hours=8)
     with get_engine().begin() as conn:
@@ -231,7 +248,7 @@ def mark_cdm_ds_registered(account_id: int, region: str, cloud_id: str, cdm_ds_i
             text('''
                 UPDATE ops_resource
                 SET cdm_ds_id = :cdm_ds_id, cdm_ds_synced_at = :synced_at
-                WHERE resource_type = 'RDS_INSTANCE'
+                WHERE resource_type = :resource_type
                   AND account_id = :account_id
                   AND region = :region
                   AND cloud_id = :cloud_id
@@ -242,5 +259,6 @@ def mark_cdm_ds_registered(account_id: int, region: str, cloud_id: str, cdm_ds_i
                 'account_id': account_id,
                 'region': region,
                 'cloud_id': cloud_id,
+                'resource_type': resource_type,
             },
         )

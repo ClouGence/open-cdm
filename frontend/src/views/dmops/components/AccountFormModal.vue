@@ -23,6 +23,9 @@
       <a-form-item :label="$t('mo-ren-di-qu')">
         <a-input v-model:value="form.default_region" :maxlength="32" placeholder="cn-hangzhou" />
       </a-form-item>
+      <a-form-item :label="$t('tong-bu-di-qu')">
+        <a-input v-model:value="form.sync_regions" :maxlength="256" :placeholder="$t('tong-bu-di-qu-ge-shi')" />
+      </a-form-item>
       <a-form-item :label="$t('qi-yong')">
         <a-switch v-model:checked="form.enabled" />
       </a-form-item>
@@ -41,6 +44,7 @@ const EMPTY_FORM = () => ({
   name: '',
   description: '',
   default_region: 'cn-hangzhou',
+  sync_regions: '',
   enabled: true
 });
 
@@ -88,6 +92,7 @@ export default {
           name: this.account.name || '',
           description: this.account.description || '',
           default_region: this.account.default_region || 'cn-hangzhou',
+          sync_regions: this.account.sync_regions || '',
           enabled: !!this.account.enabled
         };
         return;
@@ -119,6 +124,7 @@ export default {
         name: this.form.name.trim(),
         description: (this.form.description || '').trim(),
         default_region: (this.form.default_region || '').trim() || 'cn-hangzhou',
+        sync_regions: (this.form.sync_regions || '').trim(),
         enabled: this.form.enabled
       };
 

@@ -5022,5 +5022,10 @@
   "teng-xun-yun": "腾讯云",
   "hua-wei-yun-deploy": "华为云",
   "datasource-classify-document": "文档数据库",
-  "datasource-classify-search": "搜索引擎"
+  "datasource-classify-search": "搜索引擎",
+  "rds": "RDS",
+  "redis": "Redis",
+  "tong-bu-di-qu": "同步地域",
+  "tong-bu-di-qu-ge-shi": "cn-hangzhou,cn-shanghai；all 表示全部地域",
+  "nei-cun-shui-wei": "内存水位"
 }

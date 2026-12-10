@@ -1,7 +1,12 @@
 <template>
-  <!-- 实例列表：展示账号同步落库的云上 RDS 实例，可按账号 / 地域 / 关键字筛选 -->
+  <!-- 实例列表：展示账号同步落库的云上实例，可按资源类型 / 账号 / 地域 / 关键字筛选 -->
   <div class="content-wrapper dmops-page">
     <div class="dmops-toolbar">
+      <a-select v-model:value="filters.resourceType" class="dmops-toolbar__resource" @change="handleResourceTypeChange">
+        <a-select-option value="RDS_INSTANCE">{{ $t('rds') }}</a-select-option>
+        <a-select-option value="REDIS_INSTANCE">{{ $t('redis') }}</a-select-option>
+      </a-select>
+
       <a-select
         v-model:value="filters.accountId"
         class="dmops-toolbar__account"
@@ -56,9 +61,15 @@
           <template v-if="column.key === 'instance'">
             <div class="dmops-stack">
               <div class="dmops-stack__main dmops-name-line">
-                <router-link v-if="record.instance_name" :to="instanceDetailRoute(record)" class="dmops-link" :title="record.instance_name">
+                <router-link
+                  v-if="record.instance_name && filters.resourceType === 'RDS_INSTANCE'"
+                  :to="instanceDetailRoute(record)"
+                  class="dmops-link"
+                  :title="record.instance_name"
+                >
                   {{ record.instance_name }}
                 </router-link>
+                <span v-else-if="record.instance_name" :title="record.instance_name">{{ record.instance_name }}</span>
                 <span v-else class="dmops-muted">-</span>
                 <a-tooltip v-if="record.instance_name" :title="$t('fu-zhi-shi-li-ming-cheng')">
                   <button type="button" class="dmops-copy" @click.stop="copyInstanceName(record.instance_name)">
@@ -199,6 +210,7 @@ export default {
       registerOpen: false,
       registerContext: null,
       filters: {
+        resourceType: 'RDS_INSTANCE',
         accountId: undefined,
         region: '',
         keyword: ''
@@ -216,7 +228,11 @@ export default {
         { title: this.$t('shu-ju-ku-lei-xing'), key: 'engine', width: this.columnWidths.engine },
         { title: this.$t('shi-li-lei-xing'), key: 'instance_type', width: this.columnWidths.instance_type },
         { title: this.$t('shi-li-gui-ge'), key: 'instance_class', width: this.columnWidths.instance_class },
-        { title: this.$t('ci-pan-shui-wei'), key: 'disk', width: this.columnWidths.disk },
+        {
+          title: this.$t(this.filters.resourceType === 'REDIS_INSTANCE' ? 'nei-cun-shui-wei' : 'ci-pan-shui-wei'),
+          key: 'disk',
+          width: this.columnWidths.disk
+        },
         { title: this.$t('zhuang-tai'), key: 'status', width: this.columnWidths.status },
         { title: this.$t('lian-jie-di-zhi'), key: 'endpoint', width: this.columnWidths.endpoint },
         { title: this.$t('chuang-jian-shi-jian'), dataIndex: 'create_time', key: 'create_time', width: this.columnWidths.create_time },
@@ -291,6 +307,9 @@ export default {
       return formatBytes(Number(memoryMb) * 1024 * 1024);
     },
     specText(record) {
+      if (this.filters.resourceType === 'REDIS_INSTANCE') {
+        return record.memory_mb ? this.memoryText(record.memory_mb) : '-';
+      }
       const parts = [];
       if (record.cpu) {
         parts.push(`${record.cpu} ${this.$t('he')}`);
@@ -366,6 +385,10 @@ export default {
       this.loadRegions(accountId);
       this.load();
     },
+    handleResourceTypeChange() {
+      this.page = 1;
+      this.load();
+    },
     async load() {
       if (!this.filters.accountId) {
         return;
@@ -374,6 +397,7 @@ export default {
       try {
         const params = {
           account_id: this.filters.accountId,
+          resource_type: this.filters.resourceType,
           page: this.page,
           page_size: this.pageSize
         };
@@ -414,7 +438,8 @@ export default {
       this.registerContext = {
         accountId: record.account_id,
         region: record.region,
-        instanceId: record.instance_id
+        instanceId: record.instance_id,
+        resourceType: this.filters.resourceType
       };
       this.registerOpen = true;
     },
@@ -445,6 +470,10 @@ export default {
 
   &__account {
     width: 280px;
+  }
+
+  &__resource {
+    width: 108px;
   }
 
   &__region {

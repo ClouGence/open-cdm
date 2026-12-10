@@ -35,7 +35,8 @@ _disk_cache_lock = threading.Lock()
 
 
 def list_instances(account_id: int, region: str = '', keyword: str = '', status: str = '',
-                   page: int = 1, page_size: int = 20) -> dict:
+                   page: int = 1, page_size: int = 20,
+                   resource_type: str = resource_repo.RDS_TYPE) -> dict:
     """实例列表读 ops_resource，数据来自账号同步。"""
     account = _require_account(account_id)
     rows, total = resource_repo.list_resources(
@@ -45,6 +46,7 @@ def list_instances(account_id: int, region: str = '', keyword: str = '', status:
         status=status,
         page=page,
         page_size=page_size,
+        resource_type=resource_type,
     )
     return {
         'account_id': account['id'],
@@ -158,16 +160,18 @@ def get_instance_detail(account_id: int, region: str, instance_id: str) -> dict:
     return _detail_item(account, region, attribute, resource)
 
 
-def register_ds_prefill(account_id: int, region: str, instance_id: str) -> dict:
+def register_ds_prefill(account_id: int, region: str, instance_id: str,
+                        resource_type: str = resource_repo.RDS_TYPE) -> dict:
     """实例列表注册弹窗预填：实例快照的连接信息 + 默认账号密码 + 集群/环境选项。
 
     与演练注册（backup_drill_service.register_ds_prefill）同一套表单，只是
     取数直接来自 ops_resource 快照，无 drill 上下文。
     """
-    resource = _require_registerable_resource(account_id, region, instance_id)
+    resource = _require_registerable_resource(account_id, region, instance_id, resource_type)
 
     ds_type = ds_register.resolve_ds_type(resource.get('engine') or '')
-    default_user, default_passwd = ds_register.default_rds_credentials()
+    port = clean_str(resource.get('port')) or ds_type['port']
+    default_user, default_passwd = ds_register.default_credentials(resource.get('engine') or '')
     clusters = cdm_meta_repo.list_clusters()
     envs = cdm_meta_repo.list_envs()
     # 集群默认选清单第一项（现网通常只有一个默认集群）；清单为空才回落 dmops 配置。
@@ -179,7 +183,7 @@ def register_ds_prefill(account_id: int, region: str, instance_id: str) -> dict:
     host = clean_str(resource.get('connection_string')) or ''
     return {
         'host': host,
-        'port': ds_type['port'],
+        'port': port,
         'ds_type': ds_type['ds_type'],
         'driver_family': ds_type['driver_family'],
         'driver_version': ds_type['driver_version'],
@@ -187,7 +191,7 @@ def register_ds_prefill(account_id: int, region: str, instance_id: str) -> dict:
         'username': default_user,
         'password': default_passwd,
         # 已存在同 host 数据源时提示复用（提交时也会以此为准，不再重复创建）。
-        'existing_ds': cdm_meta_repo.find_alive_ds_by_host(host, ds_type['port']),
+        'existing_ds': cdm_meta_repo.find_alive_ds_by_host(host, port),
         # 集群/环境可编辑：选项直读 CloudDM 表（cdm_meta_repository 例外登记）。
         'clusters': clusters,
         'envs': envs,
@@ -196,18 +200,22 @@ def register_ds_prefill(account_id: int, region: str, instance_id: str) -> dict:
     }
 
 
-def register_ds_test(account_id: int, region: str, instance_id: str, body: dict) -> dict:
+def register_ds_test(account_id: int, region: str, instance_id: str, resource_type: str,
+                     body: dict) -> dict:
     """实例注册弹窗的「测试连接」：connectDs 真实建连，不产生任何落库。"""
-    _require_registerable_resource(account_id, region, instance_id)
+    _require_registerable_resource(account_id, region, instance_id, resource_type)
     console_client.connect_ds(_current_session_token(), ds_register.build_ds_config_body(body))
     return {'tested': True}
 
 
-def register_ds_submit(account_id: int, region: str, instance_id: str, body: dict) -> dict:
+def register_ds_submit(account_id: int, region: str, instance_id: str, resource_type: str,
+                       body: dict) -> dict:
     """实例注册弹窗的「提交新增」：connectDs 重测 → 查重复用或 addDs → 回写 cdm_ds_id。"""
-    resource = _require_registerable_resource(account_id, region, instance_id)
+    resource = _require_registerable_resource(account_id, region, instance_id, resource_type)
     result = ds_register.register_to_clouddm(_current_session_token(), resource, body)
-    resource_repo.mark_cdm_ds_registered(account_id, region, instance_id, result['ds_id'])
+    resource_repo.mark_cdm_ds_registered(
+        account_id, region, instance_id, result['ds_id'], resource['resource_type'],
+    )
     logger.info(
         '[dmops] instance %s registered ds_id=%s reused=%s by=%s',
         instance_id, result['ds_id'], result['reused'], get_current_uid() or 'unknown',
@@ -222,7 +230,8 @@ def register_ds_submit(account_id: int, region: str, instance_id: str, body: dic
     }
 
 
-def _require_registerable_resource(account_id: int, region: str, instance_id: str) -> dict:
+def _require_registerable_resource(account_id: int, region: str, instance_id: str,
+                                   resource_type: str) -> dict:
     """注册前提：实例快照存在且有连接地址；引擎受支持由 resolve_ds_type 校验。"""
     account = _require_account(account_id)
     region = (region or '').strip()
@@ -234,7 +243,7 @@ def _require_registerable_resource(account_id: int, region: str, instance_id: st
             'region and instance_id are required',
             400,
         )
-    resource = resource_repo.get_resource(account['id'], region, instance_id)
+    resource = resource_repo.get_resource(account['id'], region, instance_id, resource_type)
     if resource is None or not resource.get('connection_string'):
         raise ApiError(
             code=response.CODE_NOT_FOUND,

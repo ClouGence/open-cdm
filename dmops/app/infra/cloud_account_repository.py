@@ -1,5 +1,7 @@
 """阿里云账号表访问。"""
 
+import datetime
+
 from sqlalchemy import text
 from sqlalchemy.exc import IntegrityError
 
@@ -53,9 +55,9 @@ def get_account(account_id: int) -> dict | None:
 def create_account(data: dict) -> int:
     sql = text('''
         INSERT INTO ops_cloud_account
-            (cloud_account_id, name, description, default_region, enabled)
+            (cloud_account_id, name, description, default_region, sync_regions, enabled)
         VALUES
-            (:cloud_account_id, :name, :description, :default_region, :enabled)
+            (:cloud_account_id, :name, :description, :default_region, :sync_regions, :enabled)
     ''')
     try:
         with get_engine().begin() as conn:
@@ -72,7 +74,7 @@ def create_account(data: dict) -> int:
 
 def update_account(account_id: int, fields: dict) -> None:
     """更新账号基础信息，并自增 config_version 使缓存失效。"""
-    allowed = ('name', 'description', 'default_region', 'enabled')
+    allowed = ('name', 'description', 'default_region', 'sync_regions', 'enabled')
     sets: list[str] = []
     params: dict = {'id': account_id}
     for key in allowed:
@@ -129,11 +131,12 @@ def delete_account(account_id: int) -> None:
 
 def update_sync_status(account_id: int, status: str) -> None:
     with get_engine().begin() as conn:
+        synced_at = datetime.datetime.now(datetime.timezone.utc).replace(tzinfo=None) + datetime.timedelta(hours=8)
         conn.execute(
             text('''
                 UPDATE ops_cloud_account
-                SET last_sync_at = NOW(), last_sync_status = :status
+                SET last_sync_at = :synced_at, last_sync_status = :status
                 WHERE id = :id
             '''),
-            {'id': account_id, 'status': status},
+            {'id': account_id, 'status': status, 'synced_at': synced_at},
         )
