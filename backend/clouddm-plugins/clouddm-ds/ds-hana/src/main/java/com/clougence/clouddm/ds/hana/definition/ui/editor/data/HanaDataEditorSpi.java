@@ -185,6 +185,7 @@ public class HanaDataEditorSpi extends DsFamilyDataEditorSpi {
         if (columns.isEmpty()) {
             throw ThirdPartyApiException.as().with(HanaDsI18nKeys.HANA_ROW_KEY_REQUIRED);
         }
+
         boolean keyless = HanaDataEditorUtils.keyColumns(table).isEmpty();
 
         StringJoiner predicates = new StringJoiner(" AND ");
@@ -256,6 +257,7 @@ public class HanaDataEditorSpi extends DsFamilyDataEditorSpi {
                 }
             }
         }
+
         // Missing generated/default keys affect reloading, not the already committed write.
         if (keys.stream().anyMatch(key -> row.get(key) == null)) {
             return Reload.success(result);

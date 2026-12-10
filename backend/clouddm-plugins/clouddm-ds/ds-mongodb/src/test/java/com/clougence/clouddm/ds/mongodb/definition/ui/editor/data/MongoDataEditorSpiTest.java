@@ -153,8 +153,7 @@ public class MongoDataEditorSpiTest {
         assertEquals(MongoDsI18nKeys.MONGO_ID_REQUIRED, missingEx.getMessageKey());
 
         Map<String, String> where = Map.of("_id", "ObjectId(\"65f1234567890abcdef12345\")");
-        ThirdPartyApiException immutableEx = expectApiException(() -> spi
-            .buildUpdate(table, where, Map.of("_id", "ObjectId(\"65f1234567890abcdef99999\")"), null));
+        ThirdPartyApiException immutableEx = expectApiException(() -> spi.buildUpdate(table, where, Map.of("_id", "ObjectId(\"65f1234567890abcdef99999\")"), null));
         assertEquals(MongoDsI18nKeys.MONGO_ID_IMMUTABLE, immutableEx.getMessageKey());
 
         ThirdPartyApiException unsetIdEx = expectApiException(() -> spi.buildUpdate(table, where, Collections.emptyMap(), List.of("_id")));

@@ -24,11 +24,7 @@ import com.clougence.adapter.mongo.MongoTypes;
 import com.clougence.clouddm.ds.mongodb.i18n.MongoDsI18nKeys;
 import com.clougence.clouddm.sdk.execute.session.QueryRequest;
 import com.clougence.clouddm.sdk.model.exception.ThirdPartyApiException;
-import com.clougence.clouddm.sdk.ui.editor.data.DataEditorColumn;
-import com.clougence.clouddm.sdk.ui.editor.data.DataEditorMode;
-import com.clougence.clouddm.sdk.ui.editor.data.DataEditorSpi;
-import com.clougence.clouddm.sdk.ui.editor.data.DataEditorSqlType;
-import com.clougence.clouddm.sdk.ui.editor.data.DataEditorUiStyle;
+import com.clougence.clouddm.sdk.ui.editor.data.*;
 import com.clougence.clouddm.sdk.ui.editor.data.reload.DataEditorReloadSpi;
 import com.clougence.clouddm.sdk.ui.editor.data.reload.EditorResultSet;
 import com.clougence.clouddm.sdk.ui.editor.data.reload.Reload;
@@ -176,6 +172,7 @@ public class MongoDataEditorSpi implements DataEditorSpi, DataEditorReloadSpi {
                     if (!originalId.equals(newId)) {
                         throw ThirdPartyApiException.as().with(MongoDsI18nKeys.MONGO_ID_IMMUTABLE);
                     }
+
                     continue;
                 }
 

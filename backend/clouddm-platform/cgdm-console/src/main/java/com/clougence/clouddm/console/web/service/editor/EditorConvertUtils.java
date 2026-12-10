@@ -82,18 +82,22 @@ public class EditorConvertUtils {
                 if (rs == null) {
                     continue;
                 }
+
                 if (resultId == null) {
                     resultId = rs.getResultId();
                 }
+
                 if (sql == null) {
                     sql = rs.getQuerySql();
                 }
+
                 if (!rs.isSuccess()) {
                     success = false;
                     if (StringUtils.isNotBlank(rs.getMessage())) {
                         message = rs.getMessage();
                     }
                 }
+
                 totalCostMs += rs.getCostTimeMs();
                 totalFetchCount += rs.getFetchCount();
                 if (rs.getRowSet() != null) {

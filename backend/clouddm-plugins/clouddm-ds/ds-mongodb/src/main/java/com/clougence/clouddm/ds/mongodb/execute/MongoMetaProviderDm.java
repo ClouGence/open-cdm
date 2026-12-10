@@ -188,10 +188,12 @@ public class MongoMetaProviderDm extends AbstractMetadataProvider implements Met
                     if (!table.equals(name)) {
                         continue;
                     }
+
                     String type = rs.getString("type");
                     if (type != null) {
                         rdbTable.setAttribute(MongoAttributeNames.COLLECTION_TYPE, type);
                     }
+
                     String options = rs.getString("options");
                     if (options != null && !options.isBlank()) {
                         Map<String, String> optMap = JsonUtils.toMap(options);
@@ -199,6 +201,7 @@ public class MongoMetaProviderDm extends AbstractMetadataProvider implements Met
                             rdbTable.setAttribute(MongoAttributeNames.CAPPED, "true");
                         }
                     }
+
                     break;
                 }
             }

@@ -22,9 +22,9 @@ import java.util.Map;
 
 import com.clougence.clouddm.dsfamily.definition.ui.browser.AbstractDsBrowseSpi;
 import com.clougence.clouddm.dsfamily.definition.ui.browser.RdbUiMenuDef;
+import com.clougence.clouddm.dsfamily.schema.dialect.DefaultDialect;
 import com.clougence.clouddm.sdk.ui.browser.DsCaseType;
 import com.clougence.clouddm.sdk.ui.menus.DsMenuType;
-import com.clougence.clouddm.dsfamily.schema.dialect.DefaultDialect;
 import com.clougence.schema.dialect.Dialect;
 import com.clougence.schema.umi.struts.UmiTypes;
 import com.clougence.utils.CollectionUtils;

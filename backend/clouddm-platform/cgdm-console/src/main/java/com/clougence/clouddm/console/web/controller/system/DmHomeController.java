@@ -442,6 +442,7 @@ public class DmHomeController {
             if (dsConfig == null) {
                 return;
             }
+
             boolean supportDataEditor = PluginManager.findDataEditorSpi(dsType) != null;
             Map<String, List<DsMenu>> copy = new HashMap<>();
             dsConfig.getMenus().forEach((k, v) -> {

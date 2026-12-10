@@ -65,6 +65,7 @@ public class ObForOraDataEditorSpi extends DsFamilyDataEditorSpi {
         if (safeOffset == 0) {
             return "select " + outerSelectCols + " from (" + innerSql + ") where rownum <= " + safeLimit;
         }
+
         int endRow = safeOffset + safeLimit;
         return "select " + outerSelectCols + " from (select cdm_t.*, rownum as cdm_rn from (" + innerSql + ") cdm_t where rownum <= " + endRow + ") where cdm_rn > " + safeOffset;
     }

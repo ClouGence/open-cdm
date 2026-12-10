@@ -114,6 +114,7 @@ public abstract class SelectObjectContract {
                 type = type.getSuperclass();
             }
         }
+
         throw new NoSuchMethodException(name);
     }
 }

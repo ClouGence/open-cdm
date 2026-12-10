@@ -169,6 +169,7 @@ public class DsDataEditorServiceImpl implements DsDataEditorService {
                     if (index < 0) {
                         continue;
                     }
+
                     boolean incompleteKey = dmlResult.getRowSet().stream().anyMatch(row -> {
                         ResultSetValue value = row.getData().get(index);
                         // Scalar previews can be clipped without reporting moreSize.
@@ -378,6 +379,7 @@ public class DsDataEditorServiceImpl implements DsDataEditorService {
         if (cacheResult) {
             request.getResultConf().setCacheResult(true);
         }
+
         request.setUsingValueProcess(!this.authCheckService
             .checkResPathWithoutError(puid, uid, levels.dsDO().getId(), AuthKind.DataSource, levels.asResPath(), SecDataAuthLabel.DM_DAUTH_SENSITIVE));
 
@@ -402,6 +404,7 @@ public class DsDataEditorServiceImpl implements DsDataEditorService {
         if (result == null || result.getResultList() == null) {
             return;
         }
+
         for (Result r : result.getResultList()) {
             if (r.getResultType() == ResultType.ResultSetMeta) {
                 ResultSetMeta rm = (ResultSetMeta) r;
@@ -418,6 +421,7 @@ public class DsDataEditorServiceImpl implements DsDataEditorService {
                     fileDO.setHeartbeat(new Date());
                     this.executionDal.fileMapper().insert(fileDO);
                 }
+
                 break;
             }
         }
@@ -536,6 +540,7 @@ public class DsDataEditorServiceImpl implements DsDataEditorService {
                 item.setUiType(DataEditorUiStyle.INPUT);
                 return;
             }
+
             if (fieldType.hasDate() && fieldType.hasTime()) {
                 item.setUiType(DataEditorUiStyle.DATE_TIME_PICKER);
             } else if (fieldType.hasDate()) {
@@ -635,9 +640,11 @@ public class DsDataEditorServiceImpl implements DsDataEditorService {
         if (!DataEditorSqlType.INSERT.equals(dmlSql)) {
             return false;
         }
+
         if (tableMeta == null || tableMeta.getColumns() == null || tableMeta.getColumns().isEmpty()) {
             return true;
         }
+
         boolean refresh = false;
         for (RdbColumn colDef : tableMeta.getColumns().values()) {
             String colValue = recordData.get(colDef.getName());

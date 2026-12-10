@@ -301,15 +301,18 @@ public class DmMetaProviderDm extends AbstractMetadataProvider implements MetaDa
                 if (objects.isEmpty()) {
                     return null;
                 }
+
                 columns = fetchViewColumns(conn, catalog, schema, names);
             } else {
                 columns = fetchTableColumns(conn, catalog, schema, names);
             }
+
             RdbTable result = objects.get(0);
             Map<String, RdbColumn> byName = new LinkedHashMap<>();
             for (RdbColumn column : columns.getOrDefault(table, Collections.emptyList())) {
                 byName.put(column.getName(), column);
             }
+
             result.setColumns(byName);
             return result;
         }
