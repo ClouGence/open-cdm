@@ -1,0 +1,75 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.clougence.clouddm.platform.dal.mapper.system.DmSysConsolePluginVersionMapper">
+    <resultMap id="pluginVersionDO" type="com.clougence.clouddm.platform.dal.model.system.DmSysConsolePluginVersionDO">
+        <id column="id" property="id"/>
+        <result column="plugin_id" property="pluginId"/>
+        <result column="plugin_version" property="pluginVersion"/>
+        <result column="sdk_version" property="sdkVersion"/>
+        <result column="file_name" property="fileName"/>
+        <result column="file_size" property="fileSize"/>
+        <result column="file_sha256" property="fileSha256"/>
+        <result column="operator_uid" property="operatorUid"/>
+        <result column="gmt_create" property="gmtCreate"/>
+        <result column="gmt_modified" property="gmtModified"/>
+    </resultMap>
+
+    <resultMap id="pluginVersionJarDO" type="com.clougence.clouddm.platform.dal.model.system.DmSysConsolePluginVersionDO">
+        <id column="id" property="id"/>
+        <result column="jar_content" property="jarContent" jdbcType="LONGVARBINARY"/>
+    </resultMap>
+
+    <select id="listByPluginId" resultMap="pluginVersionDO">
+        SELECT
+            `id`,
+            `plugin_id`,
+            `plugin_version`,
+            `sdk_version`,
+            `file_name`,
+            `file_size`,
+            `file_sha256`,
+            `operator_uid`,
+            `gmt_create`,
+            `gmt_modified`
+        FROM
+            `dm_sys_console_plugin_version`
+        WHERE
+            `plugin_id` = #{pluginId}
+        ORDER BY
+            `id` DESC
+    </select>
+
+    <select id="listByIds" resultMap="pluginVersionDO">
+        SELECT
+            `id`,
+            `plugin_id`,
+            `plugin_version`,
+            `sdk_version`,
+            `file_sha256`
+        FROM
+            `dm_sys_console_plugin_version`
+        WHERE
+            `id` IN
+            <foreach collection="versionIds" item="versionId" open="(" separator="," close=")">
+                #{versionId}
+            </foreach>
+    </select>
+
+    <select id="queryJarById" resultMap="pluginVersionJarDO">
+        SELECT
+            `id`,
+            `jar_content`
+        FROM
+            `dm_sys_console_plugin_version`
+        WHERE
+            `id` = #{id}
+    </select>
+
+    <delete id="deleteByPluginId">
+        DELETE FROM
+            `dm_sys_console_plugin_version`
+        WHERE
+            `plugin_id` = #{pluginId}
+    </delete>
+</mapper>

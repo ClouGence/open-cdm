@@ -67,6 +67,7 @@ Inspect previous notes before choosing wording. In this repository, v4.2.0 and v
 `change_open_cdm_version.py` updates these files when present:
 
 - `backend/gradle.properties`
+- `backend/clouddm-boot/boot-{alone,console,initialization,sidecar}/src/main/resources/conf/version`
 - `README.md`
 - `docs/README.cn.md` and `docs/README.en.md`
 - `docs/guides/deployment.cn.md` and `docs/guides/deployment.en.md`
@@ -74,7 +75,7 @@ Inspect previous notes before choosing wording. In this repository, v4.2.0 and v
 - `docs/release-notes/README.md`
 - `llms-full.txt`
 
-It changes only `cg.clouddm.main.version`, current-version table rows, and `cgdm-alone`, `cgdm-console`, and `cgdm-sidecar` image tags in `bladepipe/`, `clougence/`, and `cloudcanal-registry.cn-shanghai.cr.aliyuncs.com/clougence/`. Architecture prefixes such as `x86_64-` are preserved; dependency versions are untouched.
+It changes only `cg.clouddm.main.version`, the four boot `conf/version` resource files, current-version table rows, and `cgdm-alone`, `cgdm-console`, and `cgdm-sidecar` image tags in `bladepipe/`, `clougence/`, and `cloudcanal-registry.cn-shanghai.cr.aliyuncs.com/clougence/`. Architecture prefixes such as `x86_64-` are preserved; dependency versions are untouched.
 
 The script inserts or repairs the target release index row only when both target language files exist. The agent must create those files first. Historical release-note content and CI tuning such as `.github/workflows/ci.yml` are outside the replacement surface.
 

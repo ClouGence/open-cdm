@@ -19,6 +19,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
+import com.clougence.clouddm.sdk.ui.editor.data.DataEditorMode;
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.annotation.JsonInclude;
 
@@ -35,6 +36,8 @@ public class DataEditorResultVO {
 
     private String                    table;
 
+    private DataEditorMode            editorMode    = DataEditorMode.RDB;
+
     private List<DataEditorColumnVO>  columnList    = new ArrayList<>();
 
     @JsonInclude()
@@ -48,6 +51,10 @@ public class DataEditorResultVO {
     private Integer                   offset;
 
     private Integer                   pageSize;
+
+    private Integer                   maxPageSize;
+
+    private String                    resultId;
 
     private Boolean                   hasNext;
 

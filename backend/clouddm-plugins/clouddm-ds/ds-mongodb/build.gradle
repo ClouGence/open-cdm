@@ -25,6 +25,7 @@ dependencies {
 
     // share lib (compileOnly)
     compileOnly project(':cgdm-share-libs')
+    testRuntimeOnly project(':cgdm-share-libs')
 
     // driver libs (compileOnly)
     compileOnly 'org.mongodb:mongodb-driver-sync:5.9.0'

@@ -25,6 +25,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
 
+import com.clougence.adapter.mongo.MongoAttributeNames;
 import com.clougence.clouddm.dsfamily.execute.AbstractMetadataProvider;
 import com.clougence.schema.metadata.MetaDataService;
 import com.clougence.schema.umi.special.rdb.RdbColumn;
@@ -32,6 +33,7 @@ import com.clougence.schema.umi.special.rdb.RdbForeignKey;
 import com.clougence.schema.umi.special.rdb.RdbIndex;
 import com.clougence.schema.umi.special.rdb.RdbTable;
 import com.clougence.schema.umi.struts.UmiConstraint;
+import com.clougence.schema.umi.struts.UmiTypes;
 import com.clougence.schema.umi.struts.Value;
 import com.clougence.schema.umi.struts.constraint.ConstraintObject;
 import com.clougence.utils.ExceptionUtils;
@@ -156,8 +158,10 @@ public class MongoMetaProviderDm extends AbstractMetadataProvider implements Met
     }
 
     protected List<RdbIndex> fetchIndexes(String schema, String tab) throws SQLException {
-        String sql = "db[\"" + tab + "\"].getIndexes()";
+        String escapedTab = tab.replace("\\", "\\\\").replace("\"", "\\\"");
+        String sql = "db[\"" + escapedTab + "\"].getIndexes()";
         try (Connection conn = this.connectSupplier.eGet()) {
+            conn.setSchema(schema);
             checkSchema(schema, conn);
             try (PreparedStatement ps = conn.prepareStatement(sql); ResultSet rs = ps.executeQuery()) {
                 List<RdbIndex> indexes = new ArrayList<>();
@@ -173,11 +177,55 @@ public class MongoMetaProviderDm extends AbstractMetadataProvider implements Met
         }
     }
 
+    protected void fillCollectionAttributes(String schema, String table, RdbTable rdbTable) {
+        String sql = "show collections";
+        try (Connection conn = this.connectSupplier.eGet()) {
+            conn.setSchema(schema);
+            checkSchema(schema, conn);
+            try (PreparedStatement ps = conn.prepareStatement(sql); ResultSet rs = ps.executeQuery()) {
+                while (rs.next()) {
+                    String name = rs.getString("name");
+                    if (!table.equals(name)) {
+                        continue;
+                    }
+
+                    String type = rs.getString("type");
+                    if (type != null) {
+                        rdbTable.setAttribute(MongoAttributeNames.COLLECTION_TYPE, type);
+                    }
+
+                    String options = rs.getString("options");
+                    if (options != null && !options.isBlank()) {
+                        Map<String, String> optMap = JsonUtils.toMap(options);
+                        if (optMap != null && "true".equalsIgnoreCase(optMap.get("capped"))) {
+                            rdbTable.setAttribute(MongoAttributeNames.CAPPED, "true");
+                        }
+                    }
+
+                    break;
+                }
+            }
+        } catch (Exception e) {
+            log.error("fillCollectionAttributes ignored for {}.{}: {}", schema, table, ExceptionUtils.getRootCauseMessage(e));
+        }
+    }
+
     public RdbTable loadTable(String schema, String table) throws SQLException {
         RdbTable rdbTable = new RdbTable();
+        rdbTable.setUmiType(UmiTypes.Table);
         rdbTable.setSchema(schema);
         rdbTable.setName(table);
         rdbTable.setIndices(fetchIndexes(schema, table));
+        fillCollectionAttributes(schema, table, rdbTable);
+        return rdbTable;
+    }
+
+    public RdbTable loadView(String schema, String view) {
+        RdbTable rdbTable = new RdbTable();
+        rdbTable.setUmiType(UmiTypes.View);
+        rdbTable.setSchema(schema);
+        rdbTable.setName(view);
+        rdbTable.setAttribute(MongoAttributeNames.COLLECTION_TYPE, "view");
         return rdbTable;
     }
 }

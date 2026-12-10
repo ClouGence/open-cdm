@@ -231,8 +231,6 @@ public class RootUserConfig {
      * SQL Console
      */
 
-    @UserConfigDef(name = "dmEnableMCP", defaultValue = "false", descKey = I18nUserConfigMsgKeys.AI_DM_ENABLE_MCP, valueRange = "true / false", configTagType = UserConfigTagType.COMMON, confBelong = ConfBelong.CloudDM)
-    private Boolean       dmEnableMCP;
     @UserConfigDef(name = "sqlAuditRetentionDays", defaultValue = "30", descKey = I18nUserConfigMsgKeys.SQL_AUDIT_RETENTION_DAYS, valueRange = "1 - 60", configTagType = UserConfigTagType.COMMON, confBelong = ConfBelong.CloudDM)
     private String        sqlAuditRetentionDays;
     @UserConfigDef(name = "sqlAuditKafkaEnabled", defaultValue = "false", descKey = I18nUserConfigMsgKeys.SQL_AUDIT_KAFKA_ENABLED, kvConfWebOp = ConfigValType.BOOLEAN, confBelong = ConfBelong.CloudDM)
