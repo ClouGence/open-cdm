@@ -38,9 +38,6 @@ public enum I18nDmMsgKeys {
     SYS_CONFIG_VERIFICATION_ERROR,
     SYS_CONFIG_NEED_NUMBER_ERROR,
 
-    // -- for AI
-    AI_MCP_DISABLE_ERROR,
-
     // -- for Ds
     DS_NOT_EXIST_ERROR,
     DS_NOT_EXIST_WITH_ID_ERROR,
