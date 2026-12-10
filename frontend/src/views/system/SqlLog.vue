@@ -117,6 +117,7 @@
                   </span>
                 </Poptip>
               </template>
+              <template #queryCount="{ row }">{{ row.queryCount ?? 0 }}</template>
               <template #execSql="{ row }">
                 <div class="sql-content">
                   <Button v-if="row.execSql" type="text" size="small" @click="showSqlDetail(row)">
@@ -348,6 +349,12 @@ export default {
           title: this.$t('ying-xiang-hang-shu'),
           key: 'affectLine',
           width: 110
+        },
+        {
+          title: this.$t('cha-xun-hang-shu'),
+          key: 'queryCount',
+          slot: 'queryCount',
+          width: 120
         },
         {
           title: this.$t('cao-zuo-di-zhi'),

@@ -30,7 +30,7 @@ public interface DmExecSqlAuditMapper extends BaseMapper<DmExecSqlAuditDO> {
     int markRunningByQueryId(DmExecSqlAuditDO audit);
 
     int completeByQueryId(@Param("queryId") String queryId, @Param("sessionId") String sessionId, @Param("status") String status, @Param("affectLine") long affectLine,
-                          @Param("message") String message, @Param("time") Date time);
+                          @Param("queryCount") long queryCount, @Param("message") String message, @Param("time") Date time, @Param("wsn") String wsn);
 
     List<DmExecSqlAuditDO> pageByCondition(@Param("puid") String puid, @Param("uid") String uid, @Param("dsId") Long dsId, @Param("envId") Long envId,
                                            @Param("requester") Requester requester, @Param("status") SqlStatus status, @Param("dateStart") Date dateStart,
@@ -41,15 +41,13 @@ public interface DmExecSqlAuditMapper extends BaseMapper<DmExecSqlAuditDO> {
 
     DmExecSqlAuditDO queryByQueryId(@Param("queryId") String queryId);
 
-    List<DmExecSqlAuditDO> queryWaitConfirmBySessionId(@Param("sessionId") String sessionId);
+    List<DmExecSqlAuditDO> lockWaitConfirmBySessionId(@Param("sessionId") String sessionId, @Param("time") Date time);
+
+    List<DmExecSqlAuditDO> lockUnfinishedByWorker(@Param("wsn") String wsn);
+
+    void finalizeByIds(@Param("ids") List<Long> ids, @Param("status") String status);
 
     List<DmExecSqlAuditDO> queryByCondition(String uid, Long dsId, Requester requester, SqlStatus status, Date dateStart, Date dateEnd, long startId, int pageSize);
-
-    void confirmSession(String sessionId);
-
-    void rollbackSession(String sessionId);
-
-    void updateErrorSql(@Param("wsn") String wsn);
 
     int deleteAuditBeforeDate(@Param("puid") String puid, @Param("date") Date date);
 }

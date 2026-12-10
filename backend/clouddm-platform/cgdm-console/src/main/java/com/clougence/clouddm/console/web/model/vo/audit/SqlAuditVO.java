@@ -41,6 +41,7 @@ public class SqlAuditVO {
     private Requester               requester;
     private List<SqlAuditRequestVO> requests;
     private long                    affectLine;
+    private long                    queryCount;
     private SqlStatus               status;
 
     private boolean                 rewrite;
