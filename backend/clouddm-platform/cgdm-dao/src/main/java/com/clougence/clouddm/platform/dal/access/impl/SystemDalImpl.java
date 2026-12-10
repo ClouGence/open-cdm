@@ -40,9 +40,9 @@ import lombok.extern.slf4j.Slf4j;
 public class SystemDalImpl implements SystemDal {
 
     @Resource
-    private DmSysAttachmentMapper    attachmentMapper;
+    private DmSysAttachmentMapper           attachmentMapper;
     @Resource
-    private DmSysClusterMapper       clusterMapper;
+    private DmSysClusterMapper              clusterMapper;
     @Resource
     private DmSysConsolePluginMapper        consolePluginMapper;
     @Resource
@@ -50,21 +50,21 @@ public class SystemDalImpl implements SystemDal {
     @Resource
     private DmSysConsolePluginStateMapper   consolePluginStateMapper;
     @Resource
-    private DmSysEnvMapper           envMapper;
+    private DmSysEnvMapper                  envMapper;
     @Resource
-    private DmSysEnvParamMapper      envParamMapper;
+    private DmSysEnvParamMapper             envParamMapper;
     @Resource
-    private DmSysMessengerMapper     messengerMapper;
+    private DmSysMessengerMapper            messengerMapper;
     @Resource
-    private DmSysUserConfMapper      userConfMapper;
+    private DmSysUserConfMapper             userConfMapper;
     @Resource
-    private DmSysWorkerMapper        workerMapper;
+    private DmSysWorkerMapper               workerMapper;
     @Resource
-    private DmSshConfigMapper        sshConfigMapper;
+    private DmSshConfigMapper               sshConfigMapper;
     @Resource
-    private AuthDal                  authDal;
+    private AuthDal                         authDal;
     @Resource
-    private JdbcTemplate             jdbcTemplate;
+    private JdbcTemplate                    jdbcTemplate;
 
     @Override
     public DmSysAttachmentMapper attachmentMapper() {
