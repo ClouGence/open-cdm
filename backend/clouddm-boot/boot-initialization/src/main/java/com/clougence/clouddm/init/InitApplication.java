@@ -54,6 +54,7 @@ import lombok.extern.slf4j.Slf4j;
 @ComponentScan(basePackages = { "com.clougence.clouddm.init.controller",//
                                 "com.clougence.clouddm.init.service",//
                                 "com.clougence.clouddm.init.model",//
+                                "com.clougence.clouddm.console.web.component.restart",//
                                 "com.clougence.clouddm.console.web.constants",//
                                 "com.clougence.clouddm.console.web.global.exception",//
                                 "com.clougence.clouddm.api.common.rpc" },//

@@ -1,0 +1,78 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.clougence.clouddm.platform.dal.mapper.system.DmSysConsolePluginMapper">
+    <resultMap id="consolePluginDO" type="com.clougence.clouddm.platform.dal.model.system.DmSysConsolePluginDO">
+        <id column="id" property="id"/>
+        <result column="gmt_create" property="gmtCreate"/>
+        <result column="gmt_modified" property="gmtModified"/>
+        <result column="plugin_key" property="pluginKey"/>
+        <result column="plugin_name" property="pluginName"/>
+        <result column="active_version_id" property="activeVersionId"/>
+        <result column="enabled" property="enabled"/>
+        <result column="operator_uid" property="operatorUid"/>
+    </resultMap>
+
+    <sql id="metadata_columns">
+        `id`,
+        `gmt_create`,
+        `gmt_modified`,
+        `plugin_key`,
+        `plugin_name`,
+        `active_version_id`,
+        `enabled`,
+        `operator_uid`
+    </sql>
+
+    <select id="listAllMetadata" resultMap="consolePluginDO">
+        SELECT
+            <include refid="metadata_columns"/>
+        FROM
+            `dm_sys_console_plugin`
+        ORDER BY
+            `gmt_create` ASC,
+            `id` ASC
+    </select>
+
+    <select id="lockMetadataByKey" resultMap="consolePluginDO">
+        SELECT
+            <include refid="metadata_columns"/>
+        FROM
+            `dm_sys_console_plugin`
+        WHERE
+            `plugin_key` = #{pluginKey}
+        FOR UPDATE
+    </select>
+
+    <select id="lockMetadataById" resultMap="consolePluginDO">
+        SELECT
+            <include refid="metadata_columns"/>
+        FROM
+            `dm_sys_console_plugin`
+        WHERE
+            `id` = #{id}
+        FOR UPDATE
+    </select>
+
+    <update id="updateActiveVersion">
+        UPDATE
+            `dm_sys_console_plugin`
+        SET
+            `active_version_id` = #{versionId,jdbcType=BIGINT},
+            `operator_uid`      = #{operatorUid},
+            `gmt_modified`      = CURRENT_TIMESTAMP(3)
+        WHERE
+            `id` = #{id}
+    </update>
+
+    <update id="updateEnabled">
+        UPDATE
+            `dm_sys_console_plugin`
+        SET
+            `enabled`      = #{enabled},
+            `operator_uid` = #{operatorUid},
+            `gmt_modified` = CURRENT_TIMESTAMP(3)
+        WHERE
+            `id` = #{id}
+    </update>
+</mapper>
