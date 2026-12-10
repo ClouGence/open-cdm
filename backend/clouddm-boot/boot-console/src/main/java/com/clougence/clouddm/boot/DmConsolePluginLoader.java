@@ -23,6 +23,11 @@ import com.clougence.clouddm.api.common.GlobalConfUtils;
 import com.clougence.clouddm.console.web.service.sdk.ConsoleCacheServiceImpl;
 import com.clougence.clouddm.platform.plugin.PluginLoadHelper;
 import com.clougence.clouddm.platform.plugin.PluginManager;
+import com.clougence.clouddm.sdk.audit.SqlAuditExportService;
+import com.clougence.clouddm.sdk.openapi.account.OpenApiAccountService;
+import com.clougence.clouddm.sdk.openapi.data.OpenApiDataService;
+import com.clougence.clouddm.sdk.openapi.datasource.OpenApiDataSourceService;
+import com.clougence.clouddm.sdk.openapi.metadata.OpenApiMetadataService;
 import com.clougence.clouddm.sdk.service.approval.ApprovalRefreshService;
 import com.clougence.clouddm.sdk.service.cache.CacheService;
 import com.clougence.clouddm.sdk.service.config.ConfigService;
@@ -38,17 +43,27 @@ import lombok.extern.slf4j.Slf4j;
 public class DmConsolePluginLoader {
 
     @Resource
-    private ConsoleCacheServiceImpl cacheService;
+    private ConsoleCacheServiceImpl  cacheService;
     @Resource
-    private ApprovalRefreshService  refreshService;
+    private ApprovalRefreshService   refreshService;
     @Resource
-    private ConsoleConfigService    consoleConfigService;
+    private ConsoleConfigService     consoleConfigService;
     @Resource
-    private MetaService             metaService;
+    private MetaService              metaService;
     @Resource
-    private SessionService          sessionServices;
+    private OpenApiMetadataService   openApiMetadataService;
     @Resource
-    private ConfigService           pluginConfigService;
+    private OpenApiDataSourceService openApiDataSourceService;
+    @Resource
+    private OpenApiAccountService    openApiAccountService;
+    @Resource
+    private OpenApiDataService       openApiDataService;
+    @Resource
+    private SqlAuditExportService    sqlAuditExportService;
+    @Resource
+    private SessionService           sessionServices;
+    @Resource
+    private ConfigService            pluginConfigService;
 
     public void loadPlugin(ClassLoader parentClassLoader) throws Exception {
         this.cacheService.init();
@@ -56,6 +71,11 @@ public class DmConsolePluginLoader {
         PluginManager.putService(ConfigService.class, this.pluginConfigService);
         PluginManager.putService(CacheService.class, this.cacheService);
         PluginManager.putService(MetaService.class, this.metaService);
+        PluginManager.putService(OpenApiMetadataService.class, this.openApiMetadataService);
+        PluginManager.putService(OpenApiDataSourceService.class, this.openApiDataSourceService);
+        PluginManager.putService(OpenApiAccountService.class, this.openApiAccountService);
+        PluginManager.putService(OpenApiDataService.class, this.openApiDataService);
+        PluginManager.putService(SqlAuditExportService.class, this.sqlAuditExportService);
         PluginManager.putService(ApprovalRefreshService.class, this.refreshService);
         PluginManager.putService(ConsoleConfigService.class, this.consoleConfigService);
 

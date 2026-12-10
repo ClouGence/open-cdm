@@ -20,15 +20,13 @@ import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.Executor;
 import java.util.concurrent.atomic.AtomicBoolean;
 
+import com.clougence.clouddm.api.console.sqlaudit.SqlStatus;
 import com.clougence.clouddm.api.sidecar.session.execute.AsyncWaitResult;
-import com.clougence.clouddm.api.sidecar.session.execute.ResultPhaseOfBatch;
 import com.clougence.clouddm.api.sidecar.session.execute.StatusDTO;
 import com.clougence.clouddm.base.metadata.ds.DataSourceConfig;
 import com.clougence.clouddm.sdk.execute.meta.DsMetaService;
 import com.clougence.clouddm.sdk.execute.resource.DsResourceManager;
 import com.clougence.clouddm.sdk.execute.resultset.echo.Result;
-import com.clougence.clouddm.sdk.execute.resultset.echo.ResultMessage;
-import com.clougence.clouddm.sdk.execute.resultset.echo.ResultPhase;
 import com.clougence.clouddm.sdk.execute.resultset.echo.ResultPhaseType;
 import com.clougence.clouddm.sdk.execute.session.*;
 import com.clougence.clouddm.sdk.execute.session.ResultBuilder.PhaseBuild;
@@ -39,6 +37,7 @@ import com.clougence.clouddm.worker.component.session.result.DefaultResultBuilde
 import com.clougence.clouddm.worker.component.session.result.ResultListenerContainer;
 import com.clougence.clouddm.worker.component.session.result.ResultListenerKey;
 import com.clougence.utils.CollectionUtils;
+import com.clougence.utils.ExceptionUtils;
 import com.clougence.utils.StringUtils;
 import com.clougence.utils.ThreadUtils;
 
@@ -48,7 +47,6 @@ import lombok.extern.slf4j.Slf4j;
 public class SessionAgent implements Session {
 
     // service and config
-    private final SessionSupport          ss;
     private final SidecarSqlNotifyService notifyService;
     private final Executor                queryExecutor;
     private final int                     maxIdleTimeSec;
@@ -62,11 +60,11 @@ public class SessionAgent implements Session {
     private final DefaultResultBuilder    resultBuilder;
     private final Queue<QueryBatch>       activeQueue = new ConcurrentLinkedQueue<>();
     private volatile QueryBatch           current     = null;
+    private volatile QueryAudit           activeQueryAudit;
 
     public SessionAgent(Session session, SessionSupport ss, DsResourceManager rm, int maxIdleTimeSec){
         this.session = Objects.requireNonNull(session, "session is null.");
         this.resultCache = new ConcurrentLinkedQueue<>();
-        this.ss = ss;
         this.notifyService = ss.getNotifyService();
         this.queryExecutor = rm.getExecutor(session.getDsConfig());
         this.maxIdleTimeSec = maxIdleTimeSec;
@@ -79,7 +77,7 @@ public class SessionAgent implements Session {
         ResultListenerContainer container = new ResultListenerContainer();
         container.addListener(ResultListenerKey.RESULT_LISTENER, this::watchResult);
         container.addListener(ResultListenerKey.AUDIT_LISTENER, this::watchAudit);
-        this.resultBuilder = new DefaultResultBuilder(this.session.getSessionId(), this.ss, container);
+        this.resultBuilder = new DefaultResultBuilder(this.session.getSessionId(), ss, container, this::recordQueryFailure);
 
         this.updateStatus();
     }
@@ -89,33 +87,17 @@ public class SessionAgent implements Session {
         this.statusMap.setEventGoods(this.statusMap.getEventGoods() + 1);
     }
 
+    private void recordQueryFailure(QueryRequest query, QueryFailure failure) {
+        QueryAudit audit = this.activeQueryAudit;
+        if (audit != null && audit.matches(query)) {
+            audit.recordFailure(failure, null);
+        }
+    }
+
     private void watchAudit(QueryRequest query, Result res) {
-        switch (res.getResultType()) {
-            case Phase: {
-                if (!(res instanceof ResultPhaseOfBatch)) {
-                    if (((ResultPhase) res).getPhaseType() == ResultPhaseType.After) {
-                        this.notifyService.finishForQuery(query, res, !this.session.isAutoCommit());
-                    }
-                }
-                break;
-            }
-            // fail
-            case Message: {
-                ResultMessage resultMessage = (ResultMessage) res;
-                if (!resultMessage.isNotify()) {
-                    return;
-                }
-                if (resultMessage.getLevel() == MessageLevel.Error) {
-                    this.notifyService.finishForQuery(query, res, !this.session.isAutoCommit());
-                } else if (resultMessage.getLevel() == MessageLevel.Info) {
-                    this.notifyService.finishForQuery(query, res, !this.session.isAutoCommit());
-                }
-                break;
-            }
-            case ResultCount: {
-                this.notifyService.finishForQuery(query, res, !this.session.isAutoCommit());
-                break;
-            }
+        QueryAudit audit = this.activeQueryAudit;
+        if (audit != null && audit.matches(query)) {
+            audit.recordResult(res);
         }
     }
 
@@ -152,14 +134,18 @@ public class SessionAgent implements Session {
 
     // ----------- begin for Query -----------
 
-    private void batchPhase(String batchId, ResultPhaseType phase, long cost) {
+    private void batchPhase(String batchId, ResultPhaseType phase, long cost, QueryFailure failure) {
+        if (!this.resultBuilder.isPending()) {
+            return;
+        }
+
         BatchBuild build = this.resultBuilder.newBatch(batchId);
         switch (phase) {
             case Before:
                 build.onBegin();
                 break;
             case After:
-                build.onEnd();
+                build.onEnd(failure);
                 break;
             case Cancel:
                 build.onCancel();
@@ -172,6 +158,9 @@ public class SessionAgent implements Session {
     }
 
     private void queryPhase(QueryRequest request, ResultPhaseType phase, long cost) {
+        if (!this.resultBuilder.isPending()) {
+            return;
+        }
         PhaseBuild build = this.resultBuilder.newPhase(request);
         build.onPhase(phase);
         build.collectCost(cost);
@@ -202,8 +191,8 @@ public class SessionAgent implements Session {
         }
 
         if (queryRequest.isEmpty()) {
-            this.batchPhase(batchId, ResultPhaseType.Before, 0);
-            this.batchPhase(batchId, ResultPhaseType.After, 0);
+            this.batchPhase(batchId, ResultPhaseType.Before, 0, null);
+            this.batchPhase(batchId, ResultPhaseType.After, 0, null);
             result.setSuccess(true);
             return result;
         } else {
@@ -265,7 +254,7 @@ public class SessionAgent implements Session {
                 this.statusMap.setWaitQuerySize(nextBatch.getRequests().size());
                 this.current = nextBatch;
                 nextBatch.setBeginTime(System.currentTimeMillis());
-                this.batchPhase(this.current.getBatchId(), ResultPhaseType.Before, 0);
+                this.batchPhase(this.current.getBatchId(), ResultPhaseType.Before, 0, null);
             } else if (this.current.getRequests().isEmpty()) {
                 this.current = null;
                 this.statusMap.setWaitQuerySize(0);
@@ -286,71 +275,69 @@ public class SessionAgent implements Session {
             return;
         }
 
+        QueryRequest request = batch.pollRequest();
+        QueryAudit audit = new QueryAudit(request);
+        this.resultBuilder.resetQueryCount();
+
         if (batch.isCanceled()) {
-            QueryRequest needOne = batch.pollRequest();
-            long cose = System.currentTimeMillis() - batch.getBeginTime();
-            this.failedAndContinue(batch, needOne, cose, null, true);
+            audit.recordFailure(QueryFailure.CANCELED, null);
+            this.finishAndContinue(batch, request, batch.getBeginTime(), ResultPhaseType.Cancel, audit);
             return;
         }
 
         long time = System.currentTimeMillis();
-        QueryRequest request = batch.pollRequest();
-        this.queryPhase(request, ResultPhaseType.Before, 0);
-        this.ss.getNotifyService().beginForQuery(request, this.session.getSessionId());
-
+        this.activeQueryAudit = audit;
         try {
+            this.queryPhase(request, ResultPhaseType.Before, 0);
+            this.notifyService.beginForQuery(request, this.session.getSessionId());
+
             this.statusMap.setCurBatchId(request.getBatchId());
             this.statusMap.setCurQueryId(request.getQueryId());
             this.statusMap.setLastRequestTime(System.currentTimeMillis());
-
-            try {
-                this.session.executeQuery(request, this.resultBuilder);
-            } finally {
-                this.resultBuilder.getListenerContainer().enableAll(); // reset listeners
-                this.updateStatus();
-            }
-            this.finishAndContinue(batch, request, time);
+            this.session.executeQuery(request, this.resultBuilder);
         } catch (Throwable e) {
-            this.failedAndContinue(batch, request, time, e, false);
+            audit.recordFailure(QueryFailure.fromException(e), ExceptionUtils.getRootCauseMessage(e));
+        } finally {
+            this.activeQueryAudit = null;
+            this.resultBuilder.getListenerContainer().enableAll();
+            this.updateStatus();
         }
+        this.finishAndContinue(batch, request, time, ResultPhaseType.After, audit);
     }
 
-    private void finishAndContinue(QueryBatch batch, QueryRequest request, long time) {
+    private void finishAndContinue(QueryBatch batch, QueryRequest request, long time, ResultPhaseType phase, QueryAudit audit) {
+        long endTime = System.currentTimeMillis();
         this.statusMap.setCurBatchId(null);
         this.statusMap.setCurQueryId(null);
         this.statusMap.setWaitQuerySize(this.statusMap.getWaitQuerySize() - 1);
 
-        long cost = System.currentTimeMillis() - time;
-        this.queryPhase(request, ResultPhaseType.After, cost);
-
-        if (batch.getRequests().isEmpty()) {
-            cost = System.currentTimeMillis() - batch.getBeginTime();
-            this.batchPhase(batch.getBatchId(), ResultPhaseType.After, cost);
+        QueryFailure failure = audit.getFailure();
+        if (failure != null && batch.getFailure() == null) {
+            batch.setFailure(failure);
         }
 
-        // use ResultListenerKey.AUDIT_LISTENER to finish the query audit.
-        this.asyncExecQuery();
-    }
-
-    private void failedAndContinue(QueryBatch batch, QueryRequest request, long time, Throwable e, boolean isCancel) {
-        this.statusMap.setCurBatchId(null);
-        this.statusMap.setCurQueryId(null);
-        this.statusMap.setWaitQuerySize(this.statusMap.getWaitQuerySize() - 1);
-
-        long cost = System.currentTimeMillis() - time;
-        if (isCancel) {
-            this.queryPhase(request, ResultPhaseType.Cancel, cost);
-        } else {
-            this.queryPhase(request, ResultPhaseType.After, cost);
+        try {
+            SqlStatus status = SqlStatus.FAILURE;
+            if (failure == null) {
+                status = this.session.isAutoCommit() ? SqlStatus.SUCCESS : SqlStatus.WAIT_CONFIRM;
+            }
+            String message = audit.getMessage();
+            if (failure == QueryFailure.CANCELED && StringUtils.isBlank(message)) {
+                message = "The query has been cancelled.";
+            }
+            this.notifyService.finishForQuery(request, this.session.getSessionId(), status, audit.getAffectLine(), this.resultBuilder.getQueryCount(), message);
+        } catch (RuntimeException e) {
+            log.error("Failed to cache SQL execution end, queryId=" + request.getQueryId(), e);
         }
 
-        if (batch.getRequests().isEmpty()) {
-            cost = System.currentTimeMillis() - batch.getBeginTime();
-            this.batchPhase(batch.getBatchId(), ResultPhaseType.After, cost);
+        try {
+            this.queryPhase(request, phase, endTime - time);
+            if (batch.getRequests().isEmpty()) {
+                this.batchPhase(batch.getBatchId(), ResultPhaseType.After, endTime - batch.getBeginTime(), batch.getFailure());
+            }
+        } finally {
+            this.asyncExecQuery();
         }
-
-        // use ResultListenerKey.AUDIT_LISTENER to finish the query audit.
-        this.asyncExecQuery();
     }
 
     //
@@ -366,7 +353,9 @@ public class SessionAgent implements Session {
                     this.notifyService.rollbackSession(closingSession.getSessionId());
                 }
             } finally {
-                this.resultBuilder.finished();
+                synchronized (this.activeQueue) {
+                    this.resultBuilder.finished();
+                }
             }
         }
     }
