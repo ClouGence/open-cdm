@@ -23,6 +23,7 @@ import org.springframework.context.annotation.Import;
 
 import com.clougence.clouddm.console.web.component.approval.impl.CustomApprovalConfigServiceImpl;
 import com.clougence.clouddm.console.web.component.auth.impl.DmAuthLabelServiceImpl;
+import com.clougence.clouddm.console.web.component.cluster.ConsoleClusterService;
 import com.clougence.clouddm.console.web.global.i18n.DmI18nUtils;
 import com.clougence.clouddm.console.web.global.session.SessionConfig;
 import com.clougence.clouddm.console.web.global.session.SessionServiceImpl;
@@ -50,6 +51,7 @@ import com.clougence.rdp.service.impl.*;
           DmEnvParamServiceImpl.class,//
           CustomApprovalConfigServiceImpl.class,//
           LoginMFAServiceImpl.class,//
+          ConsoleClusterService.class,//
           SessionConfig.class,//
           SessionServiceImpl.class,//
           CheckRulesServiceImpl.class,//

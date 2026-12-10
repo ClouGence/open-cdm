@@ -21,9 +21,11 @@ import java.util.stream.Collectors;
 
 import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import com.clougence.clouddm.api.common.crypt.CryptService;
 import com.clougence.clouddm.api.common.exception.ErrorMessageException;
@@ -60,6 +62,11 @@ public class UserConfigServiceImpl implements UserConfigService {
     private static final int                  DEFAULT_DML_EXPLAIN_MAX_STATEMENTS    = 100;
     private static final String               DEFAULT_LANGUAGE                      = "zh_CN";
 
+    @Resource
+    private PlatformTransactionManager        txManager;
+    @Resource
+    @Lazy
+    private ProviderConfigRefresh             providerConfig;
     @Resource
     private SystemDal                         systemDal;
     @Resource
@@ -147,13 +154,24 @@ public class UserConfigServiceImpl implements UserConfigService {
         return configMap;
     }
 
-    @Transactional(rollbackFor = Throwable.class, propagation = Propagation.REQUIRED)
     @Override
     public List<UpsertUserConfigLO> upsertConfigValue(String ownerUid, UpsertUserConfigFO config) {
-        // Serialize saves and their derived updates for this account across Console instances.
-        DmAuthUserDO owner = this.authDal.userMapper().lockByUid(ownerUid);
-        List<UserConfigKvDef> writableConfigs = buildDefaultConfigs(ownerUid, owner).stream().filter(c -> !c.isReadOnly()).toList();
-        return saveConfigValues(ownerUid, writableConfigs, config.getUpdateConfigs(), config.getNeedCreateConfigs());
+        List<UserConfigMO> configList = new ArrayList<>();
+        List<UpsertUserConfigLO> configLOs = new TransactionTemplate(this.txManager).execute(status -> {
+            // Serialize saves and their derived updates for this account across Console instances.
+            DmAuthUserDO owner = this.authDal.userMapper().lockByUid(ownerUid);
+            List<UserConfigKvDef> writableConfigs = new ArrayList<>();
+            for (UserConfigKvDef definition : buildDefaultConfigs(ownerUid, owner)) {
+                if (!definition.isReadOnly()) {
+                    writableConfigs.add(definition);
+                }
+            }
+
+            return saveConfigValues(ownerUid, writableConfigs, config.getUpdateConfigs(), config.getNeedCreateConfigs(), configList);
+        });
+
+        this.providerConfig.notifyUserConfig(ownerUid, configList);
+        return configLOs;
     }
 
     @Override
@@ -166,12 +184,11 @@ public class UserConfigServiceImpl implements UserConfigService {
 
         // This endpoint may write the trust settings that the general endpoint exposes as read-only.
         Map<String, String> values = this.sqlAuditExportPluginConfigService.resolveConfigChanges(ownerUid, config, trustCertificatesPem);
-        return saveConfigValues(ownerUid, buildDefaultConfigs(ownerUid, owner), values, Collections.emptyMap());
+        return saveConfigValues(ownerUid, buildDefaultConfigs(ownerUid, owner), values, Collections.emptyMap(), new ArrayList<>());
     }
 
-    private List<UpsertUserConfigLO> saveConfigValues(String ownerUid, List<UserConfigKvDef> writableConfigs, Map<String, String> updateConfigs,
-                                                      Map<String, String> createConfigs) {
-        List<UserConfigMO> configList = new ArrayList<>();
+    private List<UpsertUserConfigLO> saveConfigValues(String ownerUid, List<UserConfigKvDef> writableConfigs, Map<String, String> updateConfigs, Map<String, String> createConfigs,
+                                                      List<UserConfigMO> configList) {
         List<UpsertUserConfigLO> configLOs = new ArrayList<>();
         upsertConfigs(ownerUid, updateConfigs, writableConfigs, configList, configLOs);
         upsertConfigs(ownerUid, createConfigs, writableConfigs, configList, configLOs);
@@ -265,6 +282,10 @@ public class UserConfigServiceImpl implements UserConfigService {
         newConfig.setConfigName(configName);
         newConfig.setConfigValue(newValue);
         systemDal.userConfMapper().insert(newConfig);
+    }
+
+    public List<UserConfigKvDef> fetchUserDefinedDefaultConfig(String uid) {
+        return buildDefaultConfigs(uid, this.authDal.userMapper().queryByUid(uid));
     }
 
     private List<UserConfigKvDef> buildDefaultConfigs(String uid, DmAuthUserDO owner) {

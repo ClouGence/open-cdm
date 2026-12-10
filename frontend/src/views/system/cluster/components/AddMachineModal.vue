@@ -1,39 +1,18 @@
 <template>
   <div class="add-machine">
-    <div class="header">
-      <div class="cycle">
-        <cc-iconfont :size="12" color="white" name="machine" />
-      </div>
-      <div class="choose">
-        <div class="title">{{ $t('guan-kong-shu-ju-ku-serviceproduct0001') }}</div>
-        <div class="content">
-          <div style="display: flex">
-            <cc-label required style="margin-right: 10px">
-              {{ $t('di-qu') }}
-            </cc-label>
-            <a-button disabled style="width: 180px; text-align: left; color: #bbb !important" ghost>
-              {{ cluster.region }}
-            </a-button>
-            <a-button
-              v-if="cluster.cloudOrIdcName === 'ALIBABA_CLOUD_HOSTED'"
-              ghost
-              style="width: 116px; margin-left: 10px"
-              type="primary"
-              @click="getEcsList()"
-            >
-              {{ $t('huo-qu-ecs-shi-li') }}
-            </a-button>
-          </div>
-        </div>
-      </div>
+    <div v-if="cluster.cloudOrIdcName === CLUSTER_ENV.ALIBABA_CLOUD_HOSTED" class="add-machine__header">
+      <Button type="primary" ghost @click="getEcsList()">
+        {{ $t('huo-qu-ecs-shi-li') }}
+      </Button>
     </div>
-    <div v-if="cluster.cloudOrIdcName === CLUSTER_ENV.ALIBABA_CLOUD_HOSTED" class="body">
-      <div class="un-select">
-        <div class="query">
-          <div class="title">{{ $t('dai-xuan-ze-ji-qi') }}</div>
-          <div class="condition">
-            <a-input v-model="query" :placeholder="$t('qing-shu-ru-miao-shu-ming-cheng')" style="width: 200px; margin-right: 10px" />
-            <a-button type="primary" @click="handleQuery">{{ $t('cha-xun') }}</a-button>
+
+    <div v-if="cluster.cloudOrIdcName === CLUSTER_ENV.ALIBABA_CLOUD_HOSTED" class="add-machine__ecs">
+      <div class="add-machine__ecs-pane add-machine__ecs-pane--source">
+        <div class="add-machine__ecs-toolbar">
+          <div class="add-machine__section-title">{{ $t('dai-xuan-ze-ji-qi') }}</div>
+          <div class="add-machine__ecs-search">
+            <a-input v-model:value="query" :placeholder="$t('qing-shu-ru-miao-shu-ming-cheng')" style="width: 200px" />
+            <Button type="primary" @click="handleQuery">{{ $t('cha-xun') }}</Button>
           </div>
         </div>
         <div class="table-container">
@@ -66,63 +45,101 @@
           </a-table>
         </div>
       </div>
-      <div class="selected">
-        <div class="query">
-          <div class="title">{{ $t('yi-xuan-ze-ji-qi') }}</div>
+      <div class="add-machine__ecs-pane add-machine__ecs-pane--selected">
+        <div class="add-machine__ecs-toolbar">
+          <div class="add-machine__section-title">{{ $t('yi-xuan-ze-ji-qi') }}</div>
         </div>
         <div class="table-container">
-          <a-table :columns="selectedWorkerColumns" :data-source="selectedWorkers" :rowKey="(record) => record.instanceId" :width="340" size="small">
+          <a-table :columns="selectedWorkerColumns" :data-source="selectedWorkers" :rowKey="(record) => record.instanceId" size="small">
             <template #name="record">{{ record.instanceId }}/{{ record.instanceName }}</template>
             <template #actions="record">
-              <a-button type="link" @click="handleDeleteMachine(record.instanceId)">
-                {{ $t('shan-chu') }}
-              </a-button>
+              <div class="table-row-actions">
+                <Button type="text" size="small" @click="handleDeleteMachine(record.instanceId)">
+                  {{ $t('shan-chu') }}
+                </Button>
+              </div>
             </template>
           </a-table>
         </div>
       </div>
     </div>
-    <div v-else class="body self">
-      <div class="title">
-        <span>{{ $t('zi-jian-shu-ju-ku-tian-jia-ji-qi-de-bu-zhou') }}</span>
-        {{ $t('mu-qian-jin-zhi-chi-redhat-centos-ubuntu-macos-xi-tong') }}
-      </div>
-      <div class="content">
-        <section>
-          <div class="num">1</div>
-          <div class="info">
-            <cc-iconfont :size="120" name="bar-code" />
+
+    <div v-else class="add-machine__guide">
+      <div class="add-machine__steps">
+        <section class="step-card">
+          <div class="step-card__head">
+            <span class="step-card__badge">1</span>
+            <span class="step-card__title">{{ $t('sheng-cheng-ji-qi-wei-yi-biao-shi') }}</span>
           </div>
-          <a-button type="primary" @click="_handleAddMachine">
-            {{ $t('sheng-cheng-ji-qi-wei-yi-biao-shi') }}
-          </a-button>
+          <div class="step-card__visual step-card__visual--id">
+            <div class="worker-id-preview">
+              <div class="worker-id-preview__bars" aria-hidden="true">
+                <span></span>
+                <span></span>
+                <span></span>
+                <span></span>
+                <span></span>
+                <span></span>
+                <span></span>
+                <span></span>
+                <span></span>
+              </div>
+              <div class="worker-id-preview__code">{{ workerIdPlaceholder }}</div>
+            </div>
+          </div>
+          <div class="step-card__footer">
+            <Button type="primary" class="step-card__cta" :loading="submitting" @click="_handleAddMachine">
+              {{ $t('sheng-cheng-ji-qi-wei-yi-biao-shi') }}
+            </Button>
+          </div>
         </section>
-        <section>
-          <div class="num">2</div>
-          <img alt="" class="info" src="../../../../assets/example.png" />
-          {{ $t('jiang-xia-zai-de-ke-hu-duan-ya-suo-bao-dao-qian-yi-ji-qi-bing-jie-ya-zhi-fei-yong-hu-zhu-mu-lu') }}
+
+        <section class="step-card">
+          <div class="step-card__head">
+            <span class="step-card__badge">2</span>
+            <span class="step-card__title">{{ $t('cha-kan-pei-zhi-wen-jian') }}</span>
+          </div>
+          <div class="step-card__visual step-card__visual--table">
+            <div class="mini-table-preview" aria-hidden="true">
+              <div class="mini-table-preview__header">
+                <span>{{ $t('cao-zuo') }}</span>
+              </div>
+              <div class="mini-table-preview__row">
+                <span class="mini-action mini-action--muted">{{ $t('qi-dong') }}</span>
+                <span class="mini-action">{{ $t('ting-zhi') }}</span>
+                <span class="mini-action mini-action--highlight">{{ $t('cha-kan-pei-zhi-wen-jian') }}</span>
+              </div>
+            </div>
+          </div>
+          <p class="step-card__desc">
+            {{ $t('jiang-xia-zai-de-ke-hu-duan-ya-suo-bao-dao-qian-yi-ji-qi-bing-jie-ya-zhi-fei-yong-hu-zhu-mu-lu') }}
+          </p>
         </section>
-        <section>
-          <div class="num">3</div>
-          <div class="info">
-            <div>{{ $t('jiang-huo-qu-de-he-xin-pei-zhi-wen-jian-fu-zhi-dao') }}</div>
-            <div>{{ $t('clouddmglobalconfconfproperties-zhong-ti-huan') }}</div>
-            <div>{{ $t('shi-yong-fei-root-yong-hu-qi-dong-ke-hu-duan') }}</div>
-            <div>{{ $t('ke-hu-duan-jie-ya-mu-lu-clouddmsidecarbinstartsidecarsh') }}</div>
+
+        <section class="step-card">
+          <div class="step-card__head">
+            <span class="step-card__badge">3</span>
+            <span class="step-card__title">{{ $t('shi-yong-fei-root-yong-hu-qi-dong-ke-hu-duan') }}</span>
+          </div>
+          <div class="step-card__commands">
+            <div class="cmd-block">
+              <div class="cmd-block__label">{{ $t('jiang-huo-qu-de-he-xin-pei-zhi-wen-jian-fu-zhi-dao') }}</div>
+              <code class="cmd-block__code">{{ $t('clouddmglobalconfconfproperties-zhong-ti-huan') }}</code>
+            </div>
+            <div class="cmd-block">
+              <div class="cmd-block__label">{{ $t('shi-yong-fei-root-yong-hu-qi-dong-ke-hu-duan') }}</div>
+              <code class="cmd-block__code">{{ $t('ke-hu-duan-jie-ya-mu-lu-clouddmsidecarbinstartsidecarsh') }}</code>
+            </div>
           </div>
         </section>
       </div>
     </div>
-    <div class="footer">
-      <a-button
-        v-if="cluster.cloudOrIdcName === CLUSTER_ENV.ALIBABA_CLOUD_HOSTED"
-        style="width: 120px; margin-right: 16px"
-        type="primary"
-        @click="handleAddEcs"
-      >
+
+    <div class="add-machine__footer">
+      <Button v-if="cluster.cloudOrIdcName === CLUSTER_ENV.ALIBABA_CLOUD_HOSTED" type="primary" @click="handleAddEcs">
         {{ $t('tian-jia') }}
-      </a-button>
-      <Button style="width: 120px" @click="handleCancelAddWorker">
+      </Button>
+      <Button @click="handleCancelAddWorker">
         {{ $t('guan-bi') }}
       </Button>
     </div>
@@ -195,6 +212,8 @@ export default {
   data() {
     return {
       query: '',
+      submitting: false,
+      workerIdPlaceholder: 'worker-xxxxxxxx',
       CLUSTER_ENV,
       cluster: {
         cloudOrIdcName: CLUSTER_ENV.SELF_MAINTENANCE,
@@ -250,7 +269,6 @@ export default {
       });
 
       if (res.success) {
-        // console.log(res.data);
         this.unSelectedWorkers = res.data;
       }
     },
@@ -261,7 +279,12 @@ export default {
           region,
           cloudOrIdcName
         };
-        await this.handleAddWorker(data);
+        this.submitting = true;
+        try {
+          await this.handleAddWorker(data);
+        } finally {
+          this.submitting = false;
+        }
       } else {
         this.$Message.error(this.$t('qing-xuan-ze-qu-yu'));
       }
@@ -294,167 +317,270 @@ export default {
 
 <style lang="less" scoped>
 .add-machine {
-  .header {
-    background: @gray;
-    height: 92px;
-    display: flex;
-    padding: 10px 20px;
-    border: 1px solid #dadada;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  color: var(--text-primary);
+}
 
-    .cycle {
-      .circle(24px, #FFC15C);
-      .flex-center();
-      box-shadow: 0 3px 12px #ffc05c;
+.add-machine__header {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.add-machine__section-title {
+  color: var(--text-primary);
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 1.4;
+}
+
+.add-machine__guide {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.add-machine__steps {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.step-card {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px;
+  border: 1px solid var(--border-primary);
+  border-radius: 8px;
+  background: var(--bg-secondary);
+  min-width: 0;
+}
+
+.step-card__head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.step-card__badge {
+  width: 22px;
+  height: 22px;
+  flex-shrink: 0;
+  border-radius: 9999px;
+  border: 1px solid var(--border-primary);
+  background: var(--bg-tertiary);
+  color: var(--text-primary);
+  font-size: 12px;
+  font-weight: 500;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.step-card__title {
+  color: var(--text-primary);
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.45;
+}
+
+.step-card__visual {
+  flex: 1;
+  min-height: 112px;
+  padding: 14px;
+  border: 1px solid var(--border-secondary);
+  border-radius: 6px;
+  background: var(--bg-tertiary);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.worker-id-preview {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+}
+
+.worker-id-preview__bars {
+  display: flex;
+  align-items: stretch;
+  justify-content: center;
+  gap: 4px;
+  height: 44px;
+
+  span {
+    display: block;
+    border-radius: 2px;
+    background: color-mix(in srgb, var(--primary-color) 65%, var(--text-tertiary));
+    width: 3px;
+
+    &:nth-child(2n) {
+      width: 6px;
+      opacity: 0.75;
     }
 
-    .choose {
-      margin-left: 15px;
-
-      .title {
-        color: @font-color !important;
-        line-height: 24px;
-        font-weight: bold;
-      }
-
-      .content {
-        margin-top: 10px;
-        .flex-center();
-      }
+    &:nth-child(3n) {
+      width: 2px;
+      opacity: 0.55;
     }
   }
+}
 
-  .body {
-    margin-top: 20px;
-    //min-height: 490px;
-    //max-height: 490px;
-    display: flex;
-    justify-content: space-between;
+.worker-id-preview__code {
+  padding: 2px 10px;
+  border-radius: 4px;
+  border: 1px solid var(--border-primary);
+  background: var(--bg-card);
+  color: var(--text-secondary);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono', monospace;
+  font-size: 12px;
+  letter-spacing: 0.03em;
+}
 
-    .title {
-      font-weight: bold;
-      line-height: 32px;
-    }
+.mini-table-preview {
+  width: 100%;
+  border: 1px solid var(--border-primary);
+  border-radius: 6px;
+  overflow: hidden;
+  background: var(--bg-card);
+}
 
-    .table {
-      flex: 1;
-      display: flex;
-      flex-direction: column;
-      margin-top: 6px;
+.mini-table-preview__header {
+  padding: 6px 10px;
+  border-bottom: 1px solid var(--border-secondary);
+  background: var(--bg-secondary);
+  color: var(--text-tertiary);
+  font-size: 11px;
+  font-weight: 600;
+}
 
-      .pagination {
-        .flex-center();
-        height: 48px;
-        border: 1px solid #eaeaea;
-        border-top: none;
-      }
-    }
+.mini-table-preview__row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 10px;
+}
 
-    .un-select {
-      width: 850px;
-      margin-right: 10px;
-      display: flex;
-      flex-direction: column;
+.mini-action {
+  color: var(--primary-color);
+  font-size: 12px;
+  line-height: 18px;
 
-      .query {
-        display: flex;
-        justify-content: space-between;
-        align-items: center;
-
-        .condition {
-          display: flex;
-          align-items: center;
-        }
-      }
-    }
-
-    .selected {
-      flex: 1;
-      display: flex;
-      flex-direction: column;
-      height: 490px;
-
-      .table {
-        min-width: 340px;
-
-        .pagination {
-          border: none;
-        }
-      }
-    }
+  &--muted {
+    color: var(--text-disabled);
   }
 
-  .self {
-    height: 392px;
-    border: 1px solid #dadada;
-    border-top: none;
-    margin-top: 0;
-    display: flex;
+  &--highlight {
+    padding: 1px 6px;
+    border-radius: 4px;
+    border: 1px solid color-mix(in srgb, var(--primary-color) 45%, var(--border-primary));
+    background: var(--sidebar-active-bg);
+    font-weight: 500;
+  }
+}
+
+.step-card__desc {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: 12px;
+  line-height: 1.65;
+}
+
+.step-card__footer {
+  margin-top: auto;
+}
+
+.step-card__cta {
+  width: 100%;
+}
+
+.step-card__commands {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  flex: 1;
+}
+
+.cmd-block {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.cmd-block__label {
+  color: var(--text-secondary);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.cmd-block__code {
+  display: block;
+  padding: 8px 10px;
+  border: 1px solid var(--border-secondary);
+  border-radius: 6px;
+  background: var(--bg-tertiary);
+  color: var(--text-primary);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono', monospace;
+  font-size: 12px;
+  line-height: 1.55;
+  word-break: break-all;
+}
+
+.add-machine__ecs {
+  display: flex;
+  gap: 16px;
+}
+
+.add-machine__ecs-pane {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+
+  &--source {
+    flex: 2;
+  }
+
+  &--selected {
+    flex: 1;
+  }
+}
+
+.add-machine__ecs-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-height: 32px;
+}
+
+.add-machine__ecs-search {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.add-machine__footer {
+  display: flex;
+  justify-content: center;
+  gap: 10px;
+  padding-top: 14px;
+  border-top: 1px solid var(--border-secondary);
+}
+
+@media (max-width: 820px) {
+  .add-machine__steps {
+    grid-template-columns: 1fr;
+  }
+
+  .add-machine__ecs {
     flex-direction: column;
-
-    .title {
-      margin-left: 54px;
-      margin-top: 12px;
-    }
-
-    .content {
-      margin-top: 23px;
-      flex: 1;
-      display: flex;
-      justify-content: space-around;
-
-      section {
-        display: flex;
-        flex-direction: column;
-        align-items: center;
-
-        .info {
-          width: 277px;
-          height: 183px;
-          background: #deefff;
-          margin-bottom: 16px;
-          display: flex;
-          justify-content: center;
-          align-items: center;
-        }
-
-        &:first-child {
-          .info {
-            width: 200px;
-          }
-        }
-
-        &:last-child {
-          .info {
-            display: flex;
-            flex-direction: column;
-            justify-content: center;
-            align-items: center;
-            width: 320px;
-
-            div:nth-child(odd) {
-              font-weight: bold;
-              margin-bottom: 10px;
-              margin-top: 14px;
-            }
-          }
-        }
-
-        .num {
-          width: 42px;
-          height: 42px;
-          border-radius: 50%;
-          background: #deefff;
-          font-size: 24px;
-          line-height: 42px;
-          text-align: center;
-          margin-bottom: 26px;
-        }
-      }
-    }
-  }
-
-  .footer {
-    text-align: center;
   }
 }
 </style>
