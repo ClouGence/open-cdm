@@ -210,7 +210,6 @@ public class AiAnalysisPreInitHandler extends AbstractPreInitHandler {
                 result.put(activity.getActivityId(), JsonUtils.toObj(activity.getContext(), ApprovalAnalysisStateMO.class));
             }
         }
-
         return result;
     }
 
@@ -248,7 +247,6 @@ public class AiAnalysisPreInitHandler extends AbstractPreInitHandler {
         if (!currentBatch.isEmpty()) {
             batches.add(currentBatch);
         }
-
         return batches;
     }
 
@@ -348,7 +346,6 @@ public class AiAnalysisPreInitHandler extends AbstractPreInitHandler {
                         context.getApproval().getId(), tableName, ExceptionUtils.getRootCauseMessage(e));
             }
         }
-
         return schemas;
     }
 
@@ -595,7 +592,6 @@ public class AiAnalysisPreInitHandler extends AbstractPreInitHandler {
 
             map.computeIfAbsent(item.getIndex(), k -> new ArrayList<>()).add(item);
         }
-
         return map;
     }
 
@@ -637,7 +633,6 @@ public class AiAnalysisPreInitHandler extends AbstractPreInitHandler {
         if (!indexes.isEmpty()) {
             map.put("indexes", indexes);
         }
-
         return map;
     }
 
@@ -660,7 +655,6 @@ public class AiAnalysisPreInitHandler extends AbstractPreInitHandler {
 
             list.add(item);
         }
-
         return list;
     }
 

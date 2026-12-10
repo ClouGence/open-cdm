@@ -183,7 +183,6 @@ public final class AiTicketAnalysisTool {
         if (SEVERITIES.contains(upper)) {
             return upper;
         }
-
         return "INFO";
     }
 
