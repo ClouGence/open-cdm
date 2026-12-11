@@ -29,7 +29,6 @@ import com.clougence.dslpaser.ast.StatementSet;
 import com.clougence.sql.redis.parser.RedisDslProvider;
 import com.clougence.sql.redis.parser.ast.commands.AbstractRedisCmd;
 import com.clougence.sql.redis.parser.ast.commands.client.SelectRedisCmd;
-import com.clougence.utils.ExceptionUtils;
 import com.clougence.utils.StringUtils;
 import com.clougence.utils.future.CgFuture;
 import com.clougence.utils.future.CgFutureObj;
@@ -85,22 +84,6 @@ public class GlideConnection extends AdapterConnection {
             return (T) this.glideCmd;
         } else {
             return super.unwrap(iface);
-        }
-    }
-
-    public void killDriverConnection(String connID) throws SQLException {
-        GlideConnection conn = (GlideConnection) AdapterConnManager.getConnection(connID);
-        if (conn != null) {
-            try {
-                conn.close();
-            } catch (Throwable e) {
-                Throwable ee = ExceptionUtils.getRootCause(e);
-                if (ee instanceof SQLException) {
-                    throw (SQLException) ee;
-                } else {
-                    throw new SQLException(e);
-                }
-            }
         }
     }
 
