@@ -32,7 +32,7 @@
     </div>
 
     <div class="table-container">
-      <Table border stripe size="small" :columns="columns" :data="filteredPlugins" :loading="loading" :scroll="{ x: 800 }">
+      <Table border stripe size="small" :columns="columns" :data="filteredPlugins" :loading="loading" :scroll="{ x: 900 }">
         <template #name="{ row }">
           <div class="plugin-name-cell">
             <img :src="cloudDmMark" class="plugin-name-cell__icon" alt="CloudDM" />
@@ -65,6 +65,13 @@
             <a class="text-cc-primary" @click="openVersionManager(row)">
               {{ $t('console-plugin.manage-versions') }}
             </a>
+            <router-link
+              v-if="hasPreferenceReadAuth && row.pluginName === 'CloudDM Audit Export'"
+              class="text-cc-primary"
+              to="/settings/preferences?tab=sql-audit"
+            >
+              {{ $t('pei-zhi') }}
+            </router-link>
             <a v-if="hasManageAuth" class="plugin-actions__danger" @click="openDeleteModal(row)">
               {{ $t('console-plugin.uninstall-btn') }}
             </a>
@@ -98,6 +105,7 @@
 
 <script>
 import fecha from 'fecha';
+import { mapState } from 'vuex';
 import cloudDmMark from '@/assets/logo-clouddm-mark.svg';
 import CommercialPluginUploadModal from './CommercialPluginUploadModal';
 import CommercialPluginVersionsModal from './CommercialPluginVersionsModal';
@@ -138,6 +146,10 @@ export default {
     };
   },
   computed: {
+    ...mapState(['myAuth']),
+    hasPreferenceReadAuth() {
+      return this.myAuth.includes('RDP_PRI_USER_KV_CONF_R');
+    },
     plugins() {
       return this.overview?.plugins || [];
     },
@@ -160,7 +172,7 @@ export default {
         { title: this.$t('console-plugin.effective-versions'), slot: 'effectiveVersions', minWidth: 150 },
         { title: this.$t('console-plugin.enabled-status'), slot: 'enabled', width: 100 },
         { title: this.$t('console-plugin.updated-at'), slot: 'updated', width: 165 },
-        { title: this.$t('cao-zuo'), slot: 'actions', width: 180, fixed: 'right' }
+        { title: this.$t('cao-zuo'), slot: 'actions', width: 260, fixed: 'right' }
       ];
     }
   },
