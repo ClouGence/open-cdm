@@ -19,6 +19,7 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Properties;
 
 import com.clougence.schema.umi.special.rdb.RdbValue;
@@ -72,7 +73,10 @@ public class ValkeyMetaProviderUtils {
     }
 
     public static String keyTypeDesc(String oriType) {
-        switch (oriType.toLowerCase()) {
+        if (StringUtils.isBlank(oriType)) {
+            return "Null";
+        }
+        switch (oriType.toLowerCase(Locale.ROOT)) {
             case "string":
                 return "String";
             case "list":
@@ -83,9 +87,38 @@ public class ValkeyMetaProviderUtils {
                 return "ZSet";
             case "hash":
                 return "Hash";
+            case "stream":
+                return "Stream";
             case "none":
-            default:
                 return "Null";
+            default:
+                return oriType;
         }
+    }
+
+    public static String buildQuickQuery(String key, String oriType) {
+        String quotedKey = formatKey(key);
+        if (StringUtils.isBlank(oriType)) {
+            return "GET " + quotedKey;
+        }
+        switch (oriType.toLowerCase(Locale.ROOT)) {
+            case "string":
+                return "GET " + quotedKey;
+            case "hash":
+                return "HGETALL " + quotedKey;
+            case "list":
+                return "LRANGE " + quotedKey + " 0 99";
+            case "set":
+                return "SMEMBERS " + quotedKey;
+            case "zset":
+                return "ZRANGE " + quotedKey + " 0 99 WITHSCORES";
+            default:
+                return "TYPE " + quotedKey;
+        }
+    }
+
+    private static String formatKey(String key) {
+        String escaped = key.replace("\\", "\\\\").replace("\"", "\\\"").replace("\r", "\\r").replace("\n", "\\n");
+        return "\"" + escaped + "\"";
     }
 }

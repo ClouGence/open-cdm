@@ -54,13 +54,23 @@ public class JdbcDriver implements java.sql.Driver {
         }
     }
 
+    private final ClassLoader classLoader;
+
+    public JdbcDriver(){
+        this(null);
+    }
+
+    public JdbcDriver(ClassLoader classLoader){
+        this.classLoader = classLoader;
+    }
+
     @Override
     public Connection connect(String url, Properties info) throws SQLException {
         Properties properties = parseURL(url, info);
         if (properties == null) {
             return null;
         }
-        return new JdbcConnection(url, properties);
+        return new JdbcConnection(url, properties, this.classLoader);
     }
 
     @Override
@@ -141,7 +151,7 @@ public class JdbcDriver implements java.sql.Driver {
             return new DriverPropertyInfo[0];
         }
 
-        String[] knownProperties = AdapterManager.propertyNames(adapterName, copy);
+        String[] knownProperties = AdapterManager.propertyNames(adapterName, copy, this.classLoader);
         DriverPropertyInfo[] props = new DriverPropertyInfo[knownProperties.length];
         for (int i = 0; i < props.length; ++i) {
             String name = knownProperties[i];

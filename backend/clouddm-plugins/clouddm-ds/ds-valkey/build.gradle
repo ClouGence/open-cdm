@@ -26,8 +26,8 @@ dependencies {
     // share lib (compileOnly)
     compileOnly project(':cgdm-share-libs')
 
-    // driver libs: Valkey GLIDE (bundled into the plugin fat-jar, contains per-platform native libs)
-    implementation 'io.valkey:valkey-glide:2.5.1'
+    // driver libs (compileOnly)
+    compileOnly 'io.valkey:valkey-glide:2.6.0'
 }
 
 description = 'ds-valkey'

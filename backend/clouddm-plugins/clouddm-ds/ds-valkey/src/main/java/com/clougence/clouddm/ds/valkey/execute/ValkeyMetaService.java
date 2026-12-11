@@ -22,14 +22,12 @@ import java.sql.SQLException;
 import java.util.UUID;
 
 import com.clougence.clouddm.ds.valkey.definition.ui.editor.keys.ValkeyEditorProvider;
-import com.clougence.clouddm.ds.valkey.execute.jdbc.GlideConnection;
 import com.clougence.clouddm.sdk.execute.session.Session;
 import com.clougence.clouddm.sdk.execute.session.rdb.DefaultRdbMetaService;
 import com.clougence.clouddm.sdk.execute.session.rdb.DmRdbUmiService;
 import com.clougence.schema.editor.provider.SqlBuilder;
 import com.clougence.utils.ExceptionUtils;
 import com.clougence.utils.StringUtils;
-
 import lombok.extern.slf4j.Slf4j;
 
 /**
@@ -55,7 +53,7 @@ public class ValkeyMetaService extends DefaultRdbMetaService {
     @Override
     public String getCurrentSchema() {
         try {
-            return this.rdbSession.executeQuery(con -> con.unwrap(GlideConnection.class).getSchema());
+            return this.rdbSession.executeQuery(Connection::getSchema);
         } catch (Exception e) {
             String msg = "getCurrentSchema failed, " + ExceptionUtils.getRootCauseMessage(e);
             log.error(msg, e);

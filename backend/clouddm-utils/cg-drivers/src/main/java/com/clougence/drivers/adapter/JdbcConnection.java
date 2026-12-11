@@ -30,11 +30,11 @@ class JdbcConnection implements Connection {
     private final TypeSupport        typeSupport;
     private final TransactionSupport txSupport;
 
-    JdbcConnection(String jdbcUrl, Properties properties) throws SQLException{
+    JdbcConnection(String jdbcUrl, Properties properties, ClassLoader classLoader) throws SQLException{
         Objects.requireNonNull(properties, "parameter properties is null.");
         String adapter = properties.getProperty(JdbcDriver.P_ADAPTER_NAME);
 
-        AdapterFactory factory = AdapterManager.lookup(adapter);
+        AdapterFactory factory = AdapterManager.lookup(adapter, classLoader);
         TypeSupport ts = factory.createTypeSupport(properties);
 
         this.connection = factory.createConnection(this, jdbcUrl, properties);
