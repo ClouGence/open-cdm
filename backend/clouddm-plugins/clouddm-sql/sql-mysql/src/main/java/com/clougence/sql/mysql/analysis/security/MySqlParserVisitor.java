@@ -1495,6 +1495,16 @@ public class MySqlParserVisitor extends MySqlParserBaseVisitor<Void> {
     }
 
     @Override
+    public Void visitAlterBySetAlgorithm(AlterBySetAlgorithmContext ctx) {
+        return null;
+    }
+
+    @Override
+    public Void visitAlterByLock(AlterByLockContext ctx) {
+        return null;
+    }
+
+    @Override
     public Void visitAlterByDropMaskingPolicy(AlterByDropMaskingPolicyContext ctx) {
         addMaskingPolicyColumn(ctx.uid());
         return null;
