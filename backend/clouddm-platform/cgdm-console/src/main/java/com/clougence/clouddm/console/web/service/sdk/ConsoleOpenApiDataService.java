@@ -118,6 +118,8 @@ public class ConsoleOpenApiDataService implements OpenApiDataService {
         String uid = caller.uid();
         boolean openingSession = false;
         boolean cancel = false;
+        Throwable failure = null;
+        List<OpenApiOperationResult> success = null;
         try {
             DsLevels levels = this.authorizeNamespace(caller, dataSourceId, path);
             WsQueryFO query = new WsQueryFO();
@@ -163,16 +165,22 @@ public class ConsoleOpenApiDataService implements OpenApiDataService {
             OpenApiResultCollector collector = new OpenApiResultCollector(batchId, rowLimit, request.getResultConf().getFetchRecordCountLimit());
             this.readResults(uid, sessionId, batchId, result, deadline, collector);
             cancel = false;
-            result.complete(collector.finish());
+            success = collector.finish();
         } catch (InterruptedException e) {
-            result.completeExceptionally(new OpenApiException(SQL_EXECUTION_FAILED));
+            failure = new OpenApiException(SQL_EXECUTION_FAILED);
             Thread.currentThread().interrupt();
         } catch (RuntimeException e) {
-            result.completeExceptionally(e);
+            failure = e;
         } finally {
             if (openingSession) {
                 this.releaseSession(uid, sessionId, cancel);
             }
+        }
+
+        if (failure != null) {
+            result.completeExceptionally(failure);
+        } else if (success != null) {
+            result.complete(success);
         }
     }
 
