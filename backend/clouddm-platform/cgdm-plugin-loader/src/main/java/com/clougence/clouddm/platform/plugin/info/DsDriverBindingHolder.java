@@ -21,6 +21,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 import com.clougence.clouddm.sdk.execute.session.SessionFactory;
 import com.clougence.drivers.DriverBinding;
 import com.clougence.drivers.DsFactory;
+import com.clougence.drivers.adapter.AdapterManager;
 
 final class DsDriverBindingHolder {
 
@@ -94,9 +95,13 @@ final class DsDriverBindingHolder {
             return;
         }
 
+        DriverBinding currentBinding = this.binding;
         this.driverFactory = null;
         this.sessionFactory = null;
         this.binding = null;
+        if (currentBinding != null) {
+            AdapterManager.unregister(currentBinding.asClassLoader());
+        }
     }
 
     private DriverBinding requireBinding() {
