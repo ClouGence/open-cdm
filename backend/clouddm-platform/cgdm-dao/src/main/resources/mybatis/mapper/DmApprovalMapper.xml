@@ -535,4 +535,50 @@
                 #{bizId}
             </foreach>
     </select>
+
+    <select id="listUnendedByApplicant" resultType="com.clougence.clouddm.platform.dal.model.auth.ResourceTransferItemDO">
+        SELECT
+            id,
+            COALESCE(NULLIF(ticket_title, ''), biz_id) AS name
+        FROM
+            dm_approval
+        WHERE
+            primary_uid = #{primaryUid}
+            AND
+            owner_uid   = #{ownerUid}
+            AND
+            deleted     = false
+            AND
+            appro_biz IN
+            <foreach collection="bizList" item="biz" open="(" separator="," close=")">
+                #{biz}
+            </foreach>
+            AND
+            ticket_status NOT IN
+            <foreach collection="terminalStatuses" item="status" open="(" separator="," close=")">
+                #{status}
+            </foreach>
+        ORDER BY id
+    </select>
+
+    <update id="transferApplicant">
+        UPDATE
+            dm_approval
+        SET
+            owner_uid    = #{targetUid},
+            gmt_modified = CURRENT_TIMESTAMP
+        WHERE
+            id          = #{ticketId}
+            AND
+            primary_uid = #{primaryUid}
+            AND
+            owner_uid   = #{sourceUid}
+            AND
+            deleted     = false
+            AND
+            ticket_status NOT IN
+            <foreach collection="terminalStatuses" item="status" open="(" separator="," close=")">
+                #{status}
+            </foreach>
+    </update>
 </mapper>

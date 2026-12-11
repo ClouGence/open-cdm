@@ -109,4 +109,48 @@
             AND
             status = 'Deleting'
     </delete>
+
+    <select id="listReadySummaries" resultType="com.clougence.clouddm.platform.dal.model.auth.ResourceTransferItemDO">
+        SELECT
+            id,
+            name
+        FROM
+            dm_exec_sql_script
+        WHERE
+            owner_uid = #{ownerUid}
+            AND
+            status    = 'Ready'
+        ORDER BY id
+    </select>
+
+    <select id="existsByOwnerAndName" resultType="boolean">
+        SELECT EXISTS (
+            SELECT
+                1
+            FROM
+                dm_exec_sql_script
+            WHERE
+                owner_uid = #{ownerUid}
+                AND
+                name      = #{name}
+        )
+    </select>
+
+    <update id="transferOwner">
+        UPDATE
+            dm_exec_sql_script
+        SET
+            owner_uid    = #{targetUid},
+            name         = #{targetName},
+            version      = version + 1,
+            gmt_modified = CURRENT_TIMESTAMP
+        WHERE
+            id        = #{scriptId}
+            AND
+            owner_uid = #{sourceUid}
+            AND
+            name      = #{sourceName}
+            AND
+            status    = 'Ready'
+    </update>
 </mapper>

@@ -2197,8 +2197,9 @@ export default {
               item.execUserName = stageContext.execUserName ? stageContext.execUserName.join(', ') : '';
               item.execUserNameList = stageContext.execUserName;
               item.execMsg = stageContext.execMsg;
-              // 分析由系统完成；执行步骤只在系统执行时归到系统，“已手动完成”保留操作人。
-              // 审批通过后自动执行已记为 CloudDM 并显示产品图标，保持原样。
+              // Analysis is always done by the system. An execution step is attributed to the system only when it
+              // was executed by the system; a manually completed step keeps its real operator.
+              // Auto-execution after approval is already recorded as CloudDM with the product icon, so it stays unchanged.
               const systemExecuted = item.ticketStage === 'EXPLAIN' || (item.ticketStage === 'EXECUTION' && stageContext.autoExecute);
               if (systemExecuted && item.execUserName !== 'CloudDM') {
                 item.execUserName = systemHandler;

@@ -24,6 +24,7 @@ import org.apache.ibatis.annotations.Param;
 import com.baomidou.mybatisplus.core.mapper.BaseMapper;
 import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+import com.clougence.clouddm.platform.dal.model.auth.ResourceTransferItemDO;
 import com.clougence.clouddm.platform.dal.model.cicd.ArgChangeFlowQueryObj;
 import com.clougence.clouddm.platform.dal.model.cicd.ChangeFlowStatus;
 import com.clougence.clouddm.platform.dal.model.cicd.ChangeFlowType;
@@ -64,8 +65,7 @@ public interface DmChangeFlowMapper extends BaseMapper<DmChangeFlowDO> {
 
     void updateStatusByOwnerAndId(String ownerUid, long flowId, ChangeFlowStatus newData);
 
-    int updateParentByOwnerAndId(String ownerUid, long flowId, ChangeFlowType flowType, Long parentFlowId,
-                                 boolean enableWebhook, boolean enableTrigger);
+    int updateParentByOwnerAndId(String ownerUid, long flowId, ChangeFlowType flowType, Long parentFlowId, boolean enableWebhook, boolean enableTrigger);
 
     void updateMessageConfigByOwnerAndId(String ownerUid, long flowId, DmChangeFlowDO flow);
 
@@ -95,4 +95,9 @@ public interface DmChangeFlowMapper extends BaseMapper<DmChangeFlowDO> {
                                @Param("repoUrl") String repoUrl);
 
     void updateWebhookSigningToken(@Param("ownerUid") String ownerUid, @Param("flowId") long flowId, @Param("signingToken") String signingToken);
+
+    List<ResourceTransferItemDO> listByManager(@Param("ownerUid") String ownerUid, @Param("managerUid") String managerUid);
+
+    int transferManager(@Param("ownerUid") String ownerUid, @Param("flowId") long flowId, @Param("sourceManagerUid") String sourceManagerUid,
+                        @Param("targetManagerUid") String targetManagerUid);
 }

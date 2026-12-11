@@ -24,13 +24,13 @@ import static com.clougence.clouddm.sdk.security.auth.def.SecRoleAuthLabel.DM_CI
 import static com.clougence.clouddm.sdk.security.auth.def.SecRoleAuthLabel.RDP_WORKER_ORDER_REQUEST;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
 
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.dao.DuplicateKeyException;
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -42,51 +42,51 @@ import com.clougence.clouddm.console.web.model.fo.user.ResourceTransferFO;
 import com.clougence.clouddm.console.web.model.fo.user.ResourceTransferItemFO;
 import com.clougence.clouddm.console.web.model.vo.ResourceTransferItemVO;
 import com.clougence.clouddm.console.web.model.vo.ResourceTransferType;
+import com.clougence.clouddm.platform.dal.access.ApprovalDal;
 import com.clougence.clouddm.platform.dal.access.AuthDal;
+import com.clougence.clouddm.platform.dal.access.ChangeFlowDal;
+import com.clougence.clouddm.platform.dal.access.ExecutionDal;
+import com.clougence.clouddm.platform.dal.model.approval.ApprovalBiz;
+import com.clougence.clouddm.platform.dal.model.approval.ApprovalStatus;
 import com.clougence.clouddm.platform.dal.model.auth.AccountType;
 import com.clougence.clouddm.platform.dal.model.auth.DmAuthUserDO;
+import com.clougence.clouddm.platform.dal.model.auth.ResourceTransferItemDO;
 
 import jakarta.annotation.Resource;
 
 @Service
 public class ResourceTransferService {
 
-    private static final int    MAX_SCRIPT_NAME_LENGTH = 128;
+    private static final int               MAX_SCRIPT_NAME_LENGTH  = 128;
 
-    // Same set as ApprovalStatus.isEndStatus(); ended tickets keep their original applicant as history.
-    private static final String TICKET_NOT_ENDED       = "ticket_status NOT IN ('REJECTED', 'FINISHED', 'CLOSED', 'CANCELED', 'FAILED')";
+    // Ended tickets keep their original applicant as history.
+    private static final List<String>      TICKET_END_STATUSES     = Arrays.stream(ApprovalStatus.values()).filter(ApprovalStatus::isEndStatus).map(Enum::name).toList();
+
+    private static final List<ApprovalBiz> TRANSFERABLE_TICKET_BIZ = List.of(ApprovalBiz.DM_QUERY, ApprovalBiz.DM_CHANGE, ApprovalBiz.DATA_SOURCE_AUTH);
 
     @Resource
-    private AuthDal             authDal;
+    private AuthDal                        authDal;
     @Resource
-    private JdbcTemplate        jdbcTemplate;
+    private ExecutionDal                   executionDal;
     @Resource
-    private DmAuthServiceForBiz authServiceForBiz;
+    private ChangeFlowDal                  changeFlowDal;
+    @Resource
+    private ApprovalDal                    approvalDal;
+    @Resource
+    private DmAuthServiceForBiz            authServiceForBiz;
 
     public List<ResourceTransferItemVO> list(String puid, String sourceUid) {
         checkSubAccount(puid, authDal.userMapper().queryByUid(sourceUid));
         List<ResourceTransferItemVO> items = new ArrayList<>();
-        items.addAll(listItems(ResourceTransferType.SCRIPT, """
-                SELECT id, name
-                FROM dm_exec_sql_script
-                WHERE owner_uid = ? AND status = 'Ready'
-                ORDER BY id
-                """, sourceUid));
-        items.addAll(jdbcTemplate.query("""
-                SELECT id, flow_name AS name, flow_status = 'ARCHIVE' AS archived
-                FROM dm_change_flow
-                WHERE owner_uid = ? AND flow_manager_uid = ? AND flow_status IN ('NORMAL', 'ARCHIVE')
-                ORDER BY id
-                """, (rs,
-                      row) -> new ResourceTransferItemVO(rs.getLong("id"), ResourceTransferType.RELEASE_FLOW, rs.getString("name"), rs.getBoolean("archived")), puid, sourceUid));
-        items.addAll(listItems(ResourceTransferType.TICKET, """
-                SELECT id, COALESCE(NULLIF(ticket_title, ''), biz_id) AS name
-                FROM dm_approval
-                WHERE primary_uid = ? AND owner_uid = ? AND deleted = false
-                  AND appro_biz IN ('DM_QUERY', 'DM_CHANGE', 'DATA_SOURCE_AUTH')
-                  AND %s
-                ORDER BY id
-                """.formatted(TICKET_NOT_ENDED), puid, sourceUid));
+        for (ResourceTransferItemDO script : executionDal.sqlScriptMapper().listReadySummaries(sourceUid)) {
+            items.add(new ResourceTransferItemVO(script.getId(), ResourceTransferType.SCRIPT, script.getName(), false));
+        }
+        for (ResourceTransferItemDO flow : changeFlowDal.flowMapper().listByManager(puid, sourceUid)) {
+            items.add(new ResourceTransferItemVO(flow.getId(), ResourceTransferType.RELEASE_FLOW, flow.getName(), flow.isArchived()));
+        }
+        for (ResourceTransferItemDO ticket : approvalDal.approvalMapper().listUnendedByApplicant(puid, sourceUid, TRANSFERABLE_TICKET_BIZ, TICKET_END_STATUSES)) {
+            items.add(new ResourceTransferItemVO(ticket.getId(), ResourceTransferType.TICKET, ticket.getName(), false));
+        }
         return items;
     }
 
@@ -140,28 +140,15 @@ public class ResourceTransferService {
             case SCRIPT -> {
                 name = findScriptName(target, name);
                 try {
-                    updated = jdbcTemplate.update("""
-                            UPDATE dm_exec_sql_script
-                            SET owner_uid = ?, name = ?, version = version + 1, gmt_modified = CURRENT_TIMESTAMP
-                            WHERE id = ? AND owner_uid = ? AND name = ? AND status = 'Ready'
-                            """, target, name, item.id(), source, item.name());
+                    updated = executionDal.sqlScriptMapper().transferOwner(item.id(), source, item.name(), target, name);
                 } catch (DuplicateKeyException e) {
                     throw failure(RESOURCE_TRANSFER_CONFLICT);
                 }
             }
             // An archived flow can be recovered, so its manager must still be an existing account.
-            case RELEASE_FLOW -> updated = jdbcTemplate.update("""
-                    UPDATE dm_change_flow
-                    SET flow_manager_uid = ?, gmt_modified = CURRENT_TIMESTAMP
-                    WHERE id = ? AND owner_uid = ? AND flow_manager_uid = ? AND flow_status IN ('NORMAL', 'ARCHIVE')
-                    """, target, item.id(), puid, source);
+            case RELEASE_FLOW -> updated = changeFlowDal.flowMapper().transferManager(puid, item.id(), source, target);
             // Only the applicant changes; the status, approval progress and analysis results stay untouched.
-            case TICKET -> updated = jdbcTemplate.update("""
-                    UPDATE dm_approval
-                    SET owner_uid = ?, gmt_modified = CURRENT_TIMESTAMP
-                    WHERE id = ? AND primary_uid = ? AND owner_uid = ? AND deleted = false
-                      AND %s
-                    """.formatted(TICKET_NOT_ENDED), target, item.id(), puid, source);
+            case TICKET -> updated = approvalDal.approvalMapper().transferApplicant(puid, item.id(), source, target, TICKET_END_STATUSES);
         }
         if (updated != 1) {
             throw failure(RESOURCE_TRANSFER_CONFLICT);
@@ -171,23 +158,13 @@ public class ResourceTransferService {
 
     private String findScriptName(String target, String original) {
         String candidate = original;
-        for (int number = 2; scriptNameExists(target, candidate); number++) {
+        for (int number = 2; executionDal.sqlScriptMapper().existsByOwnerAndName(target, candidate); number++) {
             String suffix = " (" + number + ")";
             int maxPrefix = MAX_SCRIPT_NAME_LENGTH - suffix.length();
             int prefix = Math.min(original.codePointCount(0, original.length()), maxPrefix);
             candidate = original.substring(0, original.offsetByCodePoints(0, prefix)) + suffix;
         }
         return candidate;
-    }
-
-    private boolean scriptNameExists(String target, String name) {
-        return Boolean.TRUE.equals(jdbcTemplate.queryForObject("""
-                SELECT EXISTS(SELECT 1 FROM dm_exec_sql_script WHERE owner_uid = ? AND name = ?)
-                """, Boolean.class, target, name));
-    }
-
-    private List<ResourceTransferItemVO> listItems(ResourceTransferType type, String sql, Object... params) {
-        return jdbcTemplate.query(sql, (rs, row) -> new ResourceTransferItemVO(rs.getLong("id"), type, rs.getString("name"), false), params);
     }
 
     // The recipient must already be able to take over the resource; a handover never moves permissions.
