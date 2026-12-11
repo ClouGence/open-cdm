@@ -93,7 +93,7 @@ public class ResourceTransferService {
     public void checkBeforeDeletion(String puid, String sourceUid) {
         int remaining = list(puid, sourceUid).size();
         if (remaining != 0) {
-            throw failure(RESOURCE_TRANSFER_DELETION_BLOCKED, remaining);
+            throw new ErrorMessageException(DmI18nUtils.getMessage(RESOURCE_TRANSFER_DELETION_BLOCKED.name(), remaining));
         }
     }
 
@@ -102,7 +102,7 @@ public class ResourceTransferService {
         String source = request.sourceUid();
         String target = request.targetUid();
         if (source.equals(target)) {
-            throw failure(RESOURCE_TRANSFER_INVALID_ACCOUNT);
+            throw new ErrorMessageException(DmI18nUtils.getMessage(RESOURCE_TRANSFER_INVALID_ACCOUNT.name()));
         }
         String first = source.compareTo(target) < 0 ? source : target;
         String second = first.equals(source) ? target : source;
@@ -112,7 +112,7 @@ public class ResourceTransferService {
         checkSubAccount(puid, secondUser);
         DmAuthUserDO recipient = first.equals(target) ? firstUser : secondUser;
         if (recipient.isDisable() || new HashSet<>(request.items()).size() != request.items().size()) {
-            throw failure(RESOURCE_TRANSFER_INVALID_ACCOUNT);
+            throw new ErrorMessageException(DmI18nUtils.getMessage(RESOURCE_TRANSFER_INVALID_ACCOUNT.name()));
         }
 
         List<ResourceTransferItemVO> sourceItems = list(puid, source);
@@ -121,7 +121,7 @@ public class ResourceTransferService {
             ResourceTransferItemVO item = sourceItems.stream()
                 .filter(candidate -> candidate.type() == requested.type() && candidate.id() == requested.id())
                 .findFirst()
-                .orElseThrow(() -> failure(RESOURCE_TRANSFER_CONFLICT));
+                .orElseThrow(() -> new ErrorMessageException(DmI18nUtils.getMessage(RESOURCE_TRANSFER_CONFLICT.name())));
             if (item.type() == ResourceTransferType.RELEASE_FLOW) {
                 checkRecipientRole(puid, recipient, DM_CICD_FLOW_READ, RESOURCE_TRANSFER_FLOW_ROLE_MISSING);
             }
@@ -142,7 +142,7 @@ public class ResourceTransferService {
                 try {
                     updated = executionDal.sqlScriptMapper().transferOwner(item.id(), source, item.name(), target, name);
                 } catch (DuplicateKeyException e) {
-                    throw failure(RESOURCE_TRANSFER_CONFLICT);
+                    throw new ErrorMessageException(DmI18nUtils.getMessage(RESOURCE_TRANSFER_CONFLICT.name()));
                 }
             }
             // An archived flow can be recovered, so its manager must still be an existing account.
@@ -151,7 +151,7 @@ public class ResourceTransferService {
             case TICKET -> updated = approvalDal.approvalMapper().transferApplicant(puid, item.id(), source, target, TICKET_END_STATUSES);
         }
         if (updated != 1) {
-            throw failure(RESOURCE_TRANSFER_CONFLICT);
+            throw new ErrorMessageException(DmI18nUtils.getMessage(RESOURCE_TRANSFER_CONFLICT.name()));
         }
         return new ResourceTransferItemVO(item.id(), item.type(), name, item.archived());
     }
@@ -173,17 +173,13 @@ public class ResourceTransferService {
             return;
         }
         String accountName = StringUtils.defaultIfBlank(recipient.getUsername(), recipient.getAccount());
-        throw failure(missingRole, accountName);
+        throw new ErrorMessageException(DmI18nUtils.getMessage(missingRole.name(), accountName));
     }
 
     private void checkSubAccount(String puid, DmAuthUserDO user) {
         DmAuthUserDO primary = authDal.userMapper().queryByUid(puid);
         if (primary == null || user == null || user.getAccountType() != AccountType.SUB_ACCOUNT || !Objects.equals(primary.getId(), user.getParentId())) {
-            throw failure(RESOURCE_TRANSFER_INVALID_ACCOUNT);
+            throw new ErrorMessageException(DmI18nUtils.getMessage(RESOURCE_TRANSFER_INVALID_ACCOUNT.name()));
         }
-    }
-
-    private ErrorMessageException failure(I18nRdpMsgKeys key, Object... params) {
-        return new ErrorMessageException(DmI18nUtils.getMessage(key.name(), params));
     }
 }
