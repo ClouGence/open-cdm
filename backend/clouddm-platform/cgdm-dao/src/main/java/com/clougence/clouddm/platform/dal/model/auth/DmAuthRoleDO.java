@@ -33,23 +33,27 @@ import lombok.Setter;
 public class DmAuthRoleDO {
 
     @TableId(type = IdType.AUTO)
-    private Long         id;
+    private Long                   id;
 
     @TableField(insertStrategy = FieldStrategy.NOT_NULL, updateStrategy = FieldStrategy.NOT_NULL)
-    private Date         gmtCreate;
+    private Date                   gmtCreate;
 
     @TableField(insertStrategy = FieldStrategy.NOT_NULL, updateStrategy = FieldStrategy.NOT_NULL)
-    private Date         gmtModified;
+    private Date                   gmtModified;
 
-    private String       ownerUid;
+    private String                 ownerUid;
 
-    private String       roleName;
+    private String                 roleName;
 
-    private String       aliasName;
+    private String                 aliasName;
 
-    private boolean      innerTag;
+    private boolean                innerTag;
 
     @TableField(typeHandler = JacksonTypeHandler.class)
-    private List<String> roleAuthLabels;
+    private List<String>           roleAuthLabels;
+
+    /** Resource scope of the role; empty means no restriction. Only meaningful for custom roles; built-in roles do not have it. */
+    @TableField(typeHandler = JacksonTypeHandler.class)
+    private List<RsRoleResPathObj> roleResPaths;
 
 }

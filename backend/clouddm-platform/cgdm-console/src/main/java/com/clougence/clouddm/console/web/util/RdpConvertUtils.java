@@ -178,6 +178,22 @@ public class RdpConvertUtils {
         return vo;
     }
 
+    /**
+     * Used when a single role is opened: adds the resource scope on top of the list data.
+     * The resource scope can be long and the role list does not need it, so the list API does not return it; only this converter does.
+     */
+    public static RoleVO convertToRoleDetailVO(DmAuthRoleDO info, List<String> currentAllAuth) {
+        RoleVO vo = convertToRoleVO(info, currentAllAuth);
+
+        // Built-in roles and roles that existed before the upgrade have no resource scope; return an empty list for all of them
+        List<RsRoleResPathObj> roleResPaths = info.getRoleResPaths();
+        if (roleResPaths == null) {
+            roleResPaths = new ArrayList<>();
+        }
+        vo.setRoleResPaths(roleResPaths);
+        return vo;
+    }
+
     public static boolean isSelectedRoleAuthLabelsMeta(String label) {
         return label != null && label.startsWith(ROLE_SELECTED_AUTH_LABELS_PREFIX);
     }

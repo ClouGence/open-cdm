@@ -106,7 +106,7 @@ public class RdpRoleController {
         if (StringUtils.equals(role.getOwnerUid(), puid)) {
             List<AuthInfo> allLabel = this.rdpDsAuthManagerService.getRoleAuthLabel();
             List<String> labels = allLabel.stream().map(AuthInfo::getKey).collect(Collectors.toList());
-            return ResWebDataUtils.buildSuccess(RdpConvertUtils.convertToRoleVO(role, labels));
+            return ResWebDataUtils.buildSuccess(RdpConvertUtils.convertToRoleDetailVO(role, labels));
         } else {
             return ResWebDataUtils.buildError(DmI18nUtils.getMessage(I18nRdpMsgKeys.USER_ROLE_NOT_EXIST_ERROR.name()));
         }
