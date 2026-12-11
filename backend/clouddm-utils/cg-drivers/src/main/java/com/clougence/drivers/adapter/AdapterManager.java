@@ -28,7 +28,9 @@ public class AdapterManager {
         }
         ServiceLoader<AdapterFactory> loader = ServiceLoader.load(AdapterFactory.class, cl);
         for (AdapterFactory factory : loader) {
-            register(cl, factory.getAdapterName(), factory);
+            if (factory.getClass().getClassLoader() == cl) {
+                register(cl, factory.getAdapterName(), factory);
+            }
         }
     }
 
@@ -65,18 +67,12 @@ public class AdapterManager {
     }
 
     public static AdapterFactory lookup(String adapter, ClassLoader cl) {
+        AdapterFactory factory;
         if (cl != null) {
-            AdapterFactory scoped = registeredFactory(adapter, cl);
-            if (scoped != null) {
-                return scoped;
-            }
-            register(cl);
-            scoped = registeredFactory(adapter, cl);
-            if (scoped != null) {
-                return scoped;
-            }
+            factory = findScopedFactory(adapter, cl);
+        } else {
+            factory = findLatestFactory(adapter);
         }
-        AdapterFactory factory = registeredFactory(adapter, null);
         if (factory != null) {
             return factory;
         }
@@ -84,18 +80,31 @@ public class AdapterManager {
         throw new UnsupportedOperationException("not found " + adapter + " driver adapter.");
     }
 
-    private static AdapterFactory registeredFactory(String adapter, ClassLoader cl) {
+    private static AdapterFactory findScopedFactory(String adapter, ClassLoader cl) {
         synchronized (factories) {
             List<Map.Entry<ClassLoader, AdapterFactory>> registrations = factories.get(adapter);
-            if (registrations != null) {
+            if (registrations == null) {
+                return null;
+            }
+            for (ClassLoader current = cl; current != null; current = current.getParent()) {
                 for (int i = registrations.size() - 1; i >= 0; i--) {
                     Map.Entry<ClassLoader, AdapterFactory> entry = registrations.get(i);
-                    if (cl == null || entry.getKey() == cl) {
+                    if (entry.getKey() == current) {
                         return entry.getValue();
                     }
                 }
             }
             return null;
+        }
+    }
+
+    private static AdapterFactory findLatestFactory(String adapter) {
+        synchronized (factories) {
+            List<Map.Entry<ClassLoader, AdapterFactory>> registrations = factories.get(adapter);
+            if (registrations == null || registrations.isEmpty()) {
+                return null;
+            }
+            return registrations.get(registrations.size() - 1).getValue();
         }
     }
 
