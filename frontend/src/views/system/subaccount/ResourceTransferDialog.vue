@@ -34,7 +34,7 @@
       <p v-else-if="!items.length">{{ $t('resource-transfer-empty') }}</p>
       <section v-else class="transfer-resources">
         <div class="transfer-resources__title">{{ $t('resource-transfer-resources') }}</div>
-        <div class="transfer-tree">
+        <div class="transfer-tree" data-native-scrollbar>
           <a-tree
             :checked-keys="treeCheckedKeys"
             v-model:expandedKeys="treeExpandedKeys"
@@ -99,6 +99,7 @@ export default {
       loadingRecipients: false,
       recipientsFailed: false,
       expandedKeys: ['ALL'],
+      previewExpandedKeys: [],
       targetUid: '',
       selectedKeys: [],
       loading: false,
@@ -149,12 +150,17 @@ export default {
       }).filter((group) => group.count);
       return [{ key: 'ALL', title: this.$t('quan-bu'), count: items.length, children }];
     },
+    // The preview step has its own expand state: every group starts expanded and the user can collapse any of them.
     treeExpandedKeys: {
       get() {
-        if (this.step === 1) return this.expandedKeys;
-        return ['ALL', ...this.treeData[0].children.map((group) => group.key)];
+        if (this.step === 2) return this.previewExpandedKeys;
+        return this.expandedKeys;
       },
       set(keys) {
+        if (this.step === 2) {
+          this.previewExpandedKeys = keys;
+          return;
+        }
         this.expandedKeys = keys;
       }
     },
@@ -233,6 +239,7 @@ export default {
     preview() {
       if (this.loading || this.loadFailed || !this.targetUid || !this.selectedKeys.length) return;
       this.step = 2;
+      this.previewExpandedKeys = ['ALL', ...this.treeData[0].children.map((group) => group.key)];
     },
     back() {
       if (!this.busy) this.step = 1;
@@ -331,6 +338,39 @@ export default {
     grid-template-columns: minmax(0, 1fr);
   }
 }
+// Same look as the global overlay scrollbar (styles/app.less, .cc-gsb-thumb): a 6px translucent pill that
+// turns wider and darker on hover. The global one is rendered below modals, so this area draws its own.
+.transfer-tree::-webkit-scrollbar {
+  width: 10px;
+}
+
+.transfer-tree::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.transfer-tree::-webkit-scrollbar-thumb {
+  border: 2px solid transparent;
+  border-radius: 999px;
+  background: rgba(17, 24, 39, 0.22);
+  background-clip: padding-box;
+}
+
+.transfer-tree::-webkit-scrollbar-thumb:hover,
+.transfer-tree::-webkit-scrollbar-thumb:active {
+  border: 0;
+  background: rgba(17, 24, 39, 0.36);
+}
+
+[data-theme='dark'] .transfer-tree::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.22);
+}
+
+[data-theme='dark'] .transfer-tree::-webkit-scrollbar-thumb:hover,
+[data-theme='dark'] .transfer-tree::-webkit-scrollbar-thumb:active {
+  border: 0;
+  background: rgba(255, 255, 255, 0.36);
+}
+
 .transfer-tree :deep(.ant-tree) {
   color: var(--text-primary);
   background: transparent;

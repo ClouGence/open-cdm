@@ -26,7 +26,6 @@ import com.clougence.clouddm.platform.dal.model.approval.ApprovalBiz;
 import com.clougence.clouddm.platform.dal.model.approval.ApprovalStatus;
 import com.clougence.clouddm.platform.dal.model.approval.ArgApprovalQueryObj;
 import com.clougence.clouddm.platform.dal.model.approval.DmApprovalDO;
-import com.clougence.clouddm.platform.dal.model.auth.ResourceTransferItemDO;
 
 /**
  * @author Ekko
@@ -75,8 +74,8 @@ public interface DmApprovalMapper extends BaseMapper<DmApprovalDO> {
 
     List<DmApprovalDO> listPendingByBizIds(@Param("primaryUid") String primaryUid, @Param("bizIds") List<String> bizIds);
 
-    List<ResourceTransferItemDO> listUnendedByApplicant(@Param("primaryUid") String primaryUid, @Param("ownerUid") String ownerUid, @Param("bizList") List<ApprovalBiz> bizList,
-                                                        @Param("terminalStatuses") List<String> terminalStatuses);
+    List<DmApprovalDO> listUnendedByApplicant(@Param("primaryUid") String primaryUid, @Param("ownerUid") String ownerUid, @Param("bizList") List<ApprovalBiz> bizList,
+                                              @Param("terminalStatuses") List<String> terminalStatuses);
 
     int transferApplicant(@Param("primaryUid") String primaryUid, @Param("ticketId") long ticketId, @Param("sourceUid") String sourceUid, @Param("targetUid") String targetUid,
                           @Param("terminalStatuses") List<String> terminalStatuses);

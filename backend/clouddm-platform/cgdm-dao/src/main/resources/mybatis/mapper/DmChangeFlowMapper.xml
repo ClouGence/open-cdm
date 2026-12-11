@@ -601,11 +601,11 @@
             deleted   = 0
     </update>
 
-    <select id="listByManager" resultType="com.clougence.clouddm.platform.dal.model.auth.ResourceTransferItemDO">
+    <select id="listByManager" resultMap="dmChangeFlowDO">
         SELECT
             id,
-            flow_name                  AS name,
-            flow_status = 'ARCHIVE'    AS archived
+            flow_name,
+            flow_status
         FROM
             dm_change_flow
         WHERE

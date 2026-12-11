@@ -23,7 +23,6 @@ import org.apache.ibatis.annotations.Param;
 import com.baomidou.mybatisplus.core.mapper.BaseMapper;
 import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
-import com.clougence.clouddm.platform.dal.model.auth.ResourceTransferItemDO;
 import com.clougence.clouddm.platform.dal.model.execution.DmExecSqlScriptDO;
 
 public interface DmExecSqlScriptMapper extends BaseMapper<DmExecSqlScriptDO> {
@@ -41,9 +40,9 @@ public interface DmExecSqlScriptMapper extends BaseMapper<DmExecSqlScriptDO> {
 
     int deleteDeleting(@Param("scriptId") long scriptId);
 
-    List<ResourceTransferItemDO> listReadySummaries(@Param("ownerUid") String ownerUid);
+    List<DmExecSqlScriptDO> listReadySummaries(@Param("ownerUid") String ownerUid);
 
-    boolean existsByOwnerAndName(@Param("ownerUid") String ownerUid, @Param("name") String name);
+    Long queryIdByOwnerAndName(@Param("ownerUid") String ownerUid, @Param("name") String name);
 
     int transferOwner(@Param("scriptId") long scriptId, @Param("sourceUid") String sourceUid, @Param("sourceName") String sourceName, @Param("targetUid") String targetUid,
                       @Param("targetName") String targetName);

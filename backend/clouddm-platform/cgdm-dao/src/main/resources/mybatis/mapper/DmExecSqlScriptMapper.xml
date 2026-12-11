@@ -110,7 +110,7 @@
             status = 'Deleting'
     </delete>
 
-    <select id="listReadySummaries" resultType="com.clougence.clouddm.platform.dal.model.auth.ResourceTransferItemDO">
+    <select id="listReadySummaries" resultMap="sqlScriptDO">
         SELECT
             id,
             name
@@ -123,17 +123,15 @@
         ORDER BY id
     </select>
 
-    <select id="existsByOwnerAndName" resultType="boolean">
-        SELECT EXISTS (
-            SELECT
-                1
-            FROM
-                dm_exec_sql_script
-            WHERE
-                owner_uid = #{ownerUid}
-                AND
-                name      = #{name}
-        )
+    <select id="queryIdByOwnerAndName" resultType="long">
+        SELECT
+            id
+        FROM
+            dm_exec_sql_script
+        WHERE
+            owner_uid = #{ownerUid}
+            AND
+            name      = #{name}
     </select>
 
     <update id="transferOwner">

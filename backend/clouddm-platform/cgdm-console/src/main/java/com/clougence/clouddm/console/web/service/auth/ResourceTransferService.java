@@ -49,8 +49,11 @@ import com.clougence.clouddm.platform.dal.access.ExecutionDal;
 import com.clougence.clouddm.platform.dal.model.approval.ApprovalBiz;
 import com.clougence.clouddm.platform.dal.model.approval.ApprovalStatus;
 import com.clougence.clouddm.platform.dal.model.auth.AccountType;
+import com.clougence.clouddm.platform.dal.model.approval.DmApprovalDO;
 import com.clougence.clouddm.platform.dal.model.auth.DmAuthUserDO;
-import com.clougence.clouddm.platform.dal.model.auth.ResourceTransferItemDO;
+import com.clougence.clouddm.platform.dal.model.cicd.ChangeFlowStatus;
+import com.clougence.clouddm.platform.dal.model.cicd.DmChangeFlowDO;
+import com.clougence.clouddm.platform.dal.model.execution.DmExecSqlScriptDO;
 
 import jakarta.annotation.Resource;
 
@@ -78,14 +81,14 @@ public class ResourceTransferService {
     public List<ResourceTransferItemVO> list(String puid, String sourceUid) {
         checkSubAccount(puid, authDal.userMapper().queryByUid(sourceUid));
         List<ResourceTransferItemVO> items = new ArrayList<>();
-        for (ResourceTransferItemDO script : executionDal.sqlScriptMapper().listReadySummaries(sourceUid)) {
+        for (DmExecSqlScriptDO script : executionDal.sqlScriptMapper().listReadySummaries(sourceUid)) {
             items.add(new ResourceTransferItemVO(script.getId(), ResourceTransferType.SCRIPT, script.getName(), false));
         }
-        for (ResourceTransferItemDO flow : changeFlowDal.flowMapper().listByManager(puid, sourceUid)) {
-            items.add(new ResourceTransferItemVO(flow.getId(), ResourceTransferType.RELEASE_FLOW, flow.getName(), flow.isArchived()));
+        for (DmChangeFlowDO flow : changeFlowDal.flowMapper().listByManager(puid, sourceUid)) {
+            items.add(new ResourceTransferItemVO(flow.getId(), ResourceTransferType.RELEASE_FLOW, flow.getFlowName(), flow.getFlowStatus() == ChangeFlowStatus.ARCHIVE));
         }
-        for (ResourceTransferItemDO ticket : approvalDal.approvalMapper().listUnendedByApplicant(puid, sourceUid, TRANSFERABLE_TICKET_BIZ, TICKET_END_STATUSES)) {
-            items.add(new ResourceTransferItemVO(ticket.getId(), ResourceTransferType.TICKET, ticket.getName(), false));
+        for (DmApprovalDO ticket : approvalDal.approvalMapper().listUnendedByApplicant(puid, sourceUid, TRANSFERABLE_TICKET_BIZ, TICKET_END_STATUSES)) {
+            items.add(new ResourceTransferItemVO(ticket.getId(), ResourceTransferType.TICKET, StringUtils.defaultIfEmpty(ticket.getTicketTitle(), ticket.getBizId()), false));
         }
         return items;
     }
@@ -158,7 +161,7 @@ public class ResourceTransferService {
 
     private String findScriptName(String target, String original) {
         String candidate = original;
-        for (int number = 2; executionDal.sqlScriptMapper().existsByOwnerAndName(target, candidate); number++) {
+        for (int number = 2; executionDal.sqlScriptMapper().queryIdByOwnerAndName(target, candidate) != null; number++) {
             String suffix = " (" + number + ")";
             int maxPrefix = MAX_SCRIPT_NAME_LENGTH - suffix.length();
             int prefix = Math.min(original.codePointCount(0, original.length()), maxPrefix);

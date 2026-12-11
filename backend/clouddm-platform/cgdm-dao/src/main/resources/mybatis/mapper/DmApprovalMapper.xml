@@ -536,10 +536,11 @@
             </foreach>
     </select>
 
-    <select id="listUnendedByApplicant" resultType="com.clougence.clouddm.platform.dal.model.auth.ResourceTransferItemDO">
+    <select id="listUnendedByApplicant" resultMap="DmApprovalDO">
         SELECT
             id,
-            COALESCE(NULLIF(ticket_title, ''), biz_id) AS name
+            biz_id,
+            ticket_title
         FROM
             dm_approval
         WHERE
