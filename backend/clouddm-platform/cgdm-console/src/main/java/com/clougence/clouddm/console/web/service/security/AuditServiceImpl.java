@@ -121,6 +121,7 @@ public class AuditServiceImpl implements AuditService, DmWorkerRegisterNotify, U
         auditDO.setExecSql(SqlAuditText.truncateUtf8(request.getQueryBody(), AUDIT_TEXT_MAX_BYTES));
         auditDO.setOriginalSql(request.isHasRewrite() ? SqlAuditText.truncateUtf8(request.getOriginalBody(), AUDIT_TEXT_MAX_BYTES) : null);
         auditDO.setDsId(dsId);
+        auditDO.setEnvId(dsDO.getDsEnvId());
         auditDO.setUid(auditUid);
         auditDO.setUserName(userName);
         auditDO.setLogIp(RdpHostUtil.getHostIp());

@@ -30,6 +30,7 @@ public class SqlAuditFO {
     private Date      opEnd;
     private Requester requester;
     private Long      dsId;
+    private Long      envId;
     private PageData  pageData;
     private SqlStatus status;
     private String    userUid;
