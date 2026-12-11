@@ -82,6 +82,8 @@ public class GlideConnection extends AdapterConnection {
             return (T) this;
         } else if (iface == GlideCmd.class) {
             return (T) this.glideCmd;
+        } else if (AdapterConnection.class.isAssignableFrom(iface) && iface.isInstance(this)) {
+            return (T) this;
         } else {
             return super.unwrap(iface);
         }
