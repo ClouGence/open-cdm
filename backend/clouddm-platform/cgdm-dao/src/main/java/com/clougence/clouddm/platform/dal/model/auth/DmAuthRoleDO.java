@@ -52,7 +52,7 @@ public class DmAuthRoleDO {
     @TableField(typeHandler = JacksonTypeHandler.class)
     private List<String>           roleAuthLabels;
 
-    /** 角色的资源配置，为空表示不限制。只对自定义角色有意义，内置角色没有。 */
+    /** Resource scope of the role; empty means no restriction. Only meaningful for custom roles; built-in roles do not have it. */
     @TableField(typeHandler = JacksonTypeHandler.class)
     private List<RsRoleResPathObj> roleResPaths;
 

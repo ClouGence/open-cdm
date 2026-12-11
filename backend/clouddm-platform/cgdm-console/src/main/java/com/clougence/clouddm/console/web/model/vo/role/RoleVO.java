@@ -41,7 +41,7 @@ public class RoleVO {
 
     private List<String>           selectedRoleLabels;
 
-    /** 自定义角色的资源配置；内置角色和没有配置的角色为空。 */
+    /** Resource scope of a custom role; empty for built-in roles and roles without configuration. */
     private List<RsRoleResPathObj> roleResPaths;
 
 }

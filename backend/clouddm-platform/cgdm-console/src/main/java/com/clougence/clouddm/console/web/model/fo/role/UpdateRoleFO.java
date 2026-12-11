@@ -40,7 +40,7 @@ public class UpdateRoleFO {
     @NotEmpty(message = "{notempty.authlabellist}")
     private List<String>           authLabelList;
 
-    /** 角色的资源配置；为空表示不限制。 */
+    /** Resource scope of the role; empty means no restriction. */
     private List<RsRoleResPathObj> roleResPaths;
 
 }

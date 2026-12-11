@@ -39,6 +39,6 @@ public class BrowseLeafFO {
 
     private boolean      refreshCache;
 
-    /** 只在子账号申请权限时使用：按所用角色的资源配置只显示勾选的内容。 */
+    /** Used only when a sub-account applies for permissions: shows only the selected content, according to the resource scope of the role. */
     private boolean      filterByRole;
 }

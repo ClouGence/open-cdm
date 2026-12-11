@@ -22,6 +22,7 @@ import com.clougence.clouddm.console.web.component.auth.model.RoleResScope;
 import com.clougence.clouddm.console.web.component.dsconfig.mode.DsLevels;
 import com.clougence.clouddm.console.web.util.DsResPath;
 import com.clougence.clouddm.console.web.model.vo.RdpAuthObjectVO;
+import com.clougence.clouddm.console.web.model.vo.browse.BrowseLevelsVO;
 import com.clougence.clouddm.platform.dal.model.auth.DmAuthResDO;
 import com.clougence.clouddm.platform.dal.model.system.DmSysEnvDO;
 import com.clougence.clouddm.sdk.security.auth.AuthInfo;
@@ -52,17 +53,17 @@ public interface DmResAuthService {
     ResourceAccessInfo getAllowBrowseInfo(long dataSourceId, String uid, List<String> resourcePath);
 
     /**
-     * 子账号所用角色的资源配置。主账号、内置角色、没有配置或勾了“全部”时返回 null，表示不限制。
+     * Resource scope configured on the role of a sub-account. Returns null, meaning no restriction, for the primary account, built-in roles, roles without configuration, or when "All" is selected.
      */
     RoleResScope getRoleResScope(String uid);
 
-    /** 环境这一层：只留被整个勾选的环境，以及下面有可见数据源的环境。scope 为 null 表示不限制，原样返回。 */
-    List<DmSysEnvDO> filterEnvByRoleRes(RoleResScope scope, List<DmSysEnvDO> envs);
+    /** Environment level: returns, as browse levels, the environments that are selected as a whole and those that have a visible data source below. A null scope means no restriction. */
+    List<BrowseLevelsVO> filterEnvByRoleRes(RoleResScope scope, List<DmSysEnvDO> envs);
 
-    /** 数据源这一层：只留环境被整个勾选的、有勾选记录的，以及子账号自己创建的数据源。scope 为 null 表示不限制，原样返回。 */
+    /** Data source level: keeps the data sources whose environment is selected as a whole, those that have a selection record, and those created by the sub-account itself. A null scope means no restriction. */
     List<RdpAuthObjectVO> filterInstanceByRoleRes(RoleResScope scope, long envId, List<RdpAuthObjectVO> instances);
 
-    /** 数据源下面的某一层：当前路径已被勾选覆盖时全部显示，否则只显示通往勾选节点的名称。 */
+    /** A level below the data source: shows everything when the current path is already covered by a selection, otherwise only the names that lead to the selected nodes. */
     ResourceAccessInfo getRoleResBrowseInfo(RoleResScope scope, DsLevels levels);
 
 }

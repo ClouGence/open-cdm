@@ -95,7 +95,7 @@
             </div>
           </template>
 
-          <!-- 资源配置：工具栏和树的容器沿用“权限配置”的样式，两个页签切换时位置不变 -->
+          <!-- Resource scope: the toolbar and the tree container reuse the style of "Permission configuration", so nothing moves when switching tabs -->
           <template v-else>
             <div class="role-auth-toolbar">
               <Input
@@ -132,9 +132,9 @@ export default {
     return {
       loading: false,
       submitLoading: false,
-      // 当前页签：auth 权限配置，resource 资源配置
+      // Current tab: auth for permission configuration, resource for resource scope
       activeTab: 'auth',
-      // 资源配置的“只看已选”，和权限配置自己的那个开关各管各的
+      // "Selected" switch of the resource scope; independent of the one that permission configuration has for itself
       resourceOnlySelected: false,
       replaceFields: {
         title: 'i18nName'
@@ -144,7 +144,7 @@ export default {
         roleName: '',
         innerTag: false
       },
-      // 角色的资源配置，每一项是 { all }、{ envId } 或 { dsId, path }；为空表示不限制
+      // Resource scope of the role, each item is { all }, { envId } or { dsId, path }; empty means no restriction
       roleResPaths: [],
       resourceSearchText: '',
       checkedKeys: [],
@@ -513,7 +513,7 @@ export default {
         const data = {
           roleName: this.roleForm.roleName,
           authLabelList,
-          // 没有勾选任何资源时是空数组，表示该角色的子账号申请时看到全部资源
+          // An empty array when no resource is selected, which means sub-accounts of this role see all resources when applying
           roleResPaths: this.roleResPaths
         };
 
@@ -588,7 +588,7 @@ export default {
   gap: 24px;
 }
 
-// 页签沿用原来的区块标题，选中的那个看起来和改动前的“权限配置”标题一样
+// The tabs reuse the original section title; the selected one looks the same as the "Permission configuration" title did before this change
 .role-editor-tab {
   padding: 0;
   border: 0;

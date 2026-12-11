@@ -92,8 +92,7 @@ public class DmResAuthController {
         if (CollectionUtils.isEmpty(fo.getResPaths())) {
             // env list
             List<DmSysEnvDO> dsEnvDOList = this.envService.listDsEnv(puid, uid, null);
-            dsEnvDOList = this.dmDsAuthService.filterEnvByRoleRes(roleResScope, dsEnvDOList);
-            List<BrowseLevelsVO> vos = dsEnvDOList.stream().map(DmConvertUtils::convertToBrowseLevelsVO).collect(Collectors.toList());
+            List<BrowseLevelsVO> vos = this.dmDsAuthService.filterEnvByRoleRes(roleResScope, dsEnvDOList);
             return ResWebDataUtils.buildSuccess(vos.stream().map(this::convertToAuthObjectVO).collect(Collectors.toList()));
         } else if (fo.getResPaths().size() == 1) {
             // ds list
@@ -130,8 +129,8 @@ public class DmResAuthController {
     }
 
     /**
-     * 子账号申请权限时按所用角色的资源配置过滤；scope 为 null 表示不限制。
-     * 这个过滤只影响显示，管理员授权页不带这个字段，看到的始终是完整的树。
+     * Filters by the resource scope of the role when a sub-account applies for permissions; a null scope means no restriction.
+     * The filter only affects what is displayed. The administrator authorization page does not send this flag and always sees the full tree.
      */
     private RoleResScope loadRoleResScope(boolean filterByRole, String uid) {
         if (!filterByRole) {

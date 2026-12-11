@@ -32,6 +32,8 @@ import com.clougence.clouddm.console.web.component.auth.model.RoleResScope;
 import com.clougence.clouddm.console.web.component.dsconfig.mode.DsLevels;
 import com.clougence.clouddm.console.web.util.DsResPath;
 import com.clougence.clouddm.console.web.model.vo.RdpAuthObjectVO;
+import com.clougence.clouddm.console.web.model.vo.browse.BrowseLevelsVO;
+import com.clougence.clouddm.console.web.util.DmConvertUtils;
 import com.clougence.clouddm.platform.dal.access.AuthDal;
 import com.clougence.clouddm.platform.dal.access.DataSourceDal;
 import com.clougence.clouddm.platform.dal.access.ObjectQueryDao;
@@ -223,11 +225,11 @@ public class DmResAuthServiceImpl implements DmResAuthService {
             return null;
         }
 
-        // 1. 勾选记录：环境一层，数据源下面的节点一层
+        // 1. Selection records: environments are one level, nodes below a data source are another
         Set<Long> envIds = new HashSet<>();
         Map<Long, List<List<String>>> dsPaths = new HashMap<>();
         for (RsRoleResPathObj resPath : roleDO.getRoleResPaths()) {
-            // 勾了“全部”等于没有限制
+            // Selecting "All" is the same as having no restriction
             if (resPath.isAll()) {
                 return null;
             }
@@ -243,7 +245,7 @@ public class DmResAuthServiceImpl implements DmResAuthService {
             }
         }
 
-        // 2. 子账号自己创建的数据源不受配置限制：创建时会给创建人记一条 RDP_DAUTH_DS_CREATOR 权限，以此识别
+        // 2. Data sources created by the sub-account itself are not limited by the configuration. They are recognized by the RDP_DAUTH_DS_CREATOR permission recorded for the creator when the data source is created
         Set<Long> visibleDsIds = new HashSet<>(dsPaths.keySet());
         List<DmAuthResDO> authOfUser = authDal.resMapper().listByKind(uid, AuthKind.DataSource);
         for (DmAuthResDO authDO : authOfUser) {
@@ -256,9 +258,9 @@ public class DmResAuthServiceImpl implements DmResAuthService {
     }
 
     @Override
-    public List<DmSysEnvDO> filterEnvByRoleRes(RoleResScope scope, List<DmSysEnvDO> envs) {
+    public List<BrowseLevelsVO> filterEnvByRoleRes(RoleResScope scope, List<DmSysEnvDO> envs) {
         if (scope == null) {
-            return envs;
+            return envs.stream().map(DmConvertUtils::convertToBrowseLevelsVO).toList();
         }
 
         Set<Long> envIds = new HashSet<>(scope.getEnvIds());
@@ -268,7 +270,7 @@ public class DmResAuthServiceImpl implements DmResAuthService {
                 envIds.add(dsDO.getDsEnvId());
             }
         }
-        return envs.stream().filter(envDO -> envIds.contains(envDO.getId())).toList();
+        return envs.stream().filter(envDO -> envIds.contains(envDO.getId())).map(DmConvertUtils::convertToBrowseLevelsVO).toList();
     }
 
     @Override
@@ -277,7 +279,7 @@ public class DmResAuthServiceImpl implements DmResAuthService {
             return instances;
         }
 
-        // 配置跟着数据源走：数据源换了环境仍然生效，所以不要求它还在原来勾选的那个环境里
+        // The configuration follows the data source: it still applies after the data source moves to another environment, so the data source does not have to stay in the environment that was selected
         return instances.stream().filter(instance -> {
             if (scope.getEnvIds().contains(envId)) {
                 return true;
@@ -292,19 +294,19 @@ public class DmResAuthServiceImpl implements DmResAuthService {
         List<String> path = levels.dbLevels();
 
         List<List<String>> resPaths = scope.getDsPaths().get(dsId);
-        // 数据源没有勾选记录却看得到它：是子账号自己创建的，或者它所在的环境被整个勾选
+        // A data source is visible although it has no selection record: it was created by the sub-account itself, or its environment is selected as a whole
         if (resPaths == null || scope.getEnvIds().contains(Long.parseLong(levels.envId()))) {
             return new ResourceAccessInfo(true);
         }
 
-        // 1. 当前节点自己或它的上级被勾选：下面全部显示
+        // 1. The current node or one of its parents is selected: show everything below
         for (List<String> resPath : resPaths) {
             if (resPath.size() <= path.size() && resPath.equals(path.subList(0, resPath.size()))) {
                 return new ResourceAccessInfo(true);
             }
         }
 
-        // 2. 下级里有被勾选的：只显示通往它的下一级
+        // 2. A descendant is selected: show only the next level that leads to it
         Set<String> allowList = new HashSet<>();
         for (List<String> resPath : resPaths) {
             if (resPath.size() > path.size() && resPath.subList(0, path.size()).equals(path)) {

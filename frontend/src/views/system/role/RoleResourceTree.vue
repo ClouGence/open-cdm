@@ -1,7 +1,7 @@
 <template>
   <div class="role-resource-tree">
     <div ref="body" class="role-resource-tree__body" role="tree" :aria-label="$t('zi-yuan-pei-zhi')" @scroll.passive="onScroll">
-      <!-- 搜索时还在去各个数据源查没展开的内容 -->
+      <!-- Search is still querying the data sources for content that has not been expanded -->
       <div v-if="searching" class="role-resource-tree__searching">
         <span class="role-resource-tree__loading" aria-hidden="true"></span>
       </div>
@@ -9,7 +9,7 @@
         {{ $t('zan-wu-shu-ju') }}
       </p>
 
-      <!-- 一个库可能有上万张表，只渲染视口里看得见的那几行，其余用高度撑开 -->
+      <!-- A database can have tens of thousands of tables, so only the rows visible in the viewport are rendered and the rest are covered by height -->
       <div class="role-resource-tree__list" :style="{ height: `${listHeight}px` }">
         <div :style="{ transform: `translateY(${visibleRows.start * rowHeight}px)` }">
           <template v-for="row in visibleRows.list" :key="row.node.key">
@@ -44,7 +44,7 @@
               <CustomIcon v-else-if="row.icon" :type="row.icon" right-margin="5px" />
 
               <span class="role-resource-tree__name" :title="row.title">{{ row.title }}</span>
-              <!-- 这一层没加载出来：和数据查询的树一样，在名称后面标一个红叉；点箭头或红叉都会重新加载 -->
+              <!-- This level failed to load: like the tree on the query page, a red cross is shown after the name; clicking the arrow or the cross reloads -->
               <Tooltip v-if="row.node.loadFailed" placement="right" :content="$t('zi-yuan-shu-jia-zai-shi-bai')" transfer>
                 <Icon class="role-resource-tree__failed" type="ios-close-circle-outline" size="14" @click="toggleExpand(row.node)" />
               </Tooltip>
@@ -63,25 +63,26 @@ import appLogger from '@/utils/logger';
 import { getRequestLevels, getNextElementType, getNodeDisplayText, getNodeType, isSupportedAuthElementType } from '../subaccount/auth/utils';
 
 const ROOT_KEY = 'all';
-// 每一行的高度固定，虚拟滚动按它算
+// Every row has a fixed height; virtual scrolling is calculated from it
 const ROW_HEIGHT = 34;
-// 视口上下各多渲染几行，滚动时不露出空白
+// A few extra rows are rendered above and below the viewport so that no blank shows while scrolling
 const OVERSCAN_ROWS = 6;
-// 搜索时输入停顿这么久再去各个数据源查，避免每敲一个字都查一遍
+// Wait this long after the user stops typing before searching the data sources, so that it does not search on every keystroke
 const SEARCH_DEBOUNCE_MS = 500;
-// 搜索时同时查几个数据源。每个数据源要连到业务库，不能一次全放开
+// How many data sources are searched at the same time. Each one has to connect to a business database, so they cannot all run at once
 const SEARCH_CONCURRENCY = 3;
-// 回显一条记录的三种结果
+// Three results of restoring one saved record
 const REVEAL_OK = 'ok';
-// 路径上有一层没加载出来，等重试成功后继续
+// One level on the path failed to load; continue after the retry succeeds
 const REVEAL_FAILED = 'failed';
-// 路径上的名称在树里确实没有，可能已经改名或删除
+// A name on the path really is not in the tree; it may have been renamed or deleted
 const REVEAL_MISSING = 'missing';
-// 这些对象类型的节点本身就是可以申请权限的对象，下面不再有层级
+// Nodes of these object types are themselves what permissions are applied for; they have no level below
 const LEAF_TYPES = ['TABLE', 'TOPIC', 'TIMESERIES'];
 const CATALOG_TYPES = ['CATALOG', 'EXTERNAL_CATALOG'];
 
-// 树节点。levels 是从环境到当前节点的编号链，pathNames 是从数据源往下的名称，和申请权限时提交的路径一致
+// Tree node. levels is the chain of ids from the environment to this node, pathNames is the names from the data source downwards, the same path that
+// is submitted when applying for permissions
 function createNode(item, parent) {
   const levels = parent.levels.concat(item.objId);
   const node = {
@@ -101,16 +102,16 @@ function createNode(item, parent) {
     loading: false,
     loadFailed: false,
     loadingPromise: null,
-    // 0 未勾选，1 已勾选，2 下级只勾了一部分
+    // 0 unchecked, 1 checked, 2 some of the descendants are checked
     state: 0
   };
   node.pathNames = getRequestLevels(node).slice(2);
-  // 搜索按节点显示的文字匹配。树可能有几万个节点，所以创建时就算好
+  // Search matches the text displayed for a node. The tree can have tens of thousands of nodes, so it is prepared when the node is created
   node.searchText = getNodeDisplayText(node).toLowerCase();
-  // 在搜索结果里用户点箭头之后的展开状态，没点过是 null，由 searchShownChildren 按默认规则决定。
-  // 和节点平时的展开状态分开记，清空关键字后树恢复成原来的样子
+  // Expanded state in the search results after the user clicks the arrow; null until clicked, and searchShownChildren then follows the default rules.
+  // It is kept separately from the normal expanded state, so the tree goes back to how it was when the keyword is cleared
   node.searchOpen = null;
-  // 名称里可能有空格等各种字符，所以用整段名称列表来唯一确定一个节点
+  // Names can contain spaces and all kinds of characters, so the whole list of names is used to identify a node uniquely
   node.key = `ds-${node.levels[1]}-${JSON.stringify(node.pathNames)}`;
   if (parent.isRoot) {
     node.key = `env-${node.objId}`;
@@ -126,7 +127,7 @@ function entrySignature(entry) {
 export default {
   name: 'RoleResourceTree',
   props: {
-    // 已保存的资源配置，每一项是 { all }、{ envId } 或 { dsId, path }
+    // Saved resource scope, each item is { all }, { envId } or { dsId, path }
     modelValue: {
       type: Array,
       default: () => []
@@ -135,12 +136,12 @@ export default {
       type: Boolean,
       default: false
     },
-    // 只看已选：只显示勾上的节点和它们通往“全部”的上级
+    // "Selected" only: show only the checked nodes and their parents on the way up to "All"
     onlyShowSelected: {
       type: Boolean,
       default: false
     },
-    // 搜索关键字。为空时是正常的树；有值时只显示名称包含关键字的节点和它们的上级
+    // Search keyword. When empty the tree is normal; when set, only the nodes whose name contains it and their parents are shown
     keyword: {
       type: String,
       default: ''
@@ -162,17 +163,17 @@ export default {
         state: 0,
         searchOpen: null
       },
-      // 已勾选的节点。只记最上层的勾选，被它包含的下级不记
+      // Checked nodes. Only the top-most selection is recorded; descendants covered by it are not
       checkedKeys: new Set(),
-      // 已保存、但路径上有一层没加载出来所以还没回显的记录：{ entry, dsNode }
+      // Saved records that are not restored yet because one level on the path failed to load: { entry, dsNode }
       pendingPaths: [],
-      // 已保存、但因为所在环境没加载出来而还没找到数据源的记录
+      // Saved records whose data source is not found yet because its environment failed to load
       pendingDatasources: [],
-      // 最上面的环境列表没加载出来时，整份记录都等重试成功后再回显
+      // When the top-level environment list fails to load, the whole set of records waits for the retry before it is restored
       rootPending: false,
-      // 当前正在回显的那份记录
+      // The set of records currently being restored
       appliedEntries: [],
-      // 这次回显里有记录对应的节点已经不存在，回显完要把它们从配置里去掉
+      // Some records of this restore point to nodes that no longer exist; they are dropped from the scope when the restore is finished
       staleDropped: false,
       authTreeDefCache: {},
       rowHeight: ROW_HEIGHT,
@@ -180,7 +181,7 @@ export default {
       viewportHeight: 0,
       resizeObserver: null,
       searchTimer: null,
-      // 每次关键字变化加一，还在进行的搜索发现编号变了就停下
+      // Incremented on every keyword change; a search that is still running stops when it sees the number has changed
       searchSeq: 0,
       searching: false
     };
@@ -190,7 +191,7 @@ export default {
     searchKeyword() {
       return (this.keyword || '').trim().toLowerCase();
     },
-    // 搜索结果里的节点：名称包含关键字的节点，以及它们通往“全部”的上级
+    // Nodes in the search results: those whose name contains the keyword, and their parents on the way up to "All"
     searchMatch() {
       const inResult = new Set();
       if (this.searchKeyword) {
@@ -224,7 +225,7 @@ export default {
           return;
         }
         node.children.forEach((child) => {
-          // 只看已选时，没勾的节点直接跳过
+          // In "Selected" only, unchecked nodes are skipped
           if (this.onlyShowSelected && child.state === 0) {
             return;
           }
@@ -234,11 +235,11 @@ export default {
       walk(this.root, 0);
       return list;
     },
-    // 只看已选时没有任何勾选，树里就只剩“全部”一行
+    // In "Selected" only with nothing checked, the tree has just the "All" row
     selectedEmpty() {
       return this.onlyShowSelected && this.root.state === 0;
     },
-    // 虚拟滚动：只取视口里看得见的那一段行
+    // Virtual scrolling: take only the slice of rows that is visible in the viewport
     visibleRows() {
       const first = Math.max(0, Math.floor(this.scrollTop / ROW_HEIGHT) - OVERSCAN_ROWS);
       const count = Math.ceil(this.viewportHeight / ROW_HEIGHT) + OVERSCAN_ROWS * 2;
@@ -263,7 +264,7 @@ export default {
     }
   },
   mounted() {
-    // 容器大小变了（窗口缩放、切换页签）要重新算视口里放得下几行
+    // When the container size changes (window resize, tab switch), recalculate how many rows fit in the viewport
     this.resizeObserver = new ResizeObserver(() => {
       this.viewportHeight = this.$refs.body?.clientHeight || 0;
     });
@@ -281,8 +282,9 @@ export default {
       this.scrollTop = event.target.scrollTop;
     },
 
-    // 搜索时只显示名称包含关键字的节点，以及它们通往“全部”的上级。已经加载的节点马上按关键字过滤，
-    // 还没加载的要等下面的搜索把各个数据源的内容查出来，所以结果会陆续出现
+    // While searching, only the nodes whose name contains the keyword and their parents on the way up to "All" are shown.
+    // Loaded nodes are filtered by the keyword at once; nodes that are not loaded yet have to wait until the search below
+    // has queried the data sources, so results appear progressively.
     collectSearchRows(list) {
       const walk = (node, depth) => {
         const children = this.searchShownChildren(node);
@@ -294,9 +296,10 @@ export default {
       walk(this.root, 0);
     },
 
-    // 搜索结果里一个节点下面显示哪些下级。
-    // 没点过箭头时：下面有名称匹配的节点才展开，并且只显示这些匹配的下级；
-    // 下面没有匹配的（比如搜到一个数据源，它下面的库名都不匹配）默认收起，点了箭头才显示它的全部下级，这样才能勾选它下面的内容
+    // Which children of a node are shown in the search results.
+    // Before the arrow is clicked: it is expanded only if a descendant's name matches, and only those matching descendants are shown;
+    // one without a matching descendant (for example a data source found by name whose database names do not match) is collapsed by
+    // default, and all its children are shown only after the arrow is clicked, so that they can be checked.
     searchShownChildren(node) {
       const matched = node.children.filter((child) => this.searchMatch.has(child));
       const open = node.searchOpen ?? matched.length > 0;
@@ -327,7 +330,7 @@ export default {
         this.$refs.body.scrollTop = 0;
       }
       this.scrollTop = 0;
-      // 换了关键字就是一次新的搜索，上次点箭头的状态不再保留
+      // A new keyword is a new search; the arrow clicks of the previous search are not kept
       this.resetSearchOpen(this.root);
       if (!this.searchKeyword) {
         return;
@@ -344,8 +347,9 @@ export default {
       return this.searchShownChildren(node).length > 0;
     },
 
-    // 树是点一层加载一层的，没展开的内容不在内存里。搜索时把每个数据源下面的内容全部加载出来，
-    // 加载方式和手动展开完全一样（结果会进元数据缓存，搜过的地方在树里展开就不用再查）
+    // The tree loads one level at a time, so content that has not been expanded is not in memory. A search loads everything below every data source,
+    // exactly the same way as expanding by hand (the results go into the metadata cache, so a place that was searched does not have to be queried
+    // again when expanded in the tree)
     async searchAll(seq) {
       const loaded = await this.loadChildren(this.root);
       if (!loaded || seq !== this.searchSeq) {
@@ -378,7 +382,7 @@ export default {
       }
     },
 
-    // 把一个节点下面的每一层都加载出来。某一层加载失败就停在这一层，节点上会留下红叉
+    // Load every level below a node. When a level fails to load it stops there, and the node keeps a red cross
     async searchBranch(node, seq) {
       if (!node.canExpand || !(await this.loadChildren(node)) || seq !== this.searchSeq) {
         return;
@@ -390,7 +394,7 @@ export default {
 
     async applyEntries(entries) {
       const signature = (entries || []).map(entrySignature).join('|');
-      // 父组件回传的就是自己刚发出去的内容，不用再还原一遍
+      // What the parent passes back is exactly what was just emitted, so it does not need to be restored again
       if (signature === this.appliedSignature) {
         return;
       }
@@ -403,10 +407,10 @@ export default {
       await this.restoreEntries(this.appliedEntries);
     },
 
-    // 把已保存的记录还原成勾选
+    // Restore the saved records as checked nodes
     async restoreEntries(entries) {
       if (!(await this.loadChildren(this.root))) {
-        // 连环境列表都没加载出来，等“重试”成功后再整份还原
+        // Not even the environment list could be loaded; restore the whole set after "Retry" succeeds
         this.rootPending = true;
         return;
       }
@@ -422,7 +426,7 @@ export default {
             continue;
           }
           this.checkedKeys.add(env.key);
-          // 整个环境被勾选时把它展开，让人直接看到下面的数据源都是勾上的
+          // When a whole environment is selected, expand it so that the data sources below are immediately visible as checked
           env.expanded = true;
           await this.loadChildren(env);
         } else if (entry.dsId != null) {
@@ -440,18 +444,19 @@ export default {
       this.scrollToCheckedRow();
     },
 
-    // 回显完成后滚到第一个勾选的节点。配置多、树很长时，勾选的节点可能在很下面，不滚的话要自己往下找。
-    // 只在打开角色回显时做；用户正在操作时不打断。
+    // After restoring, scroll to the first checked node. With a large scope and a long tree the checked node can be far down,
+    // and the user would have to scroll to find it.
+    // Only done when a role is opened and restored; the user is not interrupted while operating.
     scrollToCheckedRow() {
       const index = this.rows.findIndex((row) => row.node.state === 1);
       if (index < 0) {
         return;
       }
-      // 上面留出几行，让人看得出这个节点挂在哪一层
+      // Leave a few rows above, so that it is visible which level the node belongs to
       this.$refs.body.scrollTop = Math.max(0, (index - OVERSCAN_ROWS) * ROW_HEIGHT);
     },
 
-    // 指向的数据源或表已经不存在了，这种配置没有用处：不提示，直接从配置里去掉
+    // The data source or table it points to no longer exists, so the record is useless: no message is shown and it is simply dropped from the scope
     dropStaleEntries() {
       if (this.staleDropped) {
         this.staleDropped = false;
@@ -459,7 +464,7 @@ export default {
       }
     },
 
-    // 数据源的记录不带环境（数据源换了环境也能找回来），所以逐个环境找
+    // A data source record does not carry the environment (so it is still found after the data source moves), so each environment is searched
     async locateDatasources(dsEntries) {
       let envLoadFailed = false;
       const dsNodeById = new Map();
@@ -474,7 +479,8 @@ export default {
       for (const entry of dsEntries) {
         const dsNode = dsNodeById.get(entry.dsId);
         if (!dsNode) {
-          // 有环境没加载出来时不能断定这个数据源不存在，先等着；都加载出来了还没有，就是已经不存在
+          // While some environment is not loaded, the data source cannot be ruled out, so wait; if it is still missing once all are loaded, it no
+          // longer exists
           if (envLoadFailed) {
             this.pendingDatasources.push(entry);
           } else {
@@ -486,7 +492,8 @@ export default {
       }
     },
 
-    // 回显的结果：等重试的记下来，稍后继续；节点已经不存在的记个数，稍后从配置里去掉
+    // Result of restoring: records waiting for a retry are kept to continue later; records whose node no longer exists are counted and dropped from
+    // the scope later
     takeRevealResult(result, entry, dsNode) {
       if (result === REVEAL_FAILED) {
         this.pendingPaths.push({ entry, dsNode });
@@ -495,9 +502,9 @@ export default {
       }
     },
 
-    // 沿着名称路径逐层展开，找到节点并勾上
+    // Expand level by level along the name path, find the node and check it
     async reveal(dsNode, names) {
-      // 从环境到被勾选的节点一路展开，让回显的结果直接可见
+      // Expand all the way from the environment to the checked node, so that the restored result is visible at once
       for (let current = dsNode; current && !current.isRoot; current = current.parent) {
         current.expanded = true;
       }
@@ -516,7 +523,7 @@ export default {
       return REVEAL_OK;
     },
 
-    // node 是否在这条路径上：从数据源往下的名称逐级对得上
+    // Whether node is on this path: the names from the data source downwards match level by level
     isOnPath(dsNode, names, node) {
       const chain = [];
       for (let current = node; current && current !== dsNode && !current.isRoot; current = current.parent) {
@@ -528,7 +535,7 @@ export default {
       return chain.every((name, index) => name === names[index]);
     },
 
-    // 某一层加载成功后，把因为这一层没加载出来而还没回显的记录继续回显
+    // After a level is loaded, continue restoring the records that were waiting for that level
     async resumePending(node) {
       if (node.isRoot && this.rootPending) {
         this.rootPending = false;
@@ -536,7 +543,7 @@ export default {
         return;
       }
 
-      // 1. 路径正好经过这个节点的记录。先把它们取出来再处理，避免处理过程中被重复触发
+      // 1. Records whose path goes through this node. They are taken out first and then processed, so that processing does not trigger itself again
       if (this.pendingPaths.length) {
         const waiting = this.pendingPaths;
         this.pendingPaths = [];
@@ -551,7 +558,7 @@ export default {
         this.dropStaleEntries();
       }
 
-      // 2. 所在环境之前没加载出来、所以还没找到数据源的记录
+      // 2. Records whose data source was not found because its environment had not been loaded
       if (this.pendingDatasources.length && node.parent?.isRoot) {
         const waiting = this.pendingDatasources;
         this.pendingDatasources = [];
@@ -586,22 +593,24 @@ export default {
         await this.toggleSearchExpand(node);
         return;
       }
-      // 上一次加载失败的节点现在是重试。重试成功后让它保持展开：
-      // “全部”和回显时展开过的上级本来就是开着的，如果在这里做切换，加载完反而会收起来，把刚恢复的勾选藏住。
+      // A node whose last load failed is now being retried. Keep it expanded after the retry succeeds:
+      // "All" and the parents expanded while restoring are already open; toggling here would collapse them once loading is done and hide the checks
+      // that were just restored.
       if (node.loadFailed) {
         if (await this.loadChildren(node)) {
           node.expanded = true;
         }
         return;
       }
-      // 加载失败时不切换：这个节点还没有下级，记成“已展开”没有意义
+      // Do not toggle when loading fails: the node has no children yet, so marking it as expanded is pointless
       if (await this.loadChildren(node)) {
         node.expanded = !node.expanded;
       }
     },
 
-    // 搜索结果里的箭头：只改这一行在结果里显示哪些下级，不动节点平时的展开状态（清空关键字后树要恢复成原来的样子）。
-    // 加载失败的节点点的是重试，重试成功后把它下面的内容接着搜完
+    // Arrow in the search results: only changes which children this row shows in the results, not the normal expanded state of the node (the tree has
+    // to go back to how it was when the keyword is cleared).
+    // For a node whose load failed the click is a retry; after the retry succeeds, the search continues below it
     async toggleSearchExpand(node) {
       if (node.loadFailed) {
         if (await this.loadChildren(node)) {
@@ -612,12 +621,12 @@ export default {
       node.searchOpen = !this.isSearchOpen(node);
     },
 
-    // 返回这一层是否加载成功。加载失败时记下来，由“重试”重新加载
+    // Returns whether this level was loaded. A failed load is recorded, and "Retry" loads it again
     async loadChildren(node) {
       if (node.loaded) {
         return true;
       }
-      // 同一个节点同时只加载一次，后来的调用等这一次的结果
+      // A node is loaded only once at a time; later calls wait for the result of that load
       if (!node.loadingPromise) {
         node.loading = true;
         node.loadingPromise = this.requestChildren(node).then(async (failed) => {
@@ -627,7 +636,7 @@ export default {
           if (!failed) {
             node.loaded = true;
             this.refreshStates();
-            // 之前因为这一层没加载出来而没回显的记录，现在继续回显
+            // Records that were not restored because this level had not been loaded are restored now
             await this.resumePending(node);
           }
           return !failed;
@@ -648,7 +657,7 @@ export default {
         return true;
       }
       node.children = res.data.map((item) => createNode(item, node));
-      // 下面确实没有内容的节点不再显示展开箭头，和申请权限的树一致
+      // A node that really has nothing below no longer shows an expand arrow, the same as the tree on the apply-permissions page
       if (!node.isRoot && !node.children.length) {
         node.canExpand = false;
       }
@@ -658,7 +667,8 @@ export default {
       return false;
     },
 
-    // 和申请权限的树用同一套加载方式：环境、数据源和中间层级按层加载，最后一级下面的对象按类型加载
+    // Loads the same way as the tree on the apply-permissions page: environments, data sources and middle levels are loaded per level, and objects
+    // below the last level are loaded per type
     async listChildren(node) {
       if (node.isRoot) {
         return this.$services.dmAuthListElementsOfLevel({ data: { authKind: 'DataSource', resPaths: [] } });
@@ -672,7 +682,8 @@ export default {
       return this.$services.dmAuthListElementsOfLevel({ data: { authKind: 'DataSource', resPaths: levels } });
     },
 
-    // 节点下面有没有下一层，取决于所属数据源声明的层级，以及那一层有没有可申请的权限
+    // Whether a node has a next level depends on the levels declared by its data source, and on whether that level has permissions that can be
+    // applied for
     async canExpand(node) {
       const type = getNodeType(node);
       if (type === 'Env' || type === 'ENV') {
@@ -724,15 +735,15 @@ export default {
       this.emitChange();
     },
 
-    // 只记被勾的这个节点，被它包含的下级不记
+    // Only the checked node itself is recorded; descendants covered by it are not
     checkNode(node) {
       this.checkedKeys.add(node.key);
       this.forEachDescendant(node, (descendant) => this.checkedKeys.delete(descendant.key));
       this.mergeIntoAncestors(node.parent);
     },
 
-    // 一个节点的下级全部勾上之后，改用这个节点本身来记。这时界面上它就是已勾选，按上级保存，
-    // 和直接勾上级的效果一致：以后新增的下级也自动包含。
+    // Once all the descendants of a node are checked, the node itself is recorded instead. It is then shown as checked and saved as the parent,
+    // with the same effect as checking the parent directly: descendants added later are included as well.
     mergeIntoAncestors(node) {
       while (node && node.children.length && node.children.every((child) => this.checkedKeys.has(child.key))) {
         node.children.forEach((child) => this.checkedKeys.delete(child.key));
@@ -742,7 +753,7 @@ export default {
     },
 
     uncheckNode(node) {
-      // 这个节点如果是跟着上级一起勾上的，上级要改成“除了它以外都勾上”
+      // If this node was checked together with its parent, the parent has to become "everything checked except this one"
       const ancestors = [];
       for (let current = node.parent; current; current = current.parent) {
         ancestors.unshift(current);
@@ -750,7 +761,7 @@ export default {
       const checkedAncestor = ancestors.find((item) => this.checkedKeys.has(item.key));
       if (checkedAncestor) {
         this.checkedKeys.delete(checkedAncestor.key);
-        // 从那一级往下，直到这个节点的上一级：不在这条路径上的兄弟节点改成单独勾选
+        // From that level down to the parent of this node: siblings that are not on this path are changed to individually checked
         for (let i = ancestors.indexOf(checkedAncestor); i < ancestors.length; i++) {
           const next = ancestors[i + 1] || node;
           ancestors[i].children.forEach((sibling) => {
@@ -771,11 +782,12 @@ export default {
       });
     },
 
-    // 根据已勾选的节点算出每个节点的显示状态：自己被勾选、跟着上级勾选、或者下级全部勾上是已勾选，下级只勾了一部分是半选
+    // Calculates the display state of every node from the checked nodes: checked by itself, checked through its parent, or all descendants checked
+    // means checked; some descendants checked means indeterminate
     refreshStates() {
       const walk = (node, inherited) => {
         const on = inherited || this.checkedKeys.has(node.key);
-        // 还没有下级可勾的节点，只看它自己
+        // A node with no checkable descendants only looks at itself
         let allChildrenOn = node.children.length > 0;
         let anyChildOn = false;
         node.children.forEach((child) => {
@@ -806,7 +818,7 @@ export default {
       } else {
         this.collectEntries(this.root, entries);
       }
-      // 还没回显的记录要原样保留，不因为编辑了别的勾选而丢失（它们只是暂时没加载出来）
+      // Records that are not restored yet are kept as they are and are not lost when other checks are edited (they are only not loaded at the moment)
       const pending = this.pendingPaths.map((item) => item.entry).concat(this.pendingDatasources);
       const value = entries.concat(pending);
       this.appliedSignature = value.map(entrySignature).join('|');
@@ -827,7 +839,8 @@ export default {
       });
     },
 
-    // 这一行的下级要不要显示。只看已选时不改节点原来的展开状态，关掉开关就恢复成原来的样子。
+    // Whether the children of this row are shown. "Selected" only does not change the normal expanded state of nodes, and the tree goes back to how
+    // it was when the switch is turned off.
     childrenVisible(node) {
       if (this.onlyShowSelected) {
         return node.children.some((child) => child.state !== 0);
@@ -845,7 +858,7 @@ export default {
       return 'false';
     },
 
-    // 节点文字和申请权限的树一致：数据源显示“描述(地址)”
+    // Node text is the same as the tree on the apply-permissions page: a data source shows "description(address)"
     titleOf(node) {
       if (node.isRoot) {
         return this.$t('quan-bu');
@@ -853,7 +866,8 @@ export default {
       return getNodeDisplayText(node);
     },
 
-    // 节点前面的图标，和申请权限的树用同一套：数据源用它所属类型的图标，其余按对象类型
+    // Icons in front of the nodes use the same set as the tree on the apply-permissions page: a data source uses the icon of its type, the rest use
+    // the object type
     iconOf(node) {
       if (node.isRoot) {
         return '';
@@ -878,8 +892,9 @@ export default {
 </script>
 
 <style lang="less" scoped>
-// 树放在页面的带边框容器里，这个容器的高度是固定的。树必须和容器一样高（height: 100%），
-// 多出来的内容才会由下面的滚动区自己滚动；否则树会按内容的实际高度往下长，超出容器的部分被裁掉。
+// The tree sits in a bordered container on the page whose height is fixed. The tree must be as tall as the container (height: 100%),
+// so that the scroll area below scrolls by itself; otherwise the tree grows to the height of its content and whatever exceeds the container is cut
+// off.
 .role-resource-tree {
   display: flex;
   height: 100%;
@@ -905,7 +920,7 @@ export default {
   position: relative;
 }
 
-// 树放在和“权限配置”同一个带边框的容器里，左边距和它对齐
+// The tree sits in the same bordered container as "Permission configuration"; the left margin is aligned with it
 .role-resource-tree__body {
   flex: 1;
   min-height: 0;
@@ -921,7 +936,7 @@ export default {
 .role-resource-tree__row {
   display: flex;
   align-items: center;
-  // 行高固定，虚拟滚动按它计算
+  // The row height is fixed; virtual scrolling is calculated from it
   height: 34px;
   padding-right: 8px;
   border-radius: 6px;
@@ -962,7 +977,7 @@ export default {
   }
 }
 
-// 勾选框用的是和“权限配置”同一个组件，这里只做和它一样的两处调整：边距和圆角
+// The checkbox is the same component as in "Permission configuration"; only the same two adjustments are made here: margin and border radius
 .role-resource-tree__checkbox {
   margin: 5px 8px 0 0;
 }
@@ -971,7 +986,7 @@ export default {
   border-radius: 4px;
 }
 
-// 已勾选的颜色跟随主题，和 styles/antdv.less 里对树的处理一致
+// The checked color follows the theme, the same as the handling for the tree in styles/antdv.less
 .role-resource-tree :deep(.ant-checkbox-checked .ant-checkbox-inner) {
   background-color: var(--primary-color);
   border-color: var(--primary-color);
@@ -1001,7 +1016,7 @@ export default {
   animation: role-resource-tree-spin 0.8s linear infinite;
 }
 
-// 加载失败的标记：和数据查询的树用同一个图标、同一个大小、同一个主题色
+// Failed-load mark: the same icon, size and theme color as the tree on the query page
 .role-resource-tree__failed {
   margin-left: 4px;
   color: var(--error-color);

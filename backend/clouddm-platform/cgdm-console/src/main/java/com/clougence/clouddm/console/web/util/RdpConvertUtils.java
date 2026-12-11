@@ -176,13 +176,13 @@ public class RdpConvertUtils {
     }
 
     /**
-     * 打开单个角色时用：在列表数据的基础上带上资源配置。
-     * 资源配置可能很长，角色列表用不到，所以列表接口不带，只有这里返回。
+     * Used when a single role is opened: adds the resource scope on top of the list data.
+     * The resource scope can be long and the role list does not need it, so the list API does not return it; only this converter does.
      */
     public static RoleVO convertToRoleDetailVO(DmAuthRoleDO info, List<String> currentAllAuth) {
         RoleVO vo = convertToRoleVO(info, currentAllAuth);
 
-        // 内置角色和升级前已有的角色没有资源配置，统一返回空数组
+        // Built-in roles and roles that existed before the upgrade have no resource scope; return an empty list for all of them
         List<RsRoleResPathObj> roleResPaths = info.getRoleResPaths();
         if (roleResPaths == null) {
             roleResPaths = new ArrayList<>();

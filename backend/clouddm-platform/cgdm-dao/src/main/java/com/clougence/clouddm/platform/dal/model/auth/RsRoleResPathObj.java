@@ -21,7 +21,7 @@ import lombok.Getter;
 import lombok.Setter;
 
 /**
- * 角色资源配置里的一条勾选记录，只描述最上层的勾选，被它包含的下级不单独记录。
+ * One selection record in the resource scope of a role. It only describes the top-most selection; descendants covered by it are not recorded separately.
  *
  * @author zkzhu02 2026/12/03
  */
@@ -29,15 +29,15 @@ import lombok.Setter;
 @Setter
 public class RsRoleResPathObj {
 
-    /** 勾了“全部”，其余字段不填。 */
+    /** "All" is selected; the other fields are left empty. */
     private boolean      all;
 
-    /** 勾了整个环境，其余字段不填。 */
+    /** The whole environment is selected; the other fields are left empty. */
     private Long         envId;
 
-    /** 数据源。 */
+    /** Data source. */
     private Long         dsId;
 
-    /** 数据源下面的节点，从数据源往下逐级的名称；为空表示勾了整个数据源。 */
+    /** The node below the data source, given as the names from the data source downwards level by level; empty means the whole data source is selected. */
     private List<String> path;
 }

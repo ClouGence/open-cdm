@@ -175,7 +175,7 @@ public class RdpRoleServiceImpl implements RdpRoleService, UnifiedPostConstruct 
             return new AddRoleMO(false, DmI18nUtils.getMessage(I18nRdpMsgKeys.ROLE_CRATE_NAME_IS_EXIST_ERROR.name(), fo.getRoleName()));
         }
 
-        // 没有勾选任何资源时存空数组，表示子账号申请时看到全部资源
+        // Store an empty list when no resource is selected, which means the sub-account sees all resources when applying
         List<RsRoleResPathObj> roleResPaths = fo.getRoleResPaths();
         if (roleResPaths == null) {
             roleResPaths = new ArrayList<>();
@@ -259,7 +259,7 @@ public class RdpRoleServiceImpl implements RdpRoleService, UnifiedPostConstruct 
 
         String labelJson = JsonUtils.toJson(RdpConvertUtils.buildStoredRoleAuthLabels(new ArrayList<>(finalLabel), fo.getAuthLabelList()));
 
-        // 和创建时一致：没有勾选任何资源就存空数组
+        // Same as creation: store an empty list when no resource is selected
         List<RsRoleResPathObj> roleResPaths = fo.getRoleResPaths();
         if (roleResPaths == null) {
             roleResPaths = new ArrayList<>();

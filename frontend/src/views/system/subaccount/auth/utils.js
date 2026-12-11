@@ -88,14 +88,14 @@ const fetchWithTimeout = (requestFunc, timeout = 20000) => {
 };
 
 // ---------------------------------------------------------------------------------------
-// 下面几个函数描述资源树的结构和显示方式：节点类型、下一层怎么加载、请求路径、显示文字。
-// 申请权限的树（Permission.vue）和角色资源配置的树（RoleResourceTree.vue）共用，保证两边的树一致。
+// The functions below describe the structure and display of the resource tree: node type, how the next level is loaded, request path and display text.
+// They are shared by the permission application tree (Permission.vue) and the role resource scope tree (RoleResourceTree.vue), so that both trees stay consistent.
 // ---------------------------------------------------------------------------------------
 
 /**
  *
- * @param {node} 数据源节点，地址取自它的 objAttr
- * @returns string, 数据源的地址，例如 127.0.0.1:3306
+ * @param {node} data source node, whose address is taken from its objAttr
+ * @returns string, address of the data source, for example 127.0.0.1:3306
  */
 function getNodeHostText(node) {
   const attr = node?.objAttr || {};
@@ -115,8 +115,8 @@ function getNodeHostText(node) {
 /**
  *
  * @param {node}
- * @returns string, 节点的显示文字：数据源是“描述(地址)”，其他对象有描述时是“名称(描述)”
- * @description 申请权限的树和角色资源配置的树都按这个显示，保证两边看起来一样
+ * @returns string, display text of the node: "description(address)" for a data source, "name(description)" for other objects that have a description
+ * @description Used by both the permission application tree and the role resource scope tree, so that they look the same
  */
 function getNodeDisplayText(node) {
   if (!node?.objName) {
@@ -140,7 +140,7 @@ function getNodeDisplayText(node) {
 /**
  *
  * @param {node}
- * @returns string, 统一后的对象类型，例如 Schema -> SCHEMA
+ * @returns string, normalized object type, for example Schema -> SCHEMA
  */
 function getNodeType(node) {
   return ELEMENT_TYPE_MAP[node?.objType] || node?.objType;
@@ -149,7 +149,7 @@ function getNodeType(node) {
 /**
  *
  * @param {elementType}
- * @returns string, 接口使用的对象类型，例如 TABLE -> Table
+ * @returns string, object type used by the API, for example TABLE -> Table
  */
 function normalizeAuthElementType(elementType) {
   const normalized = elementType === 'EXTERNAL_SCHEMA' ? 'SCHEMA' : elementType === 'EXTERNAL_CATALOG' ? 'CATALOG' : elementType;
@@ -162,9 +162,9 @@ function isSupportedAuthElementType(elementType) {
 
 /**
  *
- * @param {node, dsType, dsSettingDef} dsType 是节点所属数据源的类型，dsSettingDef 是各数据源类型声明的层级
- * @returns string, 加载这个节点的下一层时要用的对象类型；空字符串表示它下面没有可加载的层级
- * @description 数据源的树有几层由各数据源插件声明：categories.levels 是层级列表，leafGroup 是最后一级下面挂的对象类型
+ * @param {node, dsType, dsSettingDef} dsType is the type of the data source the node belongs to, dsSettingDef is the levels declared by each data source type
+ * @returns string, object type to use when loading the next level of this node; an empty string means it has no loadable level below
+ * @description How many levels a data source tree has is declared by each data source plugin: categories.levels is the list of levels, leafGroup is the object type attached below the last level
  */
 function getNextElementType(node, dsType, dsSettingDef) {
   if (!node) {
@@ -180,10 +180,10 @@ function getNextElementType(node, dsType, dsSettingDef) {
         return '';
       }
       if (idx < typeLevels.length - 1) {
-        // 还没到最后一级：下一层就是层级列表里的下一项
+        // Not the last level yet: the next level is the next item in the level list
         return ELEMENT_REVERSE_TYPE_MAP[typeLevels[idx + 1]] || typeLevels[idx + 1];
       }
-      // 最后一级：下一层是它下面挂的对象，优先用表
+      // Last level: the next level is the objects attached below it, tables first
       const leafGroup = filterLeafGroup(categories.leafGroup?.[typeLevels[idx]], node.objAttr);
       const leafTypes = leafGroup.map((leaf) => (typeof leaf === 'string' ? leaf : leaf?.type)).filter(Boolean);
       const tableLeafType = leafTypes.find((leafType) => normalizeAuthElementType(leafType) === 'Table');
@@ -196,9 +196,9 @@ function getNextElementType(node, dsType, dsSettingDef) {
 
 /**
  *
- * @param {node} 树节点，需要带 levels、objName、parent
- * @returns string[], 加载这个节点的下一层时请求里带的路径：前两项是环境和数据源的编号，后面是从数据源往下的名称
- * @description 申请权限、授权和角色资源配置都按这个路径定位节点；角色资源配置保存的就是去掉前两项之后的部分
+ * @param {node} tree node, which needs levels, objName and parent
+ * @returns string[], path sent in the request when loading the next level of this node: the first two items are the environment id and the data source id, followed by the names from the data source downwards
+ * @description Permission application, authorization and role resource scope all locate a node by this path; what the role resource scope stores is the part after the first two items
  */
 function getRequestLevels(node) {
   if (!node) return [];

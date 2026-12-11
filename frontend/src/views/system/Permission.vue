@@ -1021,7 +1021,7 @@ export default {
                 data: {
                   levels: this.getResPathByIdAndName(node),
                   leafType: this.getResTypeToIds(node),
-                  // 申请时只显示所用角色的资源配置勾选到的内容；只影响显示，不影响权限判断
+                  // When applying, show only what is selected in the resource scope of the role; it only affects the display, not permission checks
                   filterByRole: true
                 },
                 ...config

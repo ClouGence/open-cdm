@@ -22,20 +22,20 @@ import java.util.Set;
 import lombok.Getter;
 
 /**
- * 一个自定义角色的资源配置，用来过滤子账号申请权限时看到的资源树。
+ * Resource scope of a custom role, used to filter the resource tree that a sub-account sees when applying for permissions.
  *
  * @author zkzhu02 2026/12/03
  */
 @Getter
 public class RoleResScope {
 
-    /** 被整个勾选的环境。 */
+    /** Environments that are selected as a whole. */
     private final Set<Long>                     envIds;
 
-    /** 有勾选记录的数据源，对应它下面各条勾选的名称路径；空路径表示勾了整个数据源。 */
+    /** Data sources that have selection records, mapped to the name paths selected below each of them; an empty path means the whole data source is selected. */
     private final Map<Long, List<List<String>>> dsPaths;
 
-    /** 申请时能看到的数据源：有勾选记录的，加上子账号自己创建的。 */
+    /** Data sources visible when applying: those that have selection records, plus those created by the sub-account itself. */
     private final Set<Long>                     visibleDsIds;
 
     public RoleResScope(Set<Long> envIds, Map<Long, List<List<String>>> dsPaths, Set<Long> visibleDsIds){
