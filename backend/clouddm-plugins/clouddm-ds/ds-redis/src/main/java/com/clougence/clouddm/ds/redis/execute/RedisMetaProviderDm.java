@@ -215,6 +215,7 @@ public class RedisMetaProviderDm extends AbstractMetadataProvider implements Met
 
                             keyInfo.setValue(key);
                             keyInfo.setAttribute(RdbAttributeNames.OBJ_UI_TIPS, "[" + RedisMetaProviderUtils.keyTypeDesc(type) + "]");
+                            keyInfo.setAttribute("quickQuery", RedisMetaProviderUtils.buildQuickQuery(key, type));
                             keyInfo.setUmiType(UmiTypes.Key);
                             result.add(keyInfo);
                         }
@@ -245,6 +246,7 @@ public class RedisMetaProviderDm extends AbstractMetadataProvider implements Met
 
                         keyInfo.setValue(keyName);
                         keyInfo.setAttribute(RdbAttributeNames.OBJ_UI_TIPS, type);
+                        keyInfo.setAttribute("quickQuery", RedisMetaProviderUtils.buildQuickQuery(keyName, type));
                         keyInfo.setUmiType(UmiTypes.Key);
                         return keyInfo;
                     } else {

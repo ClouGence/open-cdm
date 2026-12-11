@@ -206,6 +206,7 @@ public class ValkeyMetaProviderDm extends AbstractMetadataProvider implements Me
 
                             keyInfo.setValue(key);
                             keyInfo.setAttribute(RdbAttributeNames.OBJ_UI_TIPS, "[" + ValkeyMetaProviderUtils.keyTypeDesc(type) + "]");
+                            keyInfo.setAttribute("quickQuery", ValkeyMetaProviderUtils.buildQuickQuery(key, type));
                             keyInfo.setUmiType(UmiTypes.Key);
                             result.add(keyInfo);
                         }
@@ -236,6 +237,7 @@ public class ValkeyMetaProviderDm extends AbstractMetadataProvider implements Me
 
                         keyInfo.setValue(keyName);
                         keyInfo.setAttribute(RdbAttributeNames.OBJ_UI_TIPS, type);
+                        keyInfo.setAttribute("quickQuery", ValkeyMetaProviderUtils.buildQuickQuery(keyName, type));
                         keyInfo.setUmiType(UmiTypes.Key);
                         return keyInfo;
                     } else {
