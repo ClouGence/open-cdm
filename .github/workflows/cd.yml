@@ -295,10 +295,15 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
+  offline-drivers:
+    name: Build offline drivers
+    needs: build-tgz
+    uses: ./.github/workflows/offline-drivers.yml
+
   release:
     name: Publish GitHub Release
     runs-on: ubuntu-24.04
-    needs: [build-tgz, docker, export-images]
+    needs: [build-tgz, docker, export-images, offline-drivers]
     permissions:
       contents: write
     steps:
@@ -311,6 +316,12 @@ jobs:
           pattern: cgdm-*.tar.gz
           merge-multiple: true
           path: release-assets
+
+      - name: Download offline drivers artifact
+        uses: actions/download-artifact@v8
+        with:
+          name: offline-drivers
+          path: offline-drivers
 
       - name: Generate release deployment yml assets
         env:
@@ -349,6 +360,7 @@ jobs:
             release-assets/cgdm-*.tar.gz
             release-assets/docker-*.yml
             release-assets/k8s-*.yml
+            offline-drivers/drivers.tar.gz
           )
 
           tag="v${VERSION}"

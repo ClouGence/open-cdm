@@ -61,6 +61,9 @@ public class MongoUmiServiceDm extends AbstractRdbUmiService<MongoMetaProviderDm
             case Table: {
                 return this.metadataSupplier.eGet().loadTable(schema, leafName);
             }
+            case View: {
+                return this.metadataSupplier.eGet().loadView(schema, leafName);
+            }
             default: {
                 throw new UnsupportedOperationException("detailLeaf of " + leafType + " Unsupported.");
             }

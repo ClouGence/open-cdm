@@ -1,7 +1,11 @@
 /*
- * Build-time module that resolves the built-in driver bundle for release distributions
- * (tgz packages and Docker images).
- * Not part of any runtime artifact; only the generateBuiltinDrivers task output is consumed.
+ * Build-time module that resolves driver bundles:
+ * - generateBuiltinDrivers: the curated built-in bundle shipped inside release distributions
+ *   (tgz packages and Docker images).
+ * - generateOfflineDrivers / packageOfflineDrivers: the full offline bundle covering every
+ *   plugin drivers.xml, packed as drivers.tar.gz for offline deployments (not embedded in
+ *   tgz packages or Docker images; published separately as a GitHub Release asset during CD
+ *   or produced on demand via package/build-offline-drivers.sh).
  */
 import java.security.MessageDigest
 
@@ -58,6 +62,83 @@ tasks.register('generateBuiltinDrivers', JavaExec) {
     doLast {
         hashFile.text = sha256(configFile)
     }
+}
+
+// The offline bundle covers every drivers.xml of the projects registered in this build,
+// which is exactly the plugin set shipped in the release distributions (a module commented
+// out in settings.gradle, e.g. ds-redshift, drops out of the bundle automatically).
+def offlineDriverXmlFiles = {
+    rootProject.allprojects
+            .collect { p -> p.file('src/main/resources/META-INF/clougence/drivers.xml') }
+            .findAll { it.isFile() }
+            .sort { it.absolutePath }
+}
+
+// The offline bundle lives outside `build/`, overridable with CG_OFFLINE_DRIVERS_BUNDLE_DIR
+// for bandwidth-limited machines. Unlike the built-in bundle it must not be skipped from a
+// whole-bundle hash: OfflineDriverBundler validates every version index, resolves only
+// incomplete versions, and prunes stale entries, so normal re-runs are cheap but still correct.
+def overrideOfflineBundleDir = System.getenv('CG_OFFLINE_DRIVERS_BUNDLE_DIR')?.trim()
+def offlineBundleDir = overrideOfflineBundleDir ? file(overrideOfflineBundleDir) : file("${projectDir}/offline-bundle")
+def offlineExclusionsFile = file("${projectDir}/offline-drivers-exclusions.txt")
+def offlineCompatibilityFile = file("${projectDir}/offline-drivers-compatibility.txt")
+
+tasks.register('generateOfflineDrivers', JavaExec) {
+    group = 'build'
+    description = 'Resolve the full offline driver bundle from all plugin drivers.xml files'
+
+    def xmlFiles = offlineDriverXmlFiles()
+    def inputFiles = xmlFiles + [offlineExclusionsFile, offlineCompatibilityFile]
+
+    classpath = sourceSets.main.runtimeClasspath
+    mainClass = 'com.clougence.clouddm.pkg.drivers.OfflineDriverBundler'
+    args offlineBundleDir.absolutePath
+    xmlFiles.each { args it.absolutePath }
+
+    inputs.files inputFiles
+    outputs.dir offlineBundleDir
+    outputs.upToDateWhen { false }
+
+    // The runtime classpath overlaps inner-driver-loader's build/libs, where customFatJar also
+    // writes; order after it so both tasks can share one task graph with the tgz packaging.
+    mustRunAfter ':inner-driver-loader:customFatJar'
+
+    if (offlineExclusionsFile.isFile()) {
+        systemProperty 'cg.offline.driver.exclusions', offlineExclusionsFile.absolutePath
+    }
+    if (offlineCompatibilityFile.isFile()) {
+        systemProperty 'cg.offline.driver.compatibility', offlineCompatibilityFile.absolutePath
+    }
+    if (System.getenv('CG_DRIVER_MAVEN_REPOSITORY')?.trim()) {
+        systemProperty 'cg.driver.maven.repository', System.getenv('CG_DRIVER_MAVEN_REPOSITORY').trim()
+    }
+    if (System.getenv('CG_OFFLINE_DRIVER_THREADS')?.trim()) {
+        systemProperty 'cg.offline.driver.threads', System.getenv('CG_OFFLINE_DRIVER_THREADS').trim()
+    }
+
+    doFirst {
+        offlineBundleDir.mkdirs()
+    }
+}
+
+tasks.register('packageOfflineDrivers', Tar) {
+    group = 'build'
+    description = 'Pack the offline driver bundle as drivers.tar.gz with a top-level drivers/ directory'
+
+    dependsOn tasks.named('generateOfflineDrivers')
+
+    from(offlineBundleDir) {
+        into 'drivers'
+        exclude '.offline-bundle-hash'
+        exclude '.maven-analysis'
+        exclude '.maven-analysis/**'
+        exclude '.DS_Store'
+        exclude '**/.DS_Store'
+    }
+
+    archiveFileName = 'drivers.tar.gz'
+    destinationDirectory = rootProject.file("${rootProject.projectDir}/../package/build")
+    compression = Compression.GZIP
 }
 
 static String sha256(File file) {
