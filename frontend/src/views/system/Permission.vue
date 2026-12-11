@@ -271,14 +271,19 @@ import { cloneDeep as deepClone } from '@/utils/lodash';
 import { mapState } from 'vuex';
 import { filterLeafGroup } from '@/utils/datasourceBrowser';
 import i18n from '@/i18n';
+import { ELEMENT_REVERSE_TYPE_MAP, ELEMENT_TYPE_REF_MAP, START_RECORD_NAMES_CONUT } from './subaccount/auth/constant';
 import {
-  AUTH_ELEMENT_TYPES,
-  ELEMENT_REVERSE_TYPE_MAP,
-  ELEMENT_TYPE_MAP,
-  ELEMENT_TYPE_REF_MAP,
-  START_RECORD_NAMES_CONUT
-} from './subaccount/auth/constant';
-import { getResTypeToNames, findNodeByKey, fetchWithTimeout, flattenTree } from './subaccount/auth/utils';
+  getResTypeToNames,
+  findNodeByKey,
+  fetchWithTimeout,
+  flattenTree,
+  getNodeType,
+  normalizeAuthElementType,
+  getRequestLevels,
+  getNextElementType,
+  isSupportedAuthElementType,
+  getNodeDisplayText
+} from './subaccount/auth/utils';
 
 export default {
   name: 'MyAuth',
@@ -732,30 +737,8 @@ export default {
     isInstanceNode(node) {
       return Boolean(node?.objAttr?.dsType) || ['Instance', 'INSTANCE'].includes(node?.objType);
     },
-    getNodeHostText(node) {
-      const attr = node?.objAttr || {};
-      const host = attr.dsHost || attr.host || attr.publicHost || attr.privateHost || '';
-      const port = attr.dsPort || attr.port || attr.publicPort || attr.privatePort || '';
-      if (!host || !port) {
-        return host || port;
-      }
-      const hostText = String(host);
-      const portText = String(port);
-      if (hostText.endsWith(`:${portText}`) || /:\d+(\/.*)?$/.test(hostText)) {
-        return hostText;
-      }
-      return `${hostText}:${portText}`;
-    },
     getNodeDisplayText(node) {
-      if (!node?.objName) {
-        return '';
-      }
-      if (!this.isInstanceNode(node)) {
-        return node?.objDesc ? `${node.objName}(${node.objDesc})` : node.objName;
-      }
-      const desc = node?.objDesc || node.objName;
-      const host = this.getNodeHostText(node);
-      return host ? `${desc}(${host})` : desc;
+      return getNodeDisplayText(node);
     },
     getNodeDataSourceType(node) {
       let current = node;
@@ -1037,7 +1020,9 @@ export default {
               this.$services.dmAuthListElementOfLeaf({
                 data: {
                   levels: this.getResPathByIdAndName(node),
-                  leafType: this.getResTypeToIds(node)
+                  leafType: this.getResTypeToIds(node),
+                  // When applying, show only what is selected in the resource scope of the role; it only affects the display, not permission checks
+                  filterByRole: true
                 },
                 ...config
               })
@@ -1047,7 +1032,8 @@ export default {
               this.$services.dmAuthListElementsOfLevel({
                 data: {
                   authKind: this.activeAuthTab,
-                  resPaths: this.getResPathByIdAndName(node)
+                  resPaths: this.getResPathByIdAndName(node),
+                  filterByRole: true
                 },
                 ...config
               })
@@ -1183,28 +1169,10 @@ export default {
       this.handleGetAuthTreeForDm(node);
     },
     getResPathByIdAndName(node) {
-      if (!node) return [];
-      let resPath = node?.levels;
-
-      if (node?.levels?.length > START_RECORD_NAMES_CONUT) {
-        resPath = node.levels.slice(0, 2).concat(node.objName);
-
-        const parentNames = [];
-        let curNode = node.parent;
-        while (curNode && curNode.levels?.length > START_RECORD_NAMES_CONUT) {
-          parentNames.push(curNode.objName);
-          curNode = curNode.parent;
-        }
-        resPath = resPath.concat(parentNames);
-      }
-      // Special treatment for CATALOG.
-      if (resPath.length === 4) {
-        [resPath[2], resPath[3]] = [resPath[3], resPath[2]];
-      }
-      return resPath;
+      return getRequestLevels(node);
     },
     getNormalizedNodeType(node) {
-      return ELEMENT_TYPE_MAP[node?.objType] || node?.objType;
+      return getNodeType(node);
     },
     isLazyPlaceholderNode(node) {
       return !!node && !node.key && !node.objName && !node.objType && !node.i18nName && !node.levels?.length;
@@ -1236,11 +1204,10 @@ export default {
       return loadedExpandedKeys;
     },
     normalizeAuthElementType(elementType) {
-      const normalized = elementType === 'EXTERNAL_SCHEMA' ? 'SCHEMA' : elementType === 'EXTERNAL_CATALOG' ? 'CATALOG' : elementType;
-      return ELEMENT_REVERSE_TYPE_MAP[normalized] || normalized;
+      return normalizeAuthElementType(elementType);
     },
     isSupportedAuthElementType(elementType) {
-      return AUTH_ELEMENT_TYPES.includes(this.normalizeAuthElementType(elementType));
+      return isSupportedAuthElementType(elementType);
     },
     isResourceLeafNode(node) {
       return !!node?.isLeaf || ['TABLE', 'TOPIC', 'TIMESERIES'].includes(this.getNormalizedNodeType(node));
@@ -1327,33 +1294,7 @@ export default {
       return this.hasAuthTreeDefForElementType(this.getNodeDataSourceType(node), nextElementType);
     },
     getResTypeToIds(node = null) {
-      const dsType = this.getNodeDataSourceType(node);
-      const nodeType = ELEMENT_TYPE_MAP[node?.objType] || node?.objType;
-      if (!node) {
-        return 'Env';
-      }
-      if (dsType) {
-        const categories = this.dmGlobalSetting.dsSettingDef?.[dsType]?.categories || {};
-        const typeLevels = (categories.levels || []).map((level) => ELEMENT_TYPE_MAP[level] || level);
-        if (typeLevels.length) {
-          const idx = typeLevels.indexOf(nodeType || '');
-          if (idx === -1) {
-            return '';
-          }
-          if (idx < typeLevels.length - 1) {
-            return ELEMENT_REVERSE_TYPE_MAP[typeLevels[idx + 1]] || typeLevels[idx + 1]; // +1 elemenType pointing to subnodes;
-          }
-          const leafGroup = filterLeafGroup(categories.leafGroup?.[typeLevels[idx]], node.objAttr);
-          const leafTypes = leafGroup.map((leaf) => (typeof leaf === 'string' ? leaf : leaf?.type)).filter(Boolean);
-          const tableLeafType = leafTypes.find((leafType) => this.normalizeAuthElementType(leafType) === 'Table');
-          const authLeafType = tableLeafType || leafTypes.find((leafType) => this.isSupportedAuthElementType(leafType));
-          return authLeafType ? this.normalizeAuthElementType(authLeafType) : '';
-        }
-      }
-      if (node?.objType !== 'Env') {
-        return '';
-      }
-      return '';
+      return getNextElementType(node, this.getNodeDataSourceType(node), this.dmGlobalSetting.dsSettingDef);
     },
     genUniqueId() {
       return `${Date.now()}-${Math.floor(Math.random() * 100000000)}`;

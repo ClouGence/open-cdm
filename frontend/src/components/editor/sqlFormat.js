@@ -20,6 +20,7 @@ const DIALECTS = {
   GoldenDBOracle: 'plsql',
   YashanDBOracle: 'plsql',
   PostgreSQL: 'postgresql',
+  Halo: 'postgresql',
   CockroachDB: 'postgresql',
   Greenplum: 'postgresql',
   Cloudberry: 'postgresql',

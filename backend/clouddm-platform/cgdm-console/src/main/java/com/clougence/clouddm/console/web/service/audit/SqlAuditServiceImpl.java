@@ -45,7 +45,8 @@ public class SqlAuditServiceImpl implements SqlAuditService {
     private final int      MAX_PAGE_SIZE     = 60;
 
     @Override
-    public DmPageVO<SqlAuditVO> pageUserAllAudit(String puid, String uid, Long dsId, Requester requester, SqlStatus status, Date start, Date end, int pageNumber, int pageSize) {
+    public DmPageVO<SqlAuditVO> pageUserAllAudit(String puid, String uid, Long dsId, Long envId, Requester requester, SqlStatus status, Date start, Date end, int pageNumber,
+                                                 int pageSize) {
         if (pageSize == 0) {
             pageSize = DEFAULT_PAGE_SIZE;
         } else if (pageSize > MAX_PAGE_SIZE) {
@@ -56,8 +57,8 @@ public class SqlAuditServiceImpl implements SqlAuditService {
         }
 
         int offset = (pageNumber - 1) * pageSize;
-        List<DmExecSqlAuditDO> auditDOs = executionDal.sqlAuditMapper().pageByCondition(puid, uid, dsId, requester, status, start, end, offset, pageSize);
-        long total = executionDal.sqlAuditMapper().countByCondition(puid, uid, dsId, requester, status, start, end);
+        List<DmExecSqlAuditDO> auditDOs = executionDal.sqlAuditMapper().pageByCondition(puid, uid, dsId, envId, requester, status, start, end, offset, pageSize);
+        long total = executionDal.sqlAuditMapper().countByCondition(puid, uid, dsId, envId, requester, status, start, end);
 
         if (auditDOs == null || auditDOs.isEmpty()) {
             return new DmPageVO<>(pageNumber, pageSize, total, new ArrayList<>());

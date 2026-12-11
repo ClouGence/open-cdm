@@ -18,9 +18,13 @@ package com.clougence.clouddm.console.web.component.auth;
 import java.util.List;
 
 import com.clougence.clouddm.console.web.component.auth.model.ResourceAccessInfo;
+import com.clougence.clouddm.console.web.component.auth.model.RoleResScope;
 import com.clougence.clouddm.console.web.component.dsconfig.mode.DsLevels;
 import com.clougence.clouddm.console.web.util.DsResPath;
+import com.clougence.clouddm.console.web.model.vo.RdpAuthObjectVO;
+import com.clougence.clouddm.console.web.model.vo.browse.BrowseLevelsVO;
 import com.clougence.clouddm.platform.dal.model.auth.DmAuthResDO;
+import com.clougence.clouddm.platform.dal.model.system.DmSysEnvDO;
 import com.clougence.clouddm.sdk.security.auth.AuthInfo;
 import com.clougence.clouddm.sdk.security.auth.AuthKind;
 
@@ -47,5 +51,19 @@ public interface DmResAuthService {
     ResourceAccessInfo getAllowBrowseInfo(DsLevels levels, String uid);
 
     ResourceAccessInfo getAllowBrowseInfo(long dataSourceId, String uid, List<String> resourcePath);
+
+    /**
+     * Resource scope configured on the role of a sub-account. Returns null, meaning no restriction, for the primary account, built-in roles, roles without configuration, or when "All" is selected.
+     */
+    RoleResScope getRoleResScope(String uid);
+
+    /** Environment level: returns, as browse levels, the environments that are selected as a whole and those that have a visible data source below. A null scope means no restriction. */
+    List<BrowseLevelsVO> filterEnvByRoleRes(RoleResScope scope, List<DmSysEnvDO> envs);
+
+    /** Data source level: keeps the data sources whose environment is selected as a whole, those that have a selection record, and those created by the sub-account itself. A null scope means no restriction. */
+    List<RdpAuthObjectVO> filterInstanceByRoleRes(RoleResScope scope, long envId, List<RdpAuthObjectVO> instances);
+
+    /** A level below the data source: shows everything when the current path is already covered by a selection, otherwise only the names that lead to the selected nodes. */
+    ResourceAccessInfo getRoleResBrowseInfo(RoleResScope scope, DsLevels levels);
 
 }

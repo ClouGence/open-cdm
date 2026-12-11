@@ -13,19 +13,19 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package com.clougence.clouddm.console.web.component.approval.model;
+package com.clougence.clouddm.ds.halo.resource;
 
-import com.clougence.clouddm.sdk.execute.session.QueryRequest;
+import com.clougence.clouddm.base.metadata.ds.DataSourceType;
+import com.clougence.clouddm.dsfamily.postgres.resource.PgEditorResourceSpi;
 
-import lombok.Getter;
-import lombok.Setter;
+public class HaloEditorResourceSpi extends PgEditorResourceSpi {
 
-@Getter
-@Setter
-public class DmlExplainRequestMO {
+    public HaloEditorResourceSpi(ClassLoader loader){
+        super(loader);
+    }
 
-    private long         index;
-    private long         statementSizeBytes;
-    private QueryRequest request;
-    private boolean      nativeExplainSupported;
+    @Override
+    public String name() {
+        return DataSourceType.Halo.name();
+    }
 }

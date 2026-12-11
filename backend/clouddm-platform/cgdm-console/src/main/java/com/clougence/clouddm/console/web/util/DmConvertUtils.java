@@ -214,6 +214,7 @@ public class DmConvertUtils {
         vo.setQueryCount(auditDO.getQueryCount());
         vo.setStatus(auditDO.getStatus());
         vo.setDsId(auditDO.getDsId());
+        vo.setEnvId(auditDO.getEnvId());
         vo.setDsDesc(auditDO.getDsDesc());
         vo.setDsResourceId(auditDO.getDsDesc());
         vo.setMessage(auditDO.getMessage());

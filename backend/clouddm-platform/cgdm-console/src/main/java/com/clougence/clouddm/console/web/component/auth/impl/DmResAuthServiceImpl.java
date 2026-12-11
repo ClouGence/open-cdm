@@ -28,15 +28,22 @@ import com.clougence.clouddm.console.web.component.auth.DmAuthServiceForBiz;
 import com.clougence.clouddm.console.web.component.auth.DmAuthServiceForManage;
 import com.clougence.clouddm.console.web.component.auth.DmResAuthService;
 import com.clougence.clouddm.console.web.component.auth.model.ResourceAccessInfo;
+import com.clougence.clouddm.console.web.component.auth.model.RoleResScope;
 import com.clougence.clouddm.console.web.component.dsconfig.mode.DsLevels;
 import com.clougence.clouddm.console.web.util.DsResPath;
+import com.clougence.clouddm.console.web.model.vo.RdpAuthObjectVO;
+import com.clougence.clouddm.console.web.model.vo.browse.BrowseLevelsVO;
+import com.clougence.clouddm.console.web.util.DmConvertUtils;
 import com.clougence.clouddm.platform.dal.access.AuthDal;
 import com.clougence.clouddm.platform.dal.access.DataSourceDal;
 import com.clougence.clouddm.platform.dal.access.ObjectQueryDao;
 import com.clougence.clouddm.platform.dal.model.auth.AccountType;
 import com.clougence.clouddm.platform.dal.model.auth.DmAuthResDO;
 import com.clougence.clouddm.platform.dal.model.auth.DmAuthUserDO;
+import com.clougence.clouddm.platform.dal.model.auth.DmAuthRoleDO;
+import com.clougence.clouddm.platform.dal.model.auth.RsRoleResPathObj;
 import com.clougence.clouddm.platform.dal.model.datasource.DmDsDO;
+import com.clougence.clouddm.platform.dal.model.system.DmSysEnvDO;
 import com.clougence.clouddm.sdk.security.auth.AuthInfo;
 import com.clougence.clouddm.sdk.security.auth.AuthKind;
 import com.clougence.clouddm.sdk.security.auth.def.SecDataAuthLabel;
@@ -204,6 +211,109 @@ public class DmResAuthServiceImpl implements DmResAuthService {
         }
 
         return new ResourceAccessInfo(allowQueryList);
+    }
+
+    @Override
+    public RoleResScope getRoleResScope(String uid) {
+        DmAuthUserDO userDO = authDal.userMapper().queryByUid(uid);
+        if (userDO.getAccountType() == AccountType.PRIMARY_ACCOUNT) {
+            return null;
+        }
+
+        DmAuthRoleDO roleDO = authDal.roleMapper().selectById(userDO.getRoleId());
+        if (roleDO == null || roleDO.isInnerTag() || CollectionUtils.isEmpty(roleDO.getRoleResPaths())) {
+            return null;
+        }
+
+        // 1. Selection records: environments are one level, nodes below a data source are another
+        Set<Long> envIds = new HashSet<>();
+        Map<Long, List<List<String>>> dsPaths = new HashMap<>();
+        for (RsRoleResPathObj resPath : roleDO.getRoleResPaths()) {
+            // Selecting "All" is the same as having no restriction
+            if (resPath.isAll()) {
+                return null;
+            }
+            if (resPath.getEnvId() != null) {
+                envIds.add(resPath.getEnvId());
+            }
+            if (resPath.getDsId() != null) {
+                List<String> path = resPath.getPath();
+                if (path == null) {
+                    path = Collections.emptyList();
+                }
+                dsPaths.computeIfAbsent(resPath.getDsId(), key -> new ArrayList<>()).add(path);
+            }
+        }
+
+        // 2. Data sources created by the sub-account itself are not limited by the configuration. They are recognized by the RDP_DAUTH_DS_CREATOR permission recorded for the creator when the data source is created
+        Set<Long> visibleDsIds = new HashSet<>(dsPaths.keySet());
+        List<DmAuthResDO> authOfUser = authDal.resMapper().listByKind(uid, AuthKind.DataSource);
+        for (DmAuthResDO authDO : authOfUser) {
+            if (authDO.getAuthLabels().contains(SecDataAuthLabel.RDP_DAUTH_DS_CREATOR)) {
+                visibleDsIds.add(authDO.getResId());
+                dsPaths.remove(authDO.getResId());
+            }
+        }
+        return new RoleResScope(envIds, dsPaths, visibleDsIds);
+    }
+
+    @Override
+    public List<BrowseLevelsVO> filterEnvByRoleRes(RoleResScope scope, List<DmSysEnvDO> envs) {
+        if (scope == null) {
+            return envs.stream().map(DmConvertUtils::convertToBrowseLevelsVO).toList();
+        }
+
+        Set<Long> envIds = new HashSet<>(scope.getEnvIds());
+        if (!scope.getVisibleDsIds().isEmpty()) {
+            List<DmDsDO> dsDOs = this.dsDal.dsMapper().listByIds(new ArrayList<>(scope.getVisibleDsIds()));
+            for (DmDsDO dsDO : dsDOs) {
+                envIds.add(dsDO.getDsEnvId());
+            }
+        }
+        return envs.stream().filter(envDO -> envIds.contains(envDO.getId())).map(DmConvertUtils::convertToBrowseLevelsVO).toList();
+    }
+
+    @Override
+    public List<RdpAuthObjectVO> filterInstanceByRoleRes(RoleResScope scope, long envId, List<RdpAuthObjectVO> instances) {
+        if (scope == null) {
+            return instances;
+        }
+
+        // The configuration follows the data source: it still applies after the data source moves to another environment, so the data source does not have to stay in the environment that was selected
+        return instances.stream().filter(instance -> {
+            if (scope.getEnvIds().contains(envId)) {
+                return true;
+            }
+            return scope.getVisibleDsIds().contains(instance.getObjId());
+        }).toList();
+    }
+
+    @Override
+    public ResourceAccessInfo getRoleResBrowseInfo(RoleResScope scope, DsLevels levels) {
+        long dsId = levels.dsDO().getId();
+        List<String> path = levels.dbLevels();
+
+        List<List<String>> resPaths = scope.getDsPaths().get(dsId);
+        // A data source is visible although it has no selection record: it was created by the sub-account itself, or its environment is selected as a whole
+        if (resPaths == null || scope.getEnvIds().contains(Long.parseLong(levels.envId()))) {
+            return new ResourceAccessInfo(true);
+        }
+
+        // 1. The current node or one of its parents is selected: show everything below
+        for (List<String> resPath : resPaths) {
+            if (resPath.size() <= path.size() && resPath.equals(path.subList(0, resPath.size()))) {
+                return new ResourceAccessInfo(true);
+            }
+        }
+
+        // 2. A descendant is selected: show only the next level that leads to it
+        Set<String> allowList = new HashSet<>();
+        for (List<String> resPath : resPaths) {
+            if (resPath.size() > path.size() && resPath.subList(0, path.size()).equals(path)) {
+                allowList.add(resPath.get(path.size()));
+            }
+        }
+        return new ResourceAccessInfo(allowList);
     }
 
     @Override

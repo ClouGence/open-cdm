@@ -38,4 +38,7 @@ public class BrowseLeafFO {
     private String       pattern;
 
     private boolean      refreshCache;
+
+    /** Used only when a sub-account applies for permissions: shows only the selected content, according to the resource scope of the role. */
+    private boolean      filterByRole;
 }
