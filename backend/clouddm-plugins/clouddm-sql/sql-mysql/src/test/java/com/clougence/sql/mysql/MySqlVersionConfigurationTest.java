@@ -30,6 +30,7 @@ import com.clougence.clouddm.sdk.service.execute.MetaCol;
 import com.clougence.clouddm.sdk.service.execute.MetaObj;
 import com.clougence.clouddm.sdk.service.execute.MetaService;
 import com.clougence.clouddm.sdk.service.secrules.RuleDomain;
+import com.clougence.clouddm.sdk.sql.analysis.security.rdb.RdbColumnDomain;
 import com.clougence.clouddm.sdk.sql.SqlParserParameters;
 import com.clougence.clouddm.sdk.sql.analysis.behavior.StatementBehavior;
 import com.clougence.clouddm.sdk.sql.analysis.security.rdb.RdbIndexDomain;
@@ -209,6 +210,28 @@ public class MySqlVersionConfigurationTest {
             Assertions.assertEquals("unique", index.getType());
             Assertions.assertEquals("idx", index.getName());
             Assertions.assertEquals(List.of("c"), index.getColumns());
+        }
+    }
+
+    @Test
+    public void alterTableAlgorithmAndLockOptionsAreAcceptedBySecurityAnalysis() {
+        MySqlEngineSpi engine = new MySqlEngineSpi(metaService());
+        List<String> statements = List.of(
+            "ALTER TABLE t MODIFY COLUMN c LONGTEXT;",
+            "ALTER TABLE t MODIFY COLUMN c LONGTEXT, ALGORITHM=DEFAULT, LOCK=DEFAULT;",
+            "ALTER TABLE t MODIFY COLUMN c LONGTEXT, ALGORITHM=COPY, LOCK=NONE;",
+            "ALTER TABLE t MODIFY COLUMN c LONGTEXT, ALGORITHM=INPLACE, LOCK=SHARED;",
+            "ALTER TABLE t MODIFY COLUMN c LONGTEXT, algorithm=instant, lock=exclusive;",
+            "ALTER TABLE t ALGORITHM=INSTANT, LOCK=NONE, MODIFY COLUMN c LONGTEXT;");
+
+        for (String sql : statements) {
+            try (StringReader reader = new StringReader(sql);
+                    Stream<RuleDomain> stream = engine.secDomainResolveSpi(parserParameters("")).resolveDomainStream(DataSourceType.MySQL, reader, 1, 0, null)) {
+                List<RuleDomain> domains = stream.toList();
+                Assertions.assertEquals(1, domains.size(), sql);
+                Assertions.assertInstanceOf(RdbColumnDomain.class, domains.get(0), sql);
+                Assertions.assertEquals("c", ((RdbColumnDomain) domains.get(0)).getColumn(), sql);
+            }
         }
     }
 
