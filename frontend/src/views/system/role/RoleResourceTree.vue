@@ -2,12 +2,11 @@
   <div class="role-resource-tree">
     <div ref="body" class="role-resource-tree__body" role="tree" :aria-label="$t('zi-yuan-pei-zhi')" @scroll.passive="onScroll">
       <!-- Search is still querying the data sources for content that has not been expanded -->
-      <div v-if="searching" class="role-resource-tree__searching">
+      <div v-if="searching && !selectedEmpty" class="role-resource-tree__searching">
         <span class="role-resource-tree__loading" aria-hidden="true"></span>
       </div>
-      <p v-if="selectedEmpty" class="role-resource-tree__notice role-resource-tree__notice--empty">
-        {{ $t('zan-wu-shu-ju') }}
-      </p>
+      <!-- Same empty state as "Permission configuration" when "Selected" only is on and nothing is checked -->
+      <div v-if="selectedEmpty" class="role-resource-tree__empty">{{ $t('zan-wu-shu-ju') }}</div>
 
       <!-- A database can have tens of thousands of tables, so only the rows visible in the viewport are rendered and the rest are covered by height -->
       <div class="role-resource-tree__list" :style="{ height: `${listHeight}px` }">
@@ -214,6 +213,9 @@ export default {
     },
     rows() {
       const list = [];
+      if (this.selectedEmpty) {
+        return list;
+      }
       if (this.searchKeyword) {
         this.collectSearchRows(list);
         return list;
@@ -235,7 +237,7 @@ export default {
       walk(this.root, 0);
       return list;
     },
-    // In "Selected" only with nothing checked, the tree has just the "All" row
+    // In "Selected" only with nothing checked, no row is shown, like "Permission configuration"
     selectedEmpty() {
       return this.onlyShowSelected && this.root.state === 0;
     },
@@ -902,13 +904,6 @@ export default {
   min-height: 0;
 }
 
-.role-resource-tree__notice {
-  margin: 0 0 8px;
-  color: var(--text-secondary);
-  font-size: 13px;
-  line-height: 1.5;
-}
-
 .role-resource-tree__searching {
   display: flex;
   height: 34px;
@@ -928,8 +923,13 @@ export default {
   overflow: auto;
 }
 
-.role-resource-tree__notice--empty {
-  margin: 0;
+// Same as .role-auth-empty in RoleEditorPage.vue; the negative margins undo the padding of the tree area
+.role-resource-tree__empty {
+  height: 220px;
+  margin: -17px -14px -17px -34px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
   color: var(--text-tertiary);
 }
 
