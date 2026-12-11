@@ -22,6 +22,7 @@ import org.apache.ibatis.annotations.Param;
 import com.baomidou.mybatisplus.core.mapper.BaseMapper;
 import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+import com.clougence.clouddm.platform.dal.model.approval.ApprovalBiz;
 import com.clougence.clouddm.platform.dal.model.approval.ApprovalStatus;
 import com.clougence.clouddm.platform.dal.model.approval.ArgApprovalQueryObj;
 import com.clougence.clouddm.platform.dal.model.approval.DmApprovalDO;
@@ -72,4 +73,10 @@ public interface DmApprovalMapper extends BaseMapper<DmApprovalDO> {
     List<DmApprovalDO> listCustomTickets(@Param("primaryUid") String primaryUid, @Param("pendingOnly") boolean pendingOnly);
 
     List<DmApprovalDO> listPendingByBizIds(@Param("primaryUid") String primaryUid, @Param("bizIds") List<String> bizIds);
+
+    List<DmApprovalDO> listUnendedByApplicant(@Param("primaryUid") String primaryUid, @Param("ownerUid") String ownerUid, @Param("bizList") List<ApprovalBiz> bizList,
+                                              @Param("terminalStatuses") List<String> terminalStatuses);
+
+    int transferApplicant(@Param("primaryUid") String primaryUid, @Param("ticketId") long ticketId, @Param("sourceUid") String sourceUid, @Param("targetUid") String targetUid,
+                          @Param("terminalStatuses") List<String> terminalStatuses);
 }
