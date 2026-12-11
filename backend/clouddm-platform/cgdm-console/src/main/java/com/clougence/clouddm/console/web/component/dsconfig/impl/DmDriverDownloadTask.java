@@ -15,11 +15,6 @@
  */
 package com.clougence.clouddm.console.web.component.dsconfig.impl;
 
-import java.io.*;
-import java.util.*;
-import java.util.concurrent.ConcurrentHashMap;
-import java.util.zip.ZipFile;
-
 import com.clougence.clouddm.api.sidecar.session.drivers.DriversRService;
 import com.clougence.clouddm.api.sidecar.session.drivers.DsDriverRes;
 import com.clougence.clouddm.api.sidecar.session.drivers.DsDriverVer;
@@ -38,11 +33,19 @@ import com.clougence.drivers.def.FileDef;
 import com.clougence.drivers.def.ResDef;
 import com.clougence.utils.CollectionUtils;
 import com.clougence.utils.StringUtils;
-
 import lombok.extern.slf4j.Slf4j;
 
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.util.*;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipFile;
+
 @Slf4j
-public class DmDriverDownloadTask implements Runnable {
+public class DmDriverDownloadTask {
 
     private static final int      CHUNK_SIZE       = 256 * 1024;
     private static final String   FILES_INDEX_NAME = "files.idx";
@@ -63,8 +66,7 @@ public class DmDriverDownloadTask implements Runnable {
         this.driversRService = driversRService;
     }
 
-    @Override
-    public void run() {
+    public boolean run() {
         DriverVersion localVersion = PluginManager.driverLoader().findDriver(this.driverFamily, this.driverVersion);
         if (localVersion == null) {
             throw new IllegalArgumentException("driver not found: " + this.driverFamily + " / " + this.driverVersion);
@@ -82,10 +84,9 @@ public class DmDriverDownloadTask implements Runnable {
         syncFilesToWorkers(transferFiles, totalFileCount);
 
         DriverVersionStatusVO statusVO = checkDriverStatus();
-        DmDriverServiceImpl.publishProgress(this.uid, this.clusterId, this.driverFamily, this.driverVersion, totalFileCount, totalFileCount, 100, "COMPLETED", statusVO
-            .isAvailable(), null, statusVO.isAvailable() ? i18n(I18nDmMsgKeys.DS_DRIVER_READY_MESSAGE) : i18n(I18nDmMsgKeys.DS_DRIVER_UNAVAILABLE_MESSAGE));
         log.info("driver download finished, clusterId={}, family={}, version={}, available={}, workerWsn={}", this.clusterId, this.driverFamily, this.driverVersion, statusVO
             .isAvailable(), statusVO.getWorkerWsn());
+        return statusVO.isAvailable();
     }
 
     private void ensurePreparedResources(DriverVersion localVersion) {
@@ -195,7 +196,7 @@ public class DmDriverDownloadTask implements Runnable {
 
     //
 
-    private void syncFilesToWorkers(List<DriverFile> transferFiles, int totalFileCount) {
+    void syncFilesToWorkers(List<DriverFile> transferFiles, int totalFileCount) {
         List<DmSysWorkerDO> workers = queryTargetWorkers();
         if (CollectionUtils.isEmpty(workers)) {
             return;
@@ -212,22 +213,53 @@ public class DmDriverDownloadTask implements Runnable {
             return;
         }
 
+        List<String> transferFailures = new ArrayList<>();
         for (DmSysWorkerDO worker : workersNeedTransfer) {
-            try {
-                log.info("clear worker driver resource, clusterId={}, family={}, version={}, workerWsn={}", this.clusterId, this.driverFamily, this.driverVersion, worker
-                    .getWorkerSeqNumber());
-                this.driversRService.deleteDriverResource(buildSendDTO(worker), this.driverFamily, this.driverVersion);
-            } catch (Exception e) {
-                log.warn("clear worker driver resource failed, family={}, version={}, workerIp={}, workerSeqNumber={}", this.driverFamily, this.driverVersion, worker
-                    .getWorkerIp(), worker.getWorkerSeqNumber(), e);
-            }
-        }
-
-        for (int index = 0; index < transferFiles.size(); index++) {
-            syncFileToWorkers(workersNeedTransfer, transferFiles.get(index), totalFileCount, index + 1);
+            syncFilesToOneWorker(worker, transferFiles, totalFileCount, transferFailures);
         }
 
         refreshWorkers(workers);
+        if (!transferFailures.isEmpty()) {
+            throw new IllegalStateException("sync driver resources failed: " + transferFailures);
+        }
+    }
+
+    void syncFilesToOneWorker(DmSysWorkerDO worker, List<DriverFile> transferFiles, int totalFileCount, List<String> transferFailures) {
+        RSocketSendDTO sendDTO = buildSendDTO(worker);
+        String stageId = null;
+        try {
+            stageId = this.driversRService.beginDriverResourceStage(sendDTO, this.driverFamily, this.driverVersion);
+            for (int index = 0; index < transferFiles.size(); index++) {
+                syncFileToWorkers(List.of(worker), transferFiles.get(index), totalFileCount, index + 1, stageId);
+            }
+            this.driversRService.commitDriverResourceStage(sendDTO, this.driverFamily, this.driverVersion, stageId, buildRelativePaths(transferFiles));
+            try {
+                this.driversRService.refreshDriverVersion(sendDTO, this.driverFamily, this.driverVersion);
+            } catch (Exception refreshException) {
+                log.warn("refresh committed worker driver failed, family={}, version={}, workerIp={}, workerSeqNumber={}", this.driverFamily, this.driverVersion, worker
+                    .getWorkerIp(), worker.getWorkerSeqNumber(), refreshException);
+                transferFailures.add(worker.getWorkerIp() + "/" + worker.getWorkerSeqNumber() + ": " + refreshException.getMessage());
+            }
+            return;
+        } catch (Exception syncException) {
+            log.warn("sync driver resources to worker failed, family={}, version={}, workerIp={}, workerSeqNumber={}", this.driverFamily, this.driverVersion, worker
+                .getWorkerIp(), worker.getWorkerSeqNumber(), syncException);
+            try {
+                this.driversRService.abortDriverResourceStage(sendDTO, this.driverFamily, this.driverVersion, stageId);
+            } catch (Exception cleanupException) {
+                log.warn("abort worker driver staging failed, family={}, version={}, workerIp={}, workerSeqNumber={}", this.driverFamily, this.driverVersion, worker
+                    .getWorkerIp(), worker.getWorkerSeqNumber(), cleanupException);
+            }
+            transferFailures.add(worker.getWorkerIp() + "/" + worker.getWorkerSeqNumber() + ": " + syncException.getMessage());
+        }
+    }
+
+    private List<String> buildRelativePaths(List<DriverFile> transferFiles) {
+        List<String> fileNames = new ArrayList<>();
+        for (DriverFile driverFile : transferFiles) {
+            fileNames.add(driverFile.getRelativePath());
+        }
+        return fileNames;
     }
 
     private List<DmSysWorkerDO> resolveWorkersNeedTransfer(List<DmSysWorkerDO> workers) {
@@ -265,7 +297,7 @@ public class DmDriverDownloadTask implements Runnable {
         }
     }
 
-    void syncFileToWorkers(List<DmSysWorkerDO> workers, DriverFile driverFile, int totalFileCount, int currentIndex) {
+    void syncFileToWorkers(List<DmSysWorkerDO> workers, DriverFile driverFile, int totalFileCount, int currentIndex, String stageId) {
         File sourceFile = new File(driverFile.getAbsolutePath());
         if (!sourceFile.isFile() || !sourceFile.canRead()) {
             throw new IllegalStateException("driver resource file not found: " + sourceFile.getAbsolutePath());
@@ -287,7 +319,7 @@ public class DmDriverDownloadTask implements Runnable {
                     int readLength;
                     while ((readLength = inputStream.read(buffer)) >= 0) {
                         byte[] chunk = readLength == buffer.length ? buffer.clone() : java.util.Arrays.copyOf(buffer, readLength);
-                        this.driversRService.transferDriverResource(sendDTO, this.driverFamily, this.driverVersion, targetFileName, offset, chunk);
+                        this.driversRService.transferDriverResource(sendDTO, this.driverFamily, this.driverVersion, stageId, targetFileName, offset, chunk);
 
                         offset += readLength;
                         currentBytes += readLength;
@@ -314,7 +346,7 @@ public class DmDriverDownloadTask implements Runnable {
             if (!sourceFile.isFile() || !sourceFile.canRead()) {
                 throw new IllegalStateException("driver resource file not found: " + sourceFile.getAbsolutePath());
             }
-            if (isArchiveFile(sourceFile) && !isValidArchive(sourceFile)) {
+            if (isArchiveFile(new File(driverFile.getRelativePath())) && !isValidArchive(sourceFile)) {
                 throw new IllegalStateException("corrupted driver archive: " + sourceFile.getAbsolutePath());
             }
         }
@@ -327,7 +359,22 @@ public class DmDriverDownloadTask implements Runnable {
 
     private static boolean isValidArchive(File file) {
         try (ZipFile archiveFile = new ZipFile(file)) {
-            return archiveFile.entries().hasMoreElements();
+            Enumeration<? extends ZipEntry> entries = archiveFile.entries();
+            boolean hasFileEntry = false;
+            while (entries.hasMoreElements()) {
+                ZipEntry entry = entries.nextElement();
+                if (entry.isDirectory()) {
+                    continue;
+                }
+                hasFileEntry = true;
+                try (InputStream inputStream = archiveFile.getInputStream(entry)) {
+                    byte[] buffer = new byte[CHUNK_SIZE];
+                    while (inputStream.read(buffer) >= 0) {
+                        // Reading to EOF lets ZipFile verify the entry CRC when the stream is closed.
+                    }
+                }
+            }
+            return hasFileEntry;
         } catch (IOException | RuntimeException e) {
             log.error("driver archive validation failed, file={}", file.getAbsolutePath(), e);
             return false;
@@ -502,28 +549,48 @@ public class DmDriverDownloadTask implements Runnable {
             return result;
         }
 
-        if (!CollectionUtils.isEmpty(driverVersion.getFiles())) {
-            for (DriverFile file : driverVersion.getFiles()) {
-                if (file == null || !file.isPrepared() || StringUtils.isBlank(file.getAbsolutePath()) || StringUtils.isBlank(file.getRelativePath())) {
-                    continue;
-                }
-                result.add(file);
+        List<DriverFile> files = driverVersion.getFiles();
+        if (CollectionUtils.isEmpty(files)) {
+            if (driverVersion.getAbsoluteDir() == null) {
+                return result;
             }
+            File filesIndex = new File(driverVersion.getAbsoluteDir(), FILES_INDEX_NAME);
+            if (filesIndex.isFile()) {
+                throw new IllegalStateException("driver files index has no transfer files: " + filesIndex.getAbsolutePath());
+            }
+            return result;
+        }
+
+        for (DriverFile file : files) {
+            validateDriverFileMetadata(file);
+            result.add(file);
         }
 
         appendFilesIndex(result, driverVersion);
         return result;
     }
 
+    private void validateDriverFileMetadata(DriverFile driverFile) {
+        if (driverFile == null) {
+            throw new IllegalStateException("driver version contains a missing file definition: " + this.driverFamily + " / " + this.driverVersion);
+        }
+        if (!driverFile.isPrepared()) {
+            throw new IllegalStateException("driver resource file not ready: " + driverFile.getRelativePath());
+        }
+        if (StringUtils.isBlank(driverFile.getAbsolutePath()) || StringUtils.isBlank(driverFile.getRelativePath())) {
+            throw new IllegalStateException("driver resource file path is blank: " + driverFile.getRelativePath());
+        }
+    }
+
     private void appendFilesIndex(List<DriverFile> result, DriverVersion driverVersion) {
         File versionDir = driverVersion.getAbsoluteDir();
         if (versionDir == null) {
-            return;
+            throw new IllegalStateException("driver version directory is null: " + this.driverFamily + " / " + this.driverVersion);
         }
 
         File filesIndex = new File(versionDir, FILES_INDEX_NAME);
         if (!filesIndex.isFile() || !filesIndex.canRead()) {
-            return;
+            throw new IllegalStateException("driver resource file not found: " + filesIndex.getAbsolutePath());
         }
 
         DriverFile file = new DriverFile();
