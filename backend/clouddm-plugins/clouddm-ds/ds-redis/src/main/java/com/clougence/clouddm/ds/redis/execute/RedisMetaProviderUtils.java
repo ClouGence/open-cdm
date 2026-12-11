@@ -39,7 +39,10 @@ public class RedisMetaProviderUtils {
         Properties properties = convertServerInfo(rs);
         String dbStr = properties.getProperty("databases");
         int databases = StringUtils.isBlank(dbStr) ? 0 : Integer.parseInt(dbStr);
+        return buildSchemaValues(databases);
+    }
 
+    public static List<Value> buildSchemaValues(int databases) {
         List<Value> result = new ArrayList<>();
         for (int i = 0; i < databases; i++) {
             RdbValue schema = new RdbValue();

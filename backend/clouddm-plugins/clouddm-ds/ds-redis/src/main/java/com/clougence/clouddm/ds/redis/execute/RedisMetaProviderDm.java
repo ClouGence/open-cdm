@@ -43,6 +43,9 @@ import lombok.extern.slf4j.Slf4j;
 @Slf4j
 public class RedisMetaProviderDm extends AbstractMetadataProvider implements MetaDataService {
 
+    // Upper bound for the database-count probe when CONFIG is unavailable.
+    private static final int PROBE_LIMIT = 256;
+
     public RedisMetaProviderDm(Connection connection){
         super(connection);
     }
@@ -63,11 +66,109 @@ public class RedisMetaProviderDm extends AbstractMetadataProvider implements Met
     }
 
     public List<Value> selectSchemas() throws SQLException {
-        String sql = "config get databases";
-        try (Connection conn = this.connectSupplier.eGet(); PreparedStatement ps = conn.prepareStatement(sql)) {
-            try (ResultSet rs = ps.executeQuery()) {
-                return RedisMetaProviderUtils.convertSchema(rs);
+        try (Connection conn = this.connectSupplier.eGet()) {
+            try {
+                return querySchemasByConfig(conn);
+            } catch (SQLException e) {
+                // Some managed cloud services disable the CONFIG command (typical error:
+                // "ERR unknown command 'CONFIG'..."). Fall back to probing the database count
+                // with SELECT; permission and other errors are still rethrown.
+                if (!isConfigUnsupported(e)) {
+                    throw e;
+                }
+                log.warn("CONFIG GET databases unsupported, fallback to SELECT probe.");
+                String originalSchema = conn.getSchema();
+                try {
+                    return RedisMetaProviderUtils.buildSchemaValues(probeDatabaseCount(conn));
+                } finally {
+                    restoreSchema(conn, originalSchema);
+                }
             }
+        }
+    }
+
+    private List<Value> querySchemasByConfig(Connection conn) throws SQLException {
+        try (PreparedStatement ps = conn.prepareStatement("config get databases"); ResultSet rs = ps.executeQuery()) {
+            return RedisMetaProviderUtils.convertSchema(rs);
+        }
+    }
+
+    /**
+     * Whether CONFIG is disabled: typical Redis errors contain "unknown command 'CONFIG'"
+     * (Redis 7+) or "unknown command `CONFIG`" (Redis 5/6). Permission and other errors do not match.
+     */
+    private boolean isConfigUnsupported(SQLException e) {
+        Throwable cur = e;
+        while (cur != null) {
+            String msg = cur.getMessage();
+            if (msg != null) {
+                String lower = msg.toLowerCase(Locale.ROOT);
+                if (lower.contains("unknown command 'config'") || lower.contains("unknown command `config`")) {
+                    return true;
+                }
+            }
+            cur = cur.getCause();
+        }
+        return false;
+    }
+
+    /**
+     * When CONFIG is unavailable, probe the real database count with SELECT using an increasing
+     * step (0, 3, 7, 12, 18, ...): jump-probe until the first out-of-range database, then locate
+     * the exact boundary one by one between the last good point and the failure point.
+     */
+    private int probeDatabaseCount(Connection conn) {
+        if (!selectDatabase(conn, 0)) {
+            return 0;
+        }
+        int lastGood = 0;
+        int step = 3;
+        while (true) {
+            int candidate = lastGood + step;
+            if (candidate >= PROBE_LIMIT) {
+                break;
+            }
+            if (!selectDatabase(conn, candidate)) {
+                return refineDatabaseCount(conn, lastGood, candidate);
+            }
+            lastGood = candidate;
+            step++;
+        }
+        return lastGood + 1;
+    }
+
+    private int refineDatabaseCount(Connection conn, int lastGood, int failPoint) {
+        int count = lastGood + 1;
+        for (int i = lastGood + 1; i < failPoint; i++) {
+            if (selectDatabase(conn, i)) {
+                count = i + 1;
+            } else {
+                break;
+            }
+        }
+        return count;
+    }
+
+    private boolean selectDatabase(Connection conn, int db) {
+        try (PreparedStatement ps = conn.prepareStatement("select ?")) {
+            ps.setString(1, String.valueOf(db));
+            ps.execute();
+            return true;
+        } catch (SQLException e) {
+            log.warn("SELECT db {} failed during schema probe, treat as out of range: {}", db, e.getMessage());
+            return false;
+        }
+    }
+
+    private void restoreSchema(Connection conn, String originalSchema) {
+        if (StringUtils.isBlank(originalSchema)) {
+            return;
+        }
+        try (PreparedStatement ps = conn.prepareStatement("select ?")) {
+            ps.setString(1, originalSchema);
+            ps.execute();
+        } catch (SQLException e) {
+            log.warn("restore original redis schema '{}' failed after schema probe: {}", originalSchema, e.getMessage());
         }
     }
 
