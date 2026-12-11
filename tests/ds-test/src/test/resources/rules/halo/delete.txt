@@ -1,0 +1,143 @@
+[HaloRuleDeleteAllowMultiTablesTestFamily#deleteMultiTables_1#001]
+rule: _rules/delete/delete-allow-multi-tables.rule
+expect: true
+vars:
+  allow: true
+sql:
+delete from test_specify_column where id =1
+----------
+[HaloRuleDeleteAllowMultiTablesTestFamily#deleteMultiTables_2#001]
+rule: _rules/delete/delete-allow-multi-tables.rule
+expect: true
+vars:
+  allow: false
+sql:
+delete from test_specify_column where id =1
+----------
+[HaloRuleDeleteAllowSubQueryTestFamily#testHasWhereSelect_1#001]
+rule: _rules/delete/delete-allow-sub-query.rule
+expect: true
+vars:
+  allow: Any
+sql:
+delete from test_specify_column where id = (select id from text)
+----------
+[HaloRuleDeleteAllowSubQueryTestFamily#testHasWhereSelect_1#002]
+rule: _rules/delete/delete-allow-sub-query.rule
+expect: true
+vars:
+  allow: Any
+sql:
+delete from test_specify_column where id =1
+----------
+[HaloRuleDeleteAllowSubQueryTestFamily#testHasWhereSelect_2#001]
+rule: _rules/delete/delete-allow-sub-query.rule
+expect: true
+vars:
+  allow: Where
+sql:
+delete from test_specify_column where id = (select id from text)
+----------
+[HaloRuleDeleteAllowSubQueryTestFamily#testHasWhereSelect_2#002]
+rule: _rules/delete/delete-allow-sub-query.rule
+expect: true
+vars:
+  allow: Where
+sql:
+delete from test_specify_column where id =1
+----------
+[HaloRuleDeleteAllowSubQueryTestFamily#testHasWhereSelect_3#001]
+rule: _rules/delete/delete-allow-sub-query.rule
+expect: false
+vars:
+  allow: None
+sql:
+delete from test_specify_column where id = (select id from text)
+----------
+[HaloRuleDeleteAllowSubQueryTestFamily#testHasWhereSelect_3#002]
+rule: _rules/delete/delete-allow-sub-query.rule
+expect: true
+vars:
+  allow: None
+sql:
+delete from test_specify_column where id =1
+----------
+[HaloRuleDeleteEmptyWhereTestFamily#emptyWhereTest_1#001]
+rule: _rules/delete/delete-empty-where.rule
+expect: false
+vars:
+  allow: false
+sql:
+delete from abc
+----------
+[HaloRuleDeleteEmptyWhereTestFamily#emptyWhereTest_1#002]
+rule: _rules/delete/delete-empty-where.rule
+expect: false
+vars:
+  allow: false
+sql:
+delete from table_1 where 1=1
+----------
+[HaloRuleDeleteEmptyWhereTestFamily#emptyWhereTest_1#003]
+rule: _rules/delete/delete-empty-where.rule
+expect: false
+vars:
+  allow: false
+sql:
+delete from table_1 where a=a
+----------
+[HaloRuleDeleteEmptyWhereTestFamily#emptyWhereTest_2#001]
+rule: _rules/delete/delete-empty-where.rule
+expect: true
+vars:
+  allow: true
+sql:
+delete from abc
+----------
+[HaloRuleDeleteEmptyWhereTestFamily#emptyWhereTest_2#002]
+rule: _rules/delete/delete-empty-where.rule
+expect: true
+vars:
+  allow: true
+sql:
+delete from table_1 where 1=1
+----------
+[HaloRuleDeleteEmptyWhereTestFamily#emptyWhereTest_2#003]
+rule: _rules/delete/delete-empty-where.rule
+expect: true
+vars:
+  allow: true
+sql:
+delete from table_1 where a=a
+----------
+[HaloRuleDeleteEmptyWhereTestFamily#notEmptyWhereTest_1#001]
+rule: _rules/delete/delete-empty-where.rule
+expect: false
+vars:
+  allow: false
+sql:
+delete from table_1 where 1>1
+----------
+[HaloRuleDeleteEmptyWhereTestFamily#notEmptyWhereTest_1#002]
+rule: _rules/delete/delete-empty-where.rule
+expect: true
+vars:
+  allow: false
+sql:
+delete from table_1 where 1=1 and a = '123'
+----------
+[HaloRuleDeleteEmptyWhereTestFamily#notEmptyWhereTest_2#001]
+rule: _rules/delete/delete-empty-where.rule
+expect: true
+vars:
+  allow: true
+sql:
+delete from table_1 where 1>1
+----------
+[HaloRuleDeleteEmptyWhereTestFamily#notEmptyWhereTest_2#002]
+rule: _rules/delete/delete-empty-where.rule
+expect: true
+vars:
+  allow: true
+sql:
+delete from table_1 where 1=1 and a = '123'
