@@ -25,7 +25,6 @@ import com.clougence.clouddm.ds.valkey.definition.ui.editor.keys.ValkeyEditorPro
 import com.clougence.clouddm.sdk.execute.session.Session;
 import com.clougence.clouddm.sdk.execute.session.rdb.DefaultRdbMetaService;
 import com.clougence.clouddm.sdk.execute.session.rdb.DmRdbUmiService;
-import com.clougence.drivers.adapter.AdapterConnection;
 import com.clougence.schema.editor.provider.SqlBuilder;
 import com.clougence.utils.ExceptionUtils;
 import com.clougence.utils.StringUtils;
@@ -54,13 +53,7 @@ public class ValkeyMetaService extends DefaultRdbMetaService {
     @Override
     public String getCurrentSchema() {
         try {
-            return this.rdbSession.executeQuery(con -> {
-                AdapterConnection adapterConn = con.unwrap(AdapterConnection.class);
-                if (adapterConn == null) {
-                    throw new SQLException("failed to unwrap AdapterConnection from " + con.getClass().getName());
-                }
-                return adapterConn.getSchema();
-            });
+            return this.rdbSession.executeQuery(Connection::getSchema);
         } catch (Exception e) {
             String msg = "getCurrentSchema failed, " + ExceptionUtils.getRootCauseMessage(e);
             log.error(msg, e);

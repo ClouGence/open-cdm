@@ -19,7 +19,6 @@ import java.util.*;
 
 public class AdapterManager {
 
-    private static final Map<String, String[]>                         propertyGroupBy  = new HashMap<>();
     private static final Map<String, AdapterFactory>                   factoryMap       = new HashMap<>();
     private static final Map<ClassLoader, Map<String, AdapterFactory>> scopedFactoryMap = new IdentityHashMap<>();
 
@@ -50,9 +49,6 @@ public class AdapterManager {
                 scopedFactoryMap.computeIfAbsent(cl, k -> new HashMap<>()).put(adapter, factory);
             }
             factoryMap.put(adapter, factory);
-            Set<String> propertyNameSet = new HashSet<>(Arrays.asList(factory.getPropertyNames()));
-            propertyNameSet.add(JdbcDriver.P_SERVER);
-            propertyGroupBy.put(adapter, propertyNameSet.toArray(new String[0]));
         }
     }
 
@@ -110,27 +106,9 @@ public class AdapterManager {
     }
 
     public static String[] propertyNames(String adapter, Properties parse, ClassLoader cl) {
-        String[] names;
-        if (cl != null) {
-            AdapterFactory factory = lookup(adapter, cl);
-            Set<String> propertyNameSet = new HashSet<>(Arrays.asList(factory.getPropertyNames()));
-            propertyNameSet.add(JdbcDriver.P_SERVER);
-            names = propertyNameSet.toArray(new String[0]);
-        } else {
-            synchronized (factoryMap) {
-                names = propertyGroupBy.get(adapter);
-            }
-            if (names == null) {
-                AdapterFactory factory = lookup(adapter, null);
-                Set<String> propertyNameSet = new HashSet<>(Arrays.asList(factory.getPropertyNames()));
-                propertyNameSet.add(JdbcDriver.P_SERVER);
-                names = propertyNameSet.toArray(new String[0]);
-                synchronized (factoryMap) {
-                    propertyGroupBy.put(adapter, names);
-                }
-            }
-        }
-
-        return Arrays.stream(names).filter(parse::containsKey).toArray(String[]::new);
+        AdapterFactory factory = lookup(adapter, cl);
+        Set<String> names = new HashSet<>(Arrays.asList(factory.getPropertyNames()));
+        names.add(JdbcDriver.P_SERVER);
+        return names.stream().filter(parse::containsKey).toArray(String[]::new);
     }
 }

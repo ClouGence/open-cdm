@@ -86,7 +86,12 @@ public class ValkeyMetaProviderDm extends AbstractMetadataProvider implements Me
                     throw e;
                 }
                 log.warn("CONFIG GET databases unsupported, fallback to SELECT probe.");
-                return ValkeyMetaProviderUtils.buildSchemaValues(probeDatabaseCount(conn));
+                String originalSchema = conn.getSchema();
+                try {
+                    return ValkeyMetaProviderUtils.buildSchemaValues(probeDatabaseCount(conn));
+                } finally {
+                    restoreSchema(conn, originalSchema);
+                }
             }
         }
     }
@@ -98,15 +103,18 @@ public class ValkeyMetaProviderDm extends AbstractMetadataProvider implements Me
     }
 
     /**
-     * Whether CONFIG is disabled: the typical error message contains "unknown command 'CONFIG'".
-     * Permission and other errors do not match.
+     * Whether CONFIG is disabled: typical Valkey/Redis errors contain "unknown command 'CONFIG'"
+     * or "unknown command `CONFIG`". Permission and other errors do not match.
      */
     private boolean isConfigUnsupported(SQLException e) {
         Throwable cur = e;
         while (cur != null) {
             String msg = cur.getMessage();
-            if (msg != null && msg.toLowerCase(Locale.ROOT).contains("unknown command 'config'")) {
-                return true;
+            if (msg != null) {
+                String lower = msg.toLowerCase(Locale.ROOT);
+                if (lower.contains("unknown command 'config'") || lower.contains("unknown command `config`")) {
+                    return true;
+                }
             }
             cur = cur.getCause();
         }
@@ -160,6 +168,18 @@ public class ValkeyMetaProviderDm extends AbstractMetadataProvider implements Me
             // the database is out of range.
             log.warn("SELECT db {} failed during schema probe, treat as out of range: {}", db, e.getMessage());
             return false;
+        }
+    }
+
+    private void restoreSchema(Connection conn, String originalSchema) {
+        if (StringUtils.isBlank(originalSchema)) {
+            return;
+        }
+        try (PreparedStatement ps = conn.prepareStatement("select ?")) {
+            ps.setString(1, originalSchema);
+            ps.execute();
+        } catch (SQLException e) {
+            log.warn("restore original valkey schema '{}' failed after schema probe: {}", originalSchema, e.getMessage());
         }
     }
 
