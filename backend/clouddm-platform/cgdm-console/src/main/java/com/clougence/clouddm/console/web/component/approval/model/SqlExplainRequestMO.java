@@ -22,10 +22,15 @@ import lombok.Setter;
 
 @Getter
 @Setter
-public class DmlExplainRequestMO {
+public class SqlExplainRequestMO {
 
     private long         index;
+
     private long         statementSizeBytes;
+
     private QueryRequest request;
+
     private boolean      nativeExplainSupported;
+
+    private boolean      selectStatement;
 }

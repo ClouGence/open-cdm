@@ -16,12 +16,12 @@
       v-model="innerValue"
       :element-id="field.key"
       :disabled="disabled"
-      :clearable="field.clearable"
+      :clearable="Boolean(field.clearable)"
       :placeholder="field.placeholderKey ? $t(field.placeholderKey) : ''"
       transfer
     >
-      <Option v-for="option in field.options" :key="option.value" :value="option.value">
-        {{ option.labelKey ? $t(option.labelKey) : option.value }}
+      <Option v-for="option in resolvedOptions" :key="option.value" :value="option.value">
+        {{ option.label || (option.labelKey ? $t(option.labelKey) : option.value) }}
       </Option>
     </Select>
 
@@ -76,11 +76,18 @@ export default {
       default: null,
       required: false
     },
+    options: {
+      type: Array,
+      default: null
+    },
     disabled: Boolean,
     secretConfigured: Boolean
   },
   emits: ['update:modelValue'],
   computed: {
+    resolvedOptions() {
+      return Array.isArray(this.options) ? this.options : this.field.options || [];
+    },
     innerValue: {
       get() {
         return this.modelValue;

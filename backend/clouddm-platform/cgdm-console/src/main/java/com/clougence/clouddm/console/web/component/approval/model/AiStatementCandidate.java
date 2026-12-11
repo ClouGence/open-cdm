@@ -15,9 +15,22 @@
  */
 package com.clougence.clouddm.console.web.component.approval.model;
 
-public enum DmlExplainStatus {
-    SUCCESS,
-    SKIPPED,
-    FAILED,
-    UNSUPPORTED
+import java.util.List;
+
+import lombok.Getter;
+import lombok.Setter;
+
+@Getter
+@Setter
+public class AiStatementCandidate {
+
+    private long                   index;
+
+    private int                    startLine;
+
+    private String                 sql;
+
+    private String                 fullSql;
+
+    private List<AiTargetObjectMO> targets;
 }

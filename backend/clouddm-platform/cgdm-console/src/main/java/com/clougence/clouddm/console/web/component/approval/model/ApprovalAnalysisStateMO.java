@@ -30,6 +30,7 @@ public class ApprovalAnalysisStateMO {
     public static final String          TYPE_BEHAVIOR_ANALYSIS = "BEHAVIOR_ANALYSIS";
     public static final String          TYPE_SECURITY_RULE     = "SECURITY_RULE";
     public static final String          TYPE_DML_EXPLAIN       = "DML_EXPLAIN";
+    public static final String          TYPE_AI_ANALYSIS       = "AI_ANALYSIS";
     public static final String          STATUS_INIT            = "INIT";
     public static final String          STATUS_RUNNING         = "RUNNING";
     public static final String          STATUS_FINISHED        = "FINISHED";
@@ -62,7 +63,10 @@ public class ApprovalAnalysisStateMO {
     private Long                        skippedBySizeLimit;
     private Long                        skippedByCountLimit;
     private Long                        failedExplainCount;
-    private List<DmlExplainResultMO>    explainResults;
+    private List<SqlExplainResultMO>    explainResults;
+    // AI analysis
+    private Long                        aiAnalyzedStatements;
+    private List<AiFindingMO>           aiFindings;
 
     public ApprovalAnalysisStateMO(){
     }

@@ -22,6 +22,7 @@ export const ticketApi = {
   dmTicketQueryAutoExecTaskSql: '/api/entry/approval/queryAutoExecTaskSql',
   dmTicketEndAutoExecJob: '/api/entry/approval/endAutoExecJob',
   dmTicketRetryAutoExecJob: '/api/entry/approval/retryAutoExecJob',
+  dmAiEngineListOptions: '/api/entry/ai/engine/listOptions',
   dmTicketStopAutoExecJob: '/api/entry/approval/stopAutoExecJob',
   dmTicketSkipAutoExecTask: '/api/entry/approval/skipAutoExecTask',
   dmTicketContinueAutoExecTask: '/api/entry/approval/continueAutoExecTask',

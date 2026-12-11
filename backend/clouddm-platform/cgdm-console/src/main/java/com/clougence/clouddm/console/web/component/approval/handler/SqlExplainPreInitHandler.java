@@ -51,6 +51,8 @@ import com.clougence.clouddm.sdk.execute.session.MessageLevel;
 import com.clougence.clouddm.sdk.execute.session.QueryRequest;
 import com.clougence.clouddm.sdk.execute.session.SessionContextDTO;
 import com.clougence.clouddm.sdk.execute.session.SessionSpi;
+import com.clougence.clouddm.sdk.execute.session.rdb.RdbSupportLevel;
+import com.clougence.clouddm.sdk.execute.session.rdb.RdbSupportSpi;
 import com.clougence.clouddm.sdk.service.secrules.Requester;
 import com.clougence.clouddm.sdk.sql.SqlEngineSpi;
 import com.clougence.clouddm.sdk.sql.SqlParserParameters;
@@ -61,6 +63,8 @@ import com.clougence.clouddm.sdk.sql.editor.rewrite.RewriteSpi;
 import com.clougence.clouddm.sdk.sql.parser.SplitQueryType;
 import com.clougence.clouddm.sdk.sql.parser.SplitScript;
 import com.clougence.dslpaser.antlr.AntlerSyntaxException;
+import com.clougence.utils.CollectionUtils;
+import com.clougence.utils.ExceptionUtils;
 import com.clougence.utils.JsonUtils;
 import com.clougence.utils.StringUtils;
 
@@ -69,20 +73,27 @@ import lombok.extern.slf4j.Slf4j;
 
 @Service
 @Slf4j
-public class DmlExplainPreInitHandler extends AbstractPreInitHandler {
+public class SqlExplainPreInitHandler extends AbstractPreInitHandler {
 
     private static final int     DEFAULT_MAX_STATEMENT_MEGABYTES = 1;
+
     private static final long    BYTES_PER_MEGABYTE              = 1024L * 1024L;
+
     @Resource
     private ApprovalService      approvalService;
+
     @Resource
     private QueryAnalysisService queryAnalysisService;
+
     @Resource
     private QueryService         queryService;
+
     @Resource
     private DmDsConfigService    dmDsConfigService;
+
     @Resource
     private SystemDal            systemDal;
+
     @Resource
     private UserConfigService    userConfigService;
 
@@ -98,17 +109,15 @@ public class DmlExplainPreInitHandler extends AbstractPreInitHandler {
 
     @Override
     protected void doHandle(PreInitContext context) throws IOException {
-        DmlExplainStatistics statistics = new DmlExplainStatistics();
-        List<DmlExplainResultMO> results = new ArrayList<>();
+        SqlExplainStatistics statistics = new SqlExplainStatistics();
+        List<SqlExplainResultMO> results = new ArrayList<>();
         context.writeResult(state -> {
             state.setDmlStatementCount(statistics.getDmlCount());
             state.setExecutedExplainCount(statistics.getExecutedCount());
             state.setSkippedBySizeLimit(statistics.getSkippedBySize());
             state.setSkippedByCountLimit(statistics.getSkippedByCount());
             state.setFailedExplainCount(statistics.getFailedCount());
-            List<DmlExplainResultMO> sortedResults = new ArrayList<>(results);
-            sortedResults.sort(Comparator.comparingLong(DmlExplainResultMO::getIndex));
-            state.setExplainResults(sortedResults);
+            state.setExplainResults(results);
         });
 
         File requestCache = this.createRequestCache(context);
@@ -116,22 +125,25 @@ public class DmlExplainPreInitHandler extends AbstractPreInitHandler {
             this.buildRequests(context, requestCache, statistics);
             this.executeRequests(context, requestCache, statistics, results);
         } finally {
+            results.sort(Comparator.comparingLong(SqlExplainResultMO::getIndex));
             try {
                 Files.deleteIfExists(requestCache.toPath());
             } catch (IOException e) {
-                log.warn("delete DML EXPLAIN request cache failed, path={}", requestCache, e);
+                log.warn("delete SQL EXPLAIN request cache failed, path={}", requestCache, e);
             }
         }
 
-        long expectedAffectedRows = results.stream()//
-            .map(DmlExplainResultMO::getEstimatedAffectedRows)
-            .filter(Objects::nonNull)
-            .mapToLong(Long::longValue)
-            .sum();
+        long expectedAffectedRows = 0L;
+        for (SqlExplainResultMO item : results) {
+            if (item.getEstimatedAffectedRows() != null) {
+                expectedAffectedRows += item.getEstimatedAffectedRows();
+            }
+        }
+
         context.getApprovalDal().approvalMapper().updateExpectedAffectedRows(context.getApproval().getId(), expectedAffectedRows);
     }
 
-    private static ExplainPlanSpi findExplainSpi(DataSourceType dsType) {
+    private ExplainPlanSpi findExplainSpi(DataSourceType dsType) {
         DsPluginInfo dsPlugin = PluginManager.findDsPlugin(dsType);
         List<ExplainPlanSpi> explains = dsPlugin == null ? Collections.emptyList() : dsPlugin.findSpi(ExplainPlanSpi.class);
         return explains.isEmpty() ? null : explains.get(0);
@@ -151,7 +163,7 @@ public class DmlExplainPreInitHandler extends AbstractPreInitHandler {
     // buildRequests
     //
 
-    private void buildRequests(PreInitContext context, File requestCache, DmlExplainStatistics statistics) throws IOException {
+    private void buildRequests(PreInitContext context, File requestCache, SqlExplainStatistics statistics) throws IOException {
         context.startPhase(ApprovalAnalysisStateMO.PHASE_PREPARING, null);
         try (BufferedWriter writer = Files.newBufferedWriter(requestCache.toPath(), StandardCharsets.UTF_8)) {
             this.approvalService.consumeSqlFile(context.getApproval().getId(), sql -> {
@@ -165,11 +177,12 @@ public class DmlExplainPreInitHandler extends AbstractPreInitHandler {
         }
     }
 
-    private void buildRequests4File(PreInitContext context, Path sql, BufferedWriter writer, DmlExplainStatistics statistics) throws IOException {
+    private void buildRequests4File(PreInitContext context, Path sql, BufferedWriter writer, SqlExplainStatistics statistics) throws IOException {
         ExplainPlanSpi explainSpi = findExplainSpi(context.getDsConfig().getDataSourceType());
         if (explainSpi == null) {
             return;
         }
+
         int maxStatements = this.userConfigService.approvalExplainMaxSize();
         int maxStatementMegaBytes = this.systemDal.fetchSystemConf(RootUserConfig.Fields.approvalDmlExplainMaxStatementMegaByte, Integer.class, DEFAULT_MAX_STATEMENT_MEGABYTES);
         long maxStatementBytes = maxStatementMegaBytes * BYTES_PER_MEGABYTE;
@@ -178,65 +191,80 @@ public class DmlExplainPreInitHandler extends AbstractPreInitHandler {
         RewriteSpi rewriteSpi = sqlEngine.rewriteSpi(parameters);
 
         DmApprovalDO approval = context.getApproval();
-        AnalysisQueryOptions options = AnalysisQueryOptions.builder()
-            .currentUid(approval.getOwnerUid())
-            .dataSourceId(approval.getBindDsId())
-            .levels(context.getDsLevels().levelsParam())
-            .parameters(parameters)
-            .skip(QueryAnalysisFeature.REWRITE, QueryAnalysisFeature.LINEAGE, QueryAnalysisFeature.MASKING)
+        AnalysisQueryOptions options = AnalysisQueryOptions.builder() //
+            .currentUid(approval.getOwnerUid()) //
+            .dataSourceId(approval.getBindDsId()) //
+            .levels(context.getDsLevels().levelsParam()) //
+            .parameters(parameters) //
+            .skip(QueryAnalysisFeature.REWRITE, QueryAnalysisFeature.LINEAGE, QueryAnalysisFeature.MASKING) //
             .build();
-        DmlExplainPreInitHandlerState buildState = DmlExplainPreInitHandlerState.builder()
-            .context(context)
-            .statistics(statistics)
-            .options(options)
-            .explainSpi(explainSpi)
-            .rewriteSpi(rewriteSpi)
-            .parameters(parameters)
-            .writer(writer)
-            .maxStatements(maxStatements)
-            .maxStatementBytes(maxStatementBytes)
+        SqlExplainPreInitHandlerState buildState = SqlExplainPreInitHandlerState.builder() //
+            .context(context) //
+            .statistics(statistics) //
+            .options(options) //
+            .explainSpi(explainSpi) //
+            .rewriteSpi(rewriteSpi) //
+            .parameters(parameters) //
+            .writer(writer) //
+            .maxStatements(maxStatements) //
+            .maxStatementBytes(maxStatementBytes) //
             .build();
         try (Reader reader = context.openReader(sql)) {
             try (Stream<SplitScript> scripts = this.queryAnalysisService.analysisSplitStream(context.getDsConfig(), reader, Collections.emptyList(), 1, 0)) {
                 scripts.forEachOrdered(s -> this.buildRequest4Script(buildState, s));
             }
         }
+
         buildState.await();
     }
 
-    private void buildRequest4Script(DmlExplainPreInitHandlerState buildState, SplitScript script) {
+    private void buildRequest4Script(SqlExplainPreInitHandlerState buildState, SplitScript script) {
         try {
             Set<SplitQueryType> queryTypes = script.getType();
-            if (!isDml(queryTypes)) {
+            boolean dml = isDml(queryTypes);
+            boolean selectOnly = !dml && isSelect(queryTypes);
+            if (!dml && !selectOnly) {
                 return;
             }
-            buildState.getStatistics().incrementDmlCount();
+
             long statementBytes = script.getScript().getBytes(StandardCharsets.UTF_8).length;
-            if (statementBytes > buildState.getMaxStatementBytes()) {
-                buildState.getStatistics().incrementSkippedBySize();
-                return;
+            if (dml) {
+                buildState.getStatistics().incrementDmlCount();
+                if (statementBytes > buildState.getMaxStatementBytes()) {
+                    buildState.getStatistics().incrementSkippedBySize();
+                    return;
+                }
+
+                if (!buildState.select()) {
+                    buildState.getStatistics().incrementSkippedByCount();
+                    return;
+                }
+            } else {
+                if (statementBytes > buildState.getMaxStatementBytes() || !buildState.selectQuery()) {
+                    return;
+                }
             }
-            if (!buildState.select()) {
-                buildState.getStatistics().incrementSkippedByCount();
-                return;
-            }
-            buildState.submit(() -> this.cacheExplainRequest(buildState, script, statementBytes));
+
+            buildState.submit(() -> this.cacheExplainRequest(buildState, script, statementBytes, selectOnly));
         } finally {
             buildState.getContext().itemProcessed(script.getScript());
         }
     }
 
-    private void cacheExplainRequest(DmlExplainPreInitHandlerState buildState, SplitScript script, long statementBytes) {
-        DmlExplainRequestMO record;
+    private void cacheExplainRequest(SqlExplainPreInitHandlerState buildState, SplitScript script, long statementBytes, boolean selectOnly) {
+        SqlExplainRequestMO record;
         try {
             record = this.prepareCachedExplainRequest(//
-                    buildState.getContext(), script, buildState.getOptions(), buildState.getExplainSpi(), buildState.getRewriteSpi(), buildState.getParameters(), statementBytes);
+                    buildState.getContext(), script, buildState.getOptions(), buildState.getExplainSpi(), buildState.getRewriteSpi(), //
+                    buildState.getParameters(), statementBytes, selectOnly);
         } catch (AntlerSyntaxException e) {
             throw this.sqlAnalysisError(e);
         }
+
         if (record == null) {
             return;
         }
+
         synchronized (buildState.getWriter()) {
             try {
                 buildState.getWriter().write(JsonUtils.toJson(record));
@@ -248,8 +276,8 @@ public class DmlExplainPreInitHandler extends AbstractPreInitHandler {
         }
     }
 
-    private DmlExplainRequestMO prepareCachedExplainRequest(PreInitContext context, SplitScript script, AnalysisQueryOptions options, ExplainPlanSpi explainSpi,
-                                                            RewriteSpi rewriteSpi, SqlParserParameters parameters, long statementBytes) {
+    private SqlExplainRequestMO prepareCachedExplainRequest(PreInitContext context, SplitScript script, AnalysisQueryOptions options, ExplainPlanSpi explainSpi, //
+                                                            RewriteSpi rewriteSpi, SqlParserParameters parameters, long statementBytes, boolean selectOnly) {
         try (Stream<QueryRequest> requests = this.queryAnalysisService.analysisRequestsStream(context.getDsConfig(), new StringReader(script.getScript()), script
             .getScriptArgs(), script.getBodyStartCodeLine(), script.getBodyStartCodeColumn(), options)) {
             QueryRequest request = requests.findFirst().orElse(null);
@@ -258,13 +286,17 @@ public class DmlExplainPreInitHandler extends AbstractPreInitHandler {
             }
 
             request.setIndex(script.getIndex());
-            return this.prepareExplainRequest(context, request, explainSpi, rewriteSpi, parameters, statementBytes);
+            return this.prepareExplainRequest(context, request, explainSpi, rewriteSpi, parameters, statementBytes, selectOnly);
         }
     }
 
-    private DmlExplainRequestMO prepareExplainRequest(PreInitContext context, QueryRequest analyzed, ExplainPlanSpi explainSpi, RewriteSpi rewriteSpi,
-                                                      SqlParserParameters parameters, long statementBytes) {
+    private SqlExplainRequestMO prepareExplainRequest(PreInitContext context, QueryRequest analyzed, ExplainPlanSpi explainSpi, RewriteSpi rewriteSpi, //
+                                                      SqlParserParameters parameters, long statementBytes, boolean selectOnly) {
         SessionSpi sessionSpi = PluginManager.findSessionSpi(context.getDsConfig().getDataSourceType());
+        if (sessionSpi == null) {
+            return null;
+        }
+
         QueryRequest request = sessionSpi.createQueryRequest(context.getDsConfig());
         request.setIndex(analyzed.getIndex());
         request.setQueryId(sessionSpi.newQueryId());
@@ -275,7 +307,7 @@ public class DmlExplainPreInitHandler extends AbstractPreInitHandler {
         request.setRelations(analyzed.getRelations());
         request.setDsType(analyzed.getDsType());
         request.setRequester(Requester.TICKET);
-        boolean hasStatementEstimate = hasInsertStatement(request.getRelations());
+        boolean hasStatementEstimate = !selectOnly && hasInsertStatement(request.getRelations());
         boolean supportsNativeExplain = explainSpi.supportByQueryType(request.getQueryTypes());
         if (!hasStatementEstimate && supportsNativeExplain) {
             if (rewriteSpi == null) {
@@ -292,87 +324,194 @@ public class DmlExplainPreInitHandler extends AbstractPreInitHandler {
                 }
             }
         }
+
+        if (selectOnly && !supportsNativeExplain) {
+            return null;
+        }
+
         request.getResultConf().setCacheResult(false);
         request.getResultConf().setReceiveMode(ReceiveMode.PAGE_FULL);
         request.getResultConf().setRefreshStatus(true);
 
-        DmlExplainRequestMO record = new DmlExplainRequestMO();
+        SqlExplainRequestMO record = new SqlExplainRequestMO();
         record.setIndex(request.getIndex());
         record.setStatementSizeBytes(statementBytes);
         record.setRequest(request);
         record.setNativeExplainSupported(supportsNativeExplain);
+        record.setSelectStatement(selectOnly);
         return record;
     }
 
-    private static boolean isDml(Set<SplitQueryType> queryTypes) {
-        return queryTypes != null && (queryTypes.contains(SplitQueryType.INSERT) ||//
-                                      queryTypes.contains(SplitQueryType.UPDATE) ||//
-                                      queryTypes.contains(SplitQueryType.DELETE) ||//
+    private boolean isDml(Set<SplitQueryType> queryTypes) {
+        return queryTypes != null && (queryTypes.contains(SplitQueryType.INSERT) || //
+                                      queryTypes.contains(SplitQueryType.UPDATE) || //
+                                      queryTypes.contains(SplitQueryType.DELETE) || //
                                       queryTypes.contains(SplitQueryType.MERGE));
     }
 
-    private static boolean requiresNativeExplain(DmlExplainRequestMO record) {
-        return record.isNativeExplainSupported() && !hasInsertStatement(record.getRequest().getRelations());
+    private boolean isSelect(Set<SplitQueryType> queryTypes) {
+        return queryTypes != null && queryTypes.contains(SplitQueryType.SELECT);
+    }
+
+    private boolean requiresNativeExplain(SqlExplainRequestMO record) {
+        return record.isNativeExplainSupported() && !this.hasInsertStatement(record.getRequest().getRelations());
     }
 
     //
     // execRequests
     //
 
-    private void executeRequests(PreInitContext context, File requestCache, DmlExplainStatistics statistics, List<DmlExplainResultMO> results) {
+    private void executeRequests(PreInitContext context, File requestCache, SqlExplainStatistics statistics, List<SqlExplainResultMO> results) {
         context.startPhase(ApprovalAnalysisStateMO.PHASE_ANALYZING, statistics.getCachedCount());
         ExplainPlanSpi explainSpi = findExplainSpi(context.getDsConfig().getDataSourceType());
         if (explainSpi == null) {
             return;
         }
 
+        boolean transactional = this.supportsTransaction(context);
+        boolean selectSessionFailed = false;
         String sessionId = null;
         try (BufferedReader reader = Files.newBufferedReader(requestCache.toPath(), StandardCharsets.UTF_8)) {
             String line;
             while ((line = reader.readLine()) != null) {
-                DmlExplainRequestMO request = JsonUtils.toObj(line, DmlExplainRequestMO.class);
-                if (sessionId == null && requiresNativeExplain(request)) {
-                    sessionId = this.createExplainSession(context);
+                SqlExplainRequestMO request = JsonUtils.toObj(line, SqlExplainRequestMO.class);
+                if (request.isSelectStatement()) {
+                    if (!selectSessionFailed && sessionId == null) {
+                        try {
+                            sessionId = this.createExplainSession(context, transactional);
+                        } catch (RuntimeException e) {
+                            selectSessionFailed = true;
+                            log.warn("[Ticket Explain] create SELECT EXPLAIN session failed, ticketId={}, reason={}", //
+                                    context.getApproval().getId(), ExceptionUtils.getRootCauseMessage(e));
+                        }
+                    }
+
+                    if (sessionId != null) {
+                        SqlExplainResultMO selectResult = this.executeOne4Select(context, sessionId, request, explainSpi);
+                        if (selectResult != null) {
+                            results.add(selectResult);
+                        }
+                    }
+                } else {
+                    if (sessionId == null && requiresNativeExplain(request)) {
+                        sessionId = this.createExplainSession(context, transactional);
+                    }
+
+                    List<SqlExplainResultMO> requestResults = this.executeOne(context, sessionId, request, explainSpi, statistics);
+                    results.addAll(requestResults);
                 }
-                List<DmlExplainResultMO> requestResults = this.executeOne(context, sessionId, request, explainSpi, statistics);
-                results.addAll(requestResults);
+
                 context.itemProcessed();
             }
         } catch (IOException e) {
             throw new UncheckedIOException(e);
         } finally {
-            this.closeExplainSession(context, sessionId);
+            this.closeExplainSession(context, sessionId, transactional);
         }
     }
 
-    private String createExplainSession(PreInitContext context) {
+    private boolean supportsTransaction(PreInitContext context) {
+        if (context == null || context.getDsConfig() == null || context.getDsConfig().getDataSourceType() == null) {
+            return false;
+        }
+
+        try {
+            RdbSupportSpi supportSpi = PluginManager.findRdbSupportSpi(context.getDsConfig().getDataSourceType());
+            return supportSpi != null && supportSpi.supportChangeAutoCommit(context.getDsConfig()) != RdbSupportLevel.No;
+        } catch (UnsupportedOperationException ignored) {
+            return false;
+        }
+    }
+
+    private String createExplainSession(PreInitContext context, boolean transactional) {
         SessionContextDTO sessionContext = DmDsUtils.createSessionCtx(context.getDsConfig(), context.getDsLevels().levelsParam());
         sessionContext.setSessionId(UUID.randomUUID().toString().replace("-", ""));
-        // Work-order pre-analysis uses an isolated transaction that is always rolled back before the session closes.
-        sessionContext.setRdbAutoCommit(false);
+        // Isolated transaction rolled back before close when supported; keep readOnly=false for engines whose EXPLAIN writes plan tables (e.g. Dameng, HANA).
+        if (transactional) {
+            sessionContext.setRdbAutoCommit(false);
+        }
+
         sessionContext.setRdbReadOnly(false);
         return this.queryService.createSession(context.getApproval().getOwnerUid(), context.getDsLevels(), sessionContext);
     }
 
-    private void closeExplainSession(PreInitContext context, String sessionId) {
+    private void closeExplainSession(PreInitContext context, String sessionId, boolean transactional) {
         if (sessionId == null) {
             return;
         }
-        try {
-            this.queryService.rollbackSession(context.getApproval().getOwnerUid(), sessionId);
-        } catch (RuntimeException e) {
-            log.warn("rollback DML EXPLAIN session failed, ticketId={}", context.getApproval().getId(), e);
+
+        if (transactional) {
+            try {
+                this.queryService.rollbackSession(context.getApproval().getOwnerUid(), sessionId);
+            } catch (RuntimeException e) {
+                log.warn("[Ticket Explain] rollback EXPLAIN session failed, ticketId={}, reason={}", //
+                        context.getApproval().getId(), ExceptionUtils.getRootCauseMessage(e));
+            }
         }
+
         try {
             this.queryService.closeSession(context.getApproval().getOwnerUid(), sessionId);
         } catch (RuntimeException e) {
-            log.warn("close DML EXPLAIN session failed, ticketId={}", context.getApproval().getId(), e);
+            log.warn("[Ticket Explain] close EXPLAIN session failed, ticketId={}", context.getApproval().getId(), e);
         }
     }
 
-    private List<DmlExplainResultMO> executeOne(PreInitContext context, String sessionId, DmlExplainRequestMO record, ExplainPlanSpi explainSpi, DmlExplainStatistics statistics) {
+    private SqlExplainResultMO executeOne4Select(PreInitContext context, String sessionId, SqlExplainRequestMO record, ExplainPlanSpi explainSpi) {
         QueryRequest request = record.getRequest();
-        List<DmlExplainResultMO> results = createResultsByAffectedObjects(request, record.getStatementSizeBytes());
+        try {
+            request.setUseExplain(true);
+            ResultList resultList = this.queryService.syncExecuteQuery(context.getApproval().getOwnerUid(), sessionId, request);
+            List<Result> rawResults = resultList == null ? Collections.emptyList() : resultList.getResultList();
+            if (findFirstError(rawResults) != null) {
+                return null;
+            }
+
+            ExplainPlan plan = explainSpi.analyze(rawResults, request.getRelations());
+            if (plan == null || CollectionUtils.isEmpty(plan.getNodes())) {
+                return null;
+            }
+
+            SqlExplainResultMO result = new SqlExplainResultMO();
+            result.setIndex(record.getIndex());
+            if (request.getBodyStartCodeLine() > 0) {
+                result.setStatementStartLine(request.getBodyStartCodeLine());
+            }
+
+            result.setStatementSizeBytes(record.getStatementSizeBytes());
+            result.setActions(Collections.singleton(BehaviorAction.READ));
+            result.setSubjects(collectReadSubjects(request.getRelations()));
+            result.setStatus(SqlExplainStatus.SUCCESS);
+            result.setExplainPlan(plan);
+            return result;
+        } catch (RuntimeException e) {
+            log.warn("[Ticket Explain] SELECT EXPLAIN failed, ticketId={}, index={}, reason={}", //
+                    context.getApproval().getId(), record.getIndex(), ExceptionUtils.getRootCauseMessage(e));
+            return null;
+        }
+    }
+
+    private List<String> collectReadSubjects(List<BehaviorRelation> relations) {
+        if (CollectionUtils.isEmpty(relations)) {
+            return Collections.emptyList();
+        }
+
+        Set<String> subjects = new LinkedHashSet<>();
+        for (BehaviorRelation relation : relations) {
+            if (relation == null || relation.getAction() != BehaviorAction.READ || relation.getSubject() == null) {
+                continue;
+            }
+
+            String objectPath = relation.getSubject().getObjectPath();
+            if (StringUtils.isNotBlank(objectPath)) {
+                subjects.add(objectPath);
+            }
+        }
+        return new ArrayList<>(subjects);
+    }
+
+    private List<SqlExplainResultMO> executeOne(PreInitContext context, String sessionId, SqlExplainRequestMO record, ExplainPlanSpi explainSpi, SqlExplainStatistics statistics) {
+        QueryRequest request = record.getRequest();
+        List<SqlExplainResultMO> results = createResultsByAffectedObjects(request, record.getStatementSizeBytes());
 
         try {
             if (hasInsertStatement(request.getRelations())) {
@@ -383,64 +522,82 @@ public class DmlExplainPreInitHandler extends AbstractPreInitHandler {
                 return this.executeOne4NativeExplain(context, sessionId, request, explainSpi, statistics, results);
             }
         } catch (RuntimeException e) {
-            for (DmlExplainResultMO result : results) {
-                result.setStatus(DmlExplainStatus.FAILED);
+            for (SqlExplainResultMO result : results) {
+                result.setStatus(SqlExplainStatus.FAILED);
                 result.setMessage(e.getMessage());
             }
+
             statistics.incrementFailedCount();
             log.warn("DML EXPLAIN failed, ticketId={}, index={}", context.getApproval().getId(), record.getIndex(), e);
             return results;
         }
     }
 
-    private static List<DmlExplainResultMO> executeOne4Insert(QueryRequest request, ExplainPlanSpi explainSpi, List<DmlExplainResultMO> results) {
+    private List<SqlExplainResultMO> executeOne4Insert(QueryRequest request, ExplainPlanSpi explainSpi, List<SqlExplainResultMO> results) {
         ExplainPlan plan = explainSpi.analyze(Collections.emptyList(), request.getRelations());
-        for (DmlExplainResultMO result : results) {
+        for (SqlExplainResultMO result : results) {
             result.setExplainPlan(plan);
-            result.setEstimatedAffectedRows(insertAffectedRows(result.getSubjects(), plan));
-            result.setStatus(DmlExplainStatus.SUCCESS);
+            result.setEstimatedAffectedRows(this.insertAffectedRows(result.getSubjects(), plan));
+            result.setStatus(SqlExplainStatus.SUCCESS);
         }
         return results;
     }
 
-    private static List<DmlExplainResultMO> executeOne4Unsupported(List<DmlExplainResultMO> results) {
-        for (DmlExplainResultMO result : results) {
-            result.setStatus(DmlExplainStatus.UNSUPPORTED);
+    private List<SqlExplainResultMO> executeOne4Unsupported(List<SqlExplainResultMO> results) {
+        for (SqlExplainResultMO result : results) {
+            result.setStatus(SqlExplainStatus.UNSUPPORTED);
         }
         return results;
     }
 
-    private List<DmlExplainResultMO> executeOne4NativeExplain(PreInitContext context, String sessionId, QueryRequest request, ExplainPlanSpi explainSpi,
-                                                              DmlExplainStatistics statistics, List<DmlExplainResultMO> results) {
+    private List<SqlExplainResultMO> executeOne4NativeExplain(PreInitContext context, String sessionId, QueryRequest request, ExplainPlanSpi explainSpi, //
+                                                              SqlExplainStatistics statistics, List<SqlExplainResultMO> results) {
         statistics.incrementExecutedCount();
         request.setUseExplain(true);
         ResultList resultList = this.queryService.syncExecuteQuery(context.getApproval().getOwnerUid(), sessionId, request);
         List<Result> rawResults = resultList == null ? Collections.emptyList() : resultList.getResultList();
-        Result failure = rawResults == null ? null : rawResults.stream().filter(value -> {
-            if (!value.isSuccess()) {
-                return true;
-            }
-            return value instanceof ResultMessage message && message.getLevel() == MessageLevel.Error;
-        }).findFirst().orElse(null);
+        Result failure = findFirstError(rawResults);
         if (failure != null) {
-            for (DmlExplainResultMO result : results) {
-                result.setStatus(DmlExplainStatus.FAILED);
+            for (SqlExplainResultMO result : results) {
+                result.setStatus(SqlExplainStatus.FAILED);
                 result.setMessage(failure.getMessage());
             }
+
             statistics.incrementFailedCount();
             return results;
         }
 
         ExplainPlan plan = explainSpi.analyze(rawResults, request.getRelations());
-        for (DmlExplainResultMO result : results) {
+        for (SqlExplainResultMO result : results) {
             result.setExplainPlan(plan);
             result.setEstimatedAffectedRows(insertAffectedRows(result.getSubjects(), plan));
-            result.setStatus(DmlExplainStatus.SUCCESS);
+            result.setStatus(SqlExplainStatus.SUCCESS);
         }
         return results;
     }
 
-    private static Long insertAffectedRows(List<String> subjects, ExplainPlan plan) {
+    private Result findFirstError(List<Result> rawResults) {
+        if (rawResults == null) {
+            return null;
+        }
+
+        for (Result value : rawResults) {
+            if (value == null) {
+                continue;
+            }
+
+            if (!value.isSuccess()) {
+                return value;
+            }
+
+            if (value instanceof ResultMessage message && message.getLevel() == MessageLevel.Error) {
+                return value;
+            }
+        }
+        return null;
+    }
+
+    private Long insertAffectedRows(List<String> subjects, ExplainPlan plan) {
         if (subjects == null || subjects.isEmpty() || plan == null || plan.getNodes() == null) {
             return null;
         }
@@ -456,7 +613,7 @@ public class DmlExplainPreInitHandler extends AbstractPreInitHandler {
         return Math.round(estimates.stream().mapToDouble(Double::doubleValue).sum());
     }
 
-    private static List<DmlExplainResultMO> createResultsByAffectedObjects(QueryRequest request, long statementBytes) {
+    private List<SqlExplainResultMO> createResultsByAffectedObjects(QueryRequest request, long statementBytes) {
         Map<String, Set<BehaviorAction>> actionsBySubject = new LinkedHashMap<>();
         if (request.getRelations() != null) {
             for (BehaviorRelation relation : request.getRelations()) {
@@ -468,9 +625,9 @@ public class DmlExplainPreInitHandler extends AbstractPreInitHandler {
             }
         }
 
-        List<DmlExplainResultMO> results = new ArrayList<>();
+        List<SqlExplainResultMO> results = new ArrayList<>();
         for (Map.Entry<String, Set<BehaviorAction>> entry : actionsBySubject.entrySet()) {
-            DmlExplainResultMO result = new DmlExplainResultMO();
+            SqlExplainResultMO result = new SqlExplainResultMO();
             result.setIndex(request.getIndex());
             if (request.getBodyStartCodeLine() > 0) {
                 result.setStatementStartLine(request.getBodyStartCodeLine());
@@ -491,7 +648,7 @@ public class DmlExplainPreInitHandler extends AbstractPreInitHandler {
 
     // Utils
 
-    private static boolean hasInsertStatement(List<BehaviorRelation> relations) {
+    private boolean hasInsertStatement(List<BehaviorRelation> relations) {
         if (relations == null || relations.isEmpty()) {
             return false;
         }

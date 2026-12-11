@@ -76,6 +76,15 @@ public class ApprovalPreInitService {
         this.heartbeatExecutor.shutdownNow();
     }
 
+    public boolean isBlocking(String taskType) {
+        for (PreInitHandler handler : this.preInitHandlers) {
+            if (handler.taskType().equals(taskType)) {
+                return handler.isBlocking();
+            }
+        }
+        return true;
+    }
+
     public List<ApprovalAnalysisStateMO> initialStates(DmApprovalDO approvalDO) {
         return this.preInitHandlers.stream()//
             .filter(handler -> handler.supports(approvalDO))
@@ -114,8 +123,28 @@ public class ApprovalPreInitService {
         long now = System.currentTimeMillis();
         this.preInitHandlers.stream()//
             .filter(h -> PreInitContext.isClaimable(tasks.get(h.taskType()), now))
+            .filter(h -> this.isDependenciesSatisfied(h, tasks))
             .filter(handler -> handler.supports(approvalDO))
             .forEach(h -> taskSubmitter.submit(() -> this.executeChild(h, dsConfig, dsLevels, approvalDO, callback)));
+    }
+
+    private boolean isDependenciesSatisfied(PreInitHandler handler, Map<String, DmApprovalProcessActivityDO> tasks) {
+        Set<String> dependencies = handler.dependsOn();
+        if (CollectionUtils.isEmpty(dependencies)) {
+            return true;
+        }
+
+        for (String depType : dependencies) {
+            DmApprovalProcessActivityDO depActivity = tasks.get(depType);
+            if (depActivity == null) {
+                continue;
+            }
+
+            if (!ApprovalAnalysisStateMO.STATUS_FINISHED.equals(depActivity.getTaskStatus())) {
+                return false;
+            }
+        }
+        return true;
     }
 
     private void executeChild(PreInitHandler handler, DataSourceConfig dsConfig, DsLevels dsLevels, DmApprovalDO approvalDO, LongConsumer callback) {
@@ -144,7 +173,7 @@ public class ApprovalPreInitService {
     private ScheduledFuture<?> startHeartbeat(PreInitContext context) {
         return this.heartbeatExecutor.scheduleAtFixedRate(() -> {
             try {
-                this.approvalDal.activityMapper().heartbeatPreInitTask(context.getProcessId(), context.getTaskType(), context.getRunId());
+                this.approvalDal.activityMapper().heartbeatPreInitTask(context.getProcessId(), context.getTaskType(), context.getRunId(), new Date());
             } catch (RuntimeException e) {
                 log.warn("heartbeat analysis task failed, ticketId={}, analysisType={}", context.getApproval().getId(), context.getTaskType(), e);
             }
