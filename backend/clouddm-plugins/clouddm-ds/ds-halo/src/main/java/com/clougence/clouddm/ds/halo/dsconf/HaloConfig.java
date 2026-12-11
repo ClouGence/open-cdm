@@ -15,6 +15,8 @@
  */
 package com.clougence.clouddm.ds.halo.dsconf;
 
+import java.util.Properties;
+
 import com.clougence.clouddm.base.metadata.ds.ConfigDef;
 import com.clougence.clouddm.base.metadata.ds.DataSourceConfig;
 import com.clougence.clouddm.base.metadata.ds.DataSourceType;
@@ -23,13 +25,13 @@ import com.clougence.clouddm.ds.halo.i18n.HaloConfigI18nKeys;
 import com.clougence.clouddm.sdk.execute.dsconf.Serialization;
 import com.clougence.clouddm.sdk.execute.dsconf.capability.ClientTimeZoneExtProperties;
 import com.clougence.drivers.DsConfigKeys;
+import com.clougence.utils.HostAndPort;
 import com.clougence.utils.StringUtils;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
+
 import lombok.Getter;
 import lombok.Setter;
 import lombok.experimental.FieldNameConstants;
-
-import java.util.Properties;
 
 @Getter
 @Setter
@@ -37,24 +39,28 @@ import java.util.Properties;
 @Serialization(provider = HaloSerializationSpi.PROVIDER_NAME)
 @JsonIgnoreProperties(ignoreUnknown = true)
 public class HaloConfig extends DataSourceConfig implements ClientTimeZoneExtProperties {
+
+    static final int            DEFAULT_PORT    = 1921;
+    private static final String DEFAULT_CATALOG = "halo0root";
+
     // ------------------------------------------------------------------------------------------------------------------------ GENERAL
-    @ConfigDef(name = Fields.defaultCatalog, defaultValue = "halo0root", //
+    @ConfigDef(name = Fields.defaultCatalog, defaultValue = DEFAULT_CATALOG, //
             group = DsConfigGroup.GENERAL, labelKey = HaloConfigI18nKeys.CONFIG_RDB_DEFAULT_DB_LABEL, descKey = HaloConfigI18nKeys.CONFIG_RDB_DEFAULT_DB_DESC, readOnly = false)
-    private String  defaultCatalog;
+    private String              defaultCatalog;
     @ConfigDef(name = Fields.defaultSchema, //
             group = DsConfigGroup.GENERAL, labelKey = HaloConfigI18nKeys.CONFIG_RDB_DEFAULT_SCHEMA_LABEL, descKey = HaloConfigI18nKeys.CONFIG_RDB_DEFAULT_SCHEMA_DESC, readOnly = false)
-    private String  defaultSchema;
+    private String              defaultSchema;
     // ------------------------------------------------------------------------------------------------------------------------ OPTIONS
     @ConfigDef(name = ClientTimeZoneExtProperties.CLIENT_TIME_ZONE_FIELD, //
             group = DsConfigGroup.OPTIONS, labelKey = HaloConfigI18nKeys.CONFIG_RDB_CLIENT_TIME_ZONE_LABEL, descKey = HaloConfigI18nKeys.CONFIG_RDB_CLIENT_TIME_ZONE_DESC, readOnly = false)
-    private String  clientTimeZone;
+    private String              clientTimeZone;
     // ------------------------------------------------------------------------------------------------------------------------ ADVANCED
     @ConfigDef(name = Fields.connectTimeoutMs, defaultValue = "5000", //
             group = DsConfigGroup.ADVANCED, labelKey = HaloConfigI18nKeys.CONFIG_RDB_CONN_TIMEOUT_MS_LABEL, descKey = HaloConfigI18nKeys.CONFIG_RDB_CONN_TIMEOUT_MS_DESC, readOnly = false)
-    private Long    connectTimeoutMs;
+    private Long                connectTimeoutMs;
     @ConfigDef(name = Fields.soTimeoutSec, defaultValue = "10", //
             group = DsConfigGroup.ADVANCED, labelKey = HaloConfigI18nKeys.CONFIG_DS_SO_TIMEOUT_MS_LABEL, descKey = HaloConfigI18nKeys.CONFIG_DS_SO_TIMEOUT_MS_DESC, readOnly = false)
-    private Integer soTimeoutSec;
+    private Integer             soTimeoutSec;
 
     public HaloConfig(){
         setDataSourceType(DataSourceType.Halo);
@@ -63,10 +69,10 @@ public class HaloConfig extends DataSourceConfig implements ClientTimeZoneExtPro
     public Properties asDriverProperties() {
         Properties properties = new Properties();
         properties.setProperty(DsConfigKeys.ID.getConfigKey(), safeStr(this.getInstanceId()));
-        properties.setProperty(DsConfigKeys.HOST.getConfigKey(), safeStr(this.getHost()));
+        properties.setProperty(DsConfigKeys.HOST.getConfigKey(), HostAndPort.parse(this.getHost(), DEFAULT_PORT).toString());
         properties.setProperty(DsConfigKeys.USER.getConfigKey(), safeStr(this.getUserName()));
         properties.setProperty(DsConfigKeys.PASSWORD.getConfigKey(), safeStr(this.getPassword()));
-        properties.setProperty(DsConfigKeys.DEFAULT_DATABASE.getConfigKey(), safeStr(this.getDefaultCatalog()));
+        properties.setProperty(DsConfigKeys.DEFAULT_DATABASE.getConfigKey(), StringUtils.defaultIfBlank(this.getDefaultCatalog(), DEFAULT_CATALOG));
         properties.setProperty(DsConfigKeys.DEFAULT_SCHEMA.getConfigKey(), safeStr(this.getDefaultSchema()));
         properties.setProperty(DsConfigKeys.AUTO_COMMIT.getConfigKey(), safeStr(StringUtils.toString(this.getAutoCommit())));
         properties.setProperty(DsConfigKeys.CONNECT_TIMEOUT_MS.getConfigKey(), safeStr(StringUtils.toString(this.getConnectTimeoutMs())));
@@ -74,7 +80,6 @@ public class HaloConfig extends DataSourceConfig implements ClientTimeZoneExtPro
         properties.setProperty(DsConfigKeys.CLIENT_TIME_ZONE.getConfigKey(), safeStr(this.getClientTimeZone()));
         properties.setProperty("sslmode", this.sslMode());
 
-        // 与驱动约定：仅 CA、CLIENT_CERT 两种模式需要携带证书与私钥
         if (this.getSslMode() != null) {
             switch (this.getSslMode()) {
                 case CA -> {
@@ -101,11 +106,11 @@ public class HaloConfig extends DataSourceConfig implements ClientTimeZoneExtPro
         return properties;
     }
 
-    /** 将平台的 SSL 模式映射为驱动可识别的 sslmode 参数值。 */
     private String sslMode() {
         if (this.getSslMode() == null) {
             return "disable";
         }
+
         switch (this.getSslMode()) {
             case TRUST:
                 return "require";

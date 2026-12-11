@@ -24,9 +24,6 @@ dependencies {
 
     // share lib (compileOnly)
     compileOnly project(':cgdm-share-libs')
-
-    // driver libs (compileOnly): the Halo JDBC driver is not published to any Maven repository
-    compileOnly files("${rootDir}/jdbc/Halojdbc-1.8.jar")
 }
 
 description = 'ds-halo'

@@ -15,6 +15,8 @@
  */
 package com.clougence.clouddm.ds.halo.execute.explain;
 
+import java.util.*;
+
 import com.clougence.clouddm.sdk.execute.explain.ExplainPlan;
 import com.clougence.clouddm.sdk.execute.explain.ExplainPlanNode;
 import com.clougence.clouddm.sdk.execute.explain.ExplainPlanSource;
@@ -22,8 +24,6 @@ import com.clougence.clouddm.sdk.execute.explain.ExplainPlanSpi;
 import com.clougence.clouddm.sdk.execute.resultset.echo.*;
 import com.clougence.clouddm.sdk.sql.analysis.behavior.BehaviorRelation;
 import com.clougence.clouddm.sdk.sql.parser.SplitQueryType;
-
-import java.util.*;
 
 /** Parses Halo's text QUERY PLAN rows. */
 public class HaloExplainPlanSpi implements ExplainPlanSpi {
@@ -111,13 +111,12 @@ public class HaloExplainPlanSpi implements ExplainPlanSpi {
         ExplainPlan plan = new ExplainPlan();
         Map<String, List<String>> metas = new HashMap<>();
 
-        // 第一轮：收集结果集元数据，按 resultId 索引列名
         for (Result result : results) {
             if (result instanceof ResultSetMeta meta) {
                 metas.put(meta.getResultId(), meta.getColumnList());
             }
         }
-        // 第二轮：逐行解析文本计划，只保留带 cost 与 rows 的计划节点
+
         for (Result result : results) {
             if (!(result instanceof ResultSet resultSet)) {
                 continue;
@@ -136,7 +135,6 @@ public class HaloExplainPlanSpi implements ExplainPlanSpi {
             }
         }
 
-        // 存在写操作关系时，把受影响行数与目标对象合并到首个计划节点
         BehaviorRelation write = write(relations);
         if (write != null) {
             ExplainPlanNode target = plan.getNodes().isEmpty() ? new ExplainPlanNode() : plan.getNodes().get(0);
@@ -154,6 +152,7 @@ public class HaloExplainPlanSpi implements ExplainPlanSpi {
                 target.setEstimatedRows(null);
             }
         }
+
         source(plan, results, relations);
         return plan;
     }

@@ -1,6 +1,0 @@
-<drivers>
-    <driver driverFamily="Halo JDBC Driver" version="1.8" default="true">
-        <driverName>com.clougence.clouddm.ds.halo.execute.dsfactory.HaloDsFactory</driverName>
-        <resource type="file">Halojdbc-1.8.jar</resource>
-    </driver>
-</drivers>

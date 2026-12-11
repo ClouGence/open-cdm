@@ -30,7 +30,7 @@ public class HaloConfigSpi extends AbstractPgConfigSpi {
 
     @Override
     public String defaultPort() {
-        return "1921";
+        return Integer.toString(HaloConfig.DEFAULT_PORT);
     }
 
     @Override
