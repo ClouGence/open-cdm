@@ -19,8 +19,8 @@ import java.util.*;
 
 public class AdapterManager {
 
-    private static final Map<String, AdapterFactory>                   factoryMap       = new HashMap<>();
-    private static final Map<ClassLoader, Map<String, AdapterFactory>> scopedFactoryMap = new IdentityHashMap<>();
+    // Keep registrations in order so unscoped JDBC calls use the latest active binding.
+    private static final Map<String, List<Map.Entry<ClassLoader, AdapterFactory>>> factories = new HashMap<>();
 
     public static void register(ClassLoader cl) {
         if (cl == null) {
@@ -44,11 +44,10 @@ public class AdapterManager {
             return;
         }
 
-        synchronized (factoryMap) {
-            if (cl != null) {
-                scopedFactoryMap.computeIfAbsent(cl, k -> new HashMap<>()).put(adapter, factory);
-            }
-            factoryMap.put(adapter, factory);
+        synchronized (factories) {
+            List<Map.Entry<ClassLoader, AdapterFactory>> registrations = factories.computeIfAbsent(adapter, key -> new ArrayList<>());
+            registrations.removeIf(entry -> entry.getKey() == cl);
+            registrations.add(new AbstractMap.SimpleImmutableEntry<>(cl, factory));
         }
     }
 
@@ -57,31 +56,27 @@ public class AdapterManager {
             return;
         }
 
-        synchronized (factoryMap) {
-            Map<String, AdapterFactory> removed = scopedFactoryMap.remove(cl);
-            if (removed != null) {
-                for (Map.Entry<String, AdapterFactory> entry : removed.entrySet()) {
-                    if (factoryMap.get(entry.getKey()) == entry.getValue()) {
-                        factoryMap.remove(entry.getKey());
-                    }
-                }
-            }
+        synchronized (factories) {
+            factories.values().removeIf(registrations -> {
+                registrations.removeIf(entry -> entry.getKey() == cl);
+                return registrations.isEmpty();
+            });
         }
     }
 
     public static AdapterFactory lookup(String adapter, ClassLoader cl) {
         if (cl != null) {
-            AdapterFactory scoped = registeredScopedFactory(adapter, cl);
+            AdapterFactory scoped = registeredFactory(adapter, cl);
             if (scoped != null) {
                 return scoped;
             }
             register(cl);
-            scoped = registeredScopedFactory(adapter, cl);
+            scoped = registeredFactory(adapter, cl);
             if (scoped != null) {
                 return scoped;
             }
         }
-        AdapterFactory factory = registeredFactory(adapter);
+        AdapterFactory factory = registeredFactory(adapter, null);
         if (factory != null) {
             return factory;
         }
@@ -89,19 +84,18 @@ public class AdapterManager {
         throw new UnsupportedOperationException("not found " + adapter + " driver adapter.");
     }
 
-    private static AdapterFactory registeredScopedFactory(String adapter, ClassLoader cl) {
-        synchronized (factoryMap) {
-            Map<String, AdapterFactory> scoped = scopedFactoryMap.get(cl);
-            if (scoped != null) {
-                return scoped.get(adapter);
+    private static AdapterFactory registeredFactory(String adapter, ClassLoader cl) {
+        synchronized (factories) {
+            List<Map.Entry<ClassLoader, AdapterFactory>> registrations = factories.get(adapter);
+            if (registrations != null) {
+                for (int i = registrations.size() - 1; i >= 0; i--) {
+                    Map.Entry<ClassLoader, AdapterFactory> entry = registrations.get(i);
+                    if (cl == null || entry.getKey() == cl) {
+                        return entry.getValue();
+                    }
+                }
             }
             return null;
-        }
-    }
-
-    private static AdapterFactory registeredFactory(String adapter) {
-        synchronized (factoryMap) {
-            return factoryMap.get(adapter);
         }
     }
 
