@@ -32,6 +32,8 @@ import com.clougence.dslpaser.ast.StatementSet;
 import com.clougence.schema.umi.struts.UmiTypes;
 import com.clougence.sql.mongodb.parser.MongoDslProvider;
 import com.clougence.sql.mongodb.parser.MongoSplitAnalysisSpi;
+import com.clougence.sql.mongodb.parser.ast.MongoFilterSubquery;
+import com.clougence.sql.mongodb.parser.ast.MongoFilterSubqueryHost;
 import com.clougence.sql.mongodb.parser.ast.MongoFuncType;
 import com.clougence.sql.mongodb.parser.ast.commands.AbstractMongoFunc;
 import com.clougence.sql.mongodb.parser.ast.commands.collection.CollectionFunc;
@@ -93,9 +95,41 @@ public class MongoBehaviorAnalysisSpi implements BehaviorAnalysisSpi {
             relation.setSubject(object);
             relation.setAction(action(funcType, statementType));
             behavior.getRelations().add(relation);
+            addNestedFindRelations(behavior, mongoFunc, levels, query, searchOffset, baseLine, baseColumn);
             result.add(behavior);
         }
         return result;
+    }
+
+    /** Nested filter subqueries perform real finds; require READ on each nested collection. */
+    private void addNestedFindRelations(StatementBehavior behavior, AbstractMongoFunc mongoFunc, Map<UmiTypes, Object> levels, String query, int searchOffset, int baseLine,
+                                        int baseColumn) {
+        if (!(mongoFunc instanceof MongoFilterSubqueryHost host) || !host.hasFilterSubqueries()) {
+            return;
+        }
+        int nestedOffset = searchOffset;
+        for (MongoFilterSubquery subquery : host.getFilterSubqueries()) {
+            String nestedCollection = subquery.getCollectionName();
+            if (StringUtils.isBlank(nestedCollection)) {
+                throw new UnsupportedOperationException("Filter subquery collection is required for authorization");
+            }
+            int offset = indexOfIgnoreCase(query, nestedCollection, nestedOffset);
+            if (offset < 0) {
+                offset = nestedOffset;
+            }
+            nestedOffset = Math.min(query.length(), offset + nestedCollection.length());
+
+            BehaviorObject nestedObject = new BehaviorObject();
+            nestedObject.setObjectType(TargetType.Table);
+            nestedObject.setObjectPath(resourcePath(levels, nestedCollection));
+            nestedObject.setObjectName(new ObjectName(null, level(levels, UmiTypes.Schema), nestedCollection));
+            setRange(nestedObject, query, offset, nestedCollection.length(), baseLine, baseColumn);
+
+            BehaviorRelation nestedRelation = new BehaviorRelation();
+            nestedRelation.setSubject(nestedObject);
+            nestedRelation.setAction(BehaviorAction.READ);
+            behavior.getRelations().add(nestedRelation);
+        }
     }
 
     @Deprecated
