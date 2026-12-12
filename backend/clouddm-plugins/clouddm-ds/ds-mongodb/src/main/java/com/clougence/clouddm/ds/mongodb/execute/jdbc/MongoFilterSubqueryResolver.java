@@ -62,24 +62,33 @@ final class MongoFilterSubqueryResolver {
     }
 
     private static String evaluateSubquery(MongoDatabase database, ClientSession session, MongoFilterSubquery subquery, int maxResults, int timeoutMs) {
+        int fetchLimit = resolveFetchLimit(subquery.getLimit(), maxResults);
+        // System probe uses maxResults+1; filling that window means the nested find was truncated.
+        boolean systemCapped = fetchLimit == maxResults + 1;
+
         FindFunc findFunc = subquery.toFindFunc();
         findFunc.setMaxTimeMS(String.valueOf(timeoutMs));
-        findFunc.setLimit(String.valueOf(resolveFetchLimit(subquery.getLimit(), maxResults)));
+        findFunc.setLimit(String.valueOf(fetchLimit));
 
         Document result = MongoUtils.runCommand(database, session, Document.parse(findFunc.toBson()));
         List<Object> mapped = new ArrayList<>();
+        int scanned = 0;
         try (CursorResult cursorResult = new CursorResult(result, database, session)) {
             for (Document document : cursorResult) {
+                scanned++;
                 Object value = extractMappedValue(document, subquery.getMapField());
                 // Skip missing mapped fields: $in:[null] also matches docs without that field.
                 if (value == null) {
                     continue;
                 }
-                if (mapped.size() >= maxResults) {
-                    throw new UnsupportedOperationException("Filter subquery result exceeds max of " + maxResults + " values");
-                }
                 mapped.add(value);
             }
+        }
+        if (systemCapped && scanned >= fetchLimit) {
+            throw new UnsupportedOperationException("Filter subquery result exceeds max of " + maxResults + " values");
+        }
+        if (mapped.size() > maxResults) {
+            throw new UnsupportedOperationException("Filter subquery result exceeds max of " + maxResults + " values");
         }
         return toJsonArray(mapped);
     }
