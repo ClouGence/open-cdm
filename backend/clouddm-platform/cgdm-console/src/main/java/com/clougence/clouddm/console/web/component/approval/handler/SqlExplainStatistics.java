@@ -17,7 +17,7 @@ package com.clougence.clouddm.console.web.component.approval.handler;
 
 import java.util.concurrent.atomic.AtomicLong;
 
-public final class DmlExplainStatistics {
+public final class SqlExplainStatistics {
 
     private final AtomicLong dmlCount       = new AtomicLong();
     private final AtomicLong cachedCount    = new AtomicLong();

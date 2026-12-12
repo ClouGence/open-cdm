@@ -48,6 +48,7 @@ public class SqlAuditVO {
     private String                  originalSql;
 
     private Long                    dsId;
+    private Long                    envId;
     private String                  dsDesc;
     private String                  dsResourceId;
     private String                  dsRemark;

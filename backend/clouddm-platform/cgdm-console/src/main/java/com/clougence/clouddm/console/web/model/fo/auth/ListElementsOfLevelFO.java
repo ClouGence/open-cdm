@@ -33,5 +33,8 @@ public class ListElementsOfLevelFO {
     @NotNull(message = "resPaths can not be null.")
     private List<String> resPaths;
 
+    /** Set to true only when a sub-account applies for permissions: shows only the selected content, according to the resource scope of the role. It only affects the display, not permission checks. */
+    private boolean      filterByRole;
+
     private String       uid;
 }

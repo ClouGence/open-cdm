@@ -152,7 +152,10 @@
               </Poptip>
             </div>
           </div>
-          <div v-if="ticketDetail.ticketStatus === 'FAILED' && ticketDetail.statusMessage" class="ticket-overview__error">
+          <div
+            v-if="ticketDetail.ticketStatus === 'FAILED' && ticketDetail.statusMessage && !hasBlockingAnalysisFailure"
+            class="ticket-overview__error"
+          >
             <Icon type="ios-alert-outline" />
             <span>{{ ticketDetail.statusMessage }}</span>
           </div>
@@ -484,7 +487,7 @@
                     <Icon type="ios-arrow-forward" />
                   </span>
                   <span class="analysis-summary-row__icon">
-                    <Icon :type="item.activityTitle === 'SECURITY_RULE' ? 'ios-lock-outline' : 'ios-search'" />
+                    <Icon :type="analysisTypeIcon(item.activityTitle)" />
                   </span>
                   <strong>{{ analysisTypeText(item.activityTitle) }}</strong>
                   <span :class="['analysis-item-status', analysisStatusClass(item.activityStatus)]">
@@ -509,7 +512,7 @@
                     <div
                       :class="[
                         'analysis-result-details',
-                        { 'analysis-result-details--table': ['BEHAVIOR_ANALYSIS', 'DML_EXPLAIN'].includes(item.activityTitle) }
+                        { 'analysis-result-details--table': ['BEHAVIOR_ANALYSIS', 'DML_EXPLAIN', 'AI_ANALYSIS'].includes(item.activityTitle) }
                       ]"
                     >
                       <div class="page-panel-body">
@@ -585,6 +588,50 @@
                             </template>
                           </Table>
                           <div v-else class="analysis-result-empty">{{ analysisEmptyText(item) }}</div>
+                        </template>
+
+                        <template v-else-if="item.activityTitle === 'AI_ANALYSIS'">
+                          <Table
+                            v-if="item.activityStatus === 'COMPLETED' && aiGroupedFindings.length"
+                            class="ai-analysis-table"
+                            :columns="aiAnalysisTableColumns()"
+                            :data="aiGroupedFindings"
+                            border
+                            size="small"
+                          >
+                            <template #severity="{ row }">
+                              <span :class="['ai-severity-pill', `is-${(row.severity || 'info').toLowerCase()}`]">
+                                {{ aiSeverityText(row.severity) }}
+                              </span>
+                            </template>
+                            <template #target="{ row }">
+                              <div v-for="(val, idx) in aiTargetLines(row.targets)" :key="`target-${idx}`" class="ai-table-obj-line" :title="val">
+                                {{ val }}
+                              </div>
+                            </template>
+                            <template #sql="{ row }">
+                              <div
+                                v-if="row.sql"
+                                class="ai-table-sql-preview"
+                                :title="$t('ticket-analysis-ai-sql-click-tip')"
+                                @click="handleShowAiSqlModal(row.sql)"
+                              >
+                                {{ formatAiSqlPreview(row.sql) }}
+                              </div>
+                              <span v-else class="ai-table-obj">{{ row.sql || '--' }}</span>
+                            </template>
+                            <template #overallDiagnosis="{ row }">
+                              <span class="ai-table-overall">{{ aiOverallDiagnosisText(row) }}</span>
+                            </template>
+                            <template #action="{ row }">
+                              <Button type="text" size="small" class="ai-table-detail-btn" @click="handleShowAiDetailModal(row)">
+                                {{ $t('ticket-analysis-ai-view-detail') }}
+                              </Button>
+                            </template>
+                          </Table>
+                          <div v-else class="analysis-result-empty">
+                            {{ item.activityStatus === 'COMPLETED' ? $t('ticket-analysis-ai-passed') : analysisEmptyText(item) }}
+                          </div>
                         </template>
 
                         <div v-else class="analysis-result-empty">{{ analysisEmptyText(item) }}</div>
@@ -884,6 +931,45 @@
         <Button @click="handleCloseModal">{{ $t('qu-xiao') }}</Button>
       </template>
     </CCModal>
+    <CCModal v-model="showAiDetailModal" :title="$t('ticket-analysis-ai-detail-title')" :width="1040" @on-cancel="handleCloseModal">
+      <Table v-if="activeAiSqlGroup" :columns="aiDetailTableColumns()" :data="activeAiSqlGroup.findings" border size="small">
+        <template #severity="{ row }">
+          <span :class="['ai-severity-pill', `is-${(row.severity || 'info').toLowerCase()}`]">
+            {{ aiSeverityText(row.severity) }}
+          </span>
+        </template>
+        <template #category="{ row }">
+          <span class="ai-table-category">{{ aiCategoryText(row.category) || '--' }}</span>
+        </template>
+        <template #title="{ row }">
+          <span class="ai-table-title">{{ row.title || '--' }}</span>
+        </template>
+        <template #reason="{ row }">
+          <span class="ai-table-diagnosis__reason">{{ row.reason || '--' }}</span>
+        </template>
+        <template #suggestion="{ row }">
+          <div class="ai-table-suggestion">
+            <div v-if="row.suggestion">{{ row.suggestion }}</div>
+            <div v-if="row.suggestedSql" class="ai-table-suggestion__sql">
+              <pre><code>{{ row.suggestedSql }}</code></pre>
+              <Button size="small" type="text" class="ai-table-suggestion__copy" @click="copyText(row.suggestedSql)">
+                {{ $t('fu-zhi') }}
+              </Button>
+            </div>
+          </div>
+        </template>
+      </Table>
+      <template #footer>
+        <Button @click="handleCloseModal">{{ $t('guan-bi') }}</Button>
+      </template>
+    </CCModal>
+    <CCModal v-model="showAiSqlModal" :title="$t('ticket-analysis-ai-col-sql')" :width="800" @on-cancel="handleCloseModal">
+      <pre class="ai-sql-modal-content"><code>{{ activeAiSqlText }}</code></pre>
+      <template #footer>
+        <Button type="primary" @click="copyText(activeAiSqlText)">{{ $t('fu-zhi-sql') }}</Button>
+        <Button @click="handleCloseModal">{{ $t('guan-bi') }}</Button>
+      </template>
+    </CCModal>
     <CCModal v-model="showAutoExecJobLogModal" :title="$t('ticket-execution-scheduling-log')" @ok="handleCloseModal" :width="800">
       <Table :columns="autoExecJobLogColumns" :data="autoExecJobLogList" border size="small" />
     </CCModal>
@@ -1178,6 +1264,10 @@ export default {
       showManualExecuteModal: false,
       showRollbackSqlModal: false,
       showTicketContentModal: false,
+      showAiDetailModal: false,
+      activeAiSqlGroup: null,
+      showAiSqlModal: false,
+      activeAiSqlText: '',
       sqlContentAction: '',
       showApprovalModal: false,
       approvalData: {
@@ -1444,14 +1534,26 @@ export default {
     analysisRunningCount() {
       return this.analysisItems.filter((item) => item.activityStatus === 'RUNNING').length;
     },
+    aiGroupedFindings() {
+      const aiItem = this.analysisItems.find((item) => item.activityTitle === 'AI_ANALYSIS');
+      return aiItem ? this.groupedAiFindings(aiItem) : [];
+    },
+    hasBlockingAnalysisFailure() {
+      return this.analysisItems.some((item) => item.activityStatus === 'REFUSE' && item.activityTitle !== 'AI_ANALYSIS');
+    },
     analysisProcessStatusText() {
-      if (this.analysisItems.length > 0 && this.analysisItems.every((item) => item.activityStatus === 'COMPLETED')) {
+      if (
+        this.analysisItems.length > 0 &&
+        this.analysisItems.every(
+          (item) => item.activityStatus === 'COMPLETED' || (item.activityTitle === 'AI_ANALYSIS' && item.activityStatus === 'REFUSE')
+        )
+      ) {
         return this.$t('ticket-analysis-complete');
       }
       if (this.analysisRunningCount > 0) {
         return this.$t('ticket-analysis-running-count', { count: this.analysisRunningCount });
       }
-      if (this.analysisItems.some((item) => item.activityStatus === 'REFUSE')) {
+      if (this.hasBlockingAnalysisFailure) {
         return this.$t('ticket-analysis-failed');
       }
       return this.$t('ticket-analysis-waiting');
@@ -1620,7 +1722,207 @@ export default {
       if (item.activityTitle === 'DML_EXPLAIN' && item.activityStatus === 'COMPLETED') {
         return this.dmlExplainDetailText(item);
       }
+      if (item.activityTitle === 'AI_ANALYSIS' && item.activityStatus === 'COMPLETED') {
+        return this.aiAnalysisSummaryText(item);
+      }
       return this.analysisResultText(item);
+    },
+    analysisTypeIcon(type) {
+      if (type === 'SECURITY_RULE') {
+        return 'ios-lock-outline';
+      }
+      if (type === 'AI_ANALYSIS') {
+        return 'ios-bulb-outline';
+      }
+      return 'ios-search';
+    },
+    aiAnalysisTableColumns() {
+      return [
+        {
+          title: this.$t('ticket-analysis-ai-col-severity'),
+          slot: 'severity',
+          width: 72
+        },
+        {
+          title: this.$t('ticket-analysis-ai-col-target'),
+          slot: 'target',
+          minWidth: 220
+        },
+        {
+          title: this.$t('ticket-analysis-ai-col-sql'),
+          slot: 'sql',
+          minWidth: 220
+        },
+        {
+          title: this.$t('ticket-analysis-ai-col-overall-diagnosis'),
+          slot: 'overallDiagnosis',
+          minWidth: 260
+        },
+        {
+          title: this.$t('ticket-analysis-ai-col-action'),
+          slot: 'action',
+          width: 96,
+          align: 'center'
+        }
+      ];
+    },
+    aiDetailTableColumns() {
+      return [
+        {
+          title: this.$t('ticket-analysis-ai-col-severity'),
+          slot: 'severity',
+          width: 72
+        },
+        {
+          title: this.$t('ticket-analysis-ai-col-category'),
+          slot: 'category',
+          width: 100
+        },
+        {
+          title: this.$t('ticket-analysis-ai-col-title'),
+          slot: 'title',
+          width: 160
+        },
+        {
+          title: this.$t('ticket-analysis-ai-col-diagnosis'),
+          slot: 'reason',
+          minWidth: 220
+        },
+        {
+          title: this.$t('ticket-analysis-ai-suggestion'),
+          slot: 'suggestion',
+          minWidth: 280
+        }
+      ];
+    },
+    aiAnalysisSummaryText(item) {
+      const findings = (item.aiFindings || []).length;
+      const analyzed = item.aiAnalyzedStatements ?? 0;
+      if (findings === 0) {
+        return this.$t('ticket-analysis-ai-summary-clean', { analyzed });
+      }
+      return this.$t('ticket-analysis-ai-summary', {
+        findings,
+        analyzed
+      });
+    },
+    aiSeverityText(severity) {
+      const upper = (severity || 'INFO').toUpperCase();
+      const keyMap = {
+        HIGH: 'ticket-analysis-ai-severity-high',
+        MEDIUM: 'ticket-analysis-ai-severity-medium',
+        LOW: 'ticket-analysis-ai-severity-low',
+        INFO: 'ticket-analysis-ai-severity-info'
+      };
+      return this.$t(keyMap[upper] || 'ticket-analysis-ai-severity-info');
+    },
+    aiCategoryText(category) {
+      const upper = (category || '').toUpperCase();
+      const keyMap = {
+        PERFORMANCE: 'ticket-analysis-ai-category-performance',
+        LOCK_RISK: 'ticket-analysis-ai-category-lock-risk',
+        DATA_SAFETY: 'ticket-analysis-ai-category-data-safety',
+        SCHEMA_CHANGE: 'ticket-analysis-ai-category-schema-change',
+        INDEX_SUGGESTION: 'ticket-analysis-ai-category-index-suggestion',
+        SYNTAX_LOGIC: 'ticket-analysis-ai-category-syntax-logic'
+      };
+      return keyMap[upper] ? this.$t(keyMap[upper]) : category;
+    },
+    aiTargetLines(targets) {
+      if (!Array.isArray(targets) || !targets.length) {
+        return ['--'];
+      }
+      const lines = [];
+      targets.forEach((item) => {
+        const parts = [item?.database, item?.schema, item?.table].filter(Boolean);
+        if (parts.length) {
+          lines.push(parts.join('.'));
+        }
+      });
+      return lines.length ? lines : ['--'];
+    },
+    groupedAiFindings(item) {
+      const rank = { HIGH: 0, MEDIUM: 1, LOW: 2, INFO: 3 };
+      const rankOf = (severity) => rank[(severity || 'INFO').toUpperCase()] ?? 9;
+      const groups = [];
+      const groupMap = new Map();
+      (item.aiFindings || []).forEach((finding) => {
+        const key = finding.statementIndex != null ? `idx:${finding.statementIndex}` : `sql:${finding.sql || ''}`;
+        let group = groupMap.get(key);
+        if (!group) {
+          group = {
+            key,
+            statementIndex: finding.statementIndex,
+            sql: finding.sql || '',
+            targets: [],
+            targetKeys: new Set(),
+            severity: finding.severity || 'INFO',
+            findings: []
+          };
+          groupMap.set(key, group);
+          groups.push(group);
+        }
+        if (!group.sql && finding.sql) {
+          group.sql = finding.sql;
+        }
+        if (Array.isArray(finding.targets)) {
+          finding.targets.forEach((target) => {
+            if (!target) {
+              return;
+            }
+            const tKey = `${target.database || ''}|${target.schema || ''}|${target.table || ''}`;
+            if (!group.targetKeys.has(tKey)) {
+              group.targetKeys.add(tKey);
+              group.targets.push(target);
+            }
+          });
+        }
+        if (rankOf(finding.severity) < rankOf(group.severity)) {
+          group.severity = finding.severity;
+        }
+        group.findings.push(finding);
+      });
+      groups.forEach((group) => {
+        group.findings.sort((a, b) => rankOf(a.severity) - rankOf(b.severity));
+      });
+      return groups.sort((a, b) => {
+        const diff = rankOf(a.severity) - rankOf(b.severity);
+        if (diff !== 0) {
+          return diff;
+        }
+        return (a.statementIndex ?? Number.MAX_SAFE_INTEGER) - (b.statementIndex ?? Number.MAX_SAFE_INTEGER);
+      });
+    },
+    aiOverallDiagnosisText(group) {
+      if (!group || !Array.isArray(group.findings) || !group.findings.length) {
+        return '--';
+      }
+      if (group.findings.length === 1) {
+        return group.findings[0]?.reason || group.findings[0]?.title || '--';
+      }
+      const sep = this.$i18n?.locale?.startsWith('zh') ? '、' : ', ';
+      const titles = [...new Set(group.findings.map((f) => f?.title).filter(Boolean))].join(sep);
+      return this.$t('ticket-analysis-ai-overall-summary', {
+        count: group.findings.length,
+        titles: titles || '--'
+      });
+    },
+    handleShowAiDetailModal(group) {
+      this.activeAiSqlGroup = group;
+      this.showAiDetailModal = true;
+    },
+    formatAiSqlPreview(sql) {
+      if (!sql) {
+        return '--';
+      }
+      return sql.replace(/\s+/g, ' ').trim();
+    },
+    handleShowAiSqlModal(sql) {
+      if (!sql) {
+        return;
+      }
+      this.activeAiSqlText = sql;
+      this.showAiSqlModal = true;
     },
     behaviorActionText(action) {
       return action.count == null ? action.action : this.$t('ticket-analysis-action-summary', action);
@@ -1630,7 +1932,8 @@ export default {
         SQL_RECOGNITION: 'ticket-analysis-sql-recognition',
         BEHAVIOR_ANALYSIS: 'ticket-analysis-behavior',
         SECURITY_RULE: 'ticket-analysis-security-rule',
-        DML_EXPLAIN: 'ticket-analysis-dml-explain'
+        DML_EXPLAIN: 'ticket-analysis-dml-explain',
+        AI_ANALYSIS: 'ticket-analysis-ai'
       };
       return this.$t(keyMap[type] || type);
     },
@@ -2191,14 +2494,22 @@ export default {
           ticketDetail.ticketProcessVOList.forEach((item) => {
             item.execUserName = '';
             item.execMsg = '';
+            const systemHandler = this.$t('clouddm-system-handler');
             if (item.stageContext) {
               const stageContext = JSON.parse(item.stageContext);
               item.execUserName = stageContext.execUserName ? stageContext.execUserName.join(', ') : '';
               item.execUserNameList = stageContext.execUserName;
               item.execMsg = stageContext.execMsg;
+              // Analysis is always done by the system. An execution step is attributed to the system only when it
+              // was executed by the system; a manually completed step keeps its real operator.
+              // Auto-execution after approval is already recorded as CloudDM with the product icon, so it stays unchanged.
+              const systemExecuted = item.ticketStage === 'EXPLAIN' || (item.ticketStage === 'EXECUTION' && stageContext.autoExecute);
+              if (systemExecuted && item.execUserName !== 'CloudDM') {
+                item.execUserName = systemHandler;
+                item.execUserNameList = [systemHandler];
+              }
             }
             if (!item.execUserName && ['EXPLAIN', 'EXECUTION'].includes(item.ticketStage)) {
-              const systemHandler = this.$t('clouddm-system-handler');
               item.execUserName = systemHandler;
               item.execUserNameList = [systemHandler];
             }
@@ -2356,6 +2667,10 @@ export default {
       this.showCancelTicketModal = false;
       this.showRollbackSqlModal = false;
       this.showTicketContentModal = false;
+      this.showAiDetailModal = false;
+      this.activeAiSqlGroup = null;
+      this.showAiSqlModal = false;
+      this.activeAiSqlText = '';
       this.showManualExecuteModal = false;
       this.showCloseTicketModal = false;
       this.showAutoExecJobLogModal = false;
@@ -4094,6 +4409,12 @@ export default {
   padding: 0;
   border-top: 0;
   background: var(--bg-card);
+  overflow-x: auto;
+}
+
+.analysis-result-details--table :deep(.ai-analysis-table.ivu-table-wrapper),
+.analysis-result-details--table :deep(.ai-analysis-table.ant-table-wrapper) {
+  min-width: 868px;
 }
 
 .analysis-result-collapse.is-expanded .analysis-result-details {
@@ -4332,8 +4653,12 @@ export default {
 
   .analysis-summary-row__result,
   .analysis-summary-row__elapsed {
-    grid-column: 3 / 5;
+    grid-column: ~'3 / 5';
     justify-content: flex-start;
+  }
+
+  .analysis-summary-row__result {
+    white-space: normal;
   }
 
   .ticket-sql-toolbar__actions {
@@ -4403,5 +4728,146 @@ export default {
 
 [data-theme='dark'] .ticket-meta-item__product-icon {
   filter: brightness(0) invert(1);
+}
+
+.ai-severity-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 7px;
+  border-radius: 4px;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 18px;
+}
+
+.ai-severity-pill.is-high {
+  color: #d93025;
+  background: rgba(217, 48, 37, 0.1);
+}
+
+.ai-severity-pill.is-medium {
+  color: #d48806;
+  background: rgba(250, 173, 20, 0.14);
+}
+
+.ai-severity-pill.is-low {
+  color: #1890ff;
+  background: rgba(24, 144, 255, 0.1);
+}
+
+.ai-severity-pill.is-info {
+  color: var(--text-secondary, #515a6e);
+  background: rgba(128, 134, 149, 0.12);
+}
+
+.ai-table-obj {
+  font-size: 12px;
+  font-family: monospace;
+  word-break: break-all;
+}
+
+.ai-table-obj-line {
+  font-size: 12px;
+  line-height: 20px;
+  height: 20px;
+  font-family: monospace;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ai-table-sql-preview {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  word-break: normal;
+  overflow-wrap: anywhere;
+  font-size: 12px;
+  line-height: 1.5;
+  font-family: monospace;
+  cursor: pointer;
+  color: var(--text-primary, #17233d);
+}
+
+.ai-table-sql-preview:hover {
+  color: #19be6b;
+}
+
+.ai-sql-modal-content {
+  margin: 0;
+  padding: 12px;
+  max-height: 60vh;
+  overflow: auto;
+  white-space: pre-wrap;
+  word-break: normal;
+  overflow-wrap: anywhere;
+  font-size: 12px;
+  line-height: 1.55;
+  font-family: monospace;
+  border-radius: 6px;
+  background: var(--bg-subtle, rgba(0, 0, 0, 0.03));
+  border: 1px solid var(--border-color, #e8eaec);
+}
+
+.ai-table-category {
+  font-size: 12px;
+  color: var(--text-primary, #17233d);
+}
+
+.ai-table-overall {
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--text-primary, #17233d);
+}
+
+.ai-table-detail-btn {
+  padding: 0 4px;
+  color: #19be6b;
+}
+
+.ai-table-title {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-primary, #17233d);
+}
+
+.ai-table-diagnosis__reason {
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--text-secondary, #515a6e);
+}
+
+.ai-table-suggestion {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.ai-table-suggestion__sql {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 4px 6px;
+  border-radius: 4px;
+  background: var(--bg-subtle, rgba(0, 0, 0, 0.03));
+}
+
+.ai-table-suggestion__sql pre {
+  margin: 0;
+  white-space: pre-wrap;
+  word-break: break-all;
+  font-size: 12px;
+  line-height: 1.4;
+  flex: 1;
+}
+
+.ai-table-suggestion__copy {
+  flex-shrink: 0;
+  padding: 0 4px;
 }
 </style>

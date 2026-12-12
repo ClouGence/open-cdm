@@ -16,6 +16,9 @@
 package com.clougence.clouddm.console.web.component.approval;
 
 import java.io.IOException;
+import java.util.Collections;
+import java.util.Set;
+
 import com.clougence.clouddm.console.web.component.approval.model.PreInitContext;
 import com.clougence.clouddm.platform.dal.model.approval.DmApprovalDO;
 
@@ -31,6 +34,12 @@ public interface PreInitHandler {
     int displayOrder();
 
     boolean supports(DmApprovalDO approval);
+
+    default Set<String> dependsOn() {
+        return Collections.emptySet();
+    }
+
+    default boolean isBlocking() { return true; }
 
     boolean handle(PreInitContext context) throws IOException;
 }

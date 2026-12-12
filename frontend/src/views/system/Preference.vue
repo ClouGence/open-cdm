@@ -35,6 +35,7 @@
               >
                 <PreferenceSettingField
                   :field="field"
+                  :options="resolveFieldOptions(field)"
                   :model-value="activeState.draftValues[field.key]"
                   :disabled="activeState.saving || isFieldDisabled(field)"
                   :secret-configured="activeState.configMeta[field.key]?.secretConfigured"
@@ -149,6 +150,7 @@ export default {
     return {
       activeTab: normalizeTabName(this.$route.query.tab),
       tabStates: createTabStates(),
+      aiEngineOptions: [],
       kafkaTrustStoreFile: null,
       kafkaTrustStorePassword: '',
       kafkaTrustStoreRemoved: false
@@ -225,8 +227,12 @@ export default {
             {
               trigger: 'change',
               validator: (rule, value, callback) => {
+                if (field.dependsOnToggle && !this.activeState.draftValues[field.dependsOnToggle]) {
+                  callback();
+                  return;
+                }
                 if (value === undefined || value === null || String(value).trim() === '') {
-                  callback(new Error(this.$t('preference-validation-required')));
+                  callback(new Error(this.$t(field.requiredMessageKey || 'preference-validation-required')));
                   return;
                 }
                 callback();
@@ -419,6 +425,9 @@ export default {
         state.configMeta = configMeta;
         state.originalValues = { ...values };
         state.draftValues = { ...values };
+        if (tabName === 'approval') {
+          await this.loadAiEngineOptions();
+        }
         state.loaded = true;
         state.revision += 1;
         await this.$nextTick();
@@ -427,15 +436,46 @@ export default {
         state.loading = false;
       }
     },
+    async loadAiEngineOptions() {
+      try {
+        const res = await this.$services.dmAiEngineListOptions({ data: {} });
+        if (res?.success && Array.isArray(res.data)) {
+          this.aiEngineOptions = res.data.map((item) => ({
+            value: item.id,
+            label: item.model ? `${item.name} (${item.model})` : item.name
+          }));
+          return;
+        }
+      } catch (e) {
+        // Keep empty list when user has no AI engine read access or request fails.
+      }
+      this.aiEngineOptions = [];
+    },
+    resolveFieldOptions(field) {
+      if (field.optionsSource === 'aiEngines') {
+        return this.aiEngineOptions;
+      }
+      return field.options || null;
+    },
     setDraftValue(configKey, value) {
-      this.activeState.draftValues[configKey] = value;
+      this.activeState.draftValues[configKey] = value === undefined ? '' : value;
+      if (configKey === 'approvalAiAnalysisEnabled' && !value) {
+        this.$nextTick(() => {
+          this.$refs.preferenceForm?.clearValidate?.();
+        });
+      }
       if (configKey === 'sqlAuditKafkaSecurityProtocol' && !this.showKafkaTrustStore) {
         this.clearKafkaTrustStoreDraft();
       }
     },
     isFieldDisabled(field, state = this.activeState) {
       const config = state.configMeta[field.key];
-      return !this.canEdit || Boolean(config?.readOnly) || (field.requiresPlugin === true && config?.pluginAvailable !== true);
+      return (
+        !this.canEdit ||
+        Boolean(config?.readOnly) ||
+        (field.requiresPlugin === true && config?.pluginAvailable !== true) ||
+        Boolean(field.dependsOnToggle && !state.draftValues[field.dependsOnToggle])
+      );
     },
     selectKafkaTrustStore(file) {
       if (this.showKafkaTrustStore && !this.kafkaTrustStoreDisabled) {

@@ -600,4 +600,36 @@
             AND
             deleted   = 0
     </update>
+
+    <select id="listByManager" resultMap="dmChangeFlowDO">
+        SELECT
+            id,
+            flow_name,
+            flow_status
+        FROM
+            dm_change_flow
+        WHERE
+            owner_uid        = #{ownerUid}
+            AND
+            flow_manager_uid = #{managerUid}
+            AND
+            flow_status      IN ('NORMAL', 'ARCHIVE')
+        ORDER BY id
+    </select>
+
+    <update id="transferManager">
+        UPDATE
+            dm_change_flow
+        SET
+            flow_manager_uid = #{targetManagerUid},
+            gmt_modified     = CURRENT_TIMESTAMP
+        WHERE
+            id               = #{flowId}
+            AND
+            owner_uid        = #{ownerUid}
+            AND
+            flow_manager_uid = #{sourceManagerUid}
+            AND
+            flow_status      IN ('NORMAL', 'ARCHIVE')
+    </update>
 </mapper>

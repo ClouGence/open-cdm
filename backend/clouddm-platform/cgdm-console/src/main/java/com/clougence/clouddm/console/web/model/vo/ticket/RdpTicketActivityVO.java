@@ -18,7 +18,8 @@ package com.clougence.clouddm.console.web.model.vo.ticket;
 import java.util.List;
 import java.util.Map;
 
-import com.clougence.clouddm.console.web.component.approval.model.DmlExplainResultMO;
+import com.clougence.clouddm.console.web.component.approval.model.AiFindingMO;
+import com.clougence.clouddm.console.web.component.approval.model.SqlExplainResultMO;
 import com.clougence.clouddm.console.web.component.approval.model.TicketRuleCheckResult;
 import com.clougence.clouddm.console.web.constants.RdpTicketProcessActivityStatus;
 import com.clougence.clouddm.platform.dal.model.approval.ApprovalBehavior;
@@ -68,5 +69,7 @@ public class RdpTicketActivityVO {
     private Long                           skippedBySizeLimit;
     private Long                           skippedByCountLimit;
     private Long                           failedExplainCount;
-    private List<DmlExplainResultMO>       explainResults;
+    private List<SqlExplainResultMO>       explainResults;
+    private Long                           aiAnalyzedStatements;
+    private List<AiFindingMO>              aiFindings;
 }

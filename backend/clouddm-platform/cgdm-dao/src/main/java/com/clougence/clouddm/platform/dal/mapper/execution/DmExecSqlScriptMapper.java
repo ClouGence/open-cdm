@@ -16,6 +16,7 @@
 package com.clougence.clouddm.platform.dal.mapper.execution;
 
 import java.util.Date;
+import java.util.List;
 
 import org.apache.ibatis.annotations.Param;
 
@@ -38,5 +39,12 @@ public interface DmExecSqlScriptMapper extends BaseMapper<DmExecSqlScriptDO> {
     IPage<DmExecSqlScriptDO> listDeleting(Page<?> page, @Param("expireBefore") Date expireBefore);
 
     int deleteDeleting(@Param("scriptId") long scriptId);
+
+    List<DmExecSqlScriptDO> listReadySummaries(@Param("ownerUid") String ownerUid);
+
+    Long queryIdByOwnerAndName(@Param("ownerUid") String ownerUid, @Param("name") String name);
+
+    int transferOwner(@Param("scriptId") long scriptId, @Param("sourceUid") String sourceUid, @Param("sourceName") String sourceName, @Param("targetUid") String targetUid,
+                      @Param("targetName") String targetName);
 
 }

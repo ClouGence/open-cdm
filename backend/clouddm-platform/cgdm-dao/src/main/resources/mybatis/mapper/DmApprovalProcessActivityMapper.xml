@@ -46,20 +46,28 @@
         SET
             task_status  = 'RUNNING',
             context      = #{context},
-            gmt_modified = NOW()
+            gmt_modified = #{gmtModified}
         WHERE
             process_id   = #{processId}
             AND
             activity_id  = #{activityId}
             AND
-            (task_status = 'INIT' OR (task_status = 'RUNNING' AND gmt_modified <![CDATA[ < ]]> #{expiredBefore}))
+            (
+                task_status = 'INIT'
+                OR
+                (
+                    task_status  = 'RUNNING'
+                    AND
+                    gmt_modified <![CDATA[ < ]]> #{expiredBefore}
+                )
+            )
     </update>
 
     <update id="heartbeatPreInitTask">
         UPDATE
             dm_approval_process_activity
         SET
-            gmt_modified = NOW()
+            gmt_modified = #{gmtModified}
         WHERE
             process_id                                     = #{processId}
             AND
@@ -75,7 +83,7 @@
             dm_approval_process_activity
         SET
             context      = #{context},
-            gmt_modified = NOW()
+            gmt_modified = #{gmtModified}
         WHERE
             process_id                                     = #{processId}
             AND
@@ -92,7 +100,7 @@
         SET
             task_status  = #{taskStatus},
             context      = #{context},
-            gmt_modified = NOW()
+            gmt_modified = #{gmtModified}
         WHERE
             process_id                                     = #{processId}
             AND

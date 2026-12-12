@@ -12,6 +12,8 @@
         <result column="inner_tag" property="innerTag"/>
         <result column="role_auth_labels" property="roleAuthLabels"
                 typeHandler="com.baomidou.mybatisplus.extension.handlers.JacksonTypeHandler"/>
+        <result column="role_res_paths" property="roleResPaths"
+                typeHandler="com.baomidou.mybatisplus.extension.handlers.JacksonTypeHandler"/>
     </resultMap>
 
     <sql id="rdpRole">
@@ -22,7 +24,8 @@
         role_name,
         alias_name,
         inner_tag,
-        role_auth_labels
+        role_auth_labels,
+        role_res_paths
     </sql>
 
     <select id="queryByOwnerUid" resultMap="rdpRoleDO">
@@ -52,7 +55,8 @@
             dm_auth_role
         SET
             role_name        = #{roleName},
-            role_auth_labels = #{newLabels}
+            role_auth_labels = #{newLabels},
+            role_res_paths   = #{newResPaths}
         WHERE
             id        = #{roleId}
             AND

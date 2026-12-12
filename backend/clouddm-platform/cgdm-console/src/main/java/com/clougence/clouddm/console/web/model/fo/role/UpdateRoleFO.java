@@ -20,6 +20,7 @@ import java.util.List;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotEmpty;
+import com.clougence.clouddm.platform.dal.model.auth.RsRoleResPathObj;
 import lombok.Getter;
 import lombok.Setter;
 
@@ -31,12 +32,15 @@ import lombok.Setter;
 public class UpdateRoleFO {
 
     @Min(value = 1, message = "{min.roleid}")
-    private long         roleId;
+    private long                   roleId;
 
     @NotBlank(message = "{notblank.rolename}")
-    private String       roleName;
+    private String                 roleName;
 
     @NotEmpty(message = "{notempty.authlabellist}")
-    private List<String> authLabelList;
+    private List<String>           authLabelList;
+
+    /** Resource scope of the role; empty means no restriction. */
+    private List<RsRoleResPathObj> roleResPaths;
 
 }

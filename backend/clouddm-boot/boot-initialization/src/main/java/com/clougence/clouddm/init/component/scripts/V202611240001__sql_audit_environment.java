@@ -13,11 +13,20 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package com.clougence.clouddm.console.web.component.approval.model;
+package com.clougence.clouddm.init.component.scripts;
 
-public enum DmlExplainStatus {
-    SUCCESS,
-    SKIPPED,
-    FAILED,
-    UNSUPPORTED
+import java.util.List;
+
+import com.clougence.clouddm.init.component.flyway.AbstractUpgradeJavaMigration;
+
+public class V202611240001__sql_audit_environment extends AbstractUpgradeJavaMigration {
+
+    @Override
+    public List<String> collectScript() {
+        return List.of("""
+                ALTER TABLE dm_exec_sql_audit
+                    ADD COLUMN env_id BIGINT NULL,
+                    ADD INDEX idx_exec_sql_audit_env_id (env_id)
+                """);
+    }
 }

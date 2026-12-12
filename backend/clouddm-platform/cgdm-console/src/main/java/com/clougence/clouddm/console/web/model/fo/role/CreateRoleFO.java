@@ -17,6 +17,7 @@ package com.clougence.clouddm.console.web.model.fo.role;
 
 import java.util.List;
 
+import com.clougence.clouddm.platform.dal.model.auth.RsRoleResPathObj;
 import lombok.Getter;
 import lombok.Setter;
 
@@ -27,7 +28,10 @@ import lombok.Setter;
 @Setter
 public class CreateRoleFO {
 
-    private String       roleName;
+    private String                 roleName;
 
-    private List<String> authLabelList;
+    private List<String>           authLabelList;
+
+    /** Resource scope of the role; empty means no restriction. */
+    private List<RsRoleResPathObj> roleResPaths;
 }

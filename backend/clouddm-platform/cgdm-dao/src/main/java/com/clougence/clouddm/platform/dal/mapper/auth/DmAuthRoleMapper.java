@@ -29,7 +29,7 @@ public interface DmAuthRoleMapper extends BaseMapper<DmAuthRoleDO> {
 
     List<DmAuthRoleDO> queryByRoleName(String uid, String roleName);
 
-    int updateRole(long roleId, String roleName, String newLabels);
+    int updateRole(long roleId, String roleName, String newLabels, String newResPaths);
 
     void updateInnerRoleByName(String roleName, String newLabels);
 

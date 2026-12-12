@@ -72,7 +72,7 @@ public class GlideDsFactory implements DsFactory<Connection> {
 
         String jdbcUrl = buildJdbcUrl(dsConfig);
         try {
-            Connection glideConnect = new JdbcDriver().connect(jdbcUrl, props);
+            Connection glideConnect = new JdbcDriver(this.getClass().getClassLoader()).connect(jdbcUrl, props);
 
             return new DsObject<>(dsConfig, glideConnect, this);
         } catch (Exception e) {

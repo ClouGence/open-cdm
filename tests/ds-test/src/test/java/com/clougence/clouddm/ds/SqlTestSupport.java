@@ -15,11 +15,6 @@
  */
 package com.clougence.clouddm.ds;
 
-import java.util.LinkedHashMap;
-import java.util.List;
-import java.util.Map;
-import java.util.function.Function;
-
 import com.clougence.clouddm.base.metadata.ds.DataSourceType;
 import com.clougence.clouddm.ds.ads.sql.ads4my.AdsMySqlEngineSpi;
 import com.clougence.clouddm.ds.clickhouse.sql.ChSqlEngineSpi;
@@ -53,6 +48,11 @@ import com.clougence.sql.postgres.PgSqlEngineSpi;
 import com.clougence.sql.redis.RedisSqlEngineSpi;
 import com.clougence.sql.sqlserver.MsSqlSqlEngineSpi;
 
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.function.Function;
+
 public final class SqlTestSupport {
 
     private static final MetaService                                      META_SERVICE = new VirtualMetaService();
@@ -73,6 +73,7 @@ public final class SqlTestSupport {
         bind("gauss_og", DataSourceType.GaussDBForOpenGauss, GaussSqlEngineSpi::new);
         bind("goldendb", DataSourceType.GoldenDBMySQL, MySqlEngineSpi::new);
         bind("greenplum", DataSourceType.Greenplum, GpSqlEngineSpi::new);
+        bind("halo", DataSourceType.Halo, PgSqlEngineSpi::new);
         bind("cloudberry", DataSourceType.Cloudberry, CbSqlEngineSpi::new);
         bind("cockroachdb", DataSourceType.CockroachDB, CrdbSqlEngineSpi::new);
         bind("hana", DataSourceType.Hana, HanaSqlEngineSpi::new);

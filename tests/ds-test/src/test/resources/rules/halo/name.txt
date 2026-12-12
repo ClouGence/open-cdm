@@ -1,0 +1,191 @@
+[HaloRuleNameNotInKeywordsTest#catalogNotInKeywords_1#001]
+rule: _rules/name/halo-name-not-in-keywords.rule
+expect: false
+vars:
+{}
+sql:
+create database "table"
+----------
+[HaloRuleNameNotInKeywordsTest#catalogNotInKeywords_1#002]
+rule: _rules/name/halo-name-not-in-keywords.rule
+expect: true
+vars:
+{}
+sql:
+create database abc_test
+----------
+[HaloRuleNameNotInKeywordsTest#catalogNotInKeywords_1#003]
+rule: _rules/name/halo-name-not-in-keywords.rule
+expect: false
+vars:
+{}
+sql:
+alter database abc rename to "table"
+----------
+[HaloRuleNameNotInKeywordsTest#catalogNotInKeywords_1#004]
+rule: _rules/name/halo-name-not-in-keywords.rule
+expect: true
+vars:
+{}
+sql:
+alter database abc rename to abc_test
+----------
+[HaloRuleNameNotInKeywordsTest#catalogNotInKeywords_1#005]
+rule: _rules/name/halo-name-not-in-keywords.rule
+expect: true
+vars:
+{}
+sql:
+alter database "table" rename to abc_test
+----------
+[HaloRuleNameNotInKeywordsTest#schemaNotInKeywords_1#001]
+rule: _rules/name/halo-name-not-in-keywords.rule
+expect: true
+vars:
+{}
+sql:
+create schema abc_test
+----------
+[HaloRuleNameNotInKeywordsTest#schemaNotInKeywords_2#001]
+rule: _rules/name/halo-name-not-in-keywords.rule
+expect: true
+vars:
+{}
+sql:
+alter schema abc rename to abc_test
+----------
+[HaloRuleNameNotInKeywordsTest#schemaNotInKeywords_2#002]
+rule: _rules/name/halo-name-not-in-keywords.rule
+expect: true
+vars:
+{}
+sql:
+alter schema test.abc rename to abc_test
+----------
+[HaloRuleNameNotInKeywordsTest#schemaNotInKeywords_2#003]
+rule: _rules/name/halo-name-not-in-keywords.rule
+expect: true
+vars:
+{}
+sql:
+alter schema test."table" rename to abc_test
+----------
+[HaloRuleNameNotInKeywordsTest#schemaNotInKeywords_2#004]
+rule: _rules/name/halo-name-not-in-keywords.rule
+expect: true
+vars:
+{}
+sql:
+alter schema "table"."table" rename to abc_test
+----------
+[HaloRuleNameNotInKeywordsTest#schemaNotInKeywords_3#001]
+rule: _rules/name/halo-name-not-in-keywords.rule
+expect: false
+vars:
+{}
+sql:
+alter schema abc rename to "else"
+----------
+[HaloRuleNameNotInKeywordsTest#schemaNotInKeywords_3#002]
+rule: _rules/name/halo-name-not-in-keywords.rule
+expect: false
+vars:
+{}
+sql:
+alter schema test.abc rename to "else"
+----------
+[HaloRuleNameNotInKeywordsTest#schemaNotInKeywords_3#003]
+rule: _rules/name/halo-name-not-in-keywords.rule
+expect: false
+vars:
+{}
+sql:
+alter schema test."table" rename to "else"
+----------
+[HaloRuleNameNotInKeywordsTest#schemaNotInKeywords_3#004]
+rule: _rules/name/halo-name-not-in-keywords.rule
+expect: false
+vars:
+{}
+sql:
+alter schema "table"."table" rename to "else"
+----------
+[HaloRuleNameNotInKeywordsTest#tableNotInKeywords_1#001]
+rule: _rules/name/halo-name-not-in-keywords.rule
+expect: false
+vars:
+{}
+sql:
+create table "table"(id int primary key, name varchar(25) not null)
+----------
+[HaloRuleNameNotInKeywordsTest#tableNotInKeywords_1#002]
+rule: _rules/name/halo-name-not-in-keywords.rule
+expect: true
+vars:
+{}
+sql:
+create table abc_test(id int primary key, name varchar(25) not null)
+----------
+[HaloRuleNameNotInKeywordsTest#tableNotInKeywords_1#003]
+rule: _rules/name/halo-name-not-in-keywords.rule
+expect: true
+vars:
+{}
+sql:
+alter table "table" rename to abc_test
+----------
+[HaloRuleNameNotInKeywordsTest#tableNotInKeywords_1#004]
+rule: _rules/name/halo-name-not-in-keywords.rule
+expect: false
+vars:
+{}
+sql:
+alter table "table" rename to "else"
+----------
+[HaloRuleNameNotInKeywordsTest#columnNameNotInKeywords_1#001]
+rule: _rules/name/halo-name-not-in-keywords.rule
+expect: true
+vars:
+{}
+sql:
+create table abc_test(id int)
+----------
+[HaloRuleNameNotInKeywordsTest#columnNameNotInKeywords_1#002]
+rule: _rules/name/halo-name-not-in-keywords.rule
+expect: false
+vars:
+{}
+sql:
+create table abc_test(id int, "table" int)
+----------
+[HaloRuleNameNotInKeywordsTest#columnNameNotInKeywords_1#003]
+rule: _rules/name/halo-name-not-in-keywords.rule
+expect: true
+vars:
+{}
+sql:
+alter table abc_test add name varchar(25);
+----------
+[HaloRuleNameNotInKeywordsTest#columnNameNotInKeywords_1#004]
+rule: _rules/name/halo-name-not-in-keywords.rule
+expect: true
+vars:
+{}
+sql:
+alter table test rename column a1 to a123456;
+----------
+[HaloRuleNameNotInKeywordsTest#columnNameNotInKeywords_1#005]
+rule: _rules/name/halo-name-not-in-keywords.rule
+expect: true
+vars:
+{}
+sql:
+alter table test rename column "table" to a123456;
+----------
+[HaloRuleNameNotInKeywordsTest#columnNameNotInKeywords_1#006]
+rule: _rules/name/halo-name-not-in-keywords.rule
+expect: false
+vars:
+{}
+sql:
+alter table test rename column a1 to "table";

@@ -1,5 +1,7 @@
 import com.intellij.openapi.application.ApplicationManager
 import com.intellij.formatting.service.FormattingServiceUtil
+import com.intellij.openapi.command.CommandProcessor
+import com.intellij.openapi.command.UndoConfirmationPolicy
 import com.intellij.openapi.fileEditor.FileDocumentManager
 import com.intellij.openapi.project.DumbService
 import com.intellij.openapi.project.ProjectManager
@@ -53,26 +55,29 @@ try {
                 if (!(original instanceof PsiJavaFile)) {
                     throw new IllegalStateException("Not a Java PSI file: ${entry.path}")
                 }
-                // Copies retain their original file, so native code style and resolution apply.
-                // Optimize Imports only changes the nonphysical copy, including in --check mode.
-                def copy = original.copy() as PsiJavaFile
+                // Some IDEA versions reject nonphysical copies in supports(), so run on the real file
+                // and revert the editor buffer afterwards; only the result text leaves this script.
                 // Follow OptimizeImportsProcessor's service dispatch, including plugin overrides.
                 def service = FormattingServiceUtil.findImportsOptimizingService(original)
                 def operations = []
                 service.getImportOptimizers(original).each { optimizer ->
-                    def countBefore = operations.size()
-                    copy.viewProvider.allFiles.each { root ->
-                        if (optimizer.supports(root)) {
-                            optimizerNames.add(optimizer.class.name)
-                            operations.add(optimizer.processFile(root))
-                        }
-                    }
-                    if (operations.size() == countBefore && original.viewProvider.allFiles.any { optimizer.supports(it) }) {
-                        throw new IllegalStateException("IDEA optimizer does not support preview copies: ${optimizer.class.name}")
+                    if (optimizer.supports(original)) {
+                        optimizerNames.add(optimizer.class.name)
+                        operations.add(optimizer.processFile(original))
                     }
                 }
-                operations.each { it.run() }
-                def optimized = copy.text
+                if (operations.isEmpty()) {
+                    throw new IllegalStateException("No IDEA import optimizer accepted: ${entry.path}")
+                }
+                def before = document.getText()
+                // IDEA rejects document changes made outside a command.
+                CommandProcessor.getInstance().executeCommand(project, { operations.each { it.run() } }, null, null,
+                        UndoConfirmationPolicy.DEFAULT, document)
+                def optimized = document.getText()
+                documents.reloadFromDisk(document)
+                if (document.getText() != before || documents.isDocumentUnsaved(document)) {
+                    throw new IllegalStateException("Could not restore the editor buffer: ${entry.path}")
+                }
                 if (entry.originalText.contains('\r\n')) {
                     optimized = optimized.replace('\n', '\r\n')
                 }

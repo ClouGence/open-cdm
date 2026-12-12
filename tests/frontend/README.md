@@ -41,9 +41,12 @@ PASS/FAIL，只维护当前真实入口、数据准备、操作、断言和清�
 | 数据源 | [`datasource/iotdb_datasource.md`](datasource/iotdb_datasource.md) | SQL 工作台 → 模型分支；测点授权与申请 | 1.3.x/2.x 模型隔离、完整路径授权、页签恢复、视图只读 | Smoke、Main Flow、Permission、State Consistency、Lifecycle、Extreme |
 | 数据源   | [`datasource/driver_default_selection.md`](datasource/driver_default_selection.md)           | 实例列表 → `/#/datasource/add` | 后端默认驱动契约、家族和版本默认选择        | Smoke、Main Flow、Boundaries、Lifecycle、Permission、State Consistency              |
 | 数据源   | [`datasource/kingbasees_datasource.md`](datasource/kingbasees_datasource.md)                 | 实例列表 → SQL 工作台             | 四兼容模式、层级契约、单产品前端与真实执行链路   | Smoke、Main Flow、Failure And Recovery、Lifecycle、Permission、State Consistency     |
+| 数据源 | [`datasource/halo_datasource.md`](datasource/halo_datasource.md)                           | 实例列表 → `/#/datasource/add?dsType=Halo` | 类型与图标可见、默认端口、驱动与 SSL 选项 | Smoke、Main Flow、Lifecycle                         |
 | SQL   | [`sql/table_editor_dameng_defaults.md`](sql/table_editor_dameng_defaults.md)                 | SQL 工作台 → 达梦新建表            | 默认值、虚拟列、标识符与插件契约       | Smoke、Main Flow、Boundaries、Lifecycle、Permission、State Consistency               |
 | SQL   | [`sql/datasource_connection_error.md`](sql/datasource_connection_error.md) | SQL 工作台 → 连接异常弹窗 | 数据源名称、数据库图标、居中提示与仅关闭操作 | Smoke、Main Flow、Extreme、Lifecycle、State Consistency |
 | 系统设置  | [`system/query_result_cache_capacity.md`](system/query_result_cache_capacity.md)             | 设置 → 偏好设置 → 数据查询             | 容量配置、零值语义、双语文案与持久化一致性   | Smoke、Main Flow、Boundaries、Extreme、Repeat And Concurrency、Failure And Recovery、Lifecycle、Permission、State Consistency |
+| 系统设置 | [`system/resource_transfer.md`](system/resource_transfer.md)                               | 用户管理 → `/#/manager/account` → 移交资源 | 接收人权限、整批事务、归档发布流、工单只换申请人、删除拦截 | Smoke、Main Flow、Boundaries、Repeat And Concurrency、Failure And Recovery、Permission、State Consistency |
+| 系统设置  | [`system/role_resource_config.md`](system/role_resource_config.md)                           | 角色管理 → `/#/manager/role/:roleId/edit`；子账号 `/#/system/permission?type=apply`  | 资源配置勾选与回显、申请页资源树按角色过滤、不影响授权页与“我的权限”  | Smoke、Main Flow、State Consistency、Failure And Recovery                                                |
 | 系统设置  | [`system/sql_audit_kafka_truststore.md`](system/sql_audit_kafka_truststore.md) | 设置 → 偏好设置 → SQL 审计 | TLS 信任库、文件同次提交、插件缺失与权限 | Smoke、Main Flow、Failure And Recovery、Permission、State Consistency |
 
 新增用户流程时，在对应业务目录创建一份文档，并同步更新本索引。文档结构以 [`TEMPLATE.md`](TEMPLATE.md) 为准。

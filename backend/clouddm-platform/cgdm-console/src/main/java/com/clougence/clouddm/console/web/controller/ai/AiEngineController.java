@@ -62,6 +62,14 @@ public class AiEngineController {
         return ResWebDataUtils.buildSuccess(engines.list(puid, uid, fo));
     }
 
+    @PostMapping("/listOptions")
+    @RequestAuth({ SecRoleAuthLabel.RDP_PRI_USER_KV_CONF_R, SecRoleAuthLabel.RDP_PRI_USER_KV_CONF_W, SecRoleAuthLabel.DM_AI_ENGINE_MANAGE })
+    public ResWebData<?> listOptions(HttpServletRequest request) {
+        String puid = (String) request.getAttribute(RdpUserService.PUID);
+        String uid = (String) request.getAttribute(RdpUserService.UID);
+        return ResWebDataUtils.buildSuccess(engines.listOptions(puid, uid));
+    }
+
     @PostMapping("/saveEngine")
     public ResWebData<?> saveEngine(@Valid @RequestBody AiEngineSaveFO fo, HttpServletRequest request) {
         String puid = (String) request.getAttribute(RdpUserService.PUID);

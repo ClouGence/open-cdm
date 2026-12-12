@@ -19,9 +19,6 @@ import java.sql.SQLException;
 import java.util.*;
 
 import com.clougence.sql.redis.parser.ast.commands.sortedset.*;
-import com.clougence.sql.redis.parser.ast.token.IntToken;
-import com.clougence.sql.redis.parser.ast.token.ScoreAndMemberToken;
-import com.clougence.sql.redis.parser.ast.token.ScoreLex;
 import com.clougence.sql.redis.parser.ast.token.StrToken;
 import com.clougence.drivers.adapter.*;
 import com.clougence.utils.CollectionUtils;
@@ -161,7 +158,21 @@ class GlideCallForSortedSet extends GlideUtils {
     }
     public static CgFuture<?> cmdZRangeRedisCmd(CgFuture<Object> sync, GlideCmd glideCmd, ZRangeRedisCmd command, AdapterRequest request,
                                                 AdapterReceive receive) throws SQLException {
-        throw new UnsupportedOperationException("GLIDE does not support this command yet.");
+        if (command.getScoreLex() != null || command.getLimitOffset() != null) {
+            throw new SQLException("Valkey ZRANGE supports rank ranges only.", JdbcErrorCode.SQL_STATE_ILLEGAL_ARGUMENT);
+        }
+
+        String key = argAsString(request, command.getKeyName());
+        long start = Long.parseLong(argAsString(request, command.getStart()));
+        long end = Long.parseLong(argAsString(request, command.getEnd()));
+        if (command.isWithScores()) {
+            Map<String, Double> result = glideCmd.zrangeWithScores(key, start, end, command.isRev());
+            receive.responseResult(request, listResult(request, result));
+        } else {
+            String[] result = glideCmd.zrange(key, start, end, command.isRev());
+            receive.responseResult(request, listResult(request, COL_ELEMENT_STRING, Arrays.asList(result)));
+        }
+        return completed(sync);
     }
     public static CgFuture<?> cmdZRangeByLexRedisCmd(CgFuture<Object> sync, GlideCmd glideCmd, ZRangeByLexRedisCmd command, AdapterRequest request,
                                                      AdapterReceive receive) throws SQLException {

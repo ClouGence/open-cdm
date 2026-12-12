@@ -86,7 +86,7 @@ abstract class AbstractMongoJdbcDsFactory implements DsFactory<Connection> {
         String jdbcUrl = buildJdbcUrl(dsConfig);
 
         try {
-            Connection connection = new JdbcDriver().connect(jdbcUrl, props);
+            Connection connection = new JdbcDriver(this.getClass().getClassLoader()).connect(jdbcUrl, props);
             return new DsObject<>(dsConfig, connection, this);
         } catch (Exception e) {
             log.error("create MongoDB connection failed, instanceId=" + id + ", hosts=" + dsConfig.getProperty(DsConfigKeys.HOST.getConfigKey()), e);
