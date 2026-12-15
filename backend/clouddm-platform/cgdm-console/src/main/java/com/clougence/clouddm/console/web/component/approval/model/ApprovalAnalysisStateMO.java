@@ -15,13 +15,17 @@
  */
 package com.clougence.clouddm.console.web.component.approval.model;
 
-import java.util.List;
-import java.util.Map;
-
+import com.clougence.clouddm.console.web.global.i18n.DmI18nUtils;
+import com.clougence.clouddm.console.web.global.i18n.I18nDmMsgKeys;
 import com.clougence.clouddm.platform.dal.model.approval.ApprovalBehavior;
-
+import com.clougence.utils.ExceptionUtils;
 import lombok.Getter;
 import lombok.Setter;
+
+import java.util.List;
+import java.util.Map;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 @Getter
 @Setter
@@ -37,6 +41,9 @@ public class ApprovalAnalysisStateMO {
     public static final String          STATUS_FAILED          = "FAILED";
     public static final String          PHASE_PREPARING        = "PREPARING";
     public static final String          PHASE_ANALYZING        = "ANALYZING";
+
+    private static final Pattern        SESSION_LIMIT          = Pattern.compile("(?:^|IllegalStateException: )(exceed session max pool size: (\\d+))$");
+    private static final Pattern        SQL_FILE_FAILURE       = Pattern.compile("consume approval SQL file failed, approvalId: (\\d+)");
 
     private String                      analysisType;
     private String                      runId;
@@ -67,6 +74,37 @@ public class ApprovalAnalysisStateMO {
     // AI analysis
     private Long                        aiAnalyzedStatements;
     private List<AiFindingMO>           aiFindings;
+
+    public void recordFailure(Exception error) {
+        // Standalone keeps the cause chain. A remote worker may only return the exception text.
+        Throwable cause = ExceptionUtils.getRootCause(error);
+        String message = cause.getMessage();
+        if (message != null) {
+            Matcher limit = SESSION_LIMIT.matcher(message);
+            if (limit.find()) {
+                this.errorMessage = limit.group(1);
+                return;
+            }
+        }
+        this.errorMessage = error.getMessage();
+    }
+
+    public String displayErrorMessage() {
+        if (this.errorMessage == null) {
+            return null;
+        }
+
+        Matcher limit = SESSION_LIMIT.matcher(this.errorMessage);
+        if (limit.find()) {
+            return DmI18nUtils.getMessage(I18nDmMsgKeys.TICKET_ANALYSIS_SESSION_LIMIT, limit.group(2));
+        }
+
+        Matcher failure = SQL_FILE_FAILURE.matcher(this.errorMessage);
+        if (failure.matches()) {
+            return DmI18nUtils.getMessage(I18nDmMsgKeys.TICKET_SQL_ANALYSIS_FAILED, failure.group(1));
+        }
+        return this.errorMessage;
+    }
 
     public ApprovalAnalysisStateMO(){
     }

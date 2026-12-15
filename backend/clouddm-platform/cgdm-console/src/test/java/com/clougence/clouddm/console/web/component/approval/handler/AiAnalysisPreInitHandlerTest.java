@@ -15,15 +15,7 @@
  */
 package com.clougence.clouddm.console.web.component.approval.handler;
 
-import static org.junit.Assert.*;
-import static org.mockito.Mockito.*;
-
-import java.util.*;
-
-import org.junit.Test;
-import org.mockito.ArgumentCaptor;
-import org.springframework.test.util.ReflectionTestUtils;
-
+import com.clougence.clouddm.api.common.exception.ErrorMessageException;
 import com.clougence.clouddm.base.metadata.ds.DataSourceConfig;
 import com.clougence.clouddm.console.web.component.approval.PreInitHandler;
 import com.clougence.clouddm.console.web.component.approval.model.*;
@@ -47,6 +39,17 @@ import com.clougence.clouddm.sdk.sql.analysis.behavior.BehaviorObject;
 import com.clougence.clouddm.sdk.sql.analysis.behavior.BehaviorRelation;
 import com.clougence.clouddm.sdk.sql.analysis.behavior.TargetType;
 import com.clougence.utils.JsonUtils;
+import org.junit.Test;
+import org.mockito.ArgumentCaptor;
+import org.springframework.context.i18n.LocaleContext;
+import org.springframework.context.i18n.LocaleContextHolder;
+import org.springframework.test.util.ReflectionTestUtils;
+
+import java.io.IOException;
+import java.util.*;
+
+import static org.junit.Assert.*;
+import static org.mockito.Mockito.*;
 
 public class AiAnalysisPreInitHandlerTest {
 
@@ -168,6 +171,43 @@ public class AiAnalysisPreInitHandlerTest {
 
         Boolean readyWhenFinished = ReflectionTestUtils.invokeMethod(service, "isDependenciesSatisfied", wave2, Map.of(ApprovalAnalysisStateMO.TYPE_DML_EXPLAIN, dmlFinished));
         assertEquals(Boolean.TRUE, readyWhenFinished);
+    }
+
+    @Test
+    public void ticketAnalysis_showsSessionLimitInViewerLanguage() {
+        LocaleContext previous = LocaleContextHolder.getLocaleContext();
+        try {
+            ApprovalAnalysisStateMO state = new ApprovalAnalysisStateMO(ApprovalAnalysisStateMO.TYPE_DML_EXPLAIN);
+            state.setAnalysisStatus(ApprovalAnalysisStateMO.STATUS_FAILED);
+            Exception limit = new IllegalStateException("exceed session max pool size: 5");
+            state.recordFailure(new IllegalStateException("consume approval SQL file failed, approvalId: 61", new RuntimeException("getSqlParserParameters", limit)));
+            ApprovalAnalysisStateMO restored = JsonUtils.toObj(JsonUtils.toJson(state), ApprovalAnalysisStateMO.class);
+
+            LocaleContextHolder.setLocale(Locale.SIMPLIFIED_CHINESE);
+            assertEquals("数据源会话数已达上限（5），请稍后重新提交工单。", RdpConvertUtils.convertToAnalysisActivityVO(restored).getRemark());
+            LocaleContextHolder.setLocale(Locale.US);
+            assertEquals("All 5 data source sessions are in use. Please resubmit the ticket later.", RdpConvertUtils.convertToAnalysisActivityVO(restored).getRemark());
+
+            state.recordFailure(new ErrorMessageException("Remote call failed: IllegalStateException: exceed session max pool size: 10000"));
+            assertEquals("All 10000 data source sessions are in use. Please resubmit the ticket later.", state.displayErrorMessage());
+        } finally {
+            LocaleContextHolder.setLocaleContext(previous);
+        }
+    }
+
+    @Test
+    public void ticketAnalysis_preservesSpecificErrorsAndDoesNotGuessMissingCauses() {
+        ApprovalAnalysisStateMO state = new ApprovalAnalysisStateMO(ApprovalAnalysisStateMO.TYPE_SECURITY_RULE);
+        state.setAnalysisStatus(ApprovalAnalysisStateMO.STATUS_FAILED);
+        state.setErrorMessage("consume approval SQL file failed, approvalId: 61");
+        String historical = RdpConvertUtils.convertToAnalysisActivityVO(state).getRemark();
+        assertTrue(historical.contains("61"));
+        assertFalse(historical.contains("consume approval"));
+
+        state.recordFailure(new IllegalStateException("consume approval SQL file failed, approvalId: 61", new IOException("private file path")));
+        assertEquals(historical, state.displayErrorMessage());
+        state.recordFailure(new ErrorMessageException("Line 3: invalid syntax"));
+        assertEquals("Line 3: invalid syntax", state.displayErrorMessage());
     }
 
     @Test

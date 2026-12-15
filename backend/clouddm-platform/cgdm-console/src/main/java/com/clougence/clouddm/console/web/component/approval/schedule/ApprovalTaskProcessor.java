@@ -15,15 +15,6 @@
  */
 package com.clougence.clouddm.console.web.component.approval.schedule;
 
-import java.util.*;
-import java.util.concurrent.TimeUnit;
-
-import org.springframework.stereotype.Service;
-import org.springframework.transaction.PlatformTransactionManager;
-import org.springframework.transaction.annotation.Propagation;
-import org.springframework.transaction.annotation.Transactional;
-import org.springframework.transaction.support.TransactionTemplate;
-
 import com.clougence.clouddm.api.common.boot.UnifiedPostConstruct;
 import com.clougence.clouddm.api.common.boot.UnifiedPostConstructOrder;
 import com.clougence.clouddm.console.web.component.approval.*;
@@ -52,9 +43,16 @@ import com.clougence.utils.CollectionUtils;
 import com.clougence.utils.JsonUtils;
 import com.clougence.utils.NumberUtils;
 import com.clougence.utils.StringUtils;
-
 import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
+
+import java.util.*;
+import java.util.concurrent.TimeUnit;
 
 /**
  *    // PRE_INIT_WAIT  -> PRE_INIT_RUN -> WAIT_APPROVAL
@@ -195,7 +193,7 @@ public class ApprovalTaskProcessor implements UnifiedPostConstruct {
                     failed = true;
                     if (StringUtils.isBlank(failureMessage) && StringUtils.isNotBlank(activity.getContext())) {
                         ApprovalAnalysisStateMO analysis = JsonUtils.toObj(activity.getContext(), ApprovalAnalysisStateMO.class);
-                        failureMessage = analysis.getErrorMessage();
+                        failureMessage = analysis.displayErrorMessage();
                     }
                 }
             }

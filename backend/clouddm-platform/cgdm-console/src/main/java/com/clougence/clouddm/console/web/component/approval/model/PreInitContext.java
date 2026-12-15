@@ -15,6 +15,18 @@
  */
 package com.clougence.clouddm.console.web.component.approval.model;
 
+import com.clougence.clouddm.base.metadata.ds.DataSourceConfig;
+import com.clougence.clouddm.console.web.component.dsconfig.mode.DsLevels;
+import com.clougence.clouddm.platform.dal.access.ApprovalDal;
+import com.clougence.clouddm.platform.dal.model.approval.ApprovalStage;
+import com.clougence.clouddm.platform.dal.model.approval.DmApprovalDO;
+import com.clougence.clouddm.platform.dal.model.approval.DmApprovalProcessActivityDO;
+import com.clougence.clouddm.platform.dal.model.approval.DmApprovalProcessDO;
+import com.clougence.utils.JsonUtils;
+import com.clougence.utils.StringUtils;
+import lombok.Getter;
+import lombok.extern.slf4j.Slf4j;
+
 import java.io.IOException;
 import java.io.Reader;
 import java.nio.charset.StandardCharsets;
@@ -25,19 +37,6 @@ import java.util.Objects;
 import java.util.UUID;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
-
-import com.clougence.clouddm.base.metadata.ds.DataSourceConfig;
-import com.clougence.clouddm.console.web.component.dsconfig.mode.DsLevels;
-import com.clougence.clouddm.platform.dal.access.ApprovalDal;
-import com.clougence.clouddm.platform.dal.model.approval.ApprovalStage;
-import com.clougence.clouddm.platform.dal.model.approval.DmApprovalDO;
-import com.clougence.clouddm.platform.dal.model.approval.DmApprovalProcessActivityDO;
-import com.clougence.clouddm.platform.dal.model.approval.DmApprovalProcessDO;
-import com.clougence.utils.JsonUtils;
-import com.clougence.utils.StringUtils;
-
-import lombok.Getter;
-import lombok.extern.slf4j.Slf4j;
 
 /**
  * Runtime context for one PRE_INIT handler execution.
@@ -176,7 +175,7 @@ public class PreInitContext {
             state.setProcessedBytes(this.processedBytes);
             state.setTotalBytes(this.totalBytes);
             state.setAnalysisPhase(null);
-            state.setErrorMessage(error.getMessage());
+            state.recordFailure(error);
             this.resultWriter.accept(state);
         });
         log.error("[TicketAnalysis] ticketId={}, analysisType={}, status=FAILED, processedCount={}, elapsedMs={}", this.approval

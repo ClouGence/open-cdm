@@ -15,10 +15,6 @@
  */
 package com.clougence.clouddm.console.web.util;
 
-import java.text.SimpleDateFormat;
-import java.util.*;
-import java.util.stream.Collectors;
-
 import com.clougence.clouddm.base.metadata.ds.ConfigValType;
 import com.clougence.clouddm.console.web.component.approval.model.ApprovalAnalysisStateMO;
 import com.clougence.clouddm.console.web.component.approval.model.ApprovalExecutionStateMO;
@@ -67,8 +63,11 @@ import com.clougence.utils.format.WellKnowFormat;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
-
 import lombok.extern.slf4j.Slf4j;
+
+import java.text.SimpleDateFormat;
+import java.util.*;
+import java.util.stream.Collectors;
 
 /**
  * @author mode 2021/1/6 11:25
@@ -645,7 +644,7 @@ public class RdpConvertUtils {
         vo.setProcessedBytes(item.getProcessedBytes());
         vo.setTotalBytes(item.getTotalBytes());
         vo.setTotalCount(item.getTotalCount());
-        vo.setRemark(item.getErrorMessage());
+        vo.setRemark(item.displayErrorMessage());
         if (ApprovalAnalysisStateMO.TYPE_SQL_RECOGNITION.equals(item.getAnalysisType())) {
             vo.setStatementCount(item.getTotalCount());
             vo.setStatementTypeCounts(item.getStatementTypeCounts());
