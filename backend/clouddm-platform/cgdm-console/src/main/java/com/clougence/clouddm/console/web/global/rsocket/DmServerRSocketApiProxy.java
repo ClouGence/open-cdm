@@ -15,14 +15,9 @@
  */
 package com.clougence.clouddm.console.web.global.rsocket;
 
-import java.lang.reflect.Method;
-import java.lang.reflect.Proxy;
-import java.lang.reflect.Type;
-
-import org.slf4j.MDC;
-import org.springframework.context.ApplicationContext;
-
+import com.clougence.clouddm.api.common.exception.DmErrorCode;
 import com.clougence.clouddm.api.common.exception.ErrorMessageException;
+import com.clougence.clouddm.api.common.exception.SessionLimitException;
 import com.clougence.clouddm.comm.RSocketSerialization;
 import com.clougence.clouddm.comm.component.RSocketApiProxy;
 import com.clougence.clouddm.comm.component.server.RSocketServerSender;
@@ -36,9 +31,14 @@ import com.clougence.clouddm.console.web.component.config.ConsoleConfig;
 import com.clougence.clouddm.console.web.util.MessageUtils;
 import com.clougence.utils.ExceptionUtils;
 import com.clougence.utils.JsonUtils;
-
 import lombok.SneakyThrows;
 import lombok.extern.slf4j.Slf4j;
+import org.slf4j.MDC;
+import org.springframework.context.ApplicationContext;
+
+import java.lang.reflect.Method;
+import java.lang.reflect.Proxy;
+import java.lang.reflect.Type;
 
 /**
  * @author wanshao create time is 2021/1/15
@@ -84,6 +84,13 @@ public class DmServerRSocketApiProxy implements RSocketApiProxy {
             }
 
             if (RSocketRespUtil.isFailed(dto)) {
+                if (DmErrorCode.DS_SESSION_LIMIT.code().equals(dto.getCode()) && dto.getData() != null) {
+                    try {
+                        throw new SessionLimitException(Integer.parseInt(dto.getData().toString()));
+                    } catch (NumberFormatException e) {
+                        log.warn("Invalid session limit in worker response, requestId={}", dto.getRequestId(), e);
+                    }
+                }
                 atTime = System.currentTimeMillis() - atTime;
                 throw new ErrorMessageException(MessageUtils
                     .getRpcInvokeTimeoutErrorMessage(sendDTO.getRSocketSendType(), sendDTO.getClusterId(), sendDTO.getWorkerIP(), atTime, dto.getMsg(), dto.getRequestId()));

@@ -193,7 +193,7 @@ public class ApprovalTaskProcessor implements UnifiedPostConstruct {
                     failed = true;
                     if (StringUtils.isBlank(failureMessage) && StringUtils.isNotBlank(activity.getContext())) {
                         ApprovalAnalysisStateMO analysis = JsonUtils.toObj(activity.getContext(), ApprovalAnalysisStateMO.class);
-                        failureMessage = analysis.displayErrorMessage();
+                        failureMessage = analysis.displayErrorMessage(ticketId);
                     }
                 }
             }

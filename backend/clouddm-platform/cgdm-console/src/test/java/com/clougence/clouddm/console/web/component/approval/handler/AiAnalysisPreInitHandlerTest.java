@@ -16,6 +16,7 @@
 package com.clougence.clouddm.console.web.component.approval.handler;
 
 import com.clougence.clouddm.api.common.exception.ErrorMessageException;
+import com.clougence.clouddm.api.common.exception.SessionLimitException;
 import com.clougence.clouddm.base.metadata.ds.DataSourceConfig;
 import com.clougence.clouddm.console.web.component.approval.PreInitHandler;
 import com.clougence.clouddm.console.web.component.approval.model.*;
@@ -179,17 +180,20 @@ public class AiAnalysisPreInitHandlerTest {
         try {
             ApprovalAnalysisStateMO state = new ApprovalAnalysisStateMO(ApprovalAnalysisStateMO.TYPE_DML_EXPLAIN);
             state.setAnalysisStatus(ApprovalAnalysisStateMO.STATUS_FAILED);
-            Exception limit = new IllegalStateException("exceed session max pool size: 5");
+            Exception limit = new SessionLimitException(5);
             state.recordFailure(new IllegalStateException("consume approval SQL file failed, approvalId: 61", new RuntimeException("getSqlParserParameters", limit)));
             ApprovalAnalysisStateMO restored = JsonUtils.toObj(JsonUtils.toJson(state), ApprovalAnalysisStateMO.class);
 
             LocaleContextHolder.setLocale(Locale.SIMPLIFIED_CHINESE);
-            assertEquals("数据源会话数已达上限（5），请稍后重新提交工单。", RdpConvertUtils.convertToAnalysisActivityVO(restored).getRemark());
+            assertEquals("数据源会话数已达上限（5），请稍后重新提交工单。", RdpConvertUtils.convertToAnalysisActivityVO(restored, 61L).getRemark());
             LocaleContextHolder.setLocale(Locale.US);
-            assertEquals("All 5 data source sessions are in use. Please resubmit the ticket later.", RdpConvertUtils.convertToAnalysisActivityVO(restored).getRemark());
+            assertEquals("All 5 data source sessions are in use. Please resubmit the ticket later.", RdpConvertUtils.convertToAnalysisActivityVO(restored, 61L).getRemark());
 
-            state.recordFailure(new ErrorMessageException("Remote call failed: IllegalStateException: exceed session max pool size: 10000"));
-            assertEquals("All 10000 data source sessions are in use. Please resubmit the ticket later.", state.displayErrorMessage());
+            state.recordFailure(new SessionLimitException(10000));
+            assertEquals("All 10000 data source sessions are in use. Please resubmit the ticket later.", state.displayErrorMessage(61L));
+
+            state.recordFailure(new IllegalStateException("exceed session max pool size: 5"));
+            assertEquals("exceed session max pool size: 5", state.displayErrorMessage(61L));
         } finally {
             LocaleContextHolder.setLocaleContext(previous);
         }
@@ -200,14 +204,14 @@ public class AiAnalysisPreInitHandlerTest {
         ApprovalAnalysisStateMO state = new ApprovalAnalysisStateMO(ApprovalAnalysisStateMO.TYPE_SECURITY_RULE);
         state.setAnalysisStatus(ApprovalAnalysisStateMO.STATUS_FAILED);
         state.setErrorMessage("consume approval SQL file failed, approvalId: 61");
-        String historical = RdpConvertUtils.convertToAnalysisActivityVO(state).getRemark();
+        String historical = RdpConvertUtils.convertToAnalysisActivityVO(state, 61L).getRemark();
         assertTrue(historical.contains("61"));
         assertFalse(historical.contains("consume approval"));
 
         state.recordFailure(new IllegalStateException("consume approval SQL file failed, approvalId: 61", new IOException("private file path")));
-        assertEquals(historical, state.displayErrorMessage());
+        assertEquals(historical, state.displayErrorMessage(61L));
         state.recordFailure(new ErrorMessageException("Line 3: invalid syntax"));
-        assertEquals("Line 3: invalid syntax", state.displayErrorMessage());
+        assertEquals("Line 3: invalid syntax", state.displayErrorMessage(61L));
     }
 
     @Test
@@ -454,7 +458,7 @@ public class AiAnalysisPreInitHandlerTest {
         assertNull(restored.getExplainResults().get(0).getEstimatedAffectedRows());
         assertEquals("ALL", restored.getExplainResults().get(0).getExplainPlan().getNodes().get(0).getPhysical());
 
-        RdpTicketActivityVO vo = RdpConvertUtils.convertToAnalysisActivityVO(restored);
+        RdpTicketActivityVO vo = RdpConvertUtils.convertToAnalysisActivityVO(restored, 61L);
         assertEquals(Long.valueOf(1L), vo.getDmlStatementCount());
         assertEquals(1, vo.getExplainResults().size());
         assertEquals(1L, vo.getExplainResults().get(0).getIndex());

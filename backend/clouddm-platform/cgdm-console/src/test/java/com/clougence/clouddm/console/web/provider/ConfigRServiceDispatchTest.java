@@ -15,57 +15,18 @@
  */
 package com.clougence.clouddm.console.web.provider;
 
-import static com.clougence.clouddm.api.console.sqlaudit.Type.SQL_END;
-import static org.junit.Assert.*;
-import static org.mockito.Mockito.*;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.asyncDispatch;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
-
-import java.lang.reflect.Type;
-import java.net.SocketTimeoutException;
-import java.nio.charset.StandardCharsets;
-import java.time.Duration;
-import java.util.*;
-import java.util.concurrent.*;
-import java.util.concurrent.atomic.AtomicBoolean;
-import java.util.concurrent.atomic.AtomicReference;
-
-import javax.crypto.Mac;
-import javax.crypto.spec.SecretKeySpec;
-
-import org.junit.Test;
-import org.mockito.ArgumentCaptor;
-import org.mockito.InOrder;
-import org.mockito.MockedStatic;
-import org.slf4j.MDC;
-import org.springframework.context.ApplicationContext;
-import org.springframework.context.annotation.AnnotationConfigApplicationContext;
-import org.springframework.dao.DuplicateKeyException;
-import org.springframework.http.MediaType;
-import org.springframework.messaging.rsocket.RSocketRequester;
-import org.springframework.mock.web.MockHttpServletRequest;
-import org.springframework.test.util.ReflectionTestUtils;
-import org.springframework.test.web.servlet.MockMvc;
-import org.springframework.test.web.servlet.MvcResult;
-import org.springframework.test.web.servlet.setup.MockMvcBuilders;
-import org.springframework.transaction.PlatformTransactionManager;
-import org.springframework.transaction.support.SimpleTransactionStatus;
-
 import com.clougence.clouddm.api.common.boot.UnifiedPostConstruct;
 import com.clougence.clouddm.api.common.boot.UnifiedPostConstructUtils;
 import com.clougence.clouddm.api.common.crypt.CryptService;
 import com.clougence.clouddm.api.common.exception.ConsoleErrorCode;
 import com.clougence.clouddm.api.common.exception.DmErrorCode;
 import com.clougence.clouddm.api.common.exception.ErrorMessageException;
+import com.clougence.clouddm.api.common.exception.SessionLimitException;
 import com.clougence.clouddm.api.common.i18n.I18nDictionary;
 import com.clougence.clouddm.api.console.configs.ConfigRService;
 import com.clougence.clouddm.api.console.sqlaudit.SqlExecNotifyDTO;
 import com.clougence.clouddm.api.console.sqlaudit.SqlStatus;
-import com.clougence.clouddm.api.sidecar.session.execute.AsyncWaitResult;
-import com.clougence.clouddm.api.sidecar.session.execute.ExecuteRService;
-import com.clougence.clouddm.api.sidecar.session.execute.ResultList;
-import com.clougence.clouddm.api.sidecar.session.execute.StatusDTO;
+import com.clougence.clouddm.api.sidecar.session.execute.*;
 import com.clougence.clouddm.api.sidecar.status.WorkerStatusRService;
 import com.clougence.clouddm.base.metadata.ds.DataSourceConfig;
 import com.clougence.clouddm.comm.ConnSetupProcessor;
@@ -150,7 +111,6 @@ import com.clougence.rdp.service.impl.RdpUserServiceImpl;
 import com.clougence.rdp.service.model.UserConfigMO;
 import com.clougence.utils.JsonUtils;
 import com.fasterxml.jackson.databind.ObjectReader;
-
 import io.rsocket.ConnectionSetupPayload;
 import io.rsocket.RSocket;
 import io.rsocket.SocketAcceptor;
@@ -158,7 +118,42 @@ import io.rsocket.exceptions.ConnectionErrorException;
 import io.rsocket.exceptions.RejectedSetupException;
 import jakarta.servlet.http.HttpServletRequest;
 import okhttp3.OkHttpClient;
+import org.junit.Test;
+import org.mockito.ArgumentCaptor;
+import org.mockito.InOrder;
+import org.mockito.MockedStatic;
+import org.slf4j.MDC;
+import org.springframework.context.ApplicationContext;
+import org.springframework.context.annotation.AnnotationConfigApplicationContext;
+import org.springframework.dao.DuplicateKeyException;
+import org.springframework.http.MediaType;
+import org.springframework.messaging.rsocket.RSocketRequester;
+import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.test.util.ReflectionTestUtils;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.MvcResult;
+import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.SimpleTransactionStatus;
 import reactor.core.publisher.Mono;
+
+import javax.crypto.Mac;
+import javax.crypto.spec.SecretKeySpec;
+import java.lang.reflect.Type;
+import java.net.SocketTimeoutException;
+import java.nio.charset.StandardCharsets;
+import java.time.Duration;
+import java.util.*;
+import java.util.concurrent.*;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
+
+import static com.clougence.clouddm.api.console.sqlaudit.Type.SQL_END;
+import static org.junit.Assert.*;
+import static org.mockito.Mockito.*;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.asyncDispatch;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 /**
  * Sends the 1 argument fetchDsConfig request that the sidecar AutoExecJob sends, through the console RSocket registry and
@@ -450,6 +445,26 @@ public class ConfigRServiceDispatchTest {
         RSocketParam result = JsonUtils.toObj(String.valueOf(response.getData()), RSocketParam.class);
         assertEquals("test-ds", result.getSerializer());
         assertEquals(List.of("test-ds"), encodeProviders);
+    }
+
+    @Test
+    public void workerSessionLimitUsesErrorCodeAndDataRegardlessOfMessage() {
+        ApplicationContext context = mock(ApplicationContext.class);
+        RSocketServerSender sender = mock(RSocketServerSender.class);
+        when(context.getBean(ConsoleConfig.class)).thenReturn(mock(ConsoleConfig.class));
+        when(context.getBean(RSocketServerSender.class)).thenReturn(sender);
+        doReturn(RSocketRespUtil.buildError(DmErrorCode.DS_SESSION_LIMIT.code(), "worker busy", "10000")).when(sender).requestNonBlock(eq(42L), anyString(), any(Object[].class));
+        RSocketSendDTO send = new RSocketSendDTO();
+        send.setClusterId(42L);
+        send.setRSocketSendType(RSocketSendType.CLUSTER);
+        MetaRService service = DmServerRSocketApiProxy.registerApi(MetaRService.class, context);
+        try {
+            service.getSqlParserParameters(send, null, null);
+            fail("Expected a session limit error");
+        } catch (SessionLimitException e) {
+            assertEquals(10000, e.getLimit());
+            assertEquals(DmErrorCode.DS_SESSION_LIMIT.code(), e.getErrorCode());
+        }
     }
 
     @Test

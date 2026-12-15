@@ -627,7 +627,7 @@ public class RdpConvertUtils {
         return vo;
     }
 
-    public static RdpTicketActivityVO convertToAnalysisActivityVO(ApprovalAnalysisStateMO item) {
+    public static RdpTicketActivityVO convertToAnalysisActivityVO(ApprovalAnalysisStateMO item, Long ticketId) {
         RdpTicketActivityVO vo = new RdpTicketActivityVO();
         vo.setActivityTitle(item.getAnalysisType());
         vo.setAnalysisPhase(item.getAnalysisPhase());
@@ -644,7 +644,7 @@ public class RdpConvertUtils {
         vo.setProcessedBytes(item.getProcessedBytes());
         vo.setTotalBytes(item.getTotalBytes());
         vo.setTotalCount(item.getTotalCount());
-        vo.setRemark(item.displayErrorMessage());
+        vo.setRemark(item.displayErrorMessage(ticketId));
         if (ApprovalAnalysisStateMO.TYPE_SQL_RECOGNITION.equals(item.getAnalysisType())) {
             vo.setStatementCount(item.getTotalCount());
             vo.setStatementTypeCounts(item.getStatementTypeCounts());

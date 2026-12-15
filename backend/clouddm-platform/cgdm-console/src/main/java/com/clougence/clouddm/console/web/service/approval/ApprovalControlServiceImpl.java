@@ -15,23 +15,6 @@
  */
 package com.clougence.clouddm.console.web.service.approval;
 
-import static com.clougence.clouddm.console.web.component.approval.CustomApprovalConstants.*;
-import static com.clougence.clouddm.console.web.util.RdpTimeUtil.getDateTimeOfTimestamp;
-
-import java.io.Reader;
-import java.io.StringReader;
-import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
-import java.util.*;
-import java.util.concurrent.TimeUnit;
-import java.util.stream.Stream;
-
-import org.springframework.stereotype.Service;
-import org.springframework.transaction.PlatformTransactionManager;
-import org.springframework.transaction.annotation.Propagation;
-import org.springframework.transaction.annotation.Transactional;
-import org.springframework.transaction.support.TransactionTemplate;
-
 import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.clougence.clouddm.api.common.exception.ErrorMessageException;
@@ -98,9 +81,24 @@ import com.clougence.utils.JsonUtils;
 import com.clougence.utils.StringUtils;
 import com.clougence.utils.format.DateFormatType;
 import com.clougence.utils.future.CgFuture;
-
 import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
+
+import java.io.Reader;
+import java.io.StringReader;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.util.*;
+import java.util.concurrent.TimeUnit;
+import java.util.stream.Stream;
+
+import static com.clougence.clouddm.console.web.component.approval.CustomApprovalConstants.*;
+import static com.clougence.clouddm.console.web.util.RdpTimeUtil.getDateTimeOfTimestamp;
 
 /**
  * @author Ekko
@@ -521,7 +519,7 @@ public class ApprovalControlServiceImpl implements ApprovalControlService {
 
             if (activity.getProcessId().equals(processVO.getTicketProcessId()) && StringUtils.isNotBlank(activity.getContext())) {
                 ApprovalAnalysisStateMO state = JsonUtils.toObj(activity.getContext(), ApprovalAnalysisStateMO.class);
-                RdpTicketActivityVO vo = RdpConvertUtils.convertToAnalysisActivityVO(state);
+                RdpTicketActivityVO vo = RdpConvertUtils.convertToAnalysisActivityVO(state, activity.getTicketId());
                 if (vo.getDisplayOrder() == null) {
                     vo.setDisplayOrder(activity.getOrderNumber());
                 }
