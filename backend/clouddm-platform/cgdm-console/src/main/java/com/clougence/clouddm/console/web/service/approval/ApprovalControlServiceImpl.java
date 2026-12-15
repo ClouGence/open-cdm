@@ -519,7 +519,7 @@ public class ApprovalControlServiceImpl implements ApprovalControlService {
 
             if (activity.getProcessId().equals(processVO.getTicketProcessId()) && StringUtils.isNotBlank(activity.getContext())) {
                 ApprovalAnalysisStateMO state = JsonUtils.toObj(activity.getContext(), ApprovalAnalysisStateMO.class);
-                RdpTicketActivityVO vo = RdpConvertUtils.convertToAnalysisActivityVO(state, activity.getTicketId());
+                RdpTicketActivityVO vo = RdpConvertUtils.convertToAnalysisActivityVO(state);
                 if (vo.getDisplayOrder() == null) {
                     vo.setDisplayOrder(activity.getOrderNumber());
                 }

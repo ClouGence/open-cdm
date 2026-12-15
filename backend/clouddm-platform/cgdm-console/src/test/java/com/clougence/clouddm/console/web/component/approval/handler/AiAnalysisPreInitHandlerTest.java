@@ -185,33 +185,28 @@ public class AiAnalysisPreInitHandlerTest {
             ApprovalAnalysisStateMO restored = JsonUtils.toObj(JsonUtils.toJson(state), ApprovalAnalysisStateMO.class);
 
             LocaleContextHolder.setLocale(Locale.SIMPLIFIED_CHINESE);
-            assertEquals("数据源会话数已达上限（5），请稍后重新提交工单。", RdpConvertUtils.convertToAnalysisActivityVO(restored, 61L).getRemark());
+            assertEquals("数据源会话数已达上限（5），请稍后重新提交工单。", RdpConvertUtils.convertToAnalysisActivityVO(restored).getRemark());
             LocaleContextHolder.setLocale(Locale.US);
-            assertEquals("All 5 data source sessions are in use. Please resubmit the ticket later.", RdpConvertUtils.convertToAnalysisActivityVO(restored, 61L).getRemark());
+            assertEquals("All 5 data source sessions are in use. Please resubmit the ticket later.", RdpConvertUtils.convertToAnalysisActivityVO(restored).getRemark());
 
             state.recordFailure(new SessionLimitException(10000));
-            assertEquals("All 10000 data source sessions are in use. Please resubmit the ticket later.", state.displayErrorMessage(61L));
+            assertEquals("All 10000 data source sessions are in use. Please resubmit the ticket later.", state.displayErrorMessage());
 
             state.recordFailure(new IllegalStateException("exceed session max pool size: 5"));
-            assertEquals("exceed session max pool size: 5", state.displayErrorMessage(61L));
+            assertEquals("exceed session max pool size: 5", state.displayErrorMessage());
         } finally {
             LocaleContextHolder.setLocaleContext(previous);
         }
     }
 
     @Test
-    public void ticketAnalysis_preservesSpecificErrorsAndDoesNotGuessMissingCauses() {
+    public void ticketAnalysis_preservesOtherErrors() {
         ApprovalAnalysisStateMO state = new ApprovalAnalysisStateMO(ApprovalAnalysisStateMO.TYPE_SECURITY_RULE);
         state.setAnalysisStatus(ApprovalAnalysisStateMO.STATUS_FAILED);
-        state.setErrorMessage("consume approval SQL file failed, approvalId: 61");
-        String historical = RdpConvertUtils.convertToAnalysisActivityVO(state, 61L).getRemark();
-        assertTrue(historical.contains("61"));
-        assertFalse(historical.contains("consume approval"));
-
-        state.recordFailure(new IllegalStateException("consume approval SQL file failed, approvalId: 61", new IOException("private file path")));
-        assertEquals(historical, state.displayErrorMessage(61L));
+        state.recordFailure(new IllegalStateException("SQL analysis failed", new IOException("private file path")));
+        assertEquals("SQL analysis failed", RdpConvertUtils.convertToAnalysisActivityVO(state).getRemark());
         state.recordFailure(new ErrorMessageException("Line 3: invalid syntax"));
-        assertEquals("Line 3: invalid syntax", state.displayErrorMessage(61L));
+        assertEquals("Line 3: invalid syntax", state.displayErrorMessage());
     }
 
     @Test
@@ -458,7 +453,7 @@ public class AiAnalysisPreInitHandlerTest {
         assertNull(restored.getExplainResults().get(0).getEstimatedAffectedRows());
         assertEquals("ALL", restored.getExplainResults().get(0).getExplainPlan().getNodes().get(0).getPhysical());
 
-        RdpTicketActivityVO vo = RdpConvertUtils.convertToAnalysisActivityVO(restored, 61L);
+        RdpTicketActivityVO vo = RdpConvertUtils.convertToAnalysisActivityVO(restored);
         assertEquals(Long.valueOf(1L), vo.getDmlStatementCount());
         assertEquals(1, vo.getExplainResults().size());
         assertEquals(1L, vo.getExplainResults().get(0).getIndex());

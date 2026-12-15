@@ -78,13 +78,9 @@ public class ApprovalAnalysisStateMO {
         this.errorMessage = this.sessionLimit == null ? error.getMessage() : cause.getMessage();
     }
 
-    public String displayErrorMessage(Long ticketId) {
+    public String displayErrorMessage() {
         if (this.sessionLimit != null) {
             return DmI18nUtils.getMessage(I18nDmMsgKeys.TICKET_ANALYSIS_SESSION_LIMIT, String.valueOf(this.sessionLimit));
-        }
-        // Older tickets can contain only the SQL file wrapper, without the original failure.
-        if (ticketId != null && ("consume approval SQL file failed, approvalId: " + ticketId).equals(this.errorMessage)) {
-            return DmI18nUtils.getMessage(I18nDmMsgKeys.TICKET_SQL_ANALYSIS_FAILED, ticketId.toString());
         }
         return this.errorMessage;
     }
