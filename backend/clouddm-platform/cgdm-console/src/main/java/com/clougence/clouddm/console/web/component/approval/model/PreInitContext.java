@@ -175,7 +175,7 @@ public class PreInitContext {
             state.setProcessedBytes(this.processedBytes);
             state.setTotalBytes(this.totalBytes);
             state.setAnalysisPhase(null);
-            state.recordFailure(error);
+            state.setErrorMessage(error.getMessage());
             this.resultWriter.accept(state);
         });
         log.error("[TicketAnalysis] ticketId={}, analysisType={}, status=FAILED, processedCount={}, elapsedMs={}", this.approval

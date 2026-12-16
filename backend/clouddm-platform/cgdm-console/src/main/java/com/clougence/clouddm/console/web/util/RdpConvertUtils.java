@@ -644,7 +644,7 @@ public class RdpConvertUtils {
         vo.setProcessedBytes(item.getProcessedBytes());
         vo.setTotalBytes(item.getTotalBytes());
         vo.setTotalCount(item.getTotalCount());
-        vo.setRemark(item.displayErrorMessage());
+        vo.setRemark(item.getErrorMessage());
         if (ApprovalAnalysisStateMO.TYPE_SQL_RECOGNITION.equals(item.getAnalysisType())) {
             vo.setStatementCount(item.getTotalCount());
             vo.setStatementTypeCounts(item.getStatementTypeCounts());

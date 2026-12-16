@@ -46,9 +46,9 @@ import org.springframework.context.i18n.LocaleContext;
 import org.springframework.context.i18n.LocaleContextHolder;
 import org.springframework.test.util.ReflectionTestUtils;
 
-import java.io.IOException;
 import java.util.*;
 
+import static org.assertj.core.api.Assertions.catchThrowableOfType;
 import static org.junit.Assert.*;
 import static org.mockito.Mockito.*;
 
@@ -175,25 +175,27 @@ public class AiAnalysisPreInitHandlerTest {
     }
 
     @Test
-    public void ticketAnalysis_showsSessionLimitInViewerLanguage() {
+    public void ticketAnalysis_recordsSessionLimitMessageWhenAnalysisFails() {
         LocaleContext previous = LocaleContextHolder.getLocaleContext();
         try {
-            ApprovalAnalysisStateMO state = new ApprovalAnalysisStateMO(ApprovalAnalysisStateMO.TYPE_DML_EXPLAIN);
-            state.setAnalysisStatus(ApprovalAnalysisStateMO.STATUS_FAILED);
-            Exception limit = new SessionLimitException(5);
-            state.recordFailure(new IllegalStateException("consume approval SQL file failed, approvalId: 61", new RuntimeException("getSqlParserParameters", limit)));
-            ApprovalAnalysisStateMO restored = JsonUtils.toObj(JsonUtils.toJson(state), ApprovalAnalysisStateMO.class);
+            PreInitContext context = mock(PreInitContext.class);
+            RuleCheckPreInitHandler handler = spy(new RuleCheckPreInitHandler());
+            SessionLimitException limit = new SessionLimitException(5);
+            doThrow(new IllegalStateException("SQL file failed", new RuntimeException("getSqlParserParameters", limit))).doThrow(new SessionLimitException(10000))
+                .when(handler)
+                .doHandle(context);
 
             LocaleContextHolder.setLocale(Locale.SIMPLIFIED_CHINESE);
-            assertEquals("数据源会话数已达上限（5），请稍后重新提交工单。", RdpConvertUtils.convertToAnalysisActivityVO(restored).getRemark());
+            ErrorMessageException local = catchThrowableOfType(ErrorMessageException.class, () -> handler.handle(context));
+            verify(context).fail(local);
+            assertSame(limit, local.getCause());
+            assertEquals(limit.getErrorCode(), local.getErrorCode());
+            assertEquals("数据源会话数已达上限（5），请稍后重新提交工单。", local.getMessage());
+
             LocaleContextHolder.setLocale(Locale.US);
-            assertEquals("All 5 data source sessions are in use. Please resubmit the ticket later.", RdpConvertUtils.convertToAnalysisActivityVO(restored).getRemark());
-
-            state.recordFailure(new SessionLimitException(10000));
-            assertEquals("All 10000 data source sessions are in use. Please resubmit the ticket later.", state.displayErrorMessage());
-
-            state.recordFailure(new IllegalStateException("exceed session max pool size: 5"));
-            assertEquals("exceed session max pool size: 5", state.displayErrorMessage());
+            ErrorMessageException remote = catchThrowableOfType(ErrorMessageException.class, () -> handler.handle(context));
+            verify(context).fail(remote);
+            assertEquals("All 10000 data source sessions are in use. Please resubmit the ticket later.", remote.getMessage());
         } finally {
             LocaleContextHolder.setLocaleContext(previous);
         }
@@ -201,12 +203,12 @@ public class AiAnalysisPreInitHandlerTest {
 
     @Test
     public void ticketAnalysis_preservesOtherErrors() {
-        ApprovalAnalysisStateMO state = new ApprovalAnalysisStateMO(ApprovalAnalysisStateMO.TYPE_SECURITY_RULE);
-        state.setAnalysisStatus(ApprovalAnalysisStateMO.STATUS_FAILED);
-        state.recordFailure(new IllegalStateException("SQL analysis failed", new IOException("private file path")));
-        assertEquals("SQL analysis failed", RdpConvertUtils.convertToAnalysisActivityVO(state).getRemark());
-        state.recordFailure(new ErrorMessageException("Line 3: invalid syntax"));
-        assertEquals("Line 3: invalid syntax", state.displayErrorMessage());
+        PreInitContext context = mock(PreInitContext.class);
+        RuleCheckPreInitHandler handler = spy(new RuleCheckPreInitHandler());
+        ErrorMessageException error = new ErrorMessageException("Line 3: invalid syntax");
+        doThrow(error).when(handler).doHandle(context);
+        assertSame(error, catchThrowableOfType(ErrorMessageException.class, () -> handler.handle(context)));
+        verify(context).fail(error);
     }
 
     @Test

@@ -15,11 +15,7 @@
  */
 package com.clougence.clouddm.console.web.component.approval.model;
 
-import com.clougence.clouddm.api.common.exception.SessionLimitException;
-import com.clougence.clouddm.console.web.global.i18n.DmI18nUtils;
-import com.clougence.clouddm.console.web.global.i18n.I18nDmMsgKeys;
 import com.clougence.clouddm.platform.dal.model.approval.ApprovalBehavior;
-import com.clougence.utils.ExceptionUtils;
 import lombok.Getter;
 import lombok.Setter;
 
@@ -52,7 +48,6 @@ public class ApprovalAnalysisStateMO {
     private Long                        processedBytes;
     private Long                        totalBytes;
     private String                      errorMessage;
-    private Integer                     sessionLimit;
     private Long                        totalCount;
     // SQL recognition
     private Map<String, Long>           statementTypeCounts;
@@ -71,19 +66,6 @@ public class ApprovalAnalysisStateMO {
     // AI analysis
     private Long                        aiAnalyzedStatements;
     private List<AiFindingMO>           aiFindings;
-
-    public void recordFailure(Exception error) {
-        Throwable cause = ExceptionUtils.getRootCause(error);
-        this.sessionLimit = cause instanceof SessionLimitException limit ? limit.getLimit() : null;
-        this.errorMessage = this.sessionLimit == null ? error.getMessage() : cause.getMessage();
-    }
-
-    public String displayErrorMessage() {
-        if (this.sessionLimit != null) {
-            return DmI18nUtils.getMessage(I18nDmMsgKeys.TICKET_ANALYSIS_SESSION_LIMIT, String.valueOf(this.sessionLimit));
-        }
-        return this.errorMessage;
-    }
 
     public ApprovalAnalysisStateMO(){
     }
