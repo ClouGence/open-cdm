@@ -50,6 +50,7 @@ export default {
       showExecuteInfoModal: false,
       sqls: [],
       showTicketModal: false,
+      ticketSubmitting: false,
       permission: {
         hasPermission: false,
         permissionI18n: ''
@@ -604,6 +605,10 @@ export default {
       this.needFetchNewData = true;
     },
     async submitTicket() {
+      if (this.ticketSubmitting) {
+        return;
+      }
+      this.ticketSubmitting = true;
       try {
         const valid = await this.$refs.ticketContent.validate();
         if (!valid) {
@@ -612,46 +617,33 @@ export default {
         const { node } = this.tab;
         const data = {
           dbLevels: this.browseGenLevelsData(node),
+          contentType: 'INLINE',
           rawSql: this.sqlString,
           description: this.ticketData.description,
           ticketTitle: this.ticketData.ticketTitle,
           force: true
         };
-        const res = await this.$services.dmTicketCreate({ data });
+        const res = await this.$services.dmTicketCreate({ data, modal: false });
         if (!res.success) {
-          this.$Message.error(res.msg);
-          this.showTicketModal = false;
+          if (res.success === false) {
+            this.$Message.error(res.msg || this.$t('xi-tong-yi-chang'));
+          }
           return;
         }
-        const path = `/ticket/${res.data?.ticketId}`;
         this.$Message.success({
-          duration: 2.5,
-          render: (h) =>
-            h('div', [
-              this.$t('ti-jiao-cheng-gong'),
-              ', ',
-              h(
-                'a',
-                {
-                  style: {
-                    position: 'relative',
-                    top: '1px',
-                    color: 'var(--info-color)',
-                    textDecoration: 'underline',
-                    cursor: 'pointer'
-                  },
-                  on: {
-                    click: () => this.$router.push(path)
-                  }
-                },
-                this.$t('dian-ji-tiao-zhuan-zhi-gong-dan')
-              )
-            ])
+          content: this.$t('ti-jiao-cheng-gong'),
+          duration: 8000,
+          action: {
+            label: this.$t('dian-ji-tiao-zhuan-zhi-gong-dan'),
+            onClick: () => this.$router.push(`/ticket/${res.data?.ticketId}`)
+          }
         });
         this.showTicketModal = false;
         this.resetTicketForm();
       } catch (error) {
         appLogger.error(error);
+      } finally {
+        this.ticketSubmitting = false;
       }
     },
     resetTicketForm() {
@@ -828,7 +820,7 @@ export default {
       </a-form>
       <template #footer>
         <a-button @click="handleCloseTicketModal">{{ $t('qu-xiao') }}</a-button>
-        <a-button type="primary" @click="submitTicket">{{ $t('que-ding') }}</a-button>
+        <a-button type="primary" :loading="ticketSubmitting" @click="submitTicket">{{ $t('que-ding') }}</a-button>
       </template>
     </CCModal>
   </div>
