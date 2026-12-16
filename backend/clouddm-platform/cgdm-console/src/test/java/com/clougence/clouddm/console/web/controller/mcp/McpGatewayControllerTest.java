@@ -139,6 +139,7 @@ public class McpGatewayControllerTest {
         OpenApiCaller caller = new OpenApiCaller("sub-1", "pri-1");
         when(authenticator.authenticate(any())).thenReturn(caller);
         when(configService.isMcpEnabled("pri-1")).thenReturn(true);
+        when(configService.resolveDefaultLanguage("pri-1")).thenReturn("en_US");
 
         McpSpi spi = mock(McpSpi.class);
         when(spi.handle(any(), eq(caller))).thenReturn(CompletableFuture.completedFuture(new McpResponse(200, "{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{}}", "2026-07-28")))
@@ -151,6 +152,7 @@ public class McpGatewayControllerTest {
 
         MockHttpServletRequest notifyRequest = jsonPost("{\"jsonrpc\":\"2.0\",\"method\":\"notifications/initialized\"}");
         notifyRequest.addHeader("MCP-Protocol-Version", "2025-11-25");
+        notifyRequest.addHeader(HttpHeaders.ACCEPT_LANGUAGE, "zh-CN,zh;q=0.9,en;q=0.8");
 
         try (MockedStatic<PluginManager> plugins = mockStatic(PluginManager.class)) {
             stubMcpReady(plugins, spi);
@@ -168,7 +170,36 @@ public class McpGatewayControllerTest {
             ArgumentCaptor<McpRequest> captor = ArgumentCaptor.forClass(McpRequest.class);
             verify(spi, times(2)).handle(captor.capture(), eq(caller));
             assertEquals("2026-07-28", captor.getAllValues().get(0).getProtocolVersionHeader());
+            assertEquals("en_US", captor.getAllValues().get(0).getLocale());
+            assertEquals("zh_CN", captor.getAllValues().get(1).getLocale());
         }
+    }
+
+    @Test
+    public void resolvesLocaleWithAcceptLanguageOverrideAndDefaultLanguageFallback() {
+        MockHttpServletRequest noHeader = new MockHttpServletRequest("POST", "/api/mcp/v1");
+        assertEquals("en_US", McpGatewayController.resolveRequestLocale(noHeader, "en_US"));
+        assertEquals("zh_CN", McpGatewayController.resolveRequestLocale(noHeader, "zh_CN"));
+
+        MockHttpServletRequest englishOverride = new MockHttpServletRequest("POST", "/api/mcp/v1");
+        englishOverride.addHeader(HttpHeaders.ACCEPT_LANGUAGE, "en-US,en;q=0.9,zh-CN;q=0.8");
+        assertEquals("en_US", McpGatewayController.resolveRequestLocale(englishOverride, "zh_CN"));
+
+        MockHttpServletRequest underscoreOverride = new MockHttpServletRequest("POST", "/api/mcp/v1");
+        underscoreOverride.addHeader(HttpHeaders.ACCEPT_LANGUAGE, "zh_CN");
+        assertEquals("zh_CN", McpGatewayController.resolveRequestLocale(underscoreOverride, "en_US"));
+
+        MockHttpServletRequest unsupportedFallsBack = new MockHttpServletRequest("POST", "/api/mcp/v1");
+        unsupportedFallsBack.addHeader(HttpHeaders.ACCEPT_LANGUAGE, "fr-FR,de-DE;q=0.8");
+        assertEquals("en_US", McpGatewayController.resolveRequestLocale(unsupportedFallsBack, "en_US"));
+
+        MockHttpServletRequest wildcardFallsBack = new MockHttpServletRequest("POST", "/api/mcp/v1");
+        wildcardFallsBack.addHeader(HttpHeaders.ACCEPT_LANGUAGE, "*");
+        assertEquals("en_US", McpGatewayController.resolveRequestLocale(wildcardFallsBack, "en_US"));
+
+        MockHttpServletRequest invalidHeaderFallsBack = new MockHttpServletRequest("POST", "/api/mcp/v1");
+        invalidHeaderFallsBack.addHeader(HttpHeaders.ACCEPT_LANGUAGE, ";;;bad");
+        assertEquals("zh_CN", McpGatewayController.resolveRequestLocale(invalidHeaderFallsBack, "zh_CN"));
     }
 
     @Test

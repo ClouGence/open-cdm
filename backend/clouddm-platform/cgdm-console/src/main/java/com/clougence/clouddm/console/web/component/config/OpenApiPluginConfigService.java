@@ -43,7 +43,9 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor
 public class OpenApiPluginConfigService implements PluginConfigService<OpenApiAccessConfig>, RdpNotifyService {
 
-    private final SystemDal systemDal;
+    private static final String DEFAULT_LANGUAGE = "zh_CN";
+
+    private final SystemDal     systemDal;
 
     @Override
     public void applyStatus(DmAuthUserDO owner, Collection<RdpUserConfigVO> configs) {
@@ -77,6 +79,19 @@ public class OpenApiPluginConfigService implements PluginConfigService<OpenApiAc
 
     public boolean isMcpEnabled(String primaryUid) {
         return isMcpPluginAvailable() && isSwitchEnabled(primaryUid, Fields.mcpEnabled);
+    }
+
+    public String resolveDefaultLanguage(String primaryUid) {
+        if (StringUtils.isBlank(primaryUid)) {
+            return DEFAULT_LANGUAGE;
+        }
+
+        DmSysUserConfDO record = this.systemDal.userConfMapper().queryByUidAndConfigName(primaryUid, Fields.defaultLanguage);
+        if (record == null || StringUtils.isBlank(record.getConfigValue())) {
+            return DEFAULT_LANGUAGE;
+        }
+
+        return record.getConfigValue().trim();
     }
 
     public void requireOpenApiEnabled(String primaryUid) {

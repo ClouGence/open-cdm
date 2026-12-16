@@ -20,6 +20,8 @@ import static com.clougence.clouddm.console.web.constants.DmControllerUrlPrefix.
 import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
+import java.util.List;
+import java.util.Locale;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
@@ -52,6 +54,8 @@ public class McpGatewayController {
     private static final int           MAX_BODY_BYTES              = 1024 * 1024;
     private static final String        MCP_PROTOCOL_VERSION_HEADER = "MCP-Protocol-Version";
     private static final String        WWW_AUTHENTICATE_VALUE      = "Bearer realm=\"clouddm-mcp\"";
+    private static final String        LOCALE_ZH_CN                = "zh_CN";
+    private static final String        LOCALE_EN_US                = "en_US";
     private static final int           JSON_RPC_PARSE_ERROR        = -32700;
     private static final int           JSON_RPC_INVALID_REQUEST    = -32600;
     private static final int           JSON_RPC_INTERNAL_ERROR     = -32603;
@@ -96,7 +100,9 @@ public class McpGatewayController {
 
             String jsonBody = StandardCharsets.UTF_8.newDecoder().decode(ByteBuffer.wrap(body)).toString();
             String protocolVersionHeader = request.getHeader(MCP_PROTOCOL_VERSION_HEADER);
-            McpRequest mcpRequest = new McpRequest(requestId, jsonBody, protocolVersionHeader);
+            String defaultLanguage = this.openApiPluginConfigService.resolveDefaultLanguage(caller.puid());
+            String locale = resolveRequestLocale(request, defaultLanguage);
+            McpRequest mcpRequest = new McpRequest(requestId, jsonBody, protocolVersionHeader, locale);
 
             return spi.handle(mcpRequest, caller).thenApply(McpGatewayController::toResponseEntity).exceptionally(error -> internalError(requestId, error));
         } catch (IOException e) {
@@ -104,6 +110,62 @@ public class McpGatewayController {
         } catch (RuntimeException e) {
             return CompletableFuture.completedFuture(internalError(requestId, e));
         }
+    }
+
+    static String resolveRequestLocale(HttpServletRequest request, String defaultLanguage) {
+        String overridden = parseAcceptLanguage(request.getHeader(HttpHeaders.ACCEPT_LANGUAGE));
+        if (overridden != null) {
+            return overridden;
+        }
+        return normalizeLocale(defaultLanguage);
+    }
+
+    private static String parseAcceptLanguage(String headerValue) {
+        if (StringUtils.isBlank(headerValue)) {
+            return null;
+        }
+
+        String normalizedHeader = headerValue.replace('_', '-');
+        List<Locale.LanguageRange> ranges;
+        try {
+            ranges = Locale.LanguageRange.parse(normalizedHeader);
+        } catch (IllegalArgumentException e) {
+            return null;
+        }
+
+        for (Locale.LanguageRange range : ranges) {
+            if (range.getWeight() <= 0.0d) {
+                continue;
+            }
+
+            String tag = range.getRange().toLowerCase(Locale.ROOT);
+            if ("*".equals(tag)) {
+                return null;
+            }
+
+            if ("zh".equals(tag) || tag.startsWith("zh-")) {
+                return LOCALE_ZH_CN;
+            }
+
+            if ("en".equals(tag) || tag.startsWith("en-")) {
+                return LOCALE_EN_US;
+            }
+        }
+
+        return null;
+    }
+
+    private static String normalizeLocale(String locale) {
+        if (StringUtils.isBlank(locale)) {
+            return LOCALE_ZH_CN;
+        }
+
+        String lower = locale.trim().replace('-', '_').toLowerCase(Locale.ROOT);
+        if (lower.startsWith("en")) {
+            return LOCALE_EN_US;
+        }
+
+        return LOCALE_ZH_CN;
     }
 
     private static boolean isJson(String contentType) {

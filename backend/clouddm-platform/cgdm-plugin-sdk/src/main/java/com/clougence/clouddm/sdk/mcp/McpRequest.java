@@ -16,10 +16,8 @@
 package com.clougence.clouddm.sdk.mcp;
 
 import lombok.Getter;
-import lombok.RequiredArgsConstructor;
 
 @Getter
-@RequiredArgsConstructor
 public final class McpRequest {
 
     private final String requestId;
@@ -27,4 +25,17 @@ public final class McpRequest {
     private final String body;
     /** The MCP-Protocol-Version HTTP header value, or {@code null} when absent. */
     private final String protocolVersionHeader;
+    /** Resolved locale key (such as {@code zh_CN} or {@code en_US}), or {@code null} for plugin default. */
+    private final String locale;
+
+    public McpRequest(String requestId, String body, String protocolVersionHeader){
+        this(requestId, body, protocolVersionHeader, null);
+    }
+
+    public McpRequest(String requestId, String body, String protocolVersionHeader, String locale){
+        this.requestId = requestId;
+        this.body = body;
+        this.protocolVersionHeader = protocolVersionHeader;
+        this.locale = locale;
+    }
 }

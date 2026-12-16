@@ -20,11 +20,13 @@ import static org.mockito.Mockito.*;
 
 import java.util.List;
 
+import org.junit.BeforeClass;
 import org.junit.Test;
 import org.mockito.MockedStatic;
 
 import com.clougence.clouddm.api.common.exception.ErrorMessageException;
 import com.clougence.clouddm.console.web.component.config.RootUserConfig.Fields;
+import com.clougence.clouddm.console.web.global.i18n.DmI18nUtils;
 import com.clougence.clouddm.console.web.model.vo.RdpUserConfigVO;
 import com.clougence.clouddm.platform.dal.access.SystemDal;
 import com.clougence.clouddm.platform.dal.mapper.system.DmSysUserConfMapper;
@@ -36,6 +38,11 @@ import com.clougence.clouddm.sdk.openapi.OpenApiSpi;
 import com.clougence.rdp.service.model.UserConfigMO;
 
 public class OpenApiPluginConfigServiceTest {
+
+    @BeforeClass
+    public static void initI18nBeforeMockingPluginManager() {
+        assertNotNull(DmI18nUtils.getInstance());
+    }
 
     @Test
     public void applyStatusMarksReadOnlyWhenPluginUnavailable() {
@@ -175,6 +182,23 @@ public class OpenApiPluginConfigServiceTest {
                 // expected
             }
         }
+    }
+
+    @Test
+    public void resolveDefaultLanguageFallsBackToZhCnAndHonorsSavedPreference() {
+        SystemDal systemDal = mock(SystemDal.class);
+        DmSysUserConfMapper mapper = mock(DmSysUserConfMapper.class);
+        when(systemDal.userConfMapper()).thenReturn(mapper);
+
+        DmSysUserConfDO english = new DmSysUserConfDO();
+        english.setConfigValue("en_US");
+        when(mapper.queryByUidAndConfigName("pri-en", Fields.defaultLanguage)).thenReturn(english);
+        when(mapper.queryByUidAndConfigName("pri-default", Fields.defaultLanguage)).thenReturn(null);
+
+        OpenApiPluginConfigService service = new OpenApiPluginConfigService(systemDal);
+        assertEquals("en_US", service.resolveDefaultLanguage("pri-en"));
+        assertEquals("zh_CN", service.resolveDefaultLanguage("pri-default"));
+        assertEquals("zh_CN", service.resolveDefaultLanguage(null));
     }
 
     private static RdpUserConfigVO configVo(String name, String value) {
