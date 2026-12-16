@@ -5,11 +5,12 @@ export const clusterApi = {
   dmClusterUpdateDesc: '/api/entry/cluster/updateDesc',
   dmClusterListConsoleInstances: '/api/entry/cluster/listConsoleInstances',
   dmClusterQueryById: '/api/entry/cluster/queryById',
-  dmConsolePluginOverview: '/api/entry/consolePlugin/overview',
-  dmConsolePluginUpload: '/api/entry/consolePlugin/upload',
-  dmConsolePluginListVersions: '/api/entry/consolePlugin/listVersions',
-  dmConsolePluginSetActiveVersion: '/api/entry/consolePlugin/setActiveVersion',
-  dmConsolePluginUpdateEnabled: '/api/entry/consolePlugin/updateEnabled',
-  dmConsolePluginDelete: '/api/entry/consolePlugin/delete',
-  dmConsolePluginRestartNode: '/api/entry/consolePlugin/restartNode'
+  dmCommercialPluginOverview: '/api/entry/commercialPlugin/overview',
+  dmCommercialPluginUpload: '/api/entry/commercialPlugin/upload',
+  dmCommercialPluginListVersions: '/api/entry/commercialPlugin/listVersions',
+  dmCommercialPluginSetActiveVersion: '/api/entry/commercialPlugin/setActiveVersion',
+  dmCommercialPluginUpdateEnabled: '/api/entry/commercialPlugin/updateEnabled',
+  dmCommercialPluginDelete: '/api/entry/commercialPlugin/delete',
+  dmCommercialPluginRestartWorker: '/api/entry/commercialPlugin/restartWorker',
+  dmCommercialPluginRestartNode: '/api/entry/commercialPlugin/restartNode'
 };

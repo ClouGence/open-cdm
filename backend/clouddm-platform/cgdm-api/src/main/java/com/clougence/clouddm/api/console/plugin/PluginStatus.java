@@ -13,20 +13,21 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package com.clougence.clouddm.platform.dal.mapper.system;
+package com.clougence.clouddm.api.console.plugin;
 
-import java.util.List;
+public enum PluginStatus {
 
-import org.apache.ibatis.annotations.Param;
+    INCOMPATIBLE,
 
-import com.baomidou.mybatisplus.core.mapper.BaseMapper;
-import com.clougence.clouddm.platform.dal.model.system.DmSysConsolePluginStateDO;
+    PENDING_UNINSTALL,
 
-public interface DmSysConsolePluginStateMapper extends BaseMapper<DmSysConsolePluginStateDO> {
+    EFFECTIVE,
 
-    List<DmSysConsolePluginStateDO> listAll();
+    PENDING_RESTART,
 
-    int deleteByConsoleInstanceId(@Param("consoleInstanceId") String consoleInstanceId);
+    LOAD_FAILED,
 
-    int batchInsert(@Param("states") List<DmSysConsolePluginStateDO> states);
+    DISABLED,
+
+    OFFLINE
 }

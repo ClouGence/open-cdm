@@ -17,34 +17,33 @@ package com.clougence.clouddm.platform.dal.model.system;
 
 import java.util.Date;
 
-import com.baomidou.mybatisplus.annotation.FieldStrategy;
-import com.baomidou.mybatisplus.annotation.IdType;
-import com.baomidou.mybatisplus.annotation.TableField;
-import com.baomidou.mybatisplus.annotation.TableId;
-import com.baomidou.mybatisplus.annotation.TableName;
+import com.baomidou.mybatisplus.annotation.*;
+import com.clougence.clouddm.sdk.PluginType;
 
 import lombok.Data;
 
 @Data
-@TableName("dm_sys_console_plugin")
-public class DmSysConsolePluginDO {
+@TableName("dm_sys_plugin")
+public class DmSysPluginDO {
 
     @TableId(type = IdType.AUTO)
-    private Long    id;
+    private Long       id;
 
     @TableField(insertStrategy = FieldStrategy.NOT_NULL, updateStrategy = FieldStrategy.NOT_NULL)
-    private Date    gmtCreate;
+    private Date       gmtCreate;
 
     @TableField(insertStrategy = FieldStrategy.NOT_NULL, updateStrategy = FieldStrategy.NOT_NULL)
-    private Date    gmtModified;
+    private Date       gmtModified;
 
-    private String  pluginKey;
+    private String     pluginKey;
 
-    private String  pluginName;
+    private String     pluginName;
 
-    private Long    activeVersionId;
+    private PluginType pluginType;
 
-    private boolean enabled;
+    private Long       activeVersionId;
 
-    private String  operatorUid;
+    private boolean    enabled;
+
+    private String     operatorUid;
 }

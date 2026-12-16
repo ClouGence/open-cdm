@@ -15,37 +15,41 @@
  */
 package com.clougence.clouddm.console.web.model.vo.cluster;
 
-import java.util.ArrayList;
-import java.util.Collection;
 import java.util.Date;
-import java.util.List;
 
-import com.clougence.clouddm.platform.dal.model.system.DmSysConsolePluginDO;
+import com.clougence.clouddm.platform.dal.model.system.DmSysPluginDO;
+import com.clougence.clouddm.sdk.PluginType;
 
 import lombok.Getter;
 import lombok.Setter;
 
 @Getter
 @Setter
-public class ConsolePluginVO {
+public class CommercialPluginVO {
 
-    private Long         id;
+    private PluginType pluginType;
 
-    private String       pluginName;
+    private String     activeVersion;
 
-    private List<String> effectiveVersions;
+    private int        effectiveCount;
 
-    private Long         activeVersionId;
+    private int        instanceCount;
 
-    private boolean      enabled;
+    private Long       id;
 
-    private Date         gmtModified;
+    private String     pluginName;
 
-    public static ConsolePluginVO fromDO(DmSysConsolePluginDO pluginDO, Collection<String> effectiveVersions) {
-        ConsolePluginVO vo = new ConsolePluginVO();
+    private Long       activeVersionId;
+
+    private boolean    enabled;
+
+    private Date       gmtModified;
+
+    public static CommercialPluginVO fromDO(DmSysPluginDO pluginDO) {
+        CommercialPluginVO vo = new CommercialPluginVO();
+        vo.setPluginType(pluginDO.getPluginType());
         vo.setId(pluginDO.getId());
         vo.setPluginName(pluginDO.getPluginName());
-        vo.setEffectiveVersions(new ArrayList<>(effectiveVersions));
         vo.setActiveVersionId(pluginDO.getActiveVersionId());
         vo.setEnabled(pluginDO.isEnabled());
         vo.setGmtModified(pluginDO.getGmtModified());

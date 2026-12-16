@@ -131,7 +131,8 @@ public class RdpOpAuditServiceImpl implements RdpOpAuditService {
                 AuditType.ENABLE_CONSOLE_PLUGIN, //
                 AuditType.DISABLE_CONSOLE_PLUGIN, //
                 AuditType.DELETE_CONSOLE_PLUGIN, //
-                AuditType.RESTART_CONSOLE_NODE));
+                AuditType.RESTART_CONSOLE_NODE, //
+                AuditType.RESTART_WORKER_NODE));
 
         isExistsLogSet.add(AuditType.QUERY_DATA_SOURCE_CONFIG.name());
         isExistsLogSet.add(AuditType.UPDATE_DATA_SOURCE_CONFIG.name());

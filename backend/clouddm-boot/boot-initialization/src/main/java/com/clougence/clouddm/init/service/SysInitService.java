@@ -32,6 +32,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
+import com.clougence.clouddm.api.common.AppRestarter;
 import com.clougence.clouddm.api.common.GlobalConfUtils;
 import com.clougence.clouddm.api.common.crypt.CryptService;
 import com.clougence.clouddm.api.common.crypt.PasswordInfo;
@@ -47,7 +48,6 @@ import com.clougence.clouddm.init.component.fixtasks.InitConsolePluginLoader;
 import com.clougence.clouddm.init.component.fixtasks.RdpFixUserRole;
 import com.clougence.clouddm.init.component.flyway.DmFlywayInit;
 import com.clougence.clouddm.init.component.log.InstallUpgradeLogBus;
-import com.clougence.clouddm.console.web.component.restart.AppRestartService;
 import com.clougence.clouddm.init.constant.I18nInitFieldKeys;
 import com.clougence.clouddm.init.constant.InitSeedConstants;
 import com.clougence.clouddm.init.model.InitFieldDef;
@@ -89,8 +89,6 @@ public class SysInitService {
             InitSeedConstants.RUNTIME_ADMIN_PASSWORD_KEY);
     @Resource
     private SysInitDefService        defService;
-    @Resource
-    private AppRestartService        appRestartService;
 
     // Database connectivity and installation-state checks.
     // ========================================================================
@@ -360,11 +358,12 @@ public class SysInitService {
 
     private void replaceConfigLines(Map<String, String> userConfig) throws Exception {
         String configName;
-        if ("embedded".equals(System.getProperty("app.mode"))) {
+        if (GlobalConfUtils.isAloneMode()) {
             configName = "alone.properties";
         } else {
             configName = "console.properties";
         }
+
         Path configFile = Paths.get(GlobalConfUtils.getAppHome(), "conf", configName);
         Files.createDirectories(configFile.getParent());
 
@@ -662,7 +661,7 @@ public class SysInitService {
     /** Triggers a system restart by writing the restart marker file and then exiting the current process. */
     public void scheduleRestart() {
         try {
-            this.appRestartService.scheduleRestart(2000L);
+            AppRestarter.scheduleRestart(2000L);
         } catch (IOException e) {
             log.error("[SysInitService] Failed to write restart flag", e);
         }

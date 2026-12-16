@@ -22,6 +22,7 @@ import org.springframework.stereotype.Service;
 import com.clougence.clouddm.api.common.GlobalConfUtils;
 import com.clougence.clouddm.console.web.component.plugin.ConsolePluginSyncService;
 import com.clougence.clouddm.console.web.service.sdk.ConsoleCacheServiceImpl;
+import com.clougence.clouddm.platform.plugin.CommercialPluginInstaller;
 import com.clougence.clouddm.platform.plugin.PluginLoadHelper;
 import com.clougence.clouddm.platform.plugin.PluginManager;
 import com.clougence.clouddm.sdk.audit.SqlAuditExportService;
@@ -91,7 +92,8 @@ public class DmAlonePluginLoader {
         // load Plugins
         File pluginPath1 = new File(GlobalConfUtils.getPluginDir("plugins"));
         File pluginPath2 = new File(GlobalConfUtils.getAppDataHome(), "plugins");
+        File pluginPath3 = new File(pluginPath2, CommercialPluginInstaller.PLUS_DIR_NAME);
         this.consolePluginSyncService.prepareCommercialPluginsForStartup();
-        PluginLoadHelper.loadPlugins(parentClassLoader, pluginPath1, pluginPath2);
+        PluginLoadHelper.loadPlugins(parentClassLoader, pluginPath1, pluginPath2, pluginPath3);
     }
 }

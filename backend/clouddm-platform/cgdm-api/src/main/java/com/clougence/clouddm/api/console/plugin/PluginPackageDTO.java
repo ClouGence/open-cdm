@@ -13,41 +13,26 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package com.clougence.clouddm.platform.dal.model.system;
-
-import java.util.Date;
-
-import com.baomidou.mybatisplus.annotation.*;
+package com.clougence.clouddm.api.console.plugin;
 
 import lombok.Data;
 
 @Data
-@TableName("dm_sys_console_plugin_version")
-public class DmSysConsolePluginVersionDO {
+public class PluginPackageDTO {
 
-    @TableId(type = IdType.AUTO)
-    private Long   id;
+    private long   pluginId;
 
-    @TableField(insertStrategy = FieldStrategy.NOT_NULL, updateStrategy = FieldStrategy.NOT_NULL)
-    private Date   gmtCreate;
+    private String pluginKey;
 
-    @TableField(insertStrategy = FieldStrategy.NOT_NULL, updateStrategy = FieldStrategy.NOT_NULL)
-    private Date   gmtModified;
+    private String pluginName;
 
-    private Long   pluginId;
+    private long   versionId;
 
     private String pluginVersion;
 
     private String sdkVersion;
 
-    private String fileName;
-
-    private Long   fileSize;
+    private long   fileSize;
 
     private String fileSha256;
-
-    private String operatorUid;
-
-    private byte[] jarContent;
-
 }

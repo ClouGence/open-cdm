@@ -22,7 +22,7 @@ import lombok.Setter;
 
 @Getter
 @Setter
-public class SetConsolePluginActiveVersionFO {
+public class SetCommercialPluginActiveVersionFO {
 
     @NotNull
     @Positive

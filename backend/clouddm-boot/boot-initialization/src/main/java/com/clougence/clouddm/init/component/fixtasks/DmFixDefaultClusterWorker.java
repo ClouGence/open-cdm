@@ -19,6 +19,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.clougence.clouddm.api.common.GlobalConfUtils;
 import com.clougence.clouddm.api.console.status.WorkerState;
 import com.clougence.clouddm.comm.constants.worker.WorkerConnStatus;
 import com.clougence.clouddm.init.constant.InitSeedConstants;
@@ -26,7 +27,6 @@ import com.clougence.clouddm.platform.dal.access.SystemDal;
 import com.clougence.clouddm.platform.dal.model.system.CloudOrIdcName;
 import com.clougence.clouddm.platform.dal.model.system.DmSysClusterDO;
 import com.clougence.clouddm.platform.dal.model.system.DmSysWorkerDO;
-import com.clougence.utils.StringUtils;
 
 import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
@@ -39,7 +39,7 @@ public class DmFixDefaultClusterWorker {
 
     @Transactional(rollbackFor = Throwable.class, propagation = Propagation.REQUIRED)
     public void init() {
-        if (isAloneMode()) {
+        if (GlobalConfUtils.isAloneMode()) {
             log.info("DmFixDefaultClusterWorker: skip in alone mode");
             return;
         }
@@ -108,6 +108,4 @@ public class DmFixDefaultClusterWorker {
         systemDal.workerMapper().insert(worker);
         return worker;
     }
-
-    private boolean isAloneMode() { return StringUtils.equalsIgnoreCase("embedded", System.getProperty("app.mode")); }
 }

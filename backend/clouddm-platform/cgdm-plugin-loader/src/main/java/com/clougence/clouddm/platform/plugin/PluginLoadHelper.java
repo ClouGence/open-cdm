@@ -18,6 +18,7 @@ package com.clougence.clouddm.platform.plugin;
 import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
+import java.nio.file.Path;
 import java.util.*;
 import java.util.jar.JarEntry;
 
@@ -67,9 +68,16 @@ public class PluginLoadHelper {
         PluginManager.markStarting();
         List<BaseMeta> allPlugins = new ArrayList<>();
         List<PluginLoadResult> loadResults = new ArrayList<>();
+        Set<Path> scanRoots = new HashSet<>();
+        for (File path : pluginPaths) {
+            if (path != null) {
+                scanRoots.add(path.toPath().toAbsolutePath().normalize());
+            }
+        }
+
         try {
             for (File path : pluginPaths) {
-                allPlugins.addAll(scanPluginDirectory(appClassLoader, path, pluginFileName, loadResults));
+                allPlugins.addAll(scanPluginDirectory(appClassLoader, path, pluginFileName, scanRoots, loadResults));
             }
 
             allPlugins.sort(Comparator.comparingInt(BaseMeta::getOrder));
@@ -86,13 +94,13 @@ public class PluginLoadHelper {
         return allPlugins.size();
     }
 
-    private static List<BaseMeta> scanPluginDirectory(ClassLoader appClassLoader, File pluginPath, String pluginFileName, List<PluginLoadResult> loadResults) {
+    private static List<BaseMeta> scanPluginDirectory(ClassLoader appClassLoader, File pluginPath, String pluginFileName, Set<Path> scanRoots, List<PluginLoadResult> loadResults) {
         List<BaseMeta> result = new ArrayList<>();
         if (pluginPath == null || !pluginPath.exists() || !pluginPath.isDirectory()) {
             return result;
         }
 
-        File[] pluginEntries = pluginPath.listFiles(file -> file.exists() && !file.isHidden() && isTargetPlugin(file, pluginFileName));
+        File[] pluginEntries = pluginPath.listFiles(file -> file.exists() && !file.isHidden() && !isExcludedSubdir(file, scanRoots) && isTargetPlugin(file, pluginFileName));
         if (pluginEntries == null || pluginEntries.length == 0) {
             return Collections.emptyList();
         }
@@ -109,6 +117,15 @@ public class PluginLoadHelper {
         }
 
         return result;
+    }
+
+    private static boolean isExcludedSubdir(File file, Set<Path> scanRoots) {
+        if (!file.isDirectory()) {
+            return false;
+        }
+
+        Path normalized = file.toPath().toAbsolutePath().normalize();
+        return scanRoots.contains(normalized) || CommercialPluginInstaller.PLUS_DIR_NAME.equals(file.getName());
     }
 
     private static boolean isTargetPlugin(File file, String pluginFileName) {

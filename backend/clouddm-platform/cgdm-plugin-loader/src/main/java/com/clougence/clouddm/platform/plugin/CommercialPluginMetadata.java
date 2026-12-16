@@ -15,6 +15,8 @@
  */
 package com.clougence.clouddm.platform.plugin;
 
+import com.clougence.clouddm.sdk.PluginType;
+
 import lombok.Getter;
 import lombok.Setter;
 
@@ -22,18 +24,21 @@ import lombok.Setter;
 @Setter
 public class CommercialPluginMetadata {
 
-    private String pluginKey;
+    private PluginType pluginType;
 
-    private String pluginName;
+    private String     pluginKey;
 
-    private String version;
+    private String     pluginName;
 
-    private String sdkVersion;
+    private String     version;
 
-    public CommercialPluginMetadata(String pluginKey, String pluginName, String version, String sdkVersion){
+    private String     sdkVersion;
+
+    public CommercialPluginMetadata(String pluginKey, String pluginName, String version, String sdkVersion, PluginType pluginType){
         this.pluginKey = pluginKey;
         this.pluginName = pluginName;
         this.version = version;
         this.sdkVersion = sdkVersion;
+        this.pluginType = pluginType;
     }
 }

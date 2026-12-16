@@ -21,9 +21,8 @@ import org.springframework.context.ApplicationContext;
 import org.springframework.context.annotation.DependsOn;
 import org.springframework.stereotype.Component;
 
+import com.clougence.clouddm.api.common.GlobalConfUtils;
 import com.clougence.clouddm.comm.component.impl.RSocketApiManager;
-import com.clougence.utils.StringUtils;
-import com.clougence.utils.SystemUtils;
 
 import lombok.extern.slf4j.Slf4j;
 
@@ -40,8 +39,7 @@ public class DmRSocketClientScanner {
 
     @PostConstruct
     public void init() {
-        String appMode = SystemUtils.getSystemProperty("app.mode", "distributed");
-        if (StringUtils.equalsIgnoreCase(appMode, "embedded")) {
+        if (GlobalConfUtils.isAloneMode()) {
             log.info("-Dapp.mode=embedded");
             return;
         } else {
