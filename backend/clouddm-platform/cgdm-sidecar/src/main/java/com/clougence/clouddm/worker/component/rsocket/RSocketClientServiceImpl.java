@@ -12,18 +12,18 @@
  * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
  * See the License for the specific language governing permissions and
  * limitations under the License.
- */package com.clougence.clouddm.worker.component.rsocket;
-
-import jakarta.annotation.Resource;
+ */
+package com.clougence.clouddm.worker.component.rsocket;
 
 import org.springframework.stereotype.Service;
 
+import com.clougence.clouddm.api.common.GlobalConfUtils;
 import com.clougence.clouddm.comm.WorkerRSocketClient;
+import com.clougence.clouddm.worker.component.plugin.WorkerPluginSyncService;
 import com.clougence.clouddm.worker.component.report.ReportService;
 import com.clougence.utils.ExceptionUtils;
-import com.clougence.utils.StringUtils;
-import com.clougence.utils.SystemUtils;
 
+import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
 
 /**
@@ -34,13 +34,15 @@ import lombok.extern.slf4j.Slf4j;
 public class RSocketClientServiceImpl {
 
     @Resource
-    private ReportService       reportService;
+    private WorkerPluginSyncService pluginSyncService;
     @Resource
-    private WorkerRSocketClient workerRSocketClient;
+    private ReportService           reportService;
+    @Resource
+    private WorkerRSocketClient     workerRSocketClient;
 
     public void init() throws Exception {
-        String appMode = SystemUtils.getSystemProperty("app.mode", "distributed");
-        if (StringUtils.equalsIgnoreCase(appMode, "embedded")) {
+        boolean aloneMode = GlobalConfUtils.isAloneMode();
+        if (aloneMode) {
             log.info("-Dapp.mode=embedded");
         }
 
@@ -50,6 +52,10 @@ public class RSocketClientServiceImpl {
         log.info("load RSocket...");
         this.workerRSocketClient.start();
         this.reportService.init();
+        // In alone mode, Console shares the plugin directory and handles plugin sync.
+        if (!aloneMode) {
+            pluginSyncService.start();
+        }
 
         log.info("Console rsocket server started.");
     }
@@ -59,6 +65,7 @@ public class RSocketClientServiceImpl {
             log.info(this.getClass().getSimpleName() + " begin to stop.");
 
             // remote
+            pluginSyncService.stop();
             this.reportService.stop();
             this.workerRSocketClient.stop();
 

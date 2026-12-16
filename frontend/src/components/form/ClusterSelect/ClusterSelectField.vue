@@ -18,7 +18,7 @@
     <div v-if="showNoRunningWorkerWarning" class="cluster-select-warning">
       <i class="iconfont iconTIP"></i>
       {{ $t('gai-ji-qun-wu-cun-huo-ji-qi') }}
-      <a class="text-cc-primary" :href="`/#/system/dmmachine/list/${modelValue}`">
+      <a class="text-cc-primary" :href="`/#/data-access/deployment/worker/${modelValue}`">
         {{ $t('tian-jia-ji-qi') }}
       </a>
     </div>

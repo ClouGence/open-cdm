@@ -179,16 +179,25 @@ const routes = [
       },
       {
         path: 'dmmachine',
-        redirect: (to) => ({
-          path: '/data-access/cluster',
-          query: to.query,
-          hash: to.hash
-        })
+        redirect: (to) => {
+          const { tab, ...restQuery } = to.query || {};
+          let targetPath = '/data-access/deployment/control';
+          if (tab === 'plugins') {
+            targetPath = '/data-access/deployment/plugins';
+          } else if (tab === 'cluster') {
+            targetPath = '/data-access/deployment/worker';
+          }
+          return {
+            path: targetPath,
+            query: restQuery,
+            hash: to.hash
+          };
+        }
       },
       {
         path: 'dmmachine/list/:clusterId',
         redirect: (to) => ({
-          path: `/data-access/cluster/list/${to.params.clusterId}`,
+          path: `/data-access/deployment/worker/${to.params.clusterId}`,
           query: to.query,
           hash: to.hash
         })

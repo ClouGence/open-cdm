@@ -1,7 +1,7 @@
 <template>
   <CCModal
     :model-value="modelValue && !!plugin"
-    :title="$t('console-plugin.manage-versions')"
+    :title="$t('commercial-plugin.manage-versions')"
     width="640px"
     @update:modelValue="handleVisibility"
     @on-cancel="handleVisibility(false)"
@@ -16,7 +16,7 @@
           true-color="var(--primary-color)"
           @on-change="setVersionEnabled(row.id, $event)"
         />
-        <span v-else>{{ row.id === plugin?.activeVersionId ? $t('yi-qi-yong') : $t('console-plugin.version-disabled') }}</span>
+        <span v-else>{{ row.id === plugin?.activeVersionId ? $t('yi-qi-yong') : $t('commercial-plugin.version-disabled') }}</span>
       </template>
     </Table>
     <template #footer>
@@ -59,9 +59,9 @@ export default {
     columns() {
       return [
         { title: this.$t('ban-ben'), key: 'version', minWidth: 100, tooltip: true },
-        { title: this.$t('console-plugin.sdk-version'), key: 'sdkVersion', width: 115, tooltip: true },
-        { title: this.$t('console-plugin.package-file'), key: 'fileName', minWidth: 145, tooltip: true },
-        { title: this.$t('console-plugin.enabled-status'), slot: 'enabled', width: 110 }
+        { title: this.$t('commercial-plugin.sdk-version'), key: 'sdkVersion', width: 115, tooltip: true },
+        { title: this.$t('commercial-plugin.package-file'), key: 'fileName', minWidth: 145, tooltip: true },
+        { title: this.$t('commercial-plugin.enabled-status'), slot: 'enabled', width: 110 }
       ];
     }
   },
@@ -84,7 +84,7 @@ export default {
       const request = this.versionsRequest;
       this.loadingVersions = true;
       try {
-        const res = await this.$services.dmConsolePluginListVersions({ params: { pluginId } });
+        const res = await this.$services.dmCommercialPluginListVersions({ params: { pluginId } });
         if (request === this.versionsRequest && res.success) {
           this.versions = res.data;
         }
@@ -103,11 +103,11 @@ export default {
       const versionId = enabled ? id : null;
       this.savingVersionId = id;
       try {
-        const res = await this.$services.dmConsolePluginSetActiveVersion({
+        const res = await this.$services.dmCommercialPluginSetActiveVersion({
           data: { pluginId: this.plugin.id, versionId }
         });
         if (res.success) {
-          this.$Message.success(this.$t('console-plugin.version-change-saved'));
+          this.$Message.success(this.$t('commercial-plugin.version-change-saved'));
         }
       } finally {
         this.$emit('refresh');

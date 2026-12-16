@@ -110,8 +110,8 @@ export default {
       if (path === '/env' || path.indexOf('/env/') === 0 || path.indexOf('/system/env') > -1) {
         return '/env';
       }
-      if (path.indexOf('/data-access/cluster') === 0 || path.indexOf('/system/dmmachine') > -1) {
-        return '/data-access/cluster';
+      if (path.indexOf('/data-access/deployment') === 0 || path.indexOf('/data-access/cluster') === 0 || path.indexOf('/system/dmmachine') > -1) {
+        return '/data-access/deployment';
       }
       if (path.indexOf('/data-access/rules') === 0 || path.indexOf('/system/dmrule') > -1) {
         return '/data-access/rules';

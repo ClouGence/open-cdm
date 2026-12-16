@@ -34,6 +34,7 @@ import org.objectweb.asm.Opcodes;
 import com.clougence.clouddm.base.metadata.ds.DataSourceType;
 import com.clougence.clouddm.sdk.DsPlugin;
 import com.clougence.clouddm.sdk.Plugin;
+import com.clougence.clouddm.sdk.PluginType;
 import com.clougence.utils.StringUtils;
 import com.clougence.utils.loader.CgResourceScanner;
 import com.clougence.utils.loader.ClassMatcher.ClassInfo;
@@ -115,10 +116,12 @@ public final class CommercialPluginInspector {
 
             List<Enum<?>> dsProducts = pluginInfo.getEnumArray("dsProduct", DataSourceType.values());
             if (!dsProducts.isEmpty()) {
-                throw new IllegalArgumentException("DataSource plugins are not supported as Console commercial plugins.");
+                throw new IllegalArgumentException("DataSource plugins are not supported as commercial plugins.");
             }
 
-            return new CommercialPluginMetadata(pluginClass, pluginName, version, sdkVersion);
+            String type = StringUtils.trimToNull(pluginInfo.getString("type"));
+            PluginType pluginType = type == null ? PluginType.CONSOLE : PluginType.valueOf(type);
+            return new CommercialPluginMetadata(pluginClass, pluginName, version, sdkVersion, pluginType);
         }
     }
 
@@ -149,9 +152,7 @@ public final class CommercialPluginInspector {
             return super.visitMethod(access, name, descriptor, signature, exceptions);
         }
 
-        boolean isPublicConcrete() {
-            return publicConcrete;
-        }
+        boolean isPublicConcrete() { return publicConcrete; }
 
         boolean hasPublicNoArgConstructor() {
             return publicNoArgConstructor;

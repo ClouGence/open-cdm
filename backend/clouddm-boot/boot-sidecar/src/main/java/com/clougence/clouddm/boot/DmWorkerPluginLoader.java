@@ -20,11 +20,13 @@ import java.io.File;
 import org.springframework.stereotype.Service;
 
 import com.clougence.clouddm.api.common.GlobalConfUtils;
+import com.clougence.clouddm.platform.plugin.CommercialPluginInstaller;
 import com.clougence.clouddm.platform.plugin.PluginLoadHelper;
 import com.clougence.clouddm.platform.plugin.PluginManager;
 import com.clougence.clouddm.sdk.service.cache.CacheService;
 import com.clougence.clouddm.sdk.service.config.ConfigService;
 import com.clougence.clouddm.sdk.service.execute.SessionService;
+import com.clougence.clouddm.worker.component.plugin.WorkerPluginSyncService;
 import com.clougence.clouddm.worker.services.SidecarCacheServiceImpl;
 import com.clougence.clouddm.worker.services.SidecarConfigServiceImpl;
 import com.clougence.clouddm.worker.services.SidecarSessionServicesImpl;
@@ -40,9 +42,14 @@ import lombok.extern.slf4j.Slf4j;
 public class DmWorkerPluginLoader {
 
     @Resource
+    private WorkerPluginSyncService    pluginSyncService;
+
+    @Resource
     private SidecarSessionServicesImpl sessionServices;
+
     @Resource
     private SidecarCacheServiceImpl    cacheService;
+
     @Resource
     private SidecarConfigServiceImpl   configService;
 
@@ -56,6 +63,8 @@ public class DmWorkerPluginLoader {
         // load Plugins
         File pluginPath1 = new File(GlobalConfUtils.getPluginDir("plugins"));
         File pluginPath2 = new File(GlobalConfUtils.getAppDataHome(), "plugins");
-        PluginLoadHelper.loadPlugins(parentClassLoader, pluginPath1, pluginPath2);
+        File pluginPath3 = new File(pluginPath2, CommercialPluginInstaller.PLUS_DIR_NAME);
+        pluginSyncService.prepareStartup();
+        PluginLoadHelper.loadPlugins(parentClassLoader, pluginPath1, pluginPath2, pluginPath3);
     }
 }

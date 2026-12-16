@@ -40,31 +40,31 @@ import lombok.extern.slf4j.Slf4j;
 public class SystemDalImpl implements SystemDal {
 
     @Resource
-    private DmSysAttachmentMapper           attachmentMapper;
+    private DmSysAttachmentMapper    attachmentMapper;
     @Resource
-    private DmSysClusterMapper              clusterMapper;
+    private DmSysClusterMapper       clusterMapper;
     @Resource
-    private DmSysConsolePluginMapper        consolePluginMapper;
+    private DmSysPluginMapper        pluginMapper;
     @Resource
-    private DmSysConsolePluginVersionMapper consolePluginVersionMapper;
+    private DmSysPluginVersionMapper pluginVersionMapper;
     @Resource
-    private DmSysConsolePluginStateMapper   consolePluginStateMapper;
+    private DmSysPluginStateMapper   pluginStateMapper;
     @Resource
-    private DmSysEnvMapper                  envMapper;
+    private DmSysEnvMapper           envMapper;
     @Resource
-    private DmSysEnvParamMapper             envParamMapper;
+    private DmSysEnvParamMapper      envParamMapper;
     @Resource
-    private DmSysMessengerMapper            messengerMapper;
+    private DmSysMessengerMapper     messengerMapper;
     @Resource
-    private DmSysUserConfMapper             userConfMapper;
+    private DmSysUserConfMapper      userConfMapper;
     @Resource
-    private DmSysWorkerMapper               workerMapper;
+    private DmSysWorkerMapper        workerMapper;
     @Resource
-    private DmSshConfigMapper               sshConfigMapper;
+    private DmSshConfigMapper        sshConfigMapper;
     @Resource
-    private AuthDal                         authDal;
+    private AuthDal                  authDal;
     @Resource
-    private JdbcTemplate                    jdbcTemplate;
+    private JdbcTemplate             jdbcTemplate;
 
     @Override
     public DmSysAttachmentMapper attachmentMapper() {
@@ -77,18 +77,18 @@ public class SystemDalImpl implements SystemDal {
     }
 
     @Override
-    public DmSysConsolePluginMapper consolePluginMapper() {
-        return consolePluginMapper;
+    public DmSysPluginMapper pluginMapper() {
+        return pluginMapper;
     }
 
     @Override
-    public DmSysConsolePluginVersionMapper consolePluginVersionMapper() {
-        return consolePluginVersionMapper;
+    public DmSysPluginVersionMapper pluginVersionMapper() {
+        return pluginVersionMapper;
     }
 
     @Override
-    public DmSysConsolePluginStateMapper consolePluginStateMapper() {
-        return consolePluginStateMapper;
+    public DmSysPluginStateMapper pluginStateMapper() {
+        return pluginStateMapper;
     }
 
     @Override

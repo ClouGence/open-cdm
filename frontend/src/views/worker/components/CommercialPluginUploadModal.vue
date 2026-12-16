@@ -1,7 +1,7 @@
 <template>
   <CCModal
     :model-value="modelValue"
-    :title="$t('console-plugin.upload-modal-title')"
+    :title="$t('commercial-plugin.upload-modal-title')"
     width="520px"
     @update:modelValue="handleVisibility"
     @on-cancel="handleVisibility(false)"
@@ -11,7 +11,7 @@
         <input ref="fileInputRef" type="file" accept=".jar" :disabled="submitting" @change="handleFileChange" />
         <Icon type="ios-cloud-upload-outline" size="36" class="plugin-upload-drop__icon" />
         <span class="plugin-upload-drop__text">
-          {{ selectedFile ? $t('console-plugin.reselect-file') : $t('console-plugin.select-jar-file') }}
+          {{ selectedFile ? $t('commercial-plugin.reselect-file') : $t('commercial-plugin.select-jar-file') }}
         </span>
       </label>
 
@@ -75,12 +75,12 @@ export default {
         return;
       }
       if (!file.name.toLowerCase().endsWith('.jar')) {
-        this.$Message.error(this.$t('console-plugin.only-jar-supported'));
+        this.$Message.error(this.$t('commercial-plugin.only-jar-supported'));
         this.clearFileInput();
         return;
       }
       if (file.size <= 0) {
-        this.$Message.error(this.$t('console-plugin.empty-file-error'));
+        this.$Message.error(this.$t('commercial-plugin.empty-file-error'));
         this.clearFileInput();
         return;
       }
@@ -92,12 +92,12 @@ export default {
 
       this.submitting = true;
       try {
-        const res = await this.$services.dmConsolePluginUpload({
+        const res = await this.$services.dmCommercialPluginUpload({
           data: formData,
           headers: { 'Content-Type': 'multipart/form-data' }
         });
         if (res.success) {
-          this.$Message.success(this.$t('console-plugin.upload-success'));
+          this.$Message.success(this.$t('commercial-plugin.upload-success'));
           this.$emit('refresh');
           this.$emit('update:modelValue', false);
         }

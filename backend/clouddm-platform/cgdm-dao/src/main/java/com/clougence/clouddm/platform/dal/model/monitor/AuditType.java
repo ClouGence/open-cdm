@@ -91,7 +91,8 @@ public enum AuditType {
     ENABLE_CONSOLE_PLUGIN,
     DISABLE_CONSOLE_PLUGIN,
     DELETE_CONSOLE_PLUGIN,
-    RESTART_CONSOLE_NODE;
+    RESTART_CONSOLE_NODE,
+    RESTART_WORKER_NODE;
 
     public static String genUK(AuditType type, String UUIDKey, Object resId) {
         OperationDTO operationDTO = new OperationDTO();

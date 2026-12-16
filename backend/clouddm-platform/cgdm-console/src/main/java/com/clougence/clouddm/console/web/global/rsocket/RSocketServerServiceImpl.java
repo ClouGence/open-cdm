@@ -18,11 +18,10 @@ package com.clougence.clouddm.console.web.global.rsocket;
 import org.springframework.context.ApplicationContext;
 import org.springframework.stereotype.Service;
 
+import com.clougence.clouddm.api.common.GlobalConfUtils;
 import com.clougence.clouddm.comm.ConsoleRSocketServer;
 import com.clougence.clouddm.comm.component.impl.RSocketApiManager;
 import com.clougence.clouddm.console.web.component.cluster.ConsoleClusterService;
-import com.clougence.utils.StringUtils;
-import com.clougence.utils.SystemUtils;
 
 import jakarta.annotation.PreDestroy;
 import jakarta.annotation.Resource;
@@ -43,8 +42,7 @@ public class RSocketServerServiceImpl {
     private ApplicationContext    applicationContext;
 
     public void init() {
-        String appMode = SystemUtils.getSystemProperty("app.mode", "distributed");
-        if (StringUtils.equalsIgnoreCase(appMode, "embedded")) {
+        if (GlobalConfUtils.isAloneMode()) {
             log.info("-Dapp.mode=embedded");
         }
 
