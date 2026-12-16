@@ -15,19 +15,12 @@
  */
 package com.clougence.clouddm.comm.component;
 
-import com.clougence.clouddm.comm.model.RSocketRespDTO;
-import com.clougence.clouddm.comm.util.RSocketRespUtil;
-
 /**
  * Decide how rsocket handle exception
  *
  * @author wanshao create time is 2021/1/7
  **/
 public interface RSocketExceptionManager {
-
-    default RSocketRespDTO<?> buildErrorResponse(Throwable cause, String message) {
-        return RSocketRespUtil.buildError(message);
-    }
 
     void saveExcOrAlert(Throwable throwable);
 }

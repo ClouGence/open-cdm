@@ -15,12 +15,13 @@
  */
 package com.clougence.clouddm.console.web.component.approval.model;
 
-import com.clougence.clouddm.platform.dal.model.approval.ApprovalBehavior;
-import lombok.Getter;
-import lombok.Setter;
-
 import java.util.List;
 import java.util.Map;
+
+import com.clougence.clouddm.platform.dal.model.approval.ApprovalBehavior;
+
+import lombok.Getter;
+import lombok.Setter;
 
 @Getter
 @Setter

@@ -15,8 +15,15 @@
  */
 package com.clougence.clouddm.console.web.component.approval.handler;
 
-import com.clougence.clouddm.api.common.exception.ErrorMessageException;
-import com.clougence.clouddm.api.common.exception.SessionLimitException;
+import static org.junit.Assert.*;
+import static org.mockito.Mockito.*;
+
+import java.util.*;
+
+import org.junit.Test;
+import org.mockito.ArgumentCaptor;
+import org.springframework.test.util.ReflectionTestUtils;
+
 import com.clougence.clouddm.base.metadata.ds.DataSourceConfig;
 import com.clougence.clouddm.console.web.component.approval.PreInitHandler;
 import com.clougence.clouddm.console.web.component.approval.model.*;
@@ -40,17 +47,6 @@ import com.clougence.clouddm.sdk.sql.analysis.behavior.BehaviorObject;
 import com.clougence.clouddm.sdk.sql.analysis.behavior.BehaviorRelation;
 import com.clougence.clouddm.sdk.sql.analysis.behavior.TargetType;
 import com.clougence.utils.JsonUtils;
-import org.junit.Test;
-import org.mockito.ArgumentCaptor;
-import org.springframework.context.i18n.LocaleContext;
-import org.springframework.context.i18n.LocaleContextHolder;
-import org.springframework.test.util.ReflectionTestUtils;
-
-import java.util.*;
-
-import static org.assertj.core.api.Assertions.catchThrowableOfType;
-import static org.junit.Assert.*;
-import static org.mockito.Mockito.*;
 
 public class AiAnalysisPreInitHandlerTest {
 
@@ -172,43 +168,6 @@ public class AiAnalysisPreInitHandlerTest {
 
         Boolean readyWhenFinished = ReflectionTestUtils.invokeMethod(service, "isDependenciesSatisfied", wave2, Map.of(ApprovalAnalysisStateMO.TYPE_DML_EXPLAIN, dmlFinished));
         assertEquals(Boolean.TRUE, readyWhenFinished);
-    }
-
-    @Test
-    public void ticketAnalysis_recordsSessionLimitMessageWhenAnalysisFails() {
-        LocaleContext previous = LocaleContextHolder.getLocaleContext();
-        try {
-            PreInitContext context = mock(PreInitContext.class);
-            RuleCheckPreInitHandler handler = spy(new RuleCheckPreInitHandler());
-            SessionLimitException limit = new SessionLimitException(5);
-            doThrow(new IllegalStateException("SQL file failed", new RuntimeException("getSqlParserParameters", limit))).doThrow(new SessionLimitException(10000))
-                .when(handler)
-                .doHandle(context);
-
-            LocaleContextHolder.setLocale(Locale.SIMPLIFIED_CHINESE);
-            ErrorMessageException local = catchThrowableOfType(ErrorMessageException.class, () -> handler.handle(context));
-            verify(context).fail(local);
-            assertSame(limit, local.getCause());
-            assertEquals(limit.getErrorCode(), local.getErrorCode());
-            assertEquals("数据源会话数已达上限（5），请稍后重新提交工单。", local.getMessage());
-
-            LocaleContextHolder.setLocale(Locale.US);
-            ErrorMessageException remote = catchThrowableOfType(ErrorMessageException.class, () -> handler.handle(context));
-            verify(context).fail(remote);
-            assertEquals("All 10000 data source sessions are in use. Please resubmit the ticket later.", remote.getMessage());
-        } finally {
-            LocaleContextHolder.setLocaleContext(previous);
-        }
-    }
-
-    @Test
-    public void ticketAnalysis_preservesOtherErrors() {
-        PreInitContext context = mock(PreInitContext.class);
-        RuleCheckPreInitHandler handler = spy(new RuleCheckPreInitHandler());
-        ErrorMessageException error = new ErrorMessageException("Line 3: invalid syntax");
-        doThrow(error).when(handler).doHandle(context);
-        assertSame(error, catchThrowableOfType(ErrorMessageException.class, () -> handler.handle(context)));
-        verify(context).fail(error);
     }
 
     @Test

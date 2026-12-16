@@ -15,6 +15,22 @@
  */
 package com.clougence.clouddm.comm.component.impl;
 
+import java.lang.reflect.Method;
+import java.lang.reflect.Parameter;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.ArrayBlockingQueue;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ThreadPoolExecutor;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.BiConsumer;
+
+import org.slf4j.MDC;
+import org.springframework.messaging.handler.annotation.MessageMapping;
+import org.springframework.messaging.rsocket.RSocketRequester;
+
 import com.clougence.clouddm.comm.RSocketSerialization;
 import com.clougence.clouddm.comm.component.RSocketExceptionManager;
 import com.clougence.clouddm.comm.component.RSocketRequestDispatcher;
@@ -30,23 +46,9 @@ import com.clougence.utils.ExceptionUtils;
 import com.clougence.utils.JsonUtils;
 import com.clougence.utils.reflect.Annotation;
 import com.clougence.utils.reflect.Annotations;
+
 import lombok.SneakyThrows;
 import lombok.extern.slf4j.Slf4j;
-import org.slf4j.MDC;
-import org.springframework.messaging.handler.annotation.MessageMapping;
-import org.springframework.messaging.rsocket.RSocketRequester;
-
-import java.lang.reflect.Method;
-import java.lang.reflect.Parameter;
-import java.util.ArrayList;
-import java.util.List;
-import java.util.Map;
-import java.util.concurrent.ArrayBlockingQueue;
-import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.ThreadPoolExecutor;
-import java.util.concurrent.TimeUnit;
-import java.util.concurrent.atomic.AtomicInteger;
-import java.util.function.BiConsumer;
 
 /**
  * @author wanshao create time is 2021/1/9
@@ -193,8 +195,8 @@ public class MainRequestDispatcher implements RSocketRequestDispatcher {
         String fullMethodName = requestWrapperDTO.getApiFullMethodName();
         String shortMethodName = ClassUtils.getShortClassName(fullMethodName);
 
-        String message = "Api " + shortMethodName + " failed, " + ExceptionUtils.getRootCauseMessage(e);
-        RSocketRespDTO<?> result = this.rSocketExceptionManager.buildErrorResponse(realErr, message);
+        //ExceptionUtils.getStackTrace(realErr);
+        RSocketRespDTO<?> result = RSocketRespUtil.buildError(RSocketRespCode.ERROR.getCode(), "Api " + shortMethodName + " failed, " + ExceptionUtils.getRootCauseMessage(e));
         fillBackInfo(result, requestWrapperDTO);
         return result;
     }

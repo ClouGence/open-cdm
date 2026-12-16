@@ -15,8 +15,9 @@
  */
 package com.clougence.clouddm.console.web.component.approval.handler;
 
+import java.io.IOException;
+
 import com.clougence.clouddm.api.common.exception.ErrorMessageException;
-import com.clougence.clouddm.api.common.exception.SessionLimitException;
 import com.clougence.clouddm.console.web.component.approval.PreInitHandler;
 import com.clougence.clouddm.console.web.component.approval.model.PreInitContext;
 import com.clougence.clouddm.console.web.global.i18n.DmI18nUtils;
@@ -25,8 +26,6 @@ import com.clougence.clouddm.platform.dal.model.approval.ApprovalBiz;
 import com.clougence.clouddm.platform.dal.model.approval.DmApprovalDO;
 import com.clougence.dslpaser.antlr.AntlerSyntaxException;
 import com.clougence.utils.ExceptionUtils;
-
-import java.io.IOException;
 
 /**
  * Owns the lifecycle of one pre-initialization analysis task.
@@ -53,10 +52,6 @@ public abstract class AbstractPreInitHandler implements PreInitHandler {
         } catch (Exception e) {
             for (Throwable cause : ExceptionUtils.getThrowables(e)) {
                 if (cause instanceof ErrorMessageException error) {
-                    if (error instanceof SessionLimitException limit) {
-                        String msg = DmI18nUtils.getMessage(I18nDmMsgKeys.TICKET_ANALYSIS_SESSION_LIMIT, String.valueOf(limit.getLimit()));
-                        error = new ErrorMessageException(limit.getErrorCode(), msg, limit);
-                    }
                     context.fail(error);
                     throw error;
                 }

@@ -15,11 +15,19 @@
  */
 package com.clougence.clouddm.worker.component.session;
 
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
+
+import org.springframework.stereotype.Service;
+
 import com.clougence.clouddm.api.common.GlobalConfUtils;
 import com.clougence.clouddm.api.common.boot.UnifiedPostConstruct;
 import com.clougence.clouddm.api.common.exception.DmErrorCode;
 import com.clougence.clouddm.api.common.exception.ErrorMessageException;
-import com.clougence.clouddm.api.common.exception.SessionLimitException;
 import com.clougence.clouddm.api.sidecar.session.drivers.DriverRef;
 import com.clougence.clouddm.api.sidecar.session.drivers.DriverUtils;
 import com.clougence.clouddm.base.metadata.ds.DataSourceConfig;
@@ -38,16 +46,9 @@ import com.clougence.clouddm.worker.global.config.DmSidecarConfig;
 import com.clougence.utils.ExceptionUtils;
 import com.clougence.utils.StringUtils;
 import com.clougence.utils.io.IOUtils;
+
 import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.stereotype.Service;
-
-import java.util.ArrayList;
-import java.util.List;
-import java.util.Map;
-import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.atomic.AtomicBoolean;
-import java.util.concurrent.atomic.AtomicInteger;
 
 @Slf4j
 @Service
@@ -146,7 +147,7 @@ public class SessionManagerImpl implements SessionManager, UnifiedPostConstruct 
         try {
             int configMaxSessionCount = this.dmConfig.getMaxSessionCount();
             if (counter.incrementAndGet() > configMaxSessionCount) {
-                throw new SessionLimitException(configMaxSessionCount);
+                throw new ErrorMessageException("Data source session limit reached (" + configMaxSessionCount + "). Please try again later.");
             }
             DsPluginInfo pluginInfo = PluginManager.findDsPlugin(dsConfig.getDataSourceType());
             if (pluginInfo == null) {
