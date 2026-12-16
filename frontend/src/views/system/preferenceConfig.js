@@ -442,6 +442,42 @@ export const PREFERENCE_TABS = [
         ].map((field) => ({ ...field, requiresPlugin: true }))
       }
     ]
+  },
+  {
+    name: 'api-mcp',
+    labelKey: 'preference-tab-api-mcp',
+    sections: [
+      {
+        name: 'openapi',
+        titleKey: 'preference-section-openapi',
+        pluginStatusField: 'openApiEnabled',
+        fields: [
+          {
+            key: 'openApiEnabled',
+            labelKey: 'preference-openapi-enabled',
+            helpKey: 'preference-openapi-enabled-help',
+            widget: 'switch',
+            defaultValue: false,
+            requiresPlugin: true
+          }
+        ]
+      },
+      {
+        name: 'mcp',
+        titleKey: 'preference-section-mcp',
+        pluginStatusField: 'mcpEnabled',
+        fields: [
+          {
+            key: 'mcpEnabled',
+            labelKey: 'preference-mcp-enabled',
+            helpKey: 'preference-mcp-enabled-help',
+            widget: 'switch',
+            defaultValue: false,
+            requiresPlugin: true
+          }
+        ]
+      }
+    ]
   }
 ];
 
