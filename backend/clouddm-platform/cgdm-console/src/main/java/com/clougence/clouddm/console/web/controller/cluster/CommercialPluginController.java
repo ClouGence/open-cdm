@@ -28,12 +28,13 @@ import com.clougence.clouddm.api.common.rpc.ResWebData;
 import com.clougence.clouddm.api.common.rpc.ResWebDataUtils;
 import com.clougence.clouddm.console.web.constants.DmControllerUrlPrefix;
 import com.clougence.clouddm.console.web.global.jwtsession.RequestAuth;
-import com.clougence.clouddm.console.web.model.fo.cluster.SetConsolePluginActiveVersionFO;
-import com.clougence.clouddm.console.web.model.fo.cluster.ToggleConsolePluginFO;
-import com.clougence.clouddm.console.web.model.vo.cluster.ConsolePluginOverviewVO;
-import com.clougence.clouddm.console.web.model.vo.cluster.ConsolePluginVersionVO;
+import com.clougence.clouddm.console.web.model.fo.cluster.SetCommercialPluginActiveVersionFO;
+import com.clougence.clouddm.console.web.model.fo.cluster.ToggleCommercialPluginFO;
+import com.clougence.clouddm.console.web.model.vo.cluster.CommercialPluginOverviewVO;
+import com.clougence.clouddm.console.web.model.vo.cluster.CommercialPluginVersionVO;
 import com.clougence.clouddm.console.web.service.auth.RdpUserService;
-import com.clougence.clouddm.console.web.service.plugin.ConsolePluginService;
+import com.clougence.clouddm.console.web.service.plugin.CommercialPluginService;
+import com.clougence.clouddm.platform.dal.access.ObjectQueryDao;
 import com.clougence.clouddm.platform.dal.model.ResourceType;
 import com.clougence.clouddm.platform.dal.model.monitor.AuditType;
 import com.clougence.rdp.service.RdpOpAuditService;
@@ -43,27 +44,31 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 
 @RestController
-@RequestMapping(value = DmControllerUrlPrefix.CONSOLE_PREFIX + "/consolePlugin")
-public class ConsolePluginController {
+@RequestMapping(value = DmControllerUrlPrefix.CONSOLE_PREFIX + "/commercialPlugin")
+public class CommercialPluginController {
 
     @Resource
-    private ConsolePluginService consolePluginService;
+    private ObjectQueryDao          objectQueryDao;
 
     @Resource
-    private RdpOpAuditService    opAuditService;
+    private CommercialPluginService commercialPluginService;
+
+    @Resource
+    private RdpOpAuditService       opAuditService;
 
     @RequestAuth(DM_WORKER_READ)
     @RequestMapping(value = "/overview", method = RequestMethod.POST)
-    public ResWebData<ConsolePluginOverviewVO> overview() {
-        return ResWebDataUtils.buildSuccess(this.consolePluginService.getOverview());
+    public ResWebData<CommercialPluginOverviewVO> overview(HttpServletRequest request) {
+        String puid = (String) request.getAttribute(RdpUserService.PUID);
+        return ResWebDataUtils.buildSuccess(this.commercialPluginService.getOverview(puid));
     }
 
     @RequestAuth(level = HIGH, value = DM_WORKER_MANAGE)
     @RequestMapping(value = "/upload", method = RequestMethod.POST)
-    public ResWebData<ConsolePluginVersionVO> upload(@RequestParam("file") MultipartFile file, HttpServletRequest request) {
+    public ResWebData<CommercialPluginVersionVO> upload(@RequestParam("file") MultipartFile file, HttpServletRequest request) {
         String puid = (String) request.getAttribute(RdpUserService.PUID);
         String uid = (String) request.getAttribute(RdpUserService.UID);
-        ConsolePluginVersionVO vo = this.consolePluginService.uploadPlugin(uid, file);
+        CommercialPluginVersionVO vo = this.commercialPluginService.uploadPlugin(uid, file);
         this.opAuditService.logAndAddOperationAudit( //
                 puid, //
                 uid, //
@@ -80,16 +85,16 @@ public class ConsolePluginController {
 
     @RequestAuth(DM_WORKER_READ)
     @RequestMapping(value = "/listVersions", method = RequestMethod.POST)
-    public ResWebData<List<ConsolePluginVersionVO>> listVersions(@RequestParam("pluginId") Long pluginId) {
-        return ResWebDataUtils.buildSuccess(this.consolePluginService.listVersions(pluginId));
+    public ResWebData<List<CommercialPluginVersionVO>> listVersions(@RequestParam("pluginId") Long pluginId) {
+        return ResWebDataUtils.buildSuccess(this.commercialPluginService.listVersions(pluginId));
     }
 
     @RequestAuth(level = HIGH, value = DM_WORKER_MANAGE)
     @RequestMapping(value = "/setActiveVersion", method = RequestMethod.POST)
-    public ResWebData<?> setActiveVersion(@RequestBody @Valid SetConsolePluginActiveVersionFO fo, HttpServletRequest request) {
+    public ResWebData<?> setActiveVersion(@RequestBody @Valid SetCommercialPluginActiveVersionFO fo, HttpServletRequest request) {
         String puid = (String) request.getAttribute(RdpUserService.PUID);
         String uid = (String) request.getAttribute(RdpUserService.UID);
-        this.consolePluginService.setActiveVersion(uid, fo);
+        this.commercialPluginService.setActiveVersion(uid, fo);
         this.opAuditService.logAndAddOperationAudit( //
                 puid, //
                 uid, //
@@ -106,10 +111,10 @@ public class ConsolePluginController {
 
     @RequestAuth(level = HIGH, value = DM_WORKER_MANAGE)
     @RequestMapping(value = "/updateEnabled", method = RequestMethod.POST)
-    public ResWebData<?> updateEnabled(@RequestBody @Valid ToggleConsolePluginFO fo, HttpServletRequest request) {
+    public ResWebData<?> updateEnabled(@RequestBody @Valid ToggleCommercialPluginFO fo, HttpServletRequest request) {
         String puid = (String) request.getAttribute(RdpUserService.PUID);
         String uid = (String) request.getAttribute(RdpUserService.UID);
-        this.consolePluginService.updatePluginEnabled(uid, fo.getPluginId(), fo.getEnabled());
+        this.commercialPluginService.updatePluginEnabled(uid, fo.getPluginId(), fo.getEnabled());
         AuditType auditType = Boolean.TRUE.equals(fo.getEnabled()) ? AuditType.ENABLE_CONSOLE_PLUGIN : AuditType.DISABLE_CONSOLE_PLUGIN;
         this.opAuditService.logAndAddOperationAudit( //
                 puid, //
@@ -130,7 +135,7 @@ public class ConsolePluginController {
     public ResWebData<?> delete(@RequestParam("pluginId") Long pluginId, HttpServletRequest request) {
         String puid = (String) request.getAttribute(RdpUserService.PUID);
         String uid = (String) request.getAttribute(RdpUserService.UID);
-        this.consolePluginService.deletePlugin(uid, pluginId);
+        this.commercialPluginService.deletePlugin(uid, pluginId);
         this.opAuditService.logAndAddOperationAudit( //
                 puid, //
                 uid, //
@@ -150,6 +155,7 @@ public class ConsolePluginController {
     public ResWebData<?> restartNode(@RequestParam("consoleInstanceId") String consoleInstanceId, HttpServletRequest request) {
         String puid = (String) request.getAttribute(RdpUserService.PUID);
         String uid = (String) request.getAttribute(RdpUserService.UID);
+        this.commercialPluginService.restartConsoleNode(uid, consoleInstanceId);
         this.opAuditService.logAndAddOperationAudit( //
                 puid, //
                 uid, //
@@ -161,7 +167,28 @@ public class ConsolePluginController {
                 AuditType.RESTART_CONSOLE_NODE, //
                 ResourceType.CONSOLE, //
                 consoleInstanceId);
-        this.consolePluginService.restartConsoleNode(uid, consoleInstanceId);
+        return ResWebDataUtils.buildSuccess();
+    }
+
+    @RequestAuth(level = HIGH, value = DM_WORKER_MANAGE)
+    @RequestMapping(value = "/restartWorker", method = RequestMethod.POST)
+    public ResWebData<?> restartWorker(@RequestParam("workerId") Long workerId, HttpServletRequest request) {
+        String puid = (String) request.getAttribute(RdpUserService.PUID);
+        String uid = (String) request.getAttribute(RdpUserService.UID);
+        objectQueryDao.ownWorker(puid, workerId);
+        commercialPluginService.restartWorker(workerId);
+        opAuditService.logAndAddOperationAudit( //
+                puid, //
+                uid, //
+                request.getRequestURI(), //
+                request.getRemoteAddr(), //
+                String.valueOf(workerId), //
+                null, //
+                HIGH, //
+                AuditType.RESTART_WORKER_NODE, //
+                ResourceType.WORKER, //
+                String.valueOf(workerId) //
+        );
         return ResWebDataUtils.buildSuccess();
     }
 }

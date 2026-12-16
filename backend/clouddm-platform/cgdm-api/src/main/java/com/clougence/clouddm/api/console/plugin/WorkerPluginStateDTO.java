@@ -13,19 +13,24 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package com.clougence.clouddm.console.web.model.fo.cluster;
+package com.clougence.clouddm.api.console.plugin;
 
-import jakarta.validation.constraints.NotNull;
-import lombok.Getter;
-import lombok.Setter;
+import lombok.Data;
 
-@Getter
-@Setter
-public class ToggleConsolePluginFO {
+@Data
+public class WorkerPluginStateDTO {
 
-    @NotNull
-    private Long    pluginId;
+    private String       pluginKey;
 
-    @NotNull
-    private Boolean enabled;
+    private String       pluginName;
+
+    private Long         versionId;
+
+    private String       pluginVersion;
+
+    private boolean      loaded;
+
+    private PluginStatus pluginStatus;
+
+    private String       errorMessage;
 }

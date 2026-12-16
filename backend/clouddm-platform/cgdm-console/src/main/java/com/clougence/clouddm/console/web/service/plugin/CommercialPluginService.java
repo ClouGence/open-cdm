@@ -19,23 +19,25 @@ import java.util.List;
 
 import org.springframework.web.multipart.MultipartFile;
 
-import com.clougence.clouddm.console.web.model.fo.cluster.SetConsolePluginActiveVersionFO;
-import com.clougence.clouddm.console.web.model.vo.cluster.ConsolePluginOverviewVO;
-import com.clougence.clouddm.console.web.model.vo.cluster.ConsolePluginVersionVO;
+import com.clougence.clouddm.console.web.model.fo.cluster.SetCommercialPluginActiveVersionFO;
+import com.clougence.clouddm.console.web.model.vo.cluster.CommercialPluginOverviewVO;
+import com.clougence.clouddm.console.web.model.vo.cluster.CommercialPluginVersionVO;
 
-public interface ConsolePluginService {
+public interface CommercialPluginService {
 
-    ConsolePluginOverviewVO getOverview();
+    CommercialPluginOverviewVO getOverview(String puid);
 
-    ConsolePluginVersionVO uploadPlugin(String uid, MultipartFile file);
+    CommercialPluginVersionVO uploadPlugin(String uid, MultipartFile file);
 
-    List<ConsolePluginVersionVO> listVersions(Long pluginId);
+    List<CommercialPluginVersionVO> listVersions(Long pluginId);
 
-    void setActiveVersion(String uid, SetConsolePluginActiveVersionFO fo);
+    void setActiveVersion(String uid, SetCommercialPluginActiveVersionFO fo);
 
     void updatePluginEnabled(String uid, Long pluginId, boolean enabled);
 
     void deletePlugin(String uid, Long pluginId);
+
+    void restartWorker(Long workerId);
 
     void restartConsoleNode(String uid, String consoleInstanceId);
 }

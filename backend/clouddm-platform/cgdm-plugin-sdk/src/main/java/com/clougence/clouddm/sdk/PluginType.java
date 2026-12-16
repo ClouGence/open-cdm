@@ -13,17 +13,17 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package com.clougence.clouddm.console.web.component.plugin;
+package com.clougence.clouddm.sdk;
 
-public enum ConsolePluginEffectiveStatus {
+public enum PluginType {
 
-    EFFECTIVE,
+    CONSOLE,
 
-    PENDING_RESTART,
+    SIDECAR,
 
-    LOAD_FAILED,
+    ALL;
 
-    DISABLED,
-
-    OFFLINE
+    public boolean includes(PluginType role) {
+        return this == ALL || this == role;
+    }
 }

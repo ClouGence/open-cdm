@@ -13,7 +13,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package com.clougence.clouddm.console.web.component.restart;
+package com.clougence.clouddm.api.common;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -22,29 +22,28 @@ import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.concurrent.atomic.AtomicBoolean;
 
-import org.springframework.stereotype.Service;
-
-import com.clougence.clouddm.api.common.GlobalConfUtils;
 import com.clougence.utils.ExceptionUtils;
 
 import lombok.extern.slf4j.Slf4j;
 
 @Slf4j
-@Service
-public class AppRestartService {
+public final class AppRestarter {
 
-    private static final String RESTART_FLAG_FILE   = ".restarting";
+    private static final String        RESTART_FLAG_FILE   = ".restarting";
 
-    private static final long   RESTART_FLAG_TTL_MS = 120_000L;
+    private static final long          RESTART_FLAG_TTL_MS = 120_000L;
 
-    private final AtomicBoolean restartScheduled    = new AtomicBoolean(false);
+    private static final AtomicBoolean RESTART_SCHEDULED   = new AtomicBoolean(false);
 
-    public void scheduleRestart(long delayMs) throws IOException {
+    private AppRestarter(){
+    }
+
+    public static void scheduleRestart(long delayMs) throws IOException {
         Path restartFlag = resolveRestartFlagPath();
         Files.write(restartFlag, String.valueOf(System.currentTimeMillis()).getBytes(StandardCharsets.UTF_8));
         log.info("[App Restart Service] Restart flag written: {}", restartFlag);
 
-        if (this.restartScheduled.compareAndSet(false, true)) {
+        if (RESTART_SCHEDULED.compareAndSet(false, true)) {
             new Thread(() -> {
                 try {
                     Thread.sleep(delayMs);
@@ -58,7 +57,7 @@ public class AppRestartService {
         }
     }
 
-    public void clearStaleRestartFlag() {
+    public static void clearStaleRestartFlag() {
         Path restartFlag = resolveRestartFlagPath();
         try {
             if (Files.deleteIfExists(restartFlag)) {
@@ -69,7 +68,7 @@ public class AppRestartService {
         }
     }
 
-    public boolean isRestartPending() {
+    public static boolean isRestartPending() {
         Path restartFlag = resolveRestartFlagPath();
         if (!Files.isRegularFile(restartFlag)) {
             return false;
@@ -84,7 +83,7 @@ public class AppRestartService {
         }
     }
 
-    private Path resolveRestartFlagPath() {
+    private static Path resolveRestartFlagPath() {
         return Paths.get(GlobalConfUtils.getAppHome(), RESTART_FLAG_FILE);
     }
 }

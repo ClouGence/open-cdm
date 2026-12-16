@@ -28,6 +28,8 @@ public @interface Plugin {
 
     DataSourceType[] dsProduct() default {};
 
+    PluginType type() default PluginType.CONSOLE;
+
     int order() default 1;
 
     boolean display() default true;

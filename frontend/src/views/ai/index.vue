@@ -30,7 +30,7 @@
           <div class="table-container">
             <Table :columns="columns" :data="items" :loading="loading" row-key="id" :scroll="{ x: 900 }" size="small">
               <template #engineActions="{ row }">
-                <div class="ai-actions">
+                <div class="table-row-actions">
                   <Button type="text" size="small" :disabled="!!busyId" @click="editEngine(row)">{{ $t('ai.edit') }}</Button>
                   <Button type="text" size="small" :loading="busyId === row.id && !confirming" :disabled="!!busyId" @click="testEngine(row)">
                     {{ $t('ai.test') }}
@@ -323,11 +323,8 @@ export default {
     width: 320px;
     max-width: 100%;
   }
-  .ai-actions {
-    display: flex;
-    align-items: center;
-    gap: 4px;
-    white-space: nowrap;
+  .table-row-actions :deep(.ant-btn-link.ant-btn-dangerous:not(:disabled)) {
+    color: var(--error-color);
   }
   .ai-notice {
     display: flex;

@@ -15,32 +15,20 @@
  */
 package com.clougence.clouddm.console.web.model.vo.cluster;
 
-import java.util.ArrayList;
 import java.util.List;
-
-import com.clougence.clouddm.platform.dal.model.system.DmSysConsolePluginStateDO;
 
 import lombok.Getter;
 import lombok.Setter;
 
 @Getter
 @Setter
-public class ConsolePendingUninstallPluginVO {
+public class CommercialPluginOverviewVO {
 
-    private String       pluginKey;
+    private List<CommercialPluginVO>       plugins;
 
-    private String       pluginName;
+    private List<PendingUninstallPluginVO> pendingUninstallPlugins;
 
-    private String       loadedVersion;
+    private List<PluginInstanceVO>         instances;
 
-    private List<String> consoleInstanceIds;
-
-    public static ConsolePendingUninstallPluginVO fromDO(DmSysConsolePluginStateDO stateDO) {
-        ConsolePendingUninstallPluginVO vo = new ConsolePendingUninstallPluginVO();
-        vo.setPluginKey(stateDO.getPluginKey());
-        vo.setPluginName(stateDO.getPluginName());
-        vo.setLoadedVersion(stateDO.getPluginVersion());
-        vo.setConsoleInstanceIds(new ArrayList<>());
-        return vo;
-    }
+    private boolean                        embedded;
 }

@@ -20,10 +20,10 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 import org.springframework.web.bind.annotation.RestController;
 
+import com.clougence.clouddm.api.common.AppRestarter;
 import com.clougence.clouddm.api.common.GlobalConfUtils;
 import com.clougence.clouddm.api.common.rpc.ResWebData;
 import com.clougence.clouddm.api.common.rpc.ResWebDataUtils;
-import com.clougence.clouddm.console.web.component.restart.AppRestartService;
 import com.clougence.clouddm.console.web.constants.DmControllerUrlPrefix;
 import com.clougence.clouddm.console.web.constants.SystemStatus;
 import com.clougence.clouddm.console.web.global.jwtsession.RequestAuth;
@@ -42,8 +42,6 @@ public class InitHomeController {
 
     @Resource
     private SysInitDefService defService;
-    @Resource
-    private AppRestartService appRestartService;
 
     @RequestAuth(strategy = RequestAuth.AuthStrategy.Ignore)
     @RequestMapping(value = "/dmGlobalSettings", method = { RequestMethod.POST })
@@ -54,7 +52,7 @@ public class InitHomeController {
 
         SystemStatusVO statusVO = new SystemStatusVO();
         SystemStatusResult dbStatus = InitDBStatusDetector.detectDBStatus(this.defService.loadSystemProperties());
-        if (this.appRestartService.isRestartPending()) {
+        if (AppRestarter.isRestartPending()) {
             statusVO.setStatus(SystemStatus.Initial);
             statusVO.setInitReason("restarting");
             statusVO.setDbError(null);

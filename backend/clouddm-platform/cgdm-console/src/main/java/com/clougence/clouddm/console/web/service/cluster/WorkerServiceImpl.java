@@ -55,6 +55,7 @@ import com.clougence.clouddm.platform.dal.model.system.ArgSysWorkerObj;
 import com.clougence.clouddm.platform.dal.model.system.CloudOrIdcName;
 import com.clougence.clouddm.platform.dal.model.system.DmSysClusterDO;
 import com.clougence.clouddm.platform.dal.model.system.DmSysWorkerDO;
+import com.clougence.clouddm.sdk.PluginType;
 import com.clougence.utils.CollectionUtils;
 import com.clougence.utils.HostUtil;
 import com.clougence.utils.StringUtils;
@@ -176,6 +177,7 @@ public class WorkerServiceImpl implements WorkerService, UnifiedPostConstruct {
         }
 
         this.systemDal.workerMapper().deleteById(workerId);
+        this.systemDal.pluginStateMapper().deleteByInstance(PluginType.SIDECAR, workerDO.getWorkerSeqNumber());
         this.alertConfigService.deleteByWorkerId(workerId);
     }
 

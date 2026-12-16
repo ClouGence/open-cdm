@@ -84,7 +84,7 @@ export default {
       url = '/ticket';
     } else if (state.myCatLog.includes('CAT_DM_SYS')) {
       if (state.myCatLog.includes('CAT_DM_WORKER')) {
-        url = '/data-access/cluster';
+        url = '/data-access/deployment';
       } else if (state.myCatLog.includes('CAT_DM_SECRULES')) {
         url = '/data-access/rules';
       }

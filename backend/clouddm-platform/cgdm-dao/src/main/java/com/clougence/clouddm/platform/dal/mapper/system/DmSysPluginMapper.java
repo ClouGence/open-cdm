@@ -15,21 +15,22 @@
  */
 package com.clougence.clouddm.platform.dal.mapper.system;
 
-import java.util.Collection;
 import java.util.List;
 
 import org.apache.ibatis.annotations.Param;
 
 import com.baomidou.mybatisplus.core.mapper.BaseMapper;
-import com.clougence.clouddm.platform.dal.model.system.DmSysConsolePluginVersionDO;
+import com.clougence.clouddm.platform.dal.model.system.DmSysPluginDO;
 
-public interface DmSysConsolePluginVersionMapper extends BaseMapper<DmSysConsolePluginVersionDO> {
+public interface DmSysPluginMapper extends BaseMapper<DmSysPluginDO> {
 
-    List<DmSysConsolePluginVersionDO> listByPluginId(@Param("pluginId") Long pluginId);
+    List<DmSysPluginDO> listAllMetadata();
 
-    List<DmSysConsolePluginVersionDO> listByIds(@Param("versionIds") Collection<Long> versionIds);
+    DmSysPluginDO lockMetadataByKey(@Param("pluginKey") String pluginKey);
 
-    DmSysConsolePluginVersionDO queryJarById(@Param("id") Long id);
+    DmSysPluginDO lockMetadataById(@Param("id") Long id);
 
-    int deleteByPluginId(@Param("pluginId") Long pluginId);
+    int updateActiveVersion(@Param("id") Long id, @Param("versionId") Long versionId, @Param("operatorUid") String operatorUid);
+
+    int updateEnabled(@Param("id") Long id, @Param("enabled") boolean enabled, @Param("operatorUid") String operatorUid);
 }

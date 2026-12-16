@@ -15,13 +15,13 @@
  */
 package com.clougence.clouddm.console.web.provider;
 
+import com.clougence.clouddm.api.common.GlobalConfUtils;
 import com.clougence.clouddm.comm.model.auth.WorkerIdentity;
 import com.clougence.clouddm.platform.dal.access.AuthDal;
 import com.clougence.clouddm.platform.dal.access.ObjectQueryDao;
 import com.clougence.clouddm.platform.dal.access.SystemDal;
 import com.clougence.clouddm.platform.dal.model.auth.DmAuthUserDO;
 import com.clougence.clouddm.platform.dal.model.system.DmSysWorkerDO;
-import com.clougence.utils.SystemUtils;
 
 import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
@@ -37,7 +37,7 @@ public abstract class AbstractBasicProvider {
     @Resource
     private AuthDal          authDal;
     @Resource
-    private SystemDal        systemDal;
+    protected SystemDal      systemDal;
 
     protected boolean checkAccessKey(WorkerIdentity identity) {
         if (identity == null) {
@@ -50,7 +50,7 @@ public abstract class AbstractBasicProvider {
         }
 
         // Network ownership is checked by checkIncoming; embedded calls derive the routing identity here.
-        if ("embedded".equals(SystemUtils.getSystemProperty("app.mode", "distributed"))) {
+        if (GlobalConfUtils.isAloneMode()) {
             identity.setOwnerConsoleId(workerDO.getOwnerInstanceId());
             identity.setConnectionGeneration(workerDO.getConnectionGeneration());
         }
