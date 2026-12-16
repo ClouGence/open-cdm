@@ -28,6 +28,7 @@ import org.springframework.context.ApplicationContext;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 
+import com.clougence.clouddm.api.common.GlobalConfUtils;
 import com.clougence.clouddm.api.common.boot.UnifiedPostConstruct;
 import com.clougence.clouddm.api.common.boot.UnifiedPostConstructOrder;
 import com.clougence.clouddm.comm.component.server.RSocketServerSender;
@@ -38,7 +39,6 @@ import com.clougence.clouddm.console.web.model.vo.cluster.ConsoleInstanceVO;
 import com.clougence.clouddm.platform.dal.mapper.system.DmSysConsoleMapper;
 import com.clougence.clouddm.platform.dal.model.system.DmSysConsoleDO;
 import com.clougence.utils.StringUtils;
-import com.clougence.utils.SystemUtils;
 
 import jakarta.annotation.PreDestroy;
 import jakarta.annotation.Resource;
@@ -79,7 +79,7 @@ public class ConsoleClusterService implements UnifiedPostConstruct {
 
         String url = properties.getAdvertiseUrl();
         if (properties.isEnabled()) {
-            if ("embedded".equals(SystemUtils.getSystemProperty("app.mode", "distributed"))) {
+            if (GlobalConfUtils.isAloneMode()) {
                 throw new IllegalArgumentException("console cluster requires distributed deployment mode");
             }
 

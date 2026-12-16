@@ -25,10 +25,9 @@ import org.springframework.beans.factory.support.GenericBeanDefinition;
 import org.springframework.context.ApplicationContext;
 import org.springframework.stereotype.Component;
 
+import com.clougence.clouddm.api.common.GlobalConfUtils;
 import com.clougence.clouddm.comm.RSocketApiClass;
 import com.clougence.clouddm.comm.component.RSocketApiScanner;
-import com.clougence.utils.StringUtils;
-import com.clougence.utils.SystemUtils;
 import com.clougence.utils.loader.CgResourceScanner;
 import com.clougence.utils.loader.providers.ClassPathResourceLoader;
 
@@ -53,8 +52,7 @@ public class DmServerApiScanner implements RSocketApiScanner {
     @Override
     @SneakyThrows
     public void postProcessBeanDefinitionRegistry(BeanDefinitionRegistry beanDefinitionRegistry) throws BeansException {
-        String appMode = SystemUtils.getSystemProperty("app.mode", "distributed");
-        if (StringUtils.equalsIgnoreCase(appMode, "embedded")) {
+        if (GlobalConfUtils.isAloneMode()) {
             log.info("-Dapp.mode=embedded");
             return;
         } else {
