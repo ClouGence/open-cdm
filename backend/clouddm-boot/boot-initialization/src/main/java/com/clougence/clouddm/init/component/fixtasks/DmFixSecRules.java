@@ -18,7 +18,9 @@ package com.clougence.clouddm.init.component.fixtasks;
 import java.io.IOException;
 import java.io.StringReader;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 
 import org.springframework.stereotype.Service;
@@ -95,6 +97,9 @@ public class DmFixSecRules {
                 if (info.isDeprecated()) {
                     this.cleanAndMarkDeprecated(info, senDO);
                 }
+            } else if (info.getRuleKind() == RuleKind.TICKET) {
+                DmSecRuleDO ruleDO = this.secRuleDal.rulesMapper().queryInnerByRuleStrIdAndKind(info.getRuleId(), RuleKind.TICKET);
+                this.upgradeTicketRule(info, ruleDO);
             }
         }
     }
@@ -107,6 +112,7 @@ public class DmFixSecRules {
             ruleDO = new DmSecRuleDO();
             ruleDO.setOwnerUid("");
             ruleDO.setRuleId(info.getRuleId());
+            ruleDO.setRuleKind(RuleKind.QUERY);
             ruleDO.setName(info.getRuleName());
             ruleDO.setDescription(info.getRuleDesc());
             ruleDO.setScriptType(info.getScriptType());
@@ -132,6 +138,7 @@ public class DmFixSecRules {
 
             log.warn("update innerQueryRule strRuleId is " + ruleDO.getRuleId() + ", numRuleId is " + ruleDO.getId());
             ruleDO.setRuleId(info.getRuleId());
+            ruleDO.setRuleKind(RuleKind.QUERY);
             ruleDO.setName(info.getRuleName());
             ruleDO.setDescription(info.getRuleDesc());
             ruleDO.setScriptType(info.getScriptType());
@@ -145,6 +152,97 @@ public class DmFixSecRules {
 
             this.secRuleDal.rulesMapper().updateInnerRuleById(ruleDO.getId(), ruleDO);
             this.upgradeReferer(info, ruleDO.getId(), RuleKind.QUERY);
+        }
+    }
+
+    private void upgradeTicketRule(SecRuleScriptInfo info, DmSecRuleDO ruleDO) {
+        List<SecParam> params = info.getParameterDef() == null ? new ArrayList<>() : info.getParameterDef();
+        if (ruleDO == null) {
+            ruleDO = new DmSecRuleDO();
+            ruleDO.setOwnerUid("");
+            ruleDO.setRuleId(info.getRuleId());
+            ruleDO.setRuleKind(RuleKind.TICKET);
+            ruleDO.setName(info.getRuleName());
+            ruleDO.setDescription(info.getRuleDesc());
+            ruleDO.setScriptType(info.getScriptType());
+            ruleDO.setScriptDef(JsonUtils.toJson(params));
+            ruleDO.setScriptContent(info.getContent());
+            ruleDO.setScriptMD5(info.getContentMD5());
+            ruleDO.setInnerShare(true);
+            ruleDO.setDeprecated(info.isDeprecated());
+            this.secRuleDal.rulesMapper().insert(ruleDO);
+            log.warn("insert innerTicketRule strRuleId is " + ruleDO.getRuleId() + ", numRuleId is " + ruleDO.getId());
+        } else {
+            boolean oldEqNew = StringUtils.equalsIgnoreCase(ruleDO.getScriptMD5(), info.getContentMD5()) &&//
+                              ruleDO.isDeprecated() == info.isDeprecated() &&//
+                              ruleDO.getScriptType() == info.getScriptType() &&//
+                              ruleDO.getRuleKind() == RuleKind.TICKET;
+            if (!oldEqNew) {
+                log.warn("update innerTicketRule strRuleId is " + ruleDO.getRuleId() + ", numRuleId is " + ruleDO.getId());
+                ruleDO.setRuleId(info.getRuleId());
+                ruleDO.setRuleKind(RuleKind.TICKET);
+                ruleDO.setName(info.getRuleName());
+                ruleDO.setDescription(info.getRuleDesc());
+                ruleDO.setScriptType(info.getScriptType());
+                ruleDO.setScriptDef(JsonUtils.toJson(params));
+                ruleDO.setScriptContent(info.getContent());
+                ruleDO.setScriptMD5(info.getContentMD5());
+                ruleDO.setInnerShare(true);
+                ruleDO.setDeprecated(info.isDeprecated());
+                this.secRuleDal.rulesMapper().updateInnerRuleById(ruleDO.getId(), ruleDO);
+            }
+        }
+
+        this.upgradeTicketReferer(params, ruleDO);
+    }
+
+    private void upgradeTicketReferer(List<SecParam> params, DmSecRuleDO ruleDO) {
+        Map<String, String> defaultParams = new LinkedHashMap<>();
+        for (SecParam param : params) {
+            defaultParams.put(param.getName(), param.getDefaultValue());
+        }
+
+        List<DmSecSpecDO> specs = this.secRuleDal.specMapper().selectList(null);
+        for (DmSecSpecDO specDO : specs) {
+            DmSecRefererDO refDO = this.secRuleDal.refererMapper().queryBySpecAndRuleOrSen(specDO.getOwnerUid(), specDO.getId(), ruleDO.getId(), RuleKind.TICKET);
+            if (refDO == null) {
+                refDO = new DmSecRefererDO();
+                refDO.setOwnerUid(specDO.getOwnerUid());
+                refDO.setRefSpec(specDO.getId());
+                refDO.setRefRule(ruleDO.getId());
+                refDO.setRefRuleKind(RuleKind.TICKET);
+                refDO.setEnable(false);
+                refDO.setWarnLevel(WarnLevel.FAILURE);
+                refDO.setRuleParam(new LinkedHashMap<>(defaultParams));
+                refDO.setRefMD5(ruleDO.getScriptMD5());
+                this.secRuleDal.refererMapper().insert(refDO);
+                continue;
+            }
+
+            Map<String, String> existingParams = refDO.getRuleParam();
+            Map<String, String> mergedParams = new LinkedHashMap<>();
+            for (Map.Entry<String, String> entry : defaultParams.entrySet()) {
+                String value = null;
+                if (existingParams != null) {
+                    value = existingParams.get(entry.getKey());
+                }
+                if (value == null) {
+                    mergedParams.put(entry.getKey(), entry.getValue());
+                } else {
+                    mergedParams.put(entry.getKey(), value);
+                }
+            }
+            boolean needUpdate = !Objects.equals(refDO.getRefMD5(), ruleDO.getScriptMD5())//
+                                 || !Objects.equals(mergedParams, refDO.getRuleParam())//
+                                 || refDO.getWarnLevel() == null;
+            if (needUpdate) {
+                refDO.setRefMD5(ruleDO.getScriptMD5());
+                refDO.setRuleParam(mergedParams);
+                if (refDO.getWarnLevel() == null) {
+                    refDO.setWarnLevel(WarnLevel.FAILURE);
+                }
+                this.secRuleDal.refererMapper().updateRuleReferer(refDO.getOwnerUid(), refDO.getId(), refDO);
+            }
         }
     }
 

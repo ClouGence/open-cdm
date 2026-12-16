@@ -31,6 +31,7 @@ import lombok.Setter;
 @Setter
 public class CheckerRule {
 
+    private String              ruleId;
     private String              ruleName;
     private String              ruleDesc;
 

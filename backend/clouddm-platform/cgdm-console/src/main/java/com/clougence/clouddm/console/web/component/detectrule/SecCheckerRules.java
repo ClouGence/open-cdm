@@ -38,6 +38,7 @@ public class SecCheckerRules {
 
     private final List<CheckerRule> queryRuleList;
     private final List<CheckerRule> senRuleList;
+    private final List<CheckerRule> ticketRuleList;
 
     public SecCheckerRules(){
         this.valid = false;
@@ -48,10 +49,11 @@ public class SecCheckerRules {
         this.dsUseSpecName = "";
         this.queryRuleList = Collections.emptyList();
         this.senRuleList = Collections.emptyList();
+        this.ticketRuleList = Collections.emptyList();
 
     }
 
-    public SecCheckerRules(long envId, long dsId, String dsName, DataSourceType dsType, String dsUseSpecName, List<CheckerRule> queryRuleList, List<CheckerRule> senRuleList){
+    public SecCheckerRules(long envId, long dsId, String dsName, DataSourceType dsType, String dsUseSpecName, List<CheckerRule> queryRuleList, List<CheckerRule> senRuleList, List<CheckerRule> ticketRuleList){
         this.valid = true;
         this.envId = envId;
         this.dsId = dsId;
@@ -60,7 +62,8 @@ public class SecCheckerRules {
         this.dsUseSpecName = dsUseSpecName;
         this.queryRuleList = (queryRuleList == null) ? Collections.emptyList() : queryRuleList;
         this.senRuleList = (senRuleList == null) ? Collections.emptyList() : senRuleList;
+        this.ticketRuleList = (ticketRuleList == null) ? Collections.emptyList() : ticketRuleList;
     }
 
-    public boolean isEmpty() { return this.queryRuleList.isEmpty() && this.senRuleList.isEmpty(); }
+    public boolean isEmpty() { return this.queryRuleList.isEmpty() && this.senRuleList.isEmpty() && this.ticketRuleList.isEmpty(); }
 }

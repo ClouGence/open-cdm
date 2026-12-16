@@ -25,7 +25,8 @@ import lombok.Getter;
 public enum RuleKind {
 
     QUERY("SEC_SEN_KIND_QUERY"),
-    SENSITIVE("SEC_SEN_KIND_SENSITIVE");
+    SENSITIVE("SEC_SEN_KIND_SENSITIVE"),
+    TICKET("SEC_SEN_KIND_TICKET");
 
     private final String i18nKey;
 

@@ -129,9 +129,22 @@ public class QueryAnalysisServiceImpl implements QueryAnalysisService {
         if (!session.isEnabled()) {
             return Stream.empty();
         }
-        return analysisSpi.splitScriptStream(reader, queryArgs, baseCodeLine, baseCodeColumn)
-            .map(s -> session.applyCheck(s.getScript(), s.getBodyStartCodeLine(), s.getBodyStartCodeColumn()))
-            .filter(r -> !r.isAllSuccess());
+
+        List<SecRulesCheckResult> results = new ArrayList<>();
+        try (Stream<SplitScript> scripts = analysisSpi.splitScriptStream(reader, queryArgs, baseCodeLine, baseCodeColumn)) {
+            scripts.forEach(script -> {
+                session.applyTicketCheck(script);
+                SecRulesCheckResult checked = session.applyCheck(script.getScript(), script.getBodyStartCodeLine(), script.getBodyStartCodeColumn());
+                if (!checked.isAllSuccess()) {
+                    results.add(checked);
+                }
+            });
+        }
+        SecRulesCheckResult ticketResult = session.toCheckResult();
+        if (!ticketResult.isAllSuccess()) {
+            results.add(0, ticketResult);
+        }
+        return results.stream();
     }
 
     @Override

@@ -144,18 +144,22 @@ public class SecRulesServiceImpl implements SecRulesService, UnifiedPostConstruc
 
         Map<Long, SecRefererWrap> ruleOfQuery = new HashMap<>();
         Map<Long, SecRefererWrap> ruleOfSen = new HashMap<>();
+        Map<Long, SecRefererWrap> ruleOfTicket = new HashMap<>();
         refererWraps.forEach(r -> {
             if (r.getReferer().getRefRuleKind() == RuleKind.QUERY) {
                 ruleOfQuery.put(r.getReferer().getRefRule(), r);
             } else if (r.getReferer().getRefRuleKind() == RuleKind.SENSITIVE) {
                 ruleOfSen.put(r.getReferer().getRefRule(), r);
+            } else if (r.getReferer().getRefRuleKind() == RuleKind.TICKET) {
+                ruleOfTicket.put(r.getReferer().getRefRule(), r);
             }
         });
 
         // result
         List<CheckerRule> resultOfQuery = this.convertQueryRulesToCheckerRule(ownerUid, dsType, ruleOfQuery);
         List<CheckerRule> resultOfSen = this.convertSenRulesToCheckerRule(ownerUid, ruleOfSen);
-        return new SecCheckerRules(envId, dsId, dsEntry.getDsInstId(), dsType, specDO.getName(), resultOfQuery, resultOfSen);
+        List<CheckerRule> resultOfTicket = this.convertTicketRulesToCheckerRule(ownerUid, dsType, ruleOfTicket);
+        return new SecCheckerRules(envId, dsId, dsEntry.getDsInstId(), dsType, specDO.getName(), resultOfQuery, resultOfSen, resultOfTicket);
     }
 
     private Collection<SecRefererWrap> resolveSecRefererList(String ownerUid, long specId) {
@@ -240,12 +244,49 @@ public class SecRulesServiceImpl implements SecRulesService, UnifiedPostConstruc
         }).collect(Collectors.toList());
     }
 
+    private List<CheckerRule> convertTicketRulesToCheckerRule(String ownerUid, DataSourceType dsType, Map<Long, SecRefererWrap> refMap) {
+        if (refMap.isEmpty()) {
+            return Collections.emptyList();
+        }
+
+        List<DmSecRuleDO> ticketRules = this.secRuleDal.rulesMapper().queryByIdsAndKind(ownerUid, refMap.keySet(), RuleKind.TICKET);
+        return ticketRules.stream().filter(r -> {
+            return r.getRuleDsRange() == null || r.getRuleDsRange().contains(dsType);
+        }).map(r -> {
+            SecRefererWrap refererWrap = refMap.get(r.getId());
+            DmSecRefererDO referer = refererWrap.getReferer();
+
+            CheckerRule rule = new CheckerRule();
+            rule.setRuleId(r.getRuleId());
+            rule.setRuleName(r.getName());
+            rule.setRuleDesc(r.getDescription());
+            rule.setParameters(extractParameter(r.getScriptType(), r.getScriptContent(), referer.getRuleParam()));
+            rule.setScriptType(r.getScriptType().name());
+            rule.setScript(r.getScriptContent());
+            rule.setRangeList(convertSecRangeDOToCheckerRule(refererWrap.getRangeList()));
+
+            WarnLevel warnLevel = referer.getWarnLevel();
+            if (warnLevel == null) {
+                warnLevel = WarnLevel.FAILURE;
+            }
+            rule.setLevel(warnLevel.getRuleLevel());
+            if (r.getRuleTarget() != null) {
+                rule.setTarget(r.getRuleTarget().getType());
+            } else {
+                rule.setTarget(null);
+            }
+            return rule;
+        }).collect(Collectors.toList());
+    }
+
     private Map<String, String> extractParameter(RuleScriptType scriptType, String scriptContent, Map<String, String> userParam) {
-        List<SecParam> parameters = this.checkerSpi().getParameters(scriptType.name(), scriptContent);
         Map<String, String> paramMap = new HashMap<>();
-        if (parameters != null) {
-            for (SecParam secParam : parameters) {
-                paramMap.put(secParam.getName(), secParam.getDefaultValue());
+        if (scriptType == RuleScriptType.DetectRules) {
+            List<SecParam> parameters = this.checkerSpi().getParameters(scriptType.name(), scriptContent);
+            if (parameters != null) {
+                for (SecParam secParam : parameters) {
+                    paramMap.put(secParam.getName(), secParam.getDefaultValue());
+                }
             }
         }
 

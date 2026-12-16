@@ -46,7 +46,7 @@ public class DmSecRuleMO {
 
     public DmSecRuleMO(DmSecRuleDO ruleDO){
         this.id = ruleDO.getId();
-        this.ruleKind = RuleKind.QUERY;
+        this.ruleKind = ruleDO.getRuleKind();
         this.ruleDO = ruleDO;
         this.senDO = null;
 

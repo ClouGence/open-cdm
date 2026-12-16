@@ -64,7 +64,7 @@
             </Table>
           </div>
         </div>
-        <div class="content" v-else>
+        <div class="content" v-else-if="isSensitive">
           <div class="option">
             <div class="left">
               <Select v-model="activeTab" style="width: 160px; margin-right: 10px" @on-change="handleRuleKindChange">
@@ -123,6 +123,66 @@
             </Table>
           </div>
         </div>
+        <div class="content" v-else>
+          <div class="option">
+            <div class="left">
+              <Select v-model="activeTab" style="width: 160px; margin-right: 10px" @on-change="handleRuleKindChange">
+                <Option v-for="item in ruleKindOptions" :value="item.value" :key="item.value">
+                  {{ item.label }}
+                </Option>
+              </Select>
+              <Input
+                v-model="TICKET.search"
+                style="width: 280px; margin-right: 10px"
+                clearable
+                :placeholder="$t('qing-shu-ru-gui-ze-ming-cheng-miao-shu-cha-xun')"
+              ></Input>
+              <Button @click="handleRuleSearch('search')" type="primary" ghost>
+                {{ $t('cha-xun') }}
+              </Button>
+            </div>
+          </div>
+          <div class="table-container">
+            <Table
+              border
+              :columns="TICKET.ruleColumns"
+              :data="TICKET.showRuleList"
+              :scroll="ticketTableScroll"
+              size="small"
+              :loading="TICKET.loading"
+            >
+              <template #warnLevel="{ row }">
+                <Tag :color="row.warnLevel === 'SUGGEST' ? 'warning' : 'error'">
+                  {{ RULE_WARN_LEVEL[row.warnLevel] }}
+                </Tag>
+              </template>
+              <template #ruleAction="{ row }">
+                <div class="rule-action-list">
+                  <Button @click="handleViewRuleDetail(row)" type="text" size="small" :disabled="row.deprecated">
+                    {{ $t('xiang-qing') }}
+                  </Button>
+                  <Button
+                    @click="handleEditRuleDetail(row)"
+                    type="text"
+                    size="small"
+                    v-if="myAuth.includes('DM_SECRULES_MANAGE')"
+                    :disabled="row.deprecated"
+                  >
+                    {{ $t('she-zhi') }}
+                  </Button>
+                </div>
+              </template>
+              <template #enable="{ row }">
+                <i-switch
+                  v-model="row.enable"
+                  true-color="#52C41A"
+                  :disabled="!hasRuleManage || row.deprecated"
+                  @on-change="handleEnableSpecRule(row, 'enable', false)"
+                />
+              </template>
+            </Table>
+          </div>
+        </div>
       </div>
       <div class="footer">
         <Page
@@ -141,17 +201,28 @@
           show-total
           show-elevator
           @on-change="handlePageChange"
-          v-else
+          v-else-if="isSensitive"
           show-sizer
           v-model="SENSITIVE.pageNum"
           :page-size="SENSITIVE.pageSize"
+          @on-page-size-change="handlePageSizeChange"
+        />
+        <Page
+          :total="TICKET.total"
+          show-total
+          show-elevator
+          @on-change="handlePageChange"
+          v-else
+          show-sizer
+          v-model="TICKET.pageNum"
+          :page-size="TICKET.pageSize"
           @on-page-size-change="handlePageSizeChange"
         />
       </div>
     </div>
     <CCModal v-model="showEditSpecRuleModal" :title="$t('she-zhi')" @ok="handleEditRule('edit', false)" @cancel="handleCloseModal" width="800px">
       <Form :label-width="80">
-        <FormItem :label="$t('deng-ji')" v-if="selectedRule.ruleKind === 'QUERY'">
+        <FormItem :label="$t('deng-ji')" v-if="selectedRule.ruleKind === 'QUERY' || selectedRule.ruleKind === 'TICKET'">
           <Select v-model="selectedRule.warnLevel" style="width: 200px">
             <Option key="SUGGEST" value="SUGGEST">{{ $t('ti-shi') }}</Option>
             <Option key="FAILURE" value="FAILURE">{{ $t('zu-sai') }}</Option>
@@ -168,7 +239,11 @@
           <Table :columns="specRuleParamColumns" :data="specRuleParamList" size="small" border height="300">
             <template #value="{ row }">
               <div>
-                <Input v-model="ruleParam[row.name]" />
+                <Select v-if="isTicketRule && row.type === 'bool'" v-model="ruleParam[row.name]" style="width: 200px">
+                  <Option value="true">{{ $t('shi') }}</Option>
+                  <Option value="false">{{ $t('fou') }}</Option>
+                </Select>
+                <Input v-else v-model="ruleParam[row.name]" :type="paramInputType(row)" />
               </div>
             </template>
           </Table>
@@ -227,10 +302,17 @@ export default {
     isQuery() {
       return this.activeTab === 'QUERY';
     },
+    isSensitive() {
+      return this.activeTab === 'SENSITIVE';
+    },
+    isTicketRule() {
+      return this.selectedRule?.ruleKind === 'TICKET';
+    },
     ruleKindOptions() {
       return [
         { value: 'QUERY', label: this.$t('cha-xun-gui-ze') },
-        { value: 'SENSITIVE', label: this.$t('tuo-min-gui-ze') }
+        { value: 'SENSITIVE', label: this.$t('tuo-min-gui-ze') },
+        { value: 'TICKET', label: this.$t('gong-dan-gui-ze') }
       ];
     },
     queryTableScroll() {
@@ -238,12 +320,15 @@ export default {
     },
     sensitiveTableScroll() {
       return { x: 910 };
+    },
+    ticketTableScroll() {
+      return { x: 1050 };
     }
   },
   data() {
     return {
       activeTab: 'QUERY',
-      ruleKinds: ['QUERY', 'SENSITIVE'],
+      ruleKinds: ['QUERY', 'SENSITIVE', 'TICKET'],
       specId: '',
       showData: [],
       ruleListLoading: false,
@@ -378,11 +463,56 @@ export default {
             fixed: 'right'
           }
         ]
+      },
+      TICKET: {
+        loading: false,
+        pageSize: 20,
+        pageNum: 1,
+        total: 0,
+        search: '',
+        allRuleList: [],
+        ruleList: [],
+        showRuleList: [],
+        ruleColumns: [
+          {
+            title: this.$t('gui-ze-ming-cheng'),
+            key: 'ruleName',
+            width: 220
+          },
+          {
+            title: this.$t('gui-ze-miao-shu'),
+            key: 'ruleDesc',
+            width: 480
+          },
+          {
+            title: this.$t('deng-ji'),
+            slot: 'warnLevel',
+            width: 90
+          },
+          {
+            title: this.$t('qi-yong'),
+            slot: 'enable',
+            width: 80,
+            fixed: 'right'
+          },
+          {
+            title: this.$t('cao-zuo'),
+            slot: 'ruleAction',
+            width: 170,
+            fixed: 'right'
+          }
+        ]
       }
     };
   },
   methods: {
     ...mapActions(['getRuleSetting']),
+    paramInputType(row) {
+      if (this.isTicketRule && (row.type === 'int' || row.type === 'integer')) {
+        return 'number';
+      }
+      return 'text';
+    },
     normalizeRuleKind(ruleKind) {
       return this.ruleKinds.includes(ruleKind) ? ruleKind : 'QUERY';
     },

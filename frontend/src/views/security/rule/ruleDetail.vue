@@ -74,6 +74,12 @@ export default {
     isView() {
       return this.type === 'view';
     },
+    isTicket() {
+      return this.ruleForm.ruleKind === 'TICKET';
+    },
+    showTicketKindOption() {
+      return this.isView && this.ruleForm.ruleKind === 'TICKET';
+    },
     querySupportDs() {
       return this.ruleSetting?.queryConf?.supportDs || [];
     },
@@ -83,13 +89,16 @@ export default {
   },
   async mounted() {
     await this.getRuleSetting();
-    if (this.$route.query.ruleKind) {
-      this.ruleForm.ruleKind = this.$route.query.ruleKind;
+    if (this.$route.query.type) {
+      this.type = this.$route.query.type;
+    }
+    const queryRuleKind = this.$route.query.ruleKind;
+    if (queryRuleKind && (this.isView || queryRuleKind !== 'TICKET')) {
+      this.ruleForm.ruleKind = queryRuleKind;
     } else {
       this.ruleForm.ruleKind = 'QUERY';
     }
     if (this.$route.query.type) {
-      this.type = this.$route.query.type;
       this.ruleForm.ruleId = this.$route.params.id;
       this.handleGetRuleDetail();
     }
@@ -125,6 +134,9 @@ export default {
       }
     },
     async handleExtractParam() {
+      if (this.isTicket) {
+        return;
+      }
       const res = await this.$services.dmSecurityRulesRuleExtract({
         data: {
           type: this.ruleForm.ruleType || 'DetectRules',
@@ -167,6 +179,9 @@ export default {
       }
     },
     async handleEditRule(force = false) {
+      if (this.isTicket) {
+        return;
+      }
       this.$refs.ruleForm.validate(async (valid) => {
         if (valid) {
           const data = this.forceRuleModal.show
@@ -218,6 +233,7 @@ export default {
             <Select v-model="ruleForm.ruleKind" :disabled="isView" clearable @on-change="handleRuleKindChange">
               <Option value="QUERY">{{ $t('cha-xun') }}</Option>
               <Option value="SENSITIVE">{{ $t('tuo-min') }}</Option>
+              <Option v-if="showTicketKindOption" value="TICKET">{{ $t('gong-dan-gui-ze') }}</Option>
             </Select>
           </FormItem>
           <FormItem :label="$t('gui-ze-ming-cheng')" prop="ruleName">
@@ -254,8 +270,8 @@ export default {
           </FormItem>
         </Form>
       </div>
-      <div class="rule-workspace">
-        <div class="rule-panel rule-script-panel">
+      <div class="rule-workspace" :class="{ 'rule-workspace-ticket': isTicket }">
+        <div class="rule-panel rule-script-panel" v-if="!isTicket">
           <div class="rule-panel-header rule-script-header">
             <span>{{ $t('jiao-ben-nei-rong') }}</span>
             <Button type="primary" @click="handleEditRule(false)" v-if="!isView">
@@ -270,7 +286,7 @@ export default {
         <div class="rule-panel rule-param-panel">
           <div class="rule-panel-header rule-param-header">
             <span class="rule-param-title">{{ $t('can-shu') }}</span>
-            <button type="button" class="rule-param-extract-button" @click="handleExtractParam" v-if="!isView">
+            <button type="button" class="rule-param-extract-button" @click="handleExtractParam" v-if="!isView && !isTicket">
               {{ $t('ti-qu-can-shu') }}
             </button>
           </div>
@@ -364,6 +380,10 @@ export default {
   gap: 16px;
   min-width: 0;
   min-height: 0;
+}
+
+.rule-workspace-ticket {
+  grid-template-rows: minmax(0, 1fr);
 }
 
 .rule-panel {

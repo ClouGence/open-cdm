@@ -18,7 +18,6 @@ package com.clougence.clouddm.console.web.service.security;
 import java.io.StringReader;
 import java.util.*;
 import java.util.stream.Collectors;
-
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -296,27 +295,37 @@ public class CheckRulesServiceImpl implements CheckRulesService, UnifiedPostCons
                 if (r.isDeprecated()) {
                     continue;
                 }
+                this.secRuleDal.refererMapper().insert(this.buildInitReferer(ownerUid, specDO.getId(), r, RuleKind.QUERY));
+            }
 
-                DmSecRefererDO refDO = new DmSecRefererDO();
-                refDO.setOwnerUid(ownerUid);
-                refDO.setRefSpec(specDO.getId());
-                refDO.setRefRule(r.getId());
-                refDO.setRefRuleKind(RuleKind.QUERY);
-                refDO.setEnable(false);
-                refDO.setWarnLevel(WarnLevel.FAILURE);
-                refDO.setRuleParam(new HashMap<>());
-                refDO.setRefMD5(r.getScriptMD5());
-
-                if (StringUtils.isNotBlank(r.getScriptDef())) {
-                    for (SecParam paramVO : DmConvertUtils.jsonConvertToSecRuleParamVO(r.getScriptDef())) {
-                        refDO.getRuleParam().put(paramVO.getName(), paramVO.getDefaultValue());
-                    }
+            List<DmSecRuleDO> ticketRules = this.secRuleDal.rulesMapper().listByUidAndKind(ownerUid, RuleKind.TICKET);
+            for (DmSecRuleDO r : ticketRules) {
+                if (r.isDeprecated()) {
+                    continue;
                 }
-                this.secRuleDal.refererMapper().insert(refDO);
+                this.secRuleDal.refererMapper().insert(this.buildInitReferer(ownerUid, specDO.getId(), r, RuleKind.TICKET));
             }
         }
 
         return specDO;
+    }
+
+    private DmSecRefererDO buildInitReferer(String ownerUid, long specId, DmSecRuleDO ruleDO, RuleKind ruleKind) {
+        DmSecRefererDO refDO = new DmSecRefererDO();
+        refDO.setOwnerUid(ownerUid);
+        refDO.setRefSpec(specId);
+        refDO.setRefRule(ruleDO.getId());
+        refDO.setRefRuleKind(ruleKind);
+        refDO.setEnable(false);
+        refDO.setWarnLevel(WarnLevel.FAILURE);
+        refDO.setRuleParam(new HashMap<>());
+        refDO.setRefMD5(ruleDO.getScriptMD5());
+        if (StringUtils.isNotBlank(ruleDO.getScriptDef())) {
+            for (SecParam paramVO : DmConvertUtils.jsonConvertToSecRuleParamVO(ruleDO.getScriptDef())) {
+                refDO.getRuleParam().put(paramVO.getName(), paramVO.getDefaultValue());
+            }
+        }
+        return refDO;
     }
 
     @Override
@@ -391,21 +400,27 @@ public class CheckRulesServiceImpl implements CheckRulesService, UnifiedPostCons
     public void saveSpecRules(String ownerUid, long specId, List<SpecRulesFO> rules) {
         List<Long> queryRuleIds = new ArrayList<>();
         List<Long> senRuleIds = new ArrayList<>();
+        List<Long> ticketRuleIds = new ArrayList<>();
         rules.forEach(fo -> {
             if (fo.getRuleKind() == RuleKind.QUERY) {
                 queryRuleIds.add(fo.getRuleId());
             } else if (fo.getRuleKind() == RuleKind.SENSITIVE) {
                 senRuleIds.add(fo.getRuleId());
+            } else if (fo.getRuleKind() == RuleKind.TICKET) {
+                ticketRuleIds.add(fo.getRuleId());
             }
         });
 
         // group by info
         List<DmSecRuleDO> queryRules = queryRuleIds.isEmpty() ? Collections.emptyList() : this.secRuleDal.rulesMapper().queryByIds(ownerUid, queryRuleIds);
         List<DmSecSensitiveDO> senRules = senRuleIds.isEmpty() ? Collections.emptyList() : this.secRuleDal.sensitiveMapper().queryByIds(ownerUid, senRuleIds);
+        List<DmSecRuleDO> ticketRules = ticketRuleIds.isEmpty() ? Collections.emptyList() : this.secRuleDal.rulesMapper().queryByIdsAndKind(ownerUid, ticketRuleIds, RuleKind.TICKET);
         Map<Long, DmSecRuleDO> queryRuleGroupBy = new HashMap<>();
         Map<Long, DmSecSensitiveDO> senRuleGroupBy = new HashMap<>();
+        Map<Long, DmSecRuleDO> ticketRuleGroupBy = new HashMap<>();
         queryRules.forEach(r -> queryRuleGroupBy.put(r.getId(), r));
         senRules.forEach(r -> senRuleGroupBy.put(r.getId(), r));
+        ticketRules.forEach(r -> ticketRuleGroupBy.put(r.getId(), r));
 
         // pre save
         List<DmSecRefererDO> collect = rules.stream().map(fo -> {
@@ -424,6 +439,15 @@ public class CheckRulesServiceImpl implements CheckRulesService, UnifiedPostCons
                 refDO.setWarnLevel(WarnLevel.FAILURE);
                 refDO.setSenMode(Objects.requireNonNull(fo.getSenMode(), "arg senMode is null."));
                 refDO.setRefMD5(senRuleGroupBy.get(fo.getRuleId()).getScriptMD5());
+            } else if (fo.getRuleKind() == RuleKind.TICKET) {
+                DmSecRuleDO ticketRule = ticketRuleGroupBy.get(fo.getRuleId());
+                this.verifyTicketRuleParam(ticketRule, fo.getRuleParam());
+                if (fo.getWarnLevel() == null) {
+                    refDO.setWarnLevel(WarnLevel.FAILURE);
+                } else {
+                    refDO.setWarnLevel(fo.getWarnLevel());
+                }
+                refDO.setRefMD5(ticketRule.getScriptMD5());
             }
 
             return refDO;
@@ -450,11 +474,15 @@ public class CheckRulesServiceImpl implements CheckRulesService, UnifiedPostCons
 
     @Override
     public boolean isSupportRangeType(SecRangeType rangeType, SecMatchMode matchType, RuleKind ruleKind, DataSourceType dsType) {
+        if (ruleKind == RuleKind.TICKET) {
+            return false;
+        }
+
         if (rangeType == SecRangeType.Environment || rangeType == SecRangeType.Instance) {
             return true;
         }
 
-        List<TargetType> testData;
+        List<TargetType> testData = Collections.emptyList();
         switch (ruleKind) {
             case QUERY:
                 switch (matchType) {
@@ -492,8 +520,6 @@ public class CheckRulesServiceImpl implements CheckRulesService, UnifiedPostCons
                         return true;
                 }
                 break;
-            default:
-                return true;
         }
 
         switch (rangeType) {
@@ -526,6 +552,9 @@ public class CheckRulesServiceImpl implements CheckRulesService, UnifiedPostCons
         } else if (ruleKind == RuleKind.SENSITIVE) {
             DmSecSensitiveDO senDO = this.secRuleDal.sensitiveMapper().queryById(ownerUid, refRuleOrSenId);
             return senDO == null ? null : new DmSecRuleMO(senDO);
+        } else if (ruleKind == RuleKind.TICKET) {
+            DmSecRuleDO ruleDO = this.secRuleDal.rulesMapper().queryByIdAndKind(ownerUid, refRuleOrSenId, RuleKind.TICKET);
+            return ruleDO == null ? null : new DmSecRuleMO(ruleDO);
         } else {
             return null;
         }
@@ -548,6 +577,9 @@ public class CheckRulesServiceImpl implements CheckRulesService, UnifiedPostCons
             }).collect(Collectors.toList());
         } else if (ruleKind == RuleKind.SENSITIVE) {
             List<DmSecSensitiveDO> list = this.secRuleDal.sensitiveMapper().searchSens(ownerUid, search);
+            return list.stream().map(DmSecRuleMO::new).collect(Collectors.toList());
+        } else if (ruleKind == RuleKind.TICKET) {
+            List<DmSecRuleDO> list = this.secRuleDal.rulesMapper().searchRulesByKind(ownerUid, RuleKind.TICKET, search);
             return list.stream().map(DmSecRuleMO::new).collect(Collectors.toList());
         } else {
             return Collections.emptyList();
@@ -595,6 +627,7 @@ public class CheckRulesServiceImpl implements CheckRulesService, UnifiedPostCons
             checkQueryRuleSupport(fo);
 
             DmSecRuleDO ruleDO = new DmSecRuleDO();
+            ruleDO.setRuleKind(RuleKind.QUERY);
             ruleDO.setName(fo.getRuleName());
             ruleDO.setDescription(fo.getRuleDesc());
             ruleDO.setScriptType(fo.getRuleType());
@@ -636,6 +669,7 @@ public class CheckRulesServiceImpl implements CheckRulesService, UnifiedPostCons
             DmSecRuleDO ruleDO = new DmSecRuleDO();
             ruleDO.setOwnerUid(ownerUid);
             ruleDO.setRuleId(this.namingDao.genSecRuleName(RuleKind.QUERY));
+            ruleDO.setRuleKind(RuleKind.QUERY);
             ruleDO.setName(fo.getRuleName());
             ruleDO.setDescription(fo.getRuleDesc());
             ruleDO.setScriptType(fo.getRuleType());
@@ -669,6 +703,38 @@ public class CheckRulesServiceImpl implements CheckRulesService, UnifiedPostCons
             return new DmSecRuleMO(senDO);
         } else {
             throw new UnsupportedOperationException("RuleKind: " + fo.getRuleKind() + " not supported.");
+        }
+    }
+
+    private void verifyTicketRuleParam(DmSecRuleDO ticketRule, Map<String, String> ruleParam) {
+        if (ticketRule == null || ruleParam == null || ruleParam.isEmpty() || StringUtils.isBlank(ticketRule.getScriptDef())) {
+            return;
+        }
+
+        for (SecParam paramDef : DmConvertUtils.jsonConvertToSecRuleParamVO(ticketRule.getScriptDef())) {
+            String value = ruleParam.get(paramDef.getName());
+            if (StringUtils.isBlank(value)) {
+                continue;
+            }
+
+            String trimmed = value.trim();
+            if (!CollectionUtils.isEmpty(paramDef.getRange())) {
+                boolean matched = paramDef.getRange().stream().anyMatch(range -> StringUtils.equalsIgnoreCase(range, trimmed));
+                if (!matched) {
+                    throw new ErrorMessageException(DmI18nUtils.getMessage(I18nDmMsgKeys.CHECKRULES_TICKET_RULE_PARAM_INVALID_ERROR.name(), paramDef.getName(), value));
+                }
+            } else if (StringUtils.equalsIgnoreCase("int", paramDef.getType()) || StringUtils.equalsIgnoreCase("integer", paramDef.getType())) {
+                int parsed;
+                try {
+                    parsed = Integer.parseInt(trimmed);
+                } catch (NumberFormatException e) {
+                    parsed = 0;
+                }
+                // 运行期非正数会回落默认值，这里直接拒绝
+                if (parsed <= 0) {
+                    throw new ErrorMessageException(DmI18nUtils.getMessage(I18nDmMsgKeys.CHECKRULES_TICKET_RULE_PARAM_INVALID_ERROR.name(), paramDef.getName(), value));
+                }
+            }
         }
     }
 

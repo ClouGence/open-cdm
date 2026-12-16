@@ -39,8 +39,20 @@ export default {
     isQuery() {
       return this.ruleKind === 'QUERY';
     },
+    isSensitive() {
+      return this.ruleKind === 'SENSITIVE';
+    },
+    isTicket() {
+      return this.ruleKind === 'TICKET';
+    },
     ruleKindText() {
-      return this.isQuery ? this.$t('cha-xun-gui-ze') : this.$t('tuo-min-gui-ze');
+      if (this.isQuery) {
+        return this.$t('cha-xun-gui-ze');
+      }
+      if (this.isSensitive) {
+        return this.$t('tuo-min-gui-ze');
+      }
+      return this.$t('gong-dan-gui-ze');
     },
     targetTypeText() {
       if (!this.ruleDetail.targetType) {
@@ -128,7 +140,7 @@ export default {
             <dt>{{ $t('dui-xiang-lei-xing') }}</dt>
             <dd>{{ targetTypeText }}</dd>
           </div>
-          <div class="spec-rule-info-item" v-if="isQuery">
+          <div class="spec-rule-info-item" v-if="isQuery || isTicket">
             <dt>{{ $t('deng-ji') }}</dt>
             <dd>
               <Tag :color="ruleDetail.warnLevel === 'SUGGEST' ? 'warning' : 'error'">
@@ -136,7 +148,7 @@ export default {
               </Tag>
             </dd>
           </div>
-          <div class="spec-rule-info-item" v-if="!isQuery">
+          <div class="spec-rule-info-item" v-if="isSensitive">
             <dt>{{ $t('tuo-min-fang-shi') }}</dt>
             <dd>{{ senModeText }}</dd>
           </div>
@@ -154,8 +166,8 @@ export default {
           </div>
         </dl>
       </div>
-      <div class="spec-rule-workspace">
-        <div class="spec-rule-panel spec-rule-script-panel">
+      <div class="spec-rule-workspace" :class="{ 'spec-rule-workspace-ticket': isTicket }">
+        <div class="spec-rule-panel spec-rule-script-panel" v-if="!isTicket">
           <div class="spec-rule-panel-header">{{ $t('jiao-ben-nei-rong') }}</div>
           <div class="spec-rule-editor-content">
             <ReadOnlyEditor :text="ruleDetail.ruleContent" :max-height="520" />
@@ -255,6 +267,10 @@ export default {
   gap: 16px;
   min-width: 0;
   min-height: 0;
+}
+
+.spec-rule-workspace-ticket {
+  grid-template-rows: minmax(0, 1fr);
 }
 
 .spec-rule-panel {

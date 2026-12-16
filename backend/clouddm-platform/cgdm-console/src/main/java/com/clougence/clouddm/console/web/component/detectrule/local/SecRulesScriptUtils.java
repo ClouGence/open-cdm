@@ -34,6 +34,7 @@ import com.clougence.clouddm.platform.dal.model.secrule.RuleKind;
 import com.clougence.clouddm.platform.dal.model.secrule.RuleScriptType;
 import com.clougence.clouddm.platform.dal.model.secrule.RuleSensitiveMode;
 import com.clougence.clouddm.platform.dal.model.secrule.RuleTarget;
+import com.clougence.clouddm.sdk.service.secrules.SecParam;
 import com.clougence.utils.ResourcesUtils;
 import com.clougence.utils.StringUtils;
 import com.clougence.utils.codec.MD5;
@@ -175,6 +176,8 @@ public class SecRulesScriptUtils {
                 resolveRuleScriptSet(result, node, RuleKind.QUERY);
             } else if (StringUtils.equalsIgnoreCase("sensitiveRules", elementName)) {
                 resolveRuleScriptSet(result, node, RuleKind.SENSITIVE);
+            } else if (StringUtils.equalsIgnoreCase("ticketRules", elementName)) {
+                resolveRuleScriptSet(result, node, RuleKind.TICKET);
             }
         }
 
@@ -206,7 +209,6 @@ public class SecRulesScriptUtils {
         info.setRuleKind(ruleKind);
         info.setScriptType(scriptTypeFromXmlAttribute(attr, "scriptType"));
         info.setOldId(numFromXmlAttribute(attr, "oldId"));
-        info.setOldId(numFromXmlAttribute(attr, "oldId"));
         info.setDeprecated(boolFromXmlAttribute(attr, "deprecated"));
 
         if (ruleKind == RuleKind.QUERY) {
@@ -220,6 +222,8 @@ public class SecRulesScriptUtils {
             //            }
         } else if (ruleKind == RuleKind.SENSITIVE) {
             info.setSenMode(sensitiveModeFromXmlAttribute(attr, "senMode"));
+        } else if (ruleKind == RuleKind.TICKET) {
+            info.setParameterDef(parseRuleParams(node));
         }
 
         String content = node.getTextContent();
@@ -228,9 +232,43 @@ public class SecRulesScriptUtils {
         } else {
             info.setContent("");
         }
-        info.setContentMD5(MD5.getMD5(info.toString()));
+        String md5Source = info.toString();
+        if (ruleKind == RuleKind.TICKET) {
+            md5Source = md5Source + ", parameterDef=" + info.getParameterDef();
+        }
+        info.setContentMD5(MD5.getMD5(md5Source));
 
         result.add(info);
+    }
+
+    private static List<SecParam> parseRuleParams(Node ruleNode) {
+        List<SecParam> params = new ArrayList<>();
+        NodeList childNodes = ruleNode.getChildNodes();
+        for (int i = 0, len = childNodes.getLength(); i < len; i++) {
+            Node node = childNodes.item(i);
+            if (node.getNodeType() != Node.ELEMENT_NODE || !StringUtils.equalsIgnoreCase("ruleParam", node.getNodeName())) {
+                continue;
+            }
+
+            NamedNodeMap attr = node.getAttributes();
+            SecParam param = new SecParam();
+            param.setName(strFromXmlAttribute(attr, "name"));
+            param.setType(strFromXmlAttribute(attr, "type"));
+            param.setDefaultValue(strFromXmlAttribute(attr, "defaultValue"));
+            param.setHint(strFromXmlAttribute(attr, "hint"));
+            String range = strFromXmlAttribute(attr, "range");
+            if (StringUtils.isNotBlank(range)) {
+                List<String> rangeList = new ArrayList<>();
+                for (String item : StringUtils.split(range, ",")) {
+                    if (StringUtils.isNotBlank(item)) {
+                        rangeList.add(item.trim());
+                    }
+                }
+                param.setRange(rangeList);
+            }
+            params.add(param);
+        }
+        return params;
     }
 
     private static String strFromXmlAttribute(NamedNodeMap nodeAttributes, String key) {

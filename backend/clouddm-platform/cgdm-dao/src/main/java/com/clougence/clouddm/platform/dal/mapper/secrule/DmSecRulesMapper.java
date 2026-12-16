@@ -20,6 +20,7 @@ import java.util.List;
 
 import com.baomidou.mybatisplus.core.mapper.BaseMapper;
 import com.clougence.clouddm.platform.dal.model.secrule.DmSecRuleDO;
+import com.clougence.clouddm.platform.dal.model.secrule.RuleKind;
 
 /**
  * @author mode create time is 2023/05/21 13:27
@@ -28,19 +29,29 @@ public interface DmSecRulesMapper extends BaseMapper<DmSecRuleDO> {
 
     DmSecRuleDO queryInnerByRuleStrId(String ruleStrId);
 
+    DmSecRuleDO queryInnerByRuleStrIdAndKind(String ruleStrId, RuleKind ruleKind);
+
     void markInnerDeprecatedById(String ruleStrId);
 
     int updateInnerRuleById(long ruleId, DmSecRuleDO ruleDO);
 
     List<DmSecRuleDO> searchRules(String ownerUid, String searchKeywords);
 
+    List<DmSecRuleDO> searchRulesByKind(String ownerUid, RuleKind ruleKind, String searchKeywords);
+
     List<DmSecRuleDO> listByUid(String ownerUid);
 
+    List<DmSecRuleDO> listByUidAndKind(String ownerUid, RuleKind ruleKind);
+
     DmSecRuleDO queryById(String ownerUid, long ruleId);
+
+    DmSecRuleDO queryByIdAndKind(String ownerUid, long ruleId, RuleKind ruleKind);
 
     int deleteByUidAndId(String ownerUid, long ruleId);
 
     int updateRule(String ownerUid, long ruleId, DmSecRuleDO ruleDO);
 
     List<DmSecRuleDO> queryByIds(String ownerUid, Collection<Long> ids);
+
+    List<DmSecRuleDO> queryByIdsAndKind(String ownerUid, Collection<Long> ids, RuleKind ruleKind);
 }

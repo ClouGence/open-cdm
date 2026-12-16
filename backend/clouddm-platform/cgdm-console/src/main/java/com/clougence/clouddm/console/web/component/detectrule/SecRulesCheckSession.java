@@ -15,6 +15,8 @@
  */
 package com.clougence.clouddm.console.web.component.detectrule;
 
+import com.clougence.clouddm.sdk.sql.parser.SplitScript;
+
 /**
  * Reusable rule-checking context for a sequence of SQL statements.
  * @author clougence
@@ -24,4 +26,12 @@ public interface SecRulesCheckSession {
     boolean isEnabled();
 
     SecRulesCheckResult applyCheck(String querySql, int baseCodeLine, int baseCodeColumn);
+
+    default void applyTicketCheck(SplitScript script) {
+        // no-op
+    }
+
+    default SecRulesCheckResult toCheckResult() {
+        return new SecRulesCheckResult();
+    }
 }

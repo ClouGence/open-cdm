@@ -42,9 +42,9 @@ import jakarta.annotation.Resource;
 public class RuleCheckPreInitHandler extends AbstractPreInitHandler {
 
     @Resource
-    private ApprovalService      approvalService;
+    private ApprovalService        approvalService;
     @Resource
-    private QueryAnalysisService queryAnalysisService;
+    private QueryAnalysisService   queryAnalysisService;
 
     @Override
     protected String analysisType() {
@@ -71,7 +71,6 @@ public class RuleCheckPreInitHandler extends AbstractPreInitHandler {
             .requester(Requester.TICKET)
             .unsupportedLevel(WarnLevel.FAILURE)
             .build();
-
         this.approvalService.consumeSqlFile(approvalDO.getId(), sql -> {
             try (Reader reader = context.openReader(sql);
                     Stream<SecRulesCheckResult> results = this.queryAnalysisService.analysisRulesStream(context.getDsConfig(), reader, Collections.emptyList(), 1, 0, options)) {
@@ -79,11 +78,10 @@ public class RuleCheckPreInitHandler extends AbstractPreInitHandler {
                     ruleCheckResult.merge(result);
                     context.itemProcessed();
                 });
-                return null;
             } catch (AntlerSyntaxException e) {
                 throw this.sqlAnalysisError(e);
             }
+            return null;
         });
-
     }
 }
