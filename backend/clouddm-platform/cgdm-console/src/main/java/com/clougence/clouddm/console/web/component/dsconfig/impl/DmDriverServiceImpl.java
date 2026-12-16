@@ -15,16 +15,6 @@
  */
 package com.clougence.clouddm.console.web.component.dsconfig.impl;
 
-import java.util.List;
-import java.util.Locale;
-import java.util.Map;
-import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
-import java.util.concurrent.ThreadFactory;
-
-import org.springframework.stereotype.Service;
-
 import com.clougence.clouddm.api.sidecar.session.drivers.DriversRService;
 import com.clougence.clouddm.api.sidecar.session.drivers.DsDriverRes;
 import com.clougence.clouddm.api.sidecar.session.drivers.DsDriverVer;
@@ -46,22 +36,30 @@ import com.clougence.utils.CollectionUtils;
 import com.clougence.utils.ExceptionUtils;
 import com.clougence.utils.StringUtils;
 import com.clougence.utils.ThreadUtils;
-
 import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.stereotype.Service;
+
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ThreadFactory;
 
 @Slf4j
 @Service
 public class DmDriverServiceImpl implements DmDriverService {
 
-    private static final int                 PROGRESS_LOG_STEP = 10;
+    private static final int                           PROGRESS_LOG_STEP = 10;
     @Resource
-    private SystemDal                        systemDal;
+    private SystemDal                                  systemDal;
     @Resource
-    private DriversRService                  driversRService;
-    private final Map<String, Boolean>       runningTasks      = new ConcurrentHashMap<>();
-    private static final Map<String, String> progressLogState  = new ConcurrentHashMap<>();
-    private final ExecutorService            downloadExecutor;
+    private DriversRService                            driversRService;
+    private final Map<String, DriverDownloadTaskState> runningTasks      = new ConcurrentHashMap<>();
+    private static final Map<String, String>           progressLogState  = new ConcurrentHashMap<>();
+    private final ExecutorService                      downloadExecutor;
 
     public DmDriverServiceImpl(){
         ThreadFactory threadFactory = ThreadUtils.daemonThreadFactory(this.getClass().getClassLoader(), "driver-download-%s");
@@ -117,22 +115,32 @@ public class DmDriverServiceImpl implements DmDriverService {
 
     @Override
     public void downloadDriver(String uid, Long clusterId, String driverFamily, String driverVersion) {
-        String taskKey = buildTaskKey(uid, clusterId, driverFamily, driverVersion);
-        if (this.runningTasks.putIfAbsent(taskKey, Boolean.TRUE) != null) {
+        String runningTaskKey = buildRunningTaskKey(clusterId, driverFamily, driverVersion);
+        DriverDownloadTaskState taskState = new DriverDownloadTaskState(uid);
+        DriverDownloadTaskState runningTaskState = this.runningTasks.putIfAbsent(runningTaskKey, taskState);
+        if (runningTaskState != null) {
+            DriverDownloadProgressVO terminalProgress = runningTaskState.addWaitingUid(uid);
             publishDownloadStarted(uid, clusterId, driverFamily, driverVersion);
+            if (terminalProgress != null) {
+                publishProgressSnapshot(uid, terminalProgress);
+            }
             return;
         }
 
         publishDownloadStarted(uid, clusterId, driverFamily, driverVersion);
         this.downloadExecutor.execute(() -> {
+            DriverDownloadProgressVO terminalProgress = null;
             try {
-                new DmDriverDownloadTask(uid, clusterId, driverFamily, driverVersion, this.systemDal, this.driversRService).run();
+                boolean available = new DmDriverDownloadTask(uid, clusterId, driverFamily, driverVersion, this.systemDal, this.driversRService).run();
+                terminalProgress = buildCompletedProgress(clusterId, driverFamily, driverVersion, available);
             } catch (Exception e) {
                 log.error("download driver failed, uid={}, clusterId={}, family={}, version={}", uid, clusterId, driverFamily, driverVersion, e);
-                String summary = DmI18nUtils.getMessage(I18nDmMsgKeys.DS_DRIVER_DOWNLOAD_FAILED_MESSAGE.name());
-                publishProgress(uid, clusterId, driverFamily, driverVersion, 0, 0, 0, "FAILED", false, null, summary, buildDriverDownloadErrorDetail(e));
+                terminalProgress = buildFailedProgress(clusterId, driverFamily, driverVersion, e);
             } finally {
-                this.runningTasks.remove(taskKey);
+                if (terminalProgress != null) {
+                    publishTerminalProgress(taskState, terminalProgress);
+                }
+                this.runningTasks.remove(runningTaskKey, taskState);
             }
         });
     }
@@ -219,6 +227,31 @@ public class DmDriverServiceImpl implements DmDriverService {
             .getMessage(I18nDmMsgKeys.DS_DRIVER_PREPARE_STARTED_MESSAGE.name()));
     }
 
+    private static DriverDownloadProgressVO buildCompletedProgress(Long clusterId, String driverFamily, String driverVersion, boolean available) {
+        DriverDownloadProgressVO progressVO = new DriverDownloadProgressVO();
+        progressVO.setClusterId(clusterId);
+        progressVO.setDriverFamily(driverFamily);
+        progressVO.setDriverVersion(driverVersion);
+        progressVO.setCurrentFilePercent(100);
+        progressVO.setStatus("COMPLETED");
+        progressVO.setAvailable(available);
+        progressVO.setMessage(available ? DmI18nUtils.getMessage(I18nDmMsgKeys.DS_DRIVER_READY_MESSAGE.name()) : DmI18nUtils
+            .getMessage(I18nDmMsgKeys.DS_DRIVER_UNAVAILABLE_MESSAGE.name()));
+        return progressVO;
+    }
+
+    private static DriverDownloadProgressVO buildFailedProgress(Long clusterId, String driverFamily, String driverVersion, Exception exception) {
+        DriverDownloadProgressVO progressVO = new DriverDownloadProgressVO();
+        progressVO.setClusterId(clusterId);
+        progressVO.setDriverFamily(driverFamily);
+        progressVO.setDriverVersion(driverVersion);
+        progressVO.setStatus("FAILED");
+        progressVO.setAvailable(false);
+        progressVO.setMessage(DmI18nUtils.getMessage(I18nDmMsgKeys.DS_DRIVER_DOWNLOAD_FAILED_MESSAGE.name()));
+        progressVO.setDetailMessage(buildDriverDownloadErrorDetail(exception));
+        return progressVO;
+    }
+
     public static void publishProgress(String uid, Long clusterId, String driverFamily, String driverVersion, int totalFileCount, int completedFileCount, int currentFilePercent,
                                        String status, boolean available, String currentFileName, String message) {
         publishProgress(uid, clusterId, driverFamily, driverVersion, totalFileCount, completedFileCount, currentFilePercent, status, available, currentFileName, message, null);
@@ -242,6 +275,18 @@ public class DmDriverServiceImpl implements DmDriverService {
         DmGlobalEventBus.triggerDriverDownloadEvent(new DriverDownloadEvent(uid, progressVO));
     }
 
+    private static void publishTerminalProgress(DriverDownloadTaskState taskState, DriverDownloadProgressVO terminalProgress) {
+        for (String waitingUid : taskState.finish(terminalProgress)) {
+            publishProgressSnapshot(waitingUid, terminalProgress);
+        }
+    }
+
+    private static void publishProgressSnapshot(String uid, DriverDownloadProgressVO progressVO) {
+        publishProgress(uid, progressVO.getClusterId(), progressVO.getDriverFamily(), progressVO.getDriverVersion(), progressVO.getTotalFileCount(), progressVO
+            .getCompletedFileCount(), progressVO.getCurrentFilePercent(), progressVO
+                .getStatus(), progressVO.isAvailable(), progressVO.getCurrentFileName(), progressVO.getMessage(), progressVO.getDetailMessage());
+    }
+
     private static void logProgress(String uid, DriverDownloadProgressVO progressVO) {
         String taskKey = buildTaskKey(uid, progressVO.getClusterId(), progressVO.getDriverFamily(), progressVO.getDriverVersion());
         String signature = buildProgressSignature(progressVO);
@@ -261,6 +306,11 @@ public class DmDriverServiceImpl implements DmDriverService {
     private static String buildTaskKey(String uid, Long clusterId, String driverFamily, String driverVersion) {
         String clusterKey = clusterId == null ? "ALL" : String.valueOf(clusterId);
         return uid + "::" + clusterKey + "::" + driverFamily + "::" + driverVersion;
+    }
+
+    private static String buildRunningTaskKey(Long clusterId, String driverFamily, String driverVersion) {
+        String clusterKey = clusterId == null ? "ALL" : String.valueOf(clusterId);
+        return clusterKey + "::" + driverFamily + "::" + driverVersion;
     }
 
     private static String buildProgressSignature(DriverDownloadProgressVO progressVO) {
