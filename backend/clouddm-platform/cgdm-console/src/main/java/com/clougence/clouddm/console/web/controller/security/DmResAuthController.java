@@ -104,7 +104,7 @@ public class DmResAuthController {
             DsLevels levels = this.dsConfigService.parseLevels(fo.getResPaths());
             this.objectQueryDao.ownDataSource(puid, levels.dsDO().getId());
             List<BrowseLevelsVO> vos = this.browseService.listLevels(puid, uid, levels, false);
-            vos = this.filterByRoleRes(roleResScope, levels, vos);
+            vos = this.dmDsAuthService.filterLevelsByRoleRes(roleResScope, levels, vos);
             return ResWebDataUtils.buildSuccess(vos.stream().map(this::convertToAuthObjectVO).collect(Collectors.toList()));
         }
     }
@@ -123,7 +123,7 @@ public class DmResAuthController {
 
         UmiTypes leafType = UmiTypes.valueOfCode(fo.getLeafType());
         List<BrowseLevelsVO> vos = this.browseService.listLeaf(puid, uid, levels, leafType, fo.getPattern(), false);
-        vos = this.filterByRoleRes(this.loadRoleResScope(fo.isFilterByRole(), uid), levels, vos);
+        vos = this.dmDsAuthService.filterLevelsByRoleRes(this.loadRoleResScope(fo.isFilterByRole(), uid), levels, vos);
 
         return ResWebDataUtils.buildSuccess(vos.stream().map(this::convertToAuthObjectVO).collect(Collectors.toList()));
     }
@@ -137,18 +137,6 @@ public class DmResAuthController {
             return null;
         }
         return this.dmDsAuthService.getRoleResScope(uid);
-    }
-
-    private List<BrowseLevelsVO> filterByRoleRes(RoleResScope roleResScope, DsLevels levels, List<BrowseLevelsVO> vos) {
-        if (roleResScope == null) {
-            return vos;
-        }
-
-        ResourceAccessInfo accessInfo = this.dmDsAuthService.getRoleResBrowseInfo(roleResScope, levels);
-        if (accessInfo.isAllAllow()) {
-            return vos;
-        }
-        return vos.stream().filter(vo -> accessInfo.getAllowQueryList().contains(vo.getObjName())).collect(Collectors.toList());
     }
 
     @RequestAuth(RDP_AUTH_READ)

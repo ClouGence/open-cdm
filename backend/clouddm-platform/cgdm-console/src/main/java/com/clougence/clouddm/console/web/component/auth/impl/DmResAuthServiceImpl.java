@@ -317,6 +317,33 @@ public class DmResAuthServiceImpl implements DmResAuthService {
     }
 
     @Override
+    public List<BrowseLevelsVO> filterDsByRoleRes(RoleResScope scope, List<BrowseLevelsVO> dsList) {
+        if (scope == null) {
+            return dsList;
+        }
+
+        return dsList.stream().filter(ds -> {
+            if (scope.getVisibleDsIds().contains(Long.parseLong(ds.getObjId()))) {
+                return true;
+            }
+            return scope.getEnvIds().contains(ds.getObjAttr().get("dsEnvId"));
+        }).toList();
+    }
+
+    @Override
+    public List<BrowseLevelsVO> filterLevelsByRoleRes(RoleResScope scope, DsLevels levels, List<BrowseLevelsVO> vos) {
+        if (scope == null) {
+            return vos;
+        }
+
+        ResourceAccessInfo accessInfo = this.getRoleResBrowseInfo(scope, levels);
+        if (accessInfo.isAllAllow()) {
+            return vos;
+        }
+        return vos.stream().filter(vo -> accessInfo.getAllowQueryList().contains(vo.getObjName())).toList();
+    }
+
+    @Override
     public AuthInfo getAuthInfo(String authKey) {
         return this.authServiceForManage.getAuthLabel(authKey);
     }
