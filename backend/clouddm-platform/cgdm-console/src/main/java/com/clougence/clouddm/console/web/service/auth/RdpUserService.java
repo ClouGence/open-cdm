@@ -88,6 +88,10 @@ public interface RdpUserService {
 
     ResWebData<String> resetAkSk(String puid, ResetUserAkSkFO fo);
 
+    ResWebData<RdpUserAkSkVO> queryMyAkSk(String uid);
+
+    ResWebData<RdpUserAkSkVO> resetMyAkSk(String uid);
+
     //
     // -- for Other Manager
 

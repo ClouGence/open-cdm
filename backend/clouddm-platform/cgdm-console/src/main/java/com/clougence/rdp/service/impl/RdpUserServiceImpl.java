@@ -459,6 +459,37 @@ public class RdpUserServiceImpl implements RdpUserService, DmUserService {
         return ResWebDataUtils.buildSuccess("OK");
     }
 
+    @Override
+    public ResWebData<RdpUserAkSkVO> queryMyAkSk(String uid) {
+        DmAuthUserDO userDO = this.authDal.userMapper().queryByUid(uid);
+        if (userDO == null) {
+            return ResWebDataUtils.buildError(DmI18nUtils.getMessage(I18nRdpMsgKeys.USER_NOT_EXIST_ERROR.name()));
+        }
+
+        RdpUserAkSkVO akSkVO = new RdpUserAkSkVO();
+        akSkVO.setAccessKey(userDO.getAccessKey());
+        akSkVO.setSecretKey(CryptService.INSTANCE.decryptUseDefaultKeyAndSalt(userDO.getSecretKey()));
+        return ResWebDataUtils.buildSuccess(akSkVO);
+    }
+
+    @Override
+    @Transactional(rollbackFor = Throwable.class, propagation = Propagation.REQUIRED)
+    public ResWebData<RdpUserAkSkVO> resetMyAkSk(String uid) {
+        DmAuthUserDO userDO = this.authDal.userMapper().lockByUid(uid);
+        if (userDO == null) {
+            return ResWebDataUtils.buildError(DmI18nUtils.getMessage(I18nRdpMsgKeys.USER_NOT_EXIST_ERROR.name()));
+        }
+
+        String newAccessKey = this.namingDao.genAccessKey();
+        String newSecretKey = this.namingDao.genSecretKey();
+        this.authDal.userMapper().updateUserAkSk(uid, newAccessKey, CryptService.INSTANCE.encryptUseDefaultKeyAndSalt(newSecretKey));
+
+        RdpUserAkSkVO akSkVO = new RdpUserAkSkVO();
+        akSkVO.setAccessKey(newAccessKey);
+        akSkVO.setSecretKey(newSecretKey);
+        return ResWebDataUtils.buildSuccess(akSkVO);
+    }
+
     //
     // -- for Other Manager
     //

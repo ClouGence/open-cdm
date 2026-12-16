@@ -26,6 +26,8 @@ export const userApi = {
   rdpUserUpdateUserPhone: '/api/entry/user/updateUserPhone',
   rdpUserQueryUserAkSk: '/api/entry/user/queryUserAkSk',
   rdpUserResetUserAkSk: '/api/entry/user/resetUserAkSk',
+  rdpUserQueryMyAkSk: '/api/entry/user/queryMyAkSk',
+  rdpUserResetMyAkSk: '/api/entry/user/resetMyAkSk',
   rdpUserGetPrimaryAccountPwdPolicy: '/api/entry/user/getPrimaryAccountPwdPolicy',
   rdpUserGetSubAccountPwdPolicy: '/api/entry/user/getSubAccountPwdPolicy',
 

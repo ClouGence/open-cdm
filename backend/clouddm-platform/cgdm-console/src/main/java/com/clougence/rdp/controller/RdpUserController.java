@@ -23,6 +23,7 @@ import static com.clougence.clouddm.sdk.security.auth.def.SecRoleAuthLabel.*;
 import java.util.*;
 import java.util.stream.Collectors;
 
+import org.springframework.http.HttpHeaders;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
@@ -422,6 +423,36 @@ public class RdpUserController {
             .getConfigLO(), SecurityLevel.HIGH, AuditType.UPDATE_ACCOUNT_EMAIL, ResourceType.ACCOUNT);
 
         return ResWebDataUtils.buildSuccess();
+    }
+
+    @RequestAuth(strategy = RefAnyOnes)
+    @RequestMapping(value = "/queryMyAkSk", method = RequestMethod.POST)
+    public ResWebData<?> queryMyAkSk(HttpServletRequest request, HttpServletResponse response) {
+        String uid = (String) request.getAttribute(RdpUserService.UID);
+
+        ResWebData<RdpUserAkSkVO> resWebData = this.rdpUserService.queryMyAkSk(uid);
+
+        if (resWebData.isSuccess()) {
+            this.rdpOpAuditService.logAndAddOperationAudit((String) request.getAttribute(RdpUserService.PUID), uid, request
+                .getRequestURI(), request.getRemoteAddr(), uid, new QueryUserAkSkFO(), SecurityLevel.HIGH, AuditType.QUERY_ACCOUNT_AK_SK, ResourceType.ACCOUNT);
+        }
+        response.setHeader(HttpHeaders.CACHE_CONTROL, "no-store");
+        return resWebData;
+    }
+
+    @RequestAuth(strategy = RefAnyOnes)
+    @RequestMapping(value = "/resetMyAkSk", method = RequestMethod.POST)
+    public ResWebData<?> resetMyAkSk(HttpServletRequest request, HttpServletResponse response) {
+        String uid = (String) request.getAttribute(RdpUserService.UID);
+
+        ResWebData<RdpUserAkSkVO> resWebData = this.rdpUserService.resetMyAkSk(uid);
+
+        if (resWebData.isSuccess()) {
+            this.rdpOpAuditService.logAndAddOperationAudit((String) request.getAttribute(RdpUserService.PUID), uid, request
+                .getRequestURI(), request.getRemoteAddr(), uid, new ResetUserAkSkFO(), SecurityLevel.HIGH, AuditType.RESET_ACCOUNT_AK_SK, ResourceType.ACCOUNT);
+        }
+        response.setHeader(HttpHeaders.CACHE_CONTROL, "no-store");
+        return resWebData;
     }
 
     @RequestAuth(level = HIGH, value = RDP_PRI_USER_AK_SK_R)
