@@ -25,14 +25,14 @@
           router-name="/system/permission"
         />
         <card
-          :handleClickBtn="() => handleClickAddBtn('/data-access/cluster')"
+          :handleClickBtn="() => handleClickAddBtn('/data-access/deployment/worker')"
           :num="summary.workerCounts"
           :show-btn="myAuth.includes('DM_WORKER_MANAGE')"
           :btn-text="$t('tian-jia')"
           name="worker"
           :quantifier="$t('tai')"
           :title="$t('fang-wen-ji-qi')"
-          router-name="/data-access/cluster"
+          router-name="/data-access/deployment/worker"
         />
         <card
           :handleClickBtn="() => handleClickAddBtn('/datasource')"

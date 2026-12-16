@@ -26,11 +26,11 @@ public interface SystemDal {
 
     DmSysClusterMapper clusterMapper();
 
-    DmSysConsolePluginMapper consolePluginMapper();
+    DmSysPluginMapper pluginMapper();
 
-    DmSysConsolePluginVersionMapper consolePluginVersionMapper();
+    DmSysPluginVersionMapper pluginVersionMapper();
 
-    DmSysConsolePluginStateMapper consolePluginStateMapper();
+    DmSysPluginStateMapper pluginStateMapper();
 
     DmSysEnvMapper envMapper();
 

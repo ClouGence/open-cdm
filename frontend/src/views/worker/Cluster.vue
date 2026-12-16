@@ -4,7 +4,7 @@
       <div class="content">
         <ClusterHeader :handleSearch="handleRefresh" :handleAddCluster="handleAddCluster" :params="searchData"></ClusterHeader>
         <div class="table-container cluster-table-container">
-          <Table border :columns="resourceColumns" :data="showData" size="small" :loading="refreshLoading">
+          <Table border :columns="resourceColumns" :data="showData" :scroll="{ x: 916 }" size="small" :loading="refreshLoading">
             <template #cluster="{ row }">
               <div>
                 <a @click="handleCluster(row)">{{ row.clusterName }}</a>
@@ -12,12 +12,10 @@
               </div>
             </template>
             <template #action="{ row }">
-              <a class="text-cc-primary" style="margin-right: 16px" @click="handleCluster(row)">
-                {{ $t('ji-qi-lie-biao') }}
-              </a>
-              <a class="text-cc-primary" v-if="hasManageAuth" style="margin-right: 16px" @click="handleDeleteCluster(row)">
-                {{ $t('shan-chu') }}
-              </a>
+              <div class="table-row-actions">
+                <a class="text-cc-primary" @click="handleCluster(row)">{{ $t('ji-qi-lie-biao') }}</a>
+                <a v-if="hasManageAuth" class="text-cc-primary" @click="handleDeleteCluster(row)">{{ $t('shan-chu') }}</a>
+              </div>
             </template>
             <template #clusterDesc="{ row }">
               <div class="cluster-desc-cell">
@@ -179,40 +177,39 @@ export default {
           title: this.$t('ji-qun-ming-cheng'),
           key: 'clusterName',
           slot: 'cluster',
-          width: 300
+          width: 190
         },
         {
           title: this.$t('ji-qun-miao-shu'),
           key: 'clusterDesc',
-          slot: 'clusterDesc',
-          minWidth: 200
+          slot: 'clusterDesc'
         },
         {
           title: this.$t('ji-qi-shu-liang'),
           key: 'workerCount',
-          width: 120
+          width: 80
         },
         {
           title: this.$t('ke-yong-shu-liang'),
           key: 'runningCount',
-          width: 120
+          width: 80
         },
         {
           title: this.$t('bu-ke-yong-shu-liang'),
           key: 'abnormalCount',
-          width: 120
+          width: 96
         },
         {
           title: this.$t('chuang-jian-shi-jian'),
           key: 'gmtCreate',
-          width: 200,
+          width: 180,
           render: (h, params) => h('div', {}, fecha.format(new Date(params.row.gmtCreate), 'YYYY-MM-DD HH:mm:ss'))
         },
         {
           title: this.$t('cao-zuo'),
           key: '',
           slot: 'action',
-          width: 180,
+          width: 140,
           fixed: 'right'
         }
       ],
@@ -252,7 +249,7 @@ export default {
     },
     handleCluster(row) {
       localStorage.setItem(`dmcluster-${row.id}`, JSON.stringify(row));
-      this.$router.push({ path: `/data-access/cluster/list/${row.id}` });
+      this.$router.push({ path: `/data-access/deployment/worker/${row.id}` });
     },
     handleAddCluster() {
       this.isEdit = false;

@@ -20,7 +20,8 @@ function resolve(msg, duration, onClose) {
     return {
       content: stripHtml(msg.content || ''),
       duration: normalizeDuration(msg.duration),
-      onClose: msg.onClose
+      onClose: msg.onClose,
+      action: msg.action
     };
   }
   return {
@@ -32,28 +33,28 @@ function resolve(msg, duration, onClose) {
 
 const Toast = {
   success(msg, duration, onClose) {
-    const { content, duration: d, onClose: cb } = resolve(msg, duration, onClose);
-    return toast.success(content, { duration: d, onDismiss: cb });
+    const { content, duration: d, onClose: cb, action } = resolve(msg, duration, onClose);
+    return toast.success(content, { duration: d, onDismiss: cb, action });
   },
 
   error(msg, duration, onClose) {
-    const { content, duration: d, onClose: cb } = resolve(msg, duration, onClose);
-    return toast.error(content, { duration: d, onDismiss: cb });
+    const { content, duration: d, onClose: cb, action } = resolve(msg, duration, onClose);
+    return toast.error(content, { duration: d, onDismiss: cb, action });
   },
 
   warning(msg, duration, onClose) {
-    const { content, duration: d, onClose: cb } = resolve(msg, duration, onClose);
-    return toast.warning(content, { duration: d, onDismiss: cb });
+    const { content, duration: d, onClose: cb, action } = resolve(msg, duration, onClose);
+    return toast.warning(content, { duration: d, onDismiss: cb, action });
   },
 
   info(msg, duration, onClose) {
-    const { content, duration: d, onClose: cb } = resolve(msg, duration, onClose);
-    return toast.info(content, { duration: d, onDismiss: cb });
+    const { content, duration: d, onClose: cb, action } = resolve(msg, duration, onClose);
+    return toast.info(content, { duration: d, onDismiss: cb, action });
   },
 
   loading(msg, duration, onClose) {
-    const { content, duration: d, onClose: cb } = resolve(msg, duration, onClose);
-    return toast.loading(content, { duration: d, onDismiss: cb });
+    const { content, duration: d, onClose: cb, action } = resolve(msg, duration, onClose);
+    return toast.loading(content, { duration: d, onDismiss: cb, action });
   },
 
   config() {

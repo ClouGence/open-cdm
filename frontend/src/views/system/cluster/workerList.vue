@@ -25,7 +25,7 @@
             </div>
           </div>
           <div class="table-container">
-            <Table :columns="workerListColumns" :data="showWorkerList" size="small" border>
+            <Table :columns="workerListColumns" :data="showWorkerList" :scroll="{ x: 'max-content' }" size="small" border>
               <template #name="{ row }">
                 {{ row.workerName }}
               </template>
@@ -37,7 +37,7 @@
                 {{ row.privateIp }}
               </template>
               <template #status="{ row }">
-                <div v-if="row.deployStatus !== 'INSTALLING' && row.deployStatus !== 'UNINSTALLING'" style="display: flex">
+                <div v-if="row.deployStatus !== 'INSTALLING' && row.deployStatus !== 'UNINSTALLING'" class="flex items-center whitespace-nowrap">
                   <cc-status :type="HEALTH_LEVEL_COLOR[row.healthLevel]" />
                   {{ WORKER_STATE[row.workerState].name }}
                 </div>
@@ -62,23 +62,8 @@
               </template>
               <template #actions="{ row }">
                 <div class="table-row-actions">
-                  <Button
-                    :disabled="!canStart(row)"
-                    size="small"
-                    type="text"
-                    v-if="myAuth.includes('DM_WORKER_MANAGE')"
-                    @click="handleAction('start', row)"
-                  >
-                    {{ $t('qi-dong') }}
-                  </Button>
-                  <Button
-                    :disabled="!canStop(row)"
-                    size="small"
-                    v-if="myAuth.includes('DM_WORKER_MANAGE')"
-                    type="text"
-                    @click="handleAction('stop', row)"
-                  >
-                    {{ $t('ting-zhi') }}
+                  <Button size="small" type="text" @click="openResourceMonitor(row)">
+                    {{ $t('zi-yuan-jian-kong') }}
                   </Button>
                   <template v-if="row.cloudOrIdcName === CLUSTER_ENV.SELF_MAINTENANCE">
                     <Button size="small" type="text" @click="handleAction('conf', row)">
@@ -114,18 +99,31 @@
                       {{ $t('xie-zai') }}
                     </Button>
                   </template>
-                  <Poptip
-                    :disabled="!canDelete(row)"
-                    confirm
-                    transfer
+                  <Button type="text" size="small" @click="handlePluginAction('view', row)">
+                    {{ $t('commercial-plugin.view-plugins') }}
+                  </Button>
+                  <Dropdown
                     v-if="myAuth.includes('DM_WORKER_MANAGE')"
-                    :title="$t('que-ding-shan-chu-gai-ji-qi-ma')"
-                    @on-ok="handleAction('delete', row)"
+                    trigger="click"
+                    transfer
+                    placement="bottom-end"
+                    @on-click="handleMoreAction($event, row)"
                   >
-                    <Button :disabled="!canDelete(row)" size="small" type="text">
-                      {{ $t('shan-chu') }}
+                    <Button size="small" type="text">
+                      {{ $t('geng-duo') }}
+                      <Icon type="ios-arrow-down" />
                     </Button>
-                  </Poptip>
+                    <template #list>
+                      <DropdownMenu>
+                        <DropdownItem name="start" :disabled="!canStart(row)">{{ $t('qi-dong') }}</DropdownItem>
+                        <DropdownItem name="stop" :disabled="!canStop(row)">{{ $t('ting-zhi') }}</DropdownItem>
+                        <DropdownItem name="restart" :disabled="row.workerState === 'OFFLINE' || row.workerState === 'WAIT_TO_OFFLINE'">
+                          {{ $t('chong-qi') }}
+                        </DropdownItem>
+                        <DropdownItem name="delete" divided :disabled="!canDelete(row)">{{ $t('shan-chu') }}</DropdownItem>
+                      </DropdownMenu>
+                    </template>
+                  </Dropdown>
                 </div>
               </template>
             </Table>
@@ -200,10 +198,24 @@
     >
       <a-input v-model:value="selectedWorker.workerDesc" type="textarea" />
     </CCModal>
+    <CCModal v-model="showResourceMonitor" :title="[$t('zi-yuan-jian-kong'), monitoredWorker.workerName].join(' · ')" :width="460">
+      <dl class="worker-resources">
+        <template v-for="metric in resourceMetrics" :key="metric.key">
+          <dt>{{ $t(metric.label) }}</dt>
+          <dd>{{ monitoredWorker[metric.key] ?? '—' }}</dd>
+        </template>
+      </dl>
+      <template #footer>
+        <Button :loading="refreshingResources" @click="refreshResources">{{ $t('shua-xin') }}</Button>
+        <Button @click="showResourceMonitor = false">{{ $t('guan-bi') }}</Button>
+      </template>
+    </CCModal>
+    <CommercialPluginDetailModal ref="details" @refresh="getWorkerList" />
   </div>
 </template>
 
 <script lang="js">
+import CommercialPluginDetailModal from '@/views/worker/components/CommercialPluginDetailModal';
 import appLogger from '@/utils/logger';
 import { cloneDeep } from '@/utils/lodash';
 import AddMachineModal from '@/views/system/cluster/components/AddMachineModal';
@@ -217,7 +229,8 @@ import copyMixin from '@/mixins/copyMixin';
 export default {
   name: 'WorkerList',
   components: {
-    AddMachineModal
+    AddMachineModal,
+    CommercialPluginDetailModal
   },
   mixins: [copyMixin],
   data() {
@@ -248,20 +261,30 @@ export default {
       pageSize: 20,
       pageNum: 1,
       total: 0,
+      showResourceMonitor: false,
+      monitoredWorker: {},
+      refreshingResources: false,
+      resourceMetrics: [
+        { key: 'workerLoad', label: 'fu-zai' },
+        { key: 'cpuUseRatio', label: 'cpu-shi-yong-shuai' },
+        { key: 'memUseRatio', label: 'nei-cun-shi-yong-shuai' },
+        { key: 'sessionPoolUse', label: 'yi-shi-yong-hui-hua-shu' },
+        { key: 'sessionPoolMax', label: 'zui-da-hui-hua-shu' }
+      ],
       workerListColumns: [
         {
           title: this.$t('ji-qi-id'),
-          minWidth: 200,
+          minWidth: 165,
           slot: 'name'
         },
         {
           title: this.$t('ji-qi-ming-cheng'),
-          minWidth: 200,
+          minWidth: 175,
           slot: 'desc'
         },
         {
           title: this.$t('ji-qi-ip'),
-          width: 150,
+          width: 130,
           slot: 'ip'
         },
         {
@@ -270,33 +293,8 @@ export default {
           slot: 'status'
         },
         {
-          title: this.$t('fu-zai'),
-          width: 100,
-          key: 'workerLoad'
-        },
-        {
-          title: this.$t('cpu-shi-yong-shuai'),
-          width: 150,
-          key: 'cpuUseRatio'
-        },
-        {
-          title: this.$t('nei-cun-shi-yong-shuai'),
-          width: 150,
-          key: 'memUseRatio'
-        },
-        {
-          title: this.$t('yi-shi-yong-hui-hua-shu'),
-          width: 150,
-          key: 'sessionPoolUse'
-        },
-        {
-          title: this.$t('zui-da-hui-hua-shu'),
-          width: 100,
-          key: 'sessionPoolMax'
-        },
-        {
           title: this.$t('cao-zuo'),
-          width: 300,
+          width: 370,
           key: 'action',
           fixed: 'right',
           slot: 'actions'
@@ -313,6 +311,49 @@ export default {
     ...mapState(['userInfo', 'myAuth'])
   },
   methods: {
+    openResourceMonitor(row) {
+      this.monitoredWorker = row;
+      this.showResourceMonitor = true;
+      this.refreshResources();
+    },
+    async refreshResources() {
+      const workerId = this.monitoredWorker.id;
+      this.refreshingResources = true;
+      try {
+        const res = await this.$services.dmWorkerListWorkers({ data: { clusterId: this.clusterId } });
+        if (res.success && this.monitoredWorker.id === workerId) {
+          const worker = res.data.find((item) => item.id === workerId);
+          if (worker) {
+            this.monitoredWorker = worker;
+          } else {
+            this.showResourceMonitor = false;
+          }
+        }
+      } finally {
+        this.refreshingResources = false;
+      }
+    },
+    handleMoreAction(action, row) {
+      if (action === 'restart') {
+        this.handlePluginAction(action, row);
+        return;
+      }
+
+      if (action === 'delete') {
+        this.$Modal.confirm({
+          title: this.$t('que-ren-shan-chu'),
+          content: this.$t('que-ding-shan-chu-gai-ji-qi-ma'),
+          className: 'dm-modal-destructive',
+          onOk: () => this.handleAction('delete', row)
+        });
+        return;
+      }
+
+      this.handleAction(action, row);
+    },
+    handlePluginAction(action, row) {
+      this.$refs.details.open({ workerId: row.id, name: row.workerName }, action);
+    },
     hideConfModal() {
       this.showConfModal = false;
     },
@@ -572,6 +613,23 @@ export default {
   .machine {
     display: flex;
     align-items: center;
+  }
+}
+
+.worker-resources {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 16px;
+  margin: 0;
+
+  dt {
+    color: var(--text-secondary);
+  }
+
+  dd {
+    margin: 0;
+    text-align: right;
+    font-variant-numeric: tabular-nums;
   }
 }
 

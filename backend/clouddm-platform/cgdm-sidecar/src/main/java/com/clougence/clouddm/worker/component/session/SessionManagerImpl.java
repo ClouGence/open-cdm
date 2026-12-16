@@ -147,7 +147,7 @@ public class SessionManagerImpl implements SessionManager, UnifiedPostConstruct 
         try {
             int configMaxSessionCount = this.dmConfig.getMaxSessionCount();
             if (counter.incrementAndGet() > configMaxSessionCount) {
-                throw new IllegalStateException("exceed session max pool size: " + configMaxSessionCount);
+                throw new ErrorMessageException("Data source session limit reached (" + configMaxSessionCount + "). Please try again later.");
             }
             DsPluginInfo pluginInfo = PluginManager.findDsPlugin(dsConfig.getDataSourceType());
             if (pluginInfo == null) {

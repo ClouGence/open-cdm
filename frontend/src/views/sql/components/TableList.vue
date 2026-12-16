@@ -952,7 +952,7 @@
       </a-form>
       <template #footer>
         <a-button @click="showTicketModal = false">{{ $t('qu-xiao') }}</a-button>
-        <a-button type="primary" @click="submitTicket">{{ $t('que-ding') }}</a-button>
+        <a-button type="primary" :loading="ticketSubmitting" @click="submitTicket">{{ $t('que-ding') }}</a-button>
       </template>
     </CCModal>
     <CCModal v-model="propertiesModal.show" :title="$t('shu-xing')" :width="800">
@@ -1423,6 +1423,7 @@ export default {
         WAITING_PAUSE: '#FF6E0D'
       },
       showTicketModal: false,
+      ticketSubmitting: false,
       rawSqlToSubmit: '',
       ticketData: {
         ticketTitle: '',
@@ -1590,60 +1591,49 @@ export default {
       this.propertiesModal.selectedProperties = prop;
     },
     async submitTicket() {
-      this.$refs.ticketContent.validate(async (valid) => {
-        if (valid) {
-          const { node } = this.currentTab;
-          const dbLevels = this.browseGenLevelsData(node);
-          if (this.actionType === TABLE_RIGHT_CLICK_MENU_ITEM.MENU_BROWSE_TABLE_DROP) {
-            dbLevels.splice(dbLevels.length - 1, 1, '');
-          }
-          const data = {
-            dbLevels,
-            rawSql: this.rawSqlToSubmit,
-            description: this.ticketData.description,
-            ticketTitle: this.ticketData.ticketTitle,
-            force: true
-          };
-          const res = await this.$services.dmTicketCreate({ data });
-          if (res.success) {
-            const path = `/ticket/${res.data?.ticketId}`;
-
-            this.$Message.success({
-              duration: 2.5,
-              render: (h) => {
-                return h('div', [
-                  this.$t('ti-jiao-cheng-gong'),
-                  ', ',
-                  h(
-                    'a',
-                    {
-                      style: {
-                        position: 'relative',
-                        top: '1px',
-                        color: '#2d8cf0',
-                        textDecoration: 'underline',
-                        cursor: 'pointer'
-                      },
-                      on: {
-                        click: () => {
-                          this.$router.push(path);
-                        }
-                      }
-                    },
-                    this.$t('dian-ji-tiao-zhuan-zhi-gong-dan')
-                  )
-                ]);
-              }
-            });
-            this.handleCloseModal();
-            this.showTicketModal = false;
-          } else {
-            this.$Message.error(res.msg);
-          }
-        } else {
-          return false;
+      if (this.ticketSubmitting) {
+        return;
+      }
+      this.ticketSubmitting = true;
+      try {
+        const valid = await this.$refs.ticketContent.validate().then(
+          () => true,
+          () => false
+        );
+        if (!valid) {
+          return;
         }
-      });
+        const { node } = this.currentTab;
+        const dbLevels = this.browseGenLevelsData(node);
+        if (this.actionType === TABLE_RIGHT_CLICK_MENU_ITEM.MENU_BROWSE_TABLE_DROP) {
+          dbLevels.splice(dbLevels.length - 1, 1, '');
+        }
+        const data = {
+          dbLevels,
+          contentType: 'INLINE',
+          rawSql: this.rawSqlToSubmit,
+          description: this.ticketData.description,
+          ticketTitle: this.ticketData.ticketTitle,
+          force: true
+        };
+        const res = await this.$services.dmTicketCreate({ data, modal: false });
+        if (res.success) {
+          this.$Message.success({
+            content: this.$t('ti-jiao-cheng-gong'),
+            duration: 8000,
+            action: {
+              label: this.$t('dian-ji-tiao-zhuan-zhi-gong-dan'),
+              onClick: () => this.$router.push(`/ticket/${res.data?.ticketId}`)
+            }
+          });
+          this.handleCloseModal();
+          this.showTicketModal = false;
+        } else if (res.success === false) {
+          this.$Message.error(res.msg || this.$t('xi-tong-yi-chang'));
+        }
+      } finally {
+        this.ticketSubmitting = false;
+      }
     },
     handleFunctionReturnParamTypeChange(e) {
       this.columnList.forEach((option) => {

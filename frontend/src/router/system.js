@@ -1,3 +1,20 @@
+function redirectLegacyClusterRoute(to, defaultPath) {
+  const { tab, ...restQuery } = to.query || {};
+  let targetPath = defaultPath;
+  if (tab === 'console') {
+    targetPath = '/data-access/deployment/control';
+  } else if (tab === 'plugins') {
+    targetPath = '/data-access/deployment/plugins';
+  } else if (tab === 'cluster') {
+    targetPath = '/data-access/deployment/worker';
+  }
+  return {
+    path: targetPath,
+    query: restQuery,
+    hash: to.hash
+  };
+}
+
 export default [
   {
     path: '/integrations/git',
@@ -220,24 +237,63 @@ export default [
     meta: { requiredAuth: 'RDP_DS_READ' }
   },
   {
-    path: '/data-access/cluster',
-    name: 'System_Machine',
-    component: () => import(/* webpackChunkName: "system-cluster" */ '@/views/worker/MachineList'),
-    meta: { requiredAuth: 'DM_WORKER_READ' }
+    path: '/data-access/deployment',
+    component: () => import(/* webpackChunkName: "system-deployment" */ '@/views/worker/DeploymentLayout'),
+    meta: { requiredAuth: 'DM_WORKER_READ' },
+    children: [
+      {
+        path: '',
+        redirect: '/data-access/deployment/control'
+      },
+      {
+        path: 'control',
+        name: 'Deployment_Control',
+        component: () => import(/* webpackChunkName: "system-deployment-control" */ '@/views/worker/ControlCluster'),
+        meta: { requiredAuth: 'DM_WORKER_READ', deploymentTab: 'control' }
+      },
+      {
+        path: 'worker',
+        name: 'Deployment_Worker',
+        component: () => import(/* webpackChunkName: "system-deployment-worker" */ '@/views/worker/Cluster'),
+        meta: { requiredAuth: 'DM_WORKER_READ', deploymentTab: 'worker' }
+      },
+      {
+        path: 'plugins',
+        name: 'Deployment_Plugins',
+        component: () => import(/* webpackChunkName: "system-deployment-plugins" */ '@/views/worker/CommercialPluginsPage'),
+        meta: { requiredAuth: 'DM_WORKER_READ', deploymentTab: 'plugins' }
+      }
+    ]
   },
   {
-    path: 'dmmachine',
-    redirect: '/data-access/cluster'
-  },
-  {
-    path: '/data-access/cluster/list/:clusterId',
+    path: '/data-access/deployment/worker/:clusterId',
     name: 'System_Machine_List',
     component: () => import(/* webpackChunkName: "system-cluster-list" */ '@/views/system/cluster/workerList'),
     meta: { requiredAuth: 'DM_WORKER_READ' }
   },
   {
+    path: '/data-access/cluster',
+    redirect: (to) => redirectLegacyClusterRoute(to, '/data-access/deployment/worker')
+  },
+  {
+    path: 'dmmachine',
+    redirect: (to) => redirectLegacyClusterRoute(to, '/data-access/deployment/control')
+  },
+  {
+    path: '/data-access/cluster/list/:clusterId',
+    redirect: (to) => ({
+      path: `/data-access/deployment/worker/${to.params.clusterId}`,
+      query: to.query,
+      hash: to.hash
+    })
+  },
+  {
     path: 'dmmachine/list/:clusterId',
-    redirect: (to) => `/data-access/cluster/list/${to.params.clusterId}`
+    redirect: (to) => ({
+      path: `/data-access/deployment/worker/${to.params.clusterId}`,
+      query: to.query,
+      hash: to.hash
+    })
   },
   {
     path: '/data-access/rules',

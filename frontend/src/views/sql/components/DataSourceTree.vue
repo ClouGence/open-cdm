@@ -148,6 +148,7 @@ export default {
       sidebarOpening: false,
       searchKey: '',
       showTicketModal: false,
+      ticketSubmitting: false,
       rawSqlToSubmit: '',
       ticketData: {
         ticketTitle: '',
@@ -327,59 +328,49 @@ export default {
       this.isInitialized = true;
     },
     async submitTicket() {
-      this.$refs.ticketContent.validate(async (valid) => {
-        if (valid) {
-          const { node } = this.currentTab;
-          const dbLevels = this.browseGenLevelsData(node);
-          if (this.actionType === DS_RIGHT_CLICK_MENU_ITEM.MENU_BROWSE_SCHEMA_DROP) {
-            dbLevels.splice(dbLevels.length - 1, 1, '');
-          }
-          const data = {
-            dbLevels,
-            rawSql: this.rawSqlToSubmit,
-            description: this.ticketData.description,
-            ticketTitle: this.ticketData.ticketTitle,
-            force: true
-          };
-          const res = await this.$services.dmTicketCreate({ data });
-          if (res.success) {
-            const path = `/ticket/${res.data?.ticketId}`;
-            this.$Message.success({
-              duration: 2.5,
-              render: (h) => {
-                return h('div', [
-                  this.$t('ti-jiao-cheng-gong'),
-                  ', ',
-                  h(
-                    'a',
-                    {
-                      style: {
-                        position: 'relative',
-                        top: '1px',
-                        color: '#2d8cf0',
-                        textDecoration: 'underline',
-                        cursor: 'pointer'
-                      },
-                      on: {
-                        click: () => {
-                          this.$router.push(path);
-                        }
-                      }
-                    },
-                    this.$t('dian-ji-tiao-zhuan-zhi-gong-dan')
-                  )
-                ]);
-              }
-            });
-            this.handleCloseModal();
-            this.showTicketModal = false;
-          } else {
-            this.$Message.error(res.msgContent);
-          }
-        } else {
-          return false;
+      if (this.ticketSubmitting) {
+        return;
+      }
+      this.ticketSubmitting = true;
+      try {
+        const valid = await this.$refs.ticketContent.validate().then(
+          () => true,
+          () => false
+        );
+        if (!valid) {
+          return;
         }
-      });
+        const { node } = this.currentTab;
+        const dbLevels = this.browseGenLevelsData(node);
+        if (this.actionType === DS_RIGHT_CLICK_MENU_ITEM.MENU_BROWSE_SCHEMA_DROP) {
+          dbLevels.splice(dbLevels.length - 1, 1, '');
+        }
+        const data = {
+          dbLevels,
+          contentType: 'INLINE',
+          rawSql: this.rawSqlToSubmit,
+          description: this.ticketData.description,
+          ticketTitle: this.ticketData.ticketTitle,
+          force: true
+        };
+        const res = await this.$services.dmTicketCreate({ data, modal: false });
+        if (res.success) {
+          this.$Message.success({
+            content: this.$t('ti-jiao-cheng-gong'),
+            duration: 8000,
+            action: {
+              label: this.$t('dian-ji-tiao-zhuan-zhi-gong-dan'),
+              onClick: () => this.$router.push(`/ticket/${res.data?.ticketId}`)
+            }
+          });
+          this.handleCloseModal();
+          this.showTicketModal = false;
+        } else if (res.success === false) {
+          this.$Message.error(res.msg || this.$t('xi-tong-yi-chang'));
+        }
+      } finally {
+        this.ticketSubmitting = false;
+      }
     },
     handleSetTestDsMsg(msgContent) {
       this.testDsMsg = msgContent;
@@ -1625,7 +1616,7 @@ export default {
       </a-form>
       <template #footer>
         <Button type="text" @click="showTicketModal = false">{{ $t('qu-xiao') }}</Button>
-        <Button type="primary" @click="submitTicket">{{ $t('que-ding') }}</Button>
+        <Button type="primary" :loading="ticketSubmitting" @click="submitTicket">{{ $t('que-ding') }}</Button>
       </template>
     </CCModal>
   </div>

@@ -8,6 +8,7 @@ const SKIP_SELECTOR = [
   '.app-page-tabs',
   '.table-editor-sidebar',
   '.cc-global-sb-root',
+  '.layout-switch-leave-active',
   '[data-native-scrollbar]'
 ].join(',');
 
@@ -429,6 +430,13 @@ export function installGlobalOverlayScrollbars() {
         if (m.target === root || (m.target.closest && m.target.closest('.cc-global-sb-root'))) {
           continue;
         }
+        // Overlay tracks live outside the leaving layout. A busy page can keep deferring the full scan.
+        entries.forEach((entry, el) => {
+          if (!el.isConnected || shouldSkipElement(el)) {
+            removeEntry(el);
+          }
+        });
+
         scheduleScan(100);
         return;
       }
