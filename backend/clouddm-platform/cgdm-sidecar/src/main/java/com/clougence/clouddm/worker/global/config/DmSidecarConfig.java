@@ -12,13 +12,13 @@
  * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
  * See the License for the specific language governing permissions and
  * limitations under the License.
- */package com.clougence.clouddm.worker.global.config;
-
-import org.springframework.beans.factory.annotation.Value;
-import org.springframework.context.annotation.Configuration;
+ */
+package com.clougence.clouddm.worker.global.config;
 
 import lombok.Getter;
 import lombok.Setter;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.context.annotation.Configuration;
 
 /**
  * @author bucketli 2020-01-04 09:44
@@ -30,9 +30,9 @@ import lombok.Setter;
 public class DmSidecarConfig {
 
     @Value("${dw.sidecar.session.max-count}")
-    private int     maxSessionCount     = 1000;
+    private int     maxSessionCount     = 10000;
     @Value("${dw.sidecar.tool-session.max-count}")
-    private int     maxToolsCount       = 1000;
+    private int     maxToolsCount       = 10000;
 
     @Value("${dw.sidecar.online.max-queue}")
     private int     onlineMaxQueue      = 4000;
