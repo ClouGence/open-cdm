@@ -308,6 +308,8 @@ public class AutoExecJob implements Runnable {
     }
 
     private boolean jobRun(Path taskPackageFile) throws IOException {
+        // A new job run reuses task query IDs and restarts their retry counters.
+        String runId = UUID.randomUUID().toString();
         ObjectReader requestReader = JsonUtils.defaultObjectMapper().readerFor(QueryRequest.class);
         try (ZipInputStream zipInput = new ZipInputStream(Files.newInputStream(taskPackageFile), StandardCharsets.UTF_8)) {
             ZipEntry entry;
@@ -317,7 +319,7 @@ public class AutoExecJob implements Runnable {
                         parser.disable(JsonParser.Feature.AUTO_CLOSE_SOURCE);
                         try (MappingIterator<QueryRequest> requests = requestReader.readValues(parser)) {
                             while (requests.hasNextValue()) {
-                                if (!jobRunItem(requests.nextValue())) {
+                                if (!jobRunItem(runId, requests.nextValue())) {
                                     return false;
                                 }
                             }
@@ -330,7 +332,7 @@ public class AutoExecJob implements Runnable {
         return true;
     }
 
-    private boolean jobRunItem(QueryRequest request) {
+    private boolean jobRunItem(String runId, QueryRequest request) {
         String queryId = request.getQueryId();
         int retryCount = 0;
         while (true) {
@@ -339,10 +341,11 @@ public class AutoExecJob implements Runnable {
             }
 
             this.runningQueryId = queryId;
-            log.info("sql start exec, query id: {}", queryId);
+            String batchId = "autoexec-" + runId + "-" + queryId + "-" + retryCount;
+            log.info("Sql start exec, query id: {}, batch id: {}", queryId, batchId);
             sendMessage(AutoExecMessageDTO.taskStartMessage(queryId), true);
             try {
-                AsyncWaitResult submitted = sessionAgent.submitQueries("autoexec-" + queryId + "-" + retryCount, Collections.singletonList(request));
+                AsyncWaitResult submitted = sessionAgent.submitQueries(batchId, Collections.singletonList(request));
                 if (!submitted.isSuccess()) {
                     throw new IllegalStateException(submitted.getMessage());
                 }

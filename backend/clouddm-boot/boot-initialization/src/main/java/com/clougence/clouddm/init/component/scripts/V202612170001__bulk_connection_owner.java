@@ -25,6 +25,29 @@ public class V202612170001__bulk_connection_owner extends AbstractUpgradeJavaMig
     public List<String> collectScript() {
         return List.of(
             "ALTER TABLE dm_sys_worker ADD COLUMN bulk_owner_instance_id VARCHAR(64) NULL",
-            "ALTER TABLE dm_sys_worker ADD COLUMN bulk_connection_generation BIGINT NOT NULL DEFAULT 0");
+            "ALTER TABLE dm_sys_worker ADD COLUMN bulk_connection_generation BIGINT NOT NULL DEFAULT 0",
+            """
+                CREATE TABLE IF NOT EXISTS dm_exec_auto_task_file
+                (
+                    id                 BIGINT NOT NULL AUTO_INCREMENT,
+                    gmt_create         DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+                    gmt_modified       DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
+                    auto_exec_task_id  BIGINT NOT NULL,
+                    batch_id           VARCHAR(255) COLLATE utf8mb4_bin NOT NULL,
+                    worker_seq_number  VARCHAR(255) NOT NULL,
+                    storage_type       VARCHAR(32) NOT NULL,
+                    file_key           VARCHAR(1024) COLLATE utf8mb4_bin NOT NULL,
+                    file_name          VARCHAR(255) NOT NULL,
+                    file_format        VARCHAR(16) NOT NULL,
+                    file_size          BIGINT UNSIGNED NOT NULL,
+                    row_count          BIGINT UNSIGNED NOT NULL,
+                    file_sha256        CHAR(64) CHARACTER SET ascii COLLATE ascii_bin NULL,
+                    status             VARCHAR(16) NOT NULL,
+                    expire_time_ms     BIGINT NOT NULL,
+                    PRIMARY KEY (id),
+                    UNIQUE KEY uk_auto_task_file_batch (auto_exec_task_id, batch_id),
+                    KEY idx_auto_task_file_expire (status, expire_time_ms)
+                ) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4
+                """);
     }
 }

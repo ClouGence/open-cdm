@@ -25,6 +25,8 @@ public interface ExecutionDal {
 
     DmExecAutoTaskMapper autoTaskMapper();
 
+    DmExecAutoTaskFileMapper autoTaskFileMapper();
+
     DmExecFileMapper fileMapper();
 
     DmExecSessionMapper sessionMapper();
