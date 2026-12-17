@@ -39,7 +39,7 @@ import reactor.core.scheduler.Schedulers;
 
 @RequiredArgsConstructor
 public class BulkFileReader implements AutoCloseable {
-    private static final int        CHUNK_BYTES             = 64 * 1024;
+    public static final int         CHUNK_BYTES             = 64 * 1024;
     private static final int        READ_THREADS            = 4;
     private static final int        QUEUED_TASKS_PER_THREAD = 32;
 

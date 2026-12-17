@@ -31,50 +31,100 @@ import io.rsocket.exceptions.ConnectionErrorException;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import reactor.core.publisher.Mono;
+import reactor.core.scheduler.Schedulers;
 
 @Slf4j
 @RequiredArgsConstructor
 public class BulkRSocketSessionRegistry {
-    private final BooleanSupplier               acceptingWork;
-    private final Map<String, RSocketRequester> sessions = new ConcurrentHashMap<>();
-    private boolean                             closed;
+    private final BooleanSupplier                 acceptingWork;
+    private final BulkConnectionOwnership         ownership;
+    private final Map<String, BulkRSocketSession> sessions = new ConcurrentHashMap<>();
+    private volatile boolean                      closed;
+
+    public BulkRSocketSessionRegistry(BooleanSupplier acceptingWork){
+        this(acceptingWork, null);
+    }
 
     @ConnectMapping(ServerRouteNames.BULK_SETUP)
-    public synchronized void register(RSocketRequester requester, @Payload ConnAuthDTO auth) {
-        if (closed || !acceptingWork.getAsBoolean() || requester.rsocket().isDisposed()) {
+    public void register(RSocketRequester requester, @Payload ConnAuthDTO auth) {
+        if (!isUsable(requester)) {
             throw new ConnectionErrorException("console is not accepting bulk connections");
         }
 
         String wsn = auth.getWsn();
-        RSocketRequester previous = sessions.put(wsn, requester);
-        requester.rsocket()
-            .onClose()
-            .doFinally(signal -> sessions.remove(wsn, requester))
-            .subscribe(null, error -> log.info("Bulk RSocket connection closed: wsn={}, cause={}", wsn, error.toString()));
-        if (previous != null && previous != requester) {
-            close(wsn, previous);
+        // Generation zero is reserved for a standalone Console without shared ownership.
+        long generation = 0;
+        if (ownership != null) {
+            generation = ownership.claim(wsn);
         }
-        log.info("Bulk RSocket registered: wsn={}", wsn);
+        BulkRSocketSession session = new BulkRSocketSession(generation, requester);
+        BulkRSocketSession previous;
+        synchronized (this) {
+            previous = sessions.get(wsn);
+            if (!isUsable(requester) || (previous != null && previous.generation() > generation)) {
+                release(wsn, session);
+                throw new ConnectionErrorException("bulk connection retired during setup");
+            }
+            sessions.put(wsn, session);
+        }
+        requester.rsocket().onClose().doFinally(signal -> {
+            if (sessions.remove(wsn, session)) {
+                release(wsn, session);
+            }
+        }).subscribe(null, error -> log.info("Bulk RSocket connection closed: wsn={}, cause={}", wsn, error.toString()));
+        if (previous != null && previous.requester() != requester) {
+            close(wsn, previous.requester());
+        }
+        log.info("Bulk RSocket registered: wsn={}, generation={}", wsn, generation);
     }
 
     @MessageMapping(ServerRouteNames.BULK_HEARTBEAT)
     public Mono<Boolean> heartbeat(RSocketRequester requester, @Payload String wsn) {
-        RSocketRequester current = getRequester(wsn);
-        return Mono.just(current != null && current.rsocket() == requester.rsocket());
+        BulkRSocketSession current = sessions.get(wsn);
+        if (current == null || current.requester().rsocket() != requester.rsocket() || !isUsable(requester)) {
+            return Mono.just(false);
+        }
+
+        if (ownership == null) {
+            return Mono.just(true);
+        }
+
+        return Mono.fromCallable(() -> ownership.isCurrent(wsn, current.generation())).subscribeOn(Schedulers.boundedElastic());
     }
 
     public RSocketRequester getRequester(String wsn) {
-        RSocketRequester current = sessions.get(wsn);
-        if (current == null || current.rsocket().isDisposed() || !acceptingWork.getAsBoolean()) {
+        return getRequester(wsn, null);
+    }
+
+    RSocketRequester getRequester(String wsn, Long generation) {
+        BulkRSocketSession current = sessions.get(wsn);
+        if (current == null || !isUsable(current.requester()) || (generation != null && current.generation() != generation)) {
             return null;
         }
-        return current;
+
+        return current.requester();
+    }
+
+    private boolean isUsable(RSocketRequester requester) {
+        return !closed && acceptingWork.getAsBoolean() && !requester.rsocket().isDisposed();
     }
 
     public synchronized void shutdown() {
         closed = true;
-        sessions.forEach(this::close);
-        sessions.clear();
+        sessions.forEach((wsn, session) -> {
+            if (sessions.remove(wsn, session)) {
+                close(wsn, session.requester());
+                release(wsn, session);
+            }
+        });
+    }
+
+    private void release(String wsn, BulkRSocketSession session) {
+        if (ownership != null) {
+            Mono.fromRunnable(() -> ownership.release(wsn, session.generation()))
+                .subscribeOn(Schedulers.boundedElastic())
+                .subscribe(null, error -> log.warn("Failed to release Bulk connection: wsn={}, generation={}", wsn, session.generation(), error));
+        }
     }
 
     private void close(String wsn, RSocketRequester requester) {

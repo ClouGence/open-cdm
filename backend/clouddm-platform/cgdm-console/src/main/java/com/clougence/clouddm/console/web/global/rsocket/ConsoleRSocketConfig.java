@@ -26,10 +26,7 @@ import org.springframework.messaging.rsocket.RSocketStrategies;
 import org.springframework.messaging.rsocket.annotation.support.RSocketMessageHandler;
 import org.springframework.web.util.pattern.PathPatternRouteMatcher;
 
-import com.clougence.clouddm.comm.BulkFileReceiver;
-import com.clougence.clouddm.comm.BulkRSocketSessionRegistry;
-import com.clougence.clouddm.comm.ConnSetupProcessor;
-import com.clougence.clouddm.comm.ConsoleRSocketServer;
+import com.clougence.clouddm.comm.*;
 import com.clougence.clouddm.comm.component.RSocketRequestDispatcher;
 import com.clougence.clouddm.comm.component.RSocketRequestManager;
 import com.clougence.clouddm.comm.component.impl.MainAsyncRequestManager;
@@ -71,6 +68,8 @@ public class ConsoleRSocketConfig {
     private ConsoleClusterProperties     clusterProperties;
     @Resource
     private ConsoleInternalClient        internalClient;
+    @Resource
+    private BulkConnectionOwnership      bulkOwnership;
 
     // server client share part
     @Bean
@@ -110,6 +109,9 @@ public class ConsoleRSocketConfig {
 
     @Bean
     public BulkRSocketSessionRegistry consoleBulkRSocketSessionRegistry() {
+        if (clusterProperties.isEnabled()) {
+            return new BulkRSocketSessionRegistry(cluster::isAcceptingWork, bulkOwnership);
+        }
         return new BulkRSocketSessionRegistry(cluster::isAcceptingWork);
     }
 

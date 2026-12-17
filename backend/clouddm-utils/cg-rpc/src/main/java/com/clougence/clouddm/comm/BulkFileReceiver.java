@@ -36,8 +36,12 @@ public class BulkFileReceiver {
     private final BulkRSocketSessionRegistry sessions;
 
     public Flux<byte[]> read(String wsn, BulkFileReadRequest request) {
+        return read(wsn, 0, request);
+    }
+
+    public Flux<byte[]> read(String wsn, long generation, BulkFileReadRequest request) {
         return Flux.defer(() -> {
-            RSocketRequester requester = sessions.getRequester(wsn);
+            RSocketRequester requester = sessions.getRequester(wsn, generation);
             if (requester == null) {
                 return Flux.error(new IllegalStateException("Bulk connection unavailable for worker " + wsn));
             }

@@ -40,6 +40,8 @@ import java.util.concurrent.atomic.AtomicReference;
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
 
+import org.apache.catalina.Context;
+import org.apache.catalina.startup.Tomcat;
 import org.junit.Test;
 import org.junit.rules.TemporaryFolder;
 import org.mockito.ArgumentCaptor;
@@ -48,6 +50,7 @@ import org.mockito.MockedStatic;
 import org.reactivestreams.Subscriber;
 import org.reactivestreams.Subscription;
 import org.slf4j.MDC;
+import org.springframework.beans.factory.support.StaticListableBeanFactory;
 import org.springframework.context.ApplicationContext;
 import org.springframework.context.annotation.AnnotationConfigApplicationContext;
 import org.springframework.dao.DuplicateKeyException;
@@ -61,7 +64,10 @@ import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.SimpleTransactionStatus;
+import org.springframework.web.context.support.GenericWebApplicationContext;
+import org.springframework.web.servlet.DispatcherServlet;
 
+import com.clougence.clouddm.api.common.GlobalConfUtils;
 import com.clougence.clouddm.api.common.boot.UnifiedPostConstruct;
 import com.clougence.clouddm.api.common.boot.UnifiedPostConstructUtils;
 import com.clougence.clouddm.api.common.crypt.CryptService;
@@ -97,6 +103,8 @@ import com.clougence.clouddm.comm.model.rsocket.RSocketRegisterInfo;
 import com.clougence.clouddm.comm.util.RSocketRespUtil;
 import com.clougence.clouddm.console.web.component.approval.ApprovalStarter;
 import com.clougence.clouddm.console.web.component.approval.impl.ApprovalProviderServiceImpl;
+import com.clougence.clouddm.console.web.component.cluster.ConsoleBulkConnectionOwnership;
+import com.clougence.clouddm.console.web.component.cluster.ConsoleBulkFileRouter;
 import com.clougence.clouddm.console.web.component.cluster.ConsoleClusterService;
 import com.clougence.clouddm.console.web.component.cluster.ConsoleInternalClient;
 import com.clougence.clouddm.console.web.component.cluster.model.*;
@@ -710,6 +718,224 @@ public class ConfigRServiceDispatchTest {
     }
 
     @Test
+    public void bulkRouterUsesEmbeddedWorkerOrSingleConsoleWithoutClusterLookup() {
+        BulkFileReader local = mock(BulkFileReader.class);
+        BulkFileReceiver receiver = mock(BulkFileReceiver.class);
+        SystemDal systemDal = mock(SystemDal.class);
+        ConsoleInternalClient client = mock(ConsoleInternalClient.class);
+        ConsoleClusterService cluster = mock(ConsoleClusterService.class);
+        StaticListableBeanFactory beans = new StaticListableBeanFactory(Map.of("reader", local));
+        ConsoleBulkFileRouter router = new ConsoleBulkFileRouter(beans.getBeanProvider(BulkFileReader.class), receiver,
+            new ConsoleClusterProperties(), cluster, systemDal, client);
+        BulkFileReadRequest request = new BulkFileReadRequest("file", 7, 1L);
+        when(local.read(request)).thenReturn(Flux.just(new byte[] { 1 }));
+        when(receiver.read("worker", request)).thenReturn(Flux.just(new byte[] { 2 }));
+
+        String previous = GlobalConfUtils.config.put(GlobalConfUtils.WORKER_SEQUENCE_NUMBER, "worker");
+        try (MockedStatic<GlobalConfUtils> mode = mockStatic(GlobalConfUtils.class)) {
+            mode.when(GlobalConfUtils::isAloneMode).thenReturn(true);
+            assertArrayEquals(new byte[] { 1 }, router.read("worker", request).single().block());
+            assertTrue(router.read("other", request).materialize().blockLast().getThrowable() instanceof IllegalArgumentException);
+            verifyNoInteractions(receiver);
+
+            mode.when(GlobalConfUtils::isAloneMode).thenReturn(false);
+            assertArrayEquals(new byte[] { 2 }, router.read("worker", request).single().block());
+            verify(local).read(request);
+            verifyNoInteractions(client, cluster, systemDal);
+        } finally {
+            if (previous == null) {
+                GlobalConfUtils.config.remove(GlobalConfUtils.WORKER_SEQUENCE_NUMBER);
+            } else {
+                GlobalConfUtils.config.put(GlobalConfUtils.WORKER_SEQUENCE_NUMBER, previous);
+            }
+        }
+    }
+
+    @Test
+    public void bulkGenerationFencesReplacedSocketsAndLateCloseWithoutControlUpdates() {
+        SystemDal systemDal = mock(SystemDal.class);
+        DmSysWorkerMapper workers = mock(DmSysWorkerMapper.class);
+        when(systemDal.workerMapper()).thenReturn(workers);
+        ConsoleClusterService cluster = mock(ConsoleClusterService.class);
+        when(cluster.getInstanceId()).thenReturn("bulk-owner");
+        DmSysWorkerDO worker = new DmSysWorkerDO();
+        worker.setBulkOwnerInstanceId("bulk-owner");
+        worker.setBulkConnectionGeneration(8);
+        when(workers.claimBulkConnection("worker", "bulk-owner")).thenReturn(1);
+        when(workers.getBulkConnectionByWsn("worker")).thenReturn(worker);
+
+        BulkRSocketSessionRegistry sessions = new BulkRSocketSessionRegistry(() -> true, new ConsoleBulkConnectionOwnership(systemDal, cluster));
+        ConnAuthDTO auth = new ConnAuthDTO();
+        auth.setWsn("worker");
+        Sinks.Empty<Void> retired = Sinks.empty();
+        Sinks.Empty<Void> current = Sinks.empty();
+        RSocketRequester first = mock(RSocketRequester.class);
+        RSocketRequester second = mock(RSocketRequester.class);
+        when(first.rsocket()).thenReturn(mock(RSocket.class));
+        when(second.rsocket()).thenReturn(mock(RSocket.class));
+        when(first.rsocket().onClose()).thenReturn(retired.asMono());
+        when(second.rsocket().onClose()).thenReturn(current.asMono());
+
+        sessions.register(first, auth);
+        Flux<byte[]> pending = new BulkFileReceiver(sessions).read("worker", 8, new BulkFileReadRequest("file"));
+        worker.setBulkConnectionGeneration(9);
+        sessions.register(second, auth);
+        retired.tryEmitEmpty();
+        assertTrue(pending.materialize().blockLast().getThrowable() instanceof IllegalStateException);
+        verify(second, never()).route(anyString());
+        assertTrue(sessions.heartbeat(second, "worker").block());
+        worker.setBulkOwnerInstanceId("other");
+        assertFalse(sessions.heartbeat(second, "worker").block());
+        current.tryEmitEmpty();
+        verify(workers, timeout(3000)).releaseBulkConnection("worker", "bulk-owner", 9);
+        verify(workers, never()).releaseBulkConnection("worker", "bulk-owner", 8);
+        verify(workers, never()).updateConnectionByWsn(any());
+        verify(workers, never()).updateConnectionByWsnAndOwner(any());
+        sessions.shutdown();
+    }
+
+    @Test(timeout = 30000)
+    public void bulkHttpForwardUsesSignedOwnerAndPropagatesCancellationAndTruncation() throws Exception {
+        ConsoleClusterProperties properties = new ConsoleClusterProperties();
+        properties.setEnabled(true);
+        properties.setSecret("bulk-test-secret");
+        ConsoleClusterService origin = mock(ConsoleClusterService.class);
+        ConsoleClusterService peer = mock(ConsoleClusterService.class);
+        when(origin.getInstanceId()).thenReturn("console-a");
+        when(peer.getInstanceId()).thenReturn("console-b");
+        when(peer.isAlive("console-a")).thenReturn(true);
+        for (ConsoleClusterService cluster : List.of(origin, peer)) {
+            when(cluster.isLeaseValid()).thenReturn(true);
+            when(cluster.isAcceptingWork()).thenReturn(true);
+        }
+        DmSysConsoleDO target = new DmSysConsoleDO();
+        target.setInstanceId("console-b");
+        target.setState(ConsoleLeaseState.READY.name());
+        when(origin.findAlive("console-b")).thenReturn(target);
+        DmSysWorkerDO worker = new DmSysWorkerDO();
+        worker.setOwnerInstanceId("console-a");
+        worker.setConnectionGeneration(10);
+        worker.setBulkOwnerInstanceId("console-b");
+        worker.setBulkConnectionGeneration(3);
+        SystemDal systemDal = mock(SystemDal.class);
+        DmSysWorkerMapper workers = mock(DmSysWorkerMapper.class);
+        when(systemDal.workerMapper()).thenReturn(workers);
+        when(workers.getBulkConnectionByWsn("worker")).thenReturn(worker);
+        when(workers.claimBulkConnection("worker", "console-b")).thenReturn(1);
+
+        TemporaryFolder folder = new TemporaryFolder();
+        folder.create();
+        Path directory = folder.newFolder("bulk").toPath();
+        BulkFileReader reader = spy(new BulkFileReader(BulkFileSource.local(directory)));
+        BulkRSocketSessionRegistry sessions = new BulkRSocketSessionRegistry(peer::isAcceptingWork, new ConsoleBulkConnectionOwnership(systemDal, peer));
+        ServerSideRegistry registry = mock(ServerSideRegistry.class);
+        RSocketStrategies strategies = new ConsoleRSocketConfig().consoleRSocketStrategies();
+        ConsoleRSocketServer socketServer = new ConsoleRSocketServer(strategies, mock(RSocketRequestDispatcher.class), new ConnSetupProcessor(registry),
+            sessions, mock(RSocketRequestManager.class), mock(RSocketStopListener.class), new DmConsoleSAInterceptor(registry), 0);
+        RSocketClientAuthManager credentials = mock(RSocketClientAuthManager.class);
+        BulkRSocketClient bulk = new BulkRSocketClient(strategies, new WorkerRSocketTransport(credentials), reader);
+
+        ConsoleInternalClient client = new ConsoleInternalClient();
+        ConsoleInternalClient server = new ConsoleInternalClient();
+        ReflectionTestUtils.setField(client, "cluster", origin);
+        ReflectionTestUtils.setField(server, "cluster", peer);
+        ReflectionTestUtils.setField(client, "properties", properties);
+        ReflectionTestUtils.setField(server, "properties", properties);
+        BulkFileReceiver local = mock(BulkFileReceiver.class);
+        ConsoleBulkFileRouter router = new ConsoleBulkFileRouter(null, local, properties, origin, systemDal, client);
+        ConsoleBulkFileRouter owner = new ConsoleBulkFileRouter(null, new BulkFileReceiver(sessions), properties, peer, systemDal, server);
+        ConsoleInternalController controller = new ConsoleInternalController();
+        ReflectionTestUtils.setField(controller, "internalClient", server);
+        ReflectionTestUtils.setField(controller, "bulkFiles", owner);
+
+        Tomcat tomcat = new Tomcat();
+        tomcat.setBaseDir(folder.getRoot().getAbsolutePath());
+        tomcat.setPort(0);
+        tomcat.getConnector().setProperty("address", "127.0.0.1");
+        Context context = tomcat.addContext("", folder.getRoot().getAbsolutePath());
+        GenericWebApplicationContext app = new GenericWebApplicationContext();
+        app.getBeanFactory().registerSingleton("internalController", controller);
+        Tomcat.addServlet(context, "bulk", new DispatcherServlet(app)).setAsyncSupported(true);
+        context.addServletMappingDecoded("/", "bulk");
+        try {
+            client.init();
+            server.init();
+            controller.init();
+            tomcat.start();
+            target.setAdvertiseUrl("http://127.0.0.1:" + tomcat.getConnector().getLocalPort());
+            startLoopbackServer(socketServer, credentials);
+            bulk.start();
+            await().atMost(5, TimeUnit.SECONDS).until(() -> sessions.getRequester("worker") != null);
+
+            Duration timeout = Duration.ofSeconds(5);
+            byte[] data = new byte[BulkFileReader.CHUNK_BYTES + 32];
+            new Random(18).nextBytes(data);
+            Files.write(directory.resolve("下载.bin"), data);
+            BulkFileReadRequest request = new BulkFileReadRequest("下载.bin", 23, BulkFileReader.CHUNK_BYTES + 3L);
+            List<byte[]> result = router.read("worker", request).collectList().block(timeout);
+            assertEquals(2, result.size());
+            byte[] chunk = Arrays.copyOfRange(data, 23, 23 + BulkFileReader.CHUNK_BYTES);
+            assertArrayEquals(chunk, result.get(0));
+            assertArrayEquals(Arrays.copyOfRange(data, 23 + chunk.length, 26 + chunk.length), result.get(1));
+            verifyNoInteractions(local);
+
+            Flux<byte[]> stale = client.forwardBulkFile(target, new BulkFileForwardRequest("worker", 2, request));
+            assertTrue(stale.materialize().blockLast(timeout).getThrowable().getMessage().contains("502"));
+            worker.setBulkOwnerInstanceId("console-c");
+            Flux<byte[]> moved = client.forwardBulkFile(target, new BulkFileForwardRequest("worker", 3, request));
+            assertTrue(moved.materialize().blockLast(timeout).getThrowable().getMessage().contains("502"));
+            verify(peer, never()).findAlive(anyString());
+            worker.setBulkOwnerInstanceId("console-b");
+            when(peer.isAlive("console-a")).thenReturn(false);
+            assertTrue(router.read("worker", request).materialize().blockLast(timeout).getThrowable().getMessage().contains("403"));
+            verify(reader).read(request);
+            when(peer.isAlive("console-a")).thenReturn(true);
+            assertForwardedBulkTermination(router, client, reader);
+        } finally {
+            bulk.stop();
+            socketServer.stop();
+            reader.close();
+            client.stop();
+            server.stop();
+            controller.stop();
+            tomcat.stop();
+            tomcat.destroy();
+            app.close();
+            folder.delete();
+        }
+    }
+
+    private void assertForwardedBulkTermination(ConsoleBulkFileRouter router, ConsoleInternalClient client, BulkFileReader reader) throws Exception {
+        Duration timeout = Duration.ofSeconds(5);
+        BulkFileReadRequest file = new BulkFileReadRequest("file");
+        byte[] chunk = new byte[BulkFileReader.CHUNK_BYTES];
+        CountDownLatch cancelled = new CountDownLatch(1);
+        CountDownLatch stopped = new CountDownLatch(1);
+        Sinks.Empty<byte[]> disconnected = Sinks.empty();
+        Flux<byte[]> continuous = Flux.generate(sink -> sink.next(chunk));
+        doReturn(Flux.empty())
+            .doReturn(Flux.just(chunk).concatWith(disconnected.asMono()))
+            .doReturn(continuous.doOnCancel(cancelled::countDown))
+            .doReturn(continuous.doOnCancel(stopped::countDown))
+            .when(reader).read(file);
+
+        Flux<byte[]> stream = router.read("worker", file);
+        assertNull(stream.blockFirst(timeout));
+        Throwable failure = stream.doOnNext(bytes -> disconnected.tryEmitError(new EOFException("worker disconnected")))
+            .materialize().blockLast(timeout).getThrowable();
+        assertTrue(String.valueOf(failure), failure instanceof EOFException);
+        assertArrayEquals(chunk, stream.blockFirst(timeout));
+        assertTrue(cancelled.await(5, TimeUnit.SECONDS));
+
+        CountDownLatch first = new CountDownLatch(1);
+        CompletableFuture<Throwable> terminal = stream.doOnNext(bytes -> first.countDown()).materialize().last().map(signal -> signal.getThrowable()).toFuture();
+        assertTrue(first.await(5, TimeUnit.SECONDS));
+        client.stop();
+        assertTrue(terminal.get(5, TimeUnit.SECONDS) instanceof IllegalStateException);
+        assertTrue(stopped.await(5, TimeUnit.SECONDS));
+    }
+
+    @Test
     public void lateBulkCloseCannotRemoveReplacementAndShutdownRejectsLateSetup() {
         BulkRSocketSessionRegistry sessions = new BulkRSocketSessionRegistry(() -> true);
         ConnAuthDTO auth = new ConnAuthDTO();
@@ -745,6 +971,20 @@ public class ConfigRServiceDispatchTest {
         }
     }
 
+    private void startLoopbackServer(ConsoleRSocketServer server, RSocketClientAuthManager credentials) throws Exception {
+        server.start();
+        CloseableChannel channel = (CloseableChannel) ReflectionTestUtils.getField(server, "channel");
+        ConnAuthDTO auth = new ConnAuthDTO();
+        auth.setAk("test-ak");
+        auth.setSk("test-sk");
+        auth.setWsn("worker");
+        auth.setIp("127.0.0.1");
+        auth.setConsoleHost("127.0.0.1");
+        auth.setConsolePort(String.valueOf(channel.address().getPort()));
+        when(credentials.acquireClientAuthInfo()).thenReturn(auth);
+        when(credentials.acquireServerDomain()).thenReturn(auth.getConsoleHost());
+    }
+
     @Test(timeout = 30000)
     public void bulkReconnectsOnSameTlsPortWithoutReregisteringControl() throws Exception {
         RSocketStrategies strategies = new ConsoleRSocketConfig().consoleRSocketStrategies();
@@ -776,17 +1016,7 @@ public class ConfigRServiceDispatchTest {
         });
         BulkRSocketClient bulk = new BulkRSocketClient(strategies, transport, reader);
         try {
-            server.start();
-            CloseableChannel channel = (CloseableChannel) ReflectionTestUtils.getField(server, "channel");
-            ConnAuthDTO auth = new ConnAuthDTO();
-            auth.setAk("test-ak");
-            auth.setSk("test-sk");
-            auth.setWsn("worker");
-            auth.setIp("127.0.0.1");
-            auth.setConsoleHost("127.0.0.1");
-            auth.setConsolePort(String.valueOf(channel.address().getPort()));
-            when(credentials.acquireClientAuthInfo()).thenReturn(auth);
-            when(credentials.acquireServerDomain()).thenReturn(auth.getConsoleHost());
+            startLoopbackServer(server, credentials);
             control.start();
             verify(registry, timeout(5000)).register(any());
             RSocket controlSocket = control.getWorkingRequester().rsocket();
