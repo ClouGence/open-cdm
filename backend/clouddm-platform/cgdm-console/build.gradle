@@ -74,4 +74,10 @@ dependencies {
     testImplementation "org.springframework.boot:spring-boot-starter-test:${SPRINGBOOT_VERSION}"
 }
 
+processTestResources {
+    from(project(':cg-rpc').file('src/test/resources')) {
+        include 'ssl/**'
+    }
+}
+
 description = 'cgdm-console'

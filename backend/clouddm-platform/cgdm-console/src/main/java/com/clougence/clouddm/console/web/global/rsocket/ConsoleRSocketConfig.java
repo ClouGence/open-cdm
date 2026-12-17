@@ -26,6 +26,7 @@ import org.springframework.messaging.rsocket.RSocketStrategies;
 import org.springframework.messaging.rsocket.annotation.support.RSocketMessageHandler;
 import org.springframework.web.util.pattern.PathPatternRouteMatcher;
 
+import com.clougence.clouddm.comm.BulkRSocketSessionRegistry;
 import com.clougence.clouddm.comm.ConnSetupProcessor;
 import com.clougence.clouddm.comm.ConsoleRSocketServer;
 import com.clougence.clouddm.comm.component.RSocketRequestDispatcher;
@@ -94,10 +95,16 @@ public class ConsoleRSocketConfig {
         return new ConsoleRSocketServer(consoleRSocketStrategies(),
             consoleRSocketRequestDispatcher(),
             consoleConnSetupProcessor(),
+            consoleBulkRSocketSessionRegistry(),
             consoleRSocketRequestManager(),
             new DmServerStopListener(),
             consoleSocketAcceptorInterceptor(),
             config.getRsocketConsolePort());
+    }
+
+    @Bean
+    public BulkRSocketSessionRegistry consoleBulkRSocketSessionRegistry() {
+        return new BulkRSocketSessionRegistry(cluster::isAcceptingWork);
     }
 
     @Bean

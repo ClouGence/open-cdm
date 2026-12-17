@@ -44,6 +44,7 @@ import org.springframework.context.annotation.AnnotationConfigApplicationContext
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.http.MediaType;
 import org.springframework.messaging.rsocket.RSocketRequester;
+import org.springframework.messaging.rsocket.RSocketStrategies;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.test.web.servlet.MockMvc;
@@ -68,11 +69,12 @@ import com.clougence.clouddm.api.sidecar.session.execute.ResultList;
 import com.clougence.clouddm.api.sidecar.session.execute.StatusDTO;
 import com.clougence.clouddm.api.sidecar.status.WorkerStatusRService;
 import com.clougence.clouddm.base.metadata.ds.DataSourceConfig;
-import com.clougence.clouddm.comm.ConnSetupProcessor;
-import com.clougence.clouddm.comm.ConsoleRSocketServer;
-import com.clougence.clouddm.comm.RSocketSerialization;
+import com.clougence.clouddm.comm.*;
 import com.clougence.clouddm.comm.component.RSocketExceptionManager;
+import com.clougence.clouddm.comm.component.RSocketRequestDispatcher;
 import com.clougence.clouddm.comm.component.RSocketRequestManager;
+import com.clougence.clouddm.comm.component.RSocketStopListener;
+import com.clougence.clouddm.comm.component.client.RSocketClientAuthManager;
 import com.clougence.clouddm.comm.component.impl.MainRequestDispatcher;
 import com.clougence.clouddm.comm.component.impl.RSocketApiManager;
 import com.clougence.clouddm.comm.component.server.RSocketServerSender;
@@ -156,9 +158,11 @@ import io.rsocket.RSocket;
 import io.rsocket.SocketAcceptor;
 import io.rsocket.exceptions.ConnectionErrorException;
 import io.rsocket.exceptions.RejectedSetupException;
+import io.rsocket.transport.netty.server.CloseableChannel;
 import jakarta.servlet.http.HttpServletRequest;
 import okhttp3.OkHttpClient;
 import reactor.core.publisher.Mono;
+import reactor.core.publisher.Sinks;
 
 /**
  * Sends the 1 argument fetchDsConfig request that the sidecar AutoExecJob sends, through the console RSocket registry and
@@ -692,6 +696,108 @@ public class ConfigRServiceDispatchTest {
         assertSame(identities.get(2), released.getValue());
         verify(socket).dispose();
         verifyNoMoreInteractions(registry);
+    }
+
+    @Test
+    public void lateBulkCloseCannotRemoveReplacementAndShutdownRejectsLateSetup() {
+        BulkRSocketSessionRegistry sessions = new BulkRSocketSessionRegistry(() -> true);
+        ConnAuthDTO auth = new ConnAuthDTO();
+        auth.setWsn("worker");
+        RSocketRequester retired = mock(RSocketRequester.class);
+        RSocket oldSocket = mock(RSocket.class);
+        Sinks.Empty<Void> close = Sinks.empty();
+        when(retired.rsocket()).thenReturn(oldSocket);
+        when(oldSocket.onClose()).thenReturn(close.asMono());
+        RSocketRequester current = mock(RSocketRequester.class);
+        RSocket socket = mock(RSocket.class);
+        when(current.rsocket()).thenReturn(socket);
+        when(socket.onClose()).thenReturn(Mono.never());
+
+        sessions.register(retired, auth);
+        sessions.register(current, auth);
+        verify(retired).dispose();
+        close.tryEmitEmpty();
+        assertSame(current, sessions.getRequester("worker"));
+        assertFalse(sessions.heartbeat(retired, "worker").block());
+        assertFalse(sessions.heartbeat(current, "another-worker").block());
+        assertTrue(sessions.heartbeat(current, "worker").block());
+
+        sessions.shutdown();
+        sessions.shutdown();
+        verify(current).dispose();
+        assertNull(sessions.getRequester("worker"));
+        try {
+            sessions.register(retired, auth);
+            fail("late setup after shutdown must fail");
+        } catch (ConnectionErrorException expected) {
+            assertNull(sessions.getRequester("worker"));
+        }
+    }
+
+    @Test(timeout = 30000)
+    public void bulkReconnectsOnSameTlsPortWithoutReregisteringControl() throws Exception {
+        RSocketStrategies strategies = new ConsoleRSocketConfig().consoleRSocketStrategies();
+        ServerSideRegistry registry = mock(ServerSideRegistry.class);
+        BulkRSocketSessionRegistry sessions = spy(new BulkRSocketSessionRegistry(() -> true));
+        RSocketRequestDispatcher dispatcher = mock(RSocketRequestDispatcher.class);
+        RSocketRequestManager requests = mock(RSocketRequestManager.class);
+        RSocketStopListener stop = mock(RSocketStopListener.class);
+        ConsoleRSocketServer server = new ConsoleRSocketServer(strategies,
+            dispatcher,
+            new ConnSetupProcessor(registry),
+            sessions,
+            requests,
+            stop,
+            new DmConsoleSAInterceptor(registry),
+            0);
+        RSocketClientAuthManager credentials = mock(RSocketClientAuthManager.class);
+        WorkerRSocketTransport transport = new WorkerRSocketTransport(credentials);
+        WorkerRSocketClient control = new WorkerRSocketClient(stop, strategies, requests, dispatcher, transport, RSocketRequester.builder().rsocketStrategies(strategies));
+        BulkRSocketClient bulk = new BulkRSocketClient(strategies, transport);
+        server.start();
+        try {
+            CloseableChannel channel = (CloseableChannel) ReflectionTestUtils.getField(server, "channel");
+            ConnAuthDTO auth = new ConnAuthDTO();
+            auth.setAk("test-ak");
+            auth.setSk("test-sk");
+            auth.setWsn("worker");
+            auth.setIp("127.0.0.1");
+            auth.setConsoleHost("127.0.0.1");
+            auth.setConsolePort(String.valueOf(channel.address().getPort()));
+            when(credentials.acquireClientAuthInfo()).thenReturn(auth);
+            when(credentials.acquireServerDomain()).thenReturn(auth.getConsoleHost());
+            control.start();
+            verify(registry, timeout(5000)).register(any());
+            RSocket controlSocket = control.getWorkingRequester().rsocket();
+
+            doThrow(new RSocketAuthException("rejected bulk setup")).doNothing().when(registry).checkAuth(any());
+            doReturn(Mono.just(false)).doCallRealMethod().when(sessions).heartbeat(any(), eq("worker"));
+            bulk.start();
+            bulk.start();
+            verify(sessions, timeout(10000).times(2)).heartbeat(any(), eq("worker"));
+            RSocketRequester first = sessions.getRequester("worker");
+            assertNotNull(first);
+            first.dispose();
+            verify(sessions, timeout(8000).times(3)).heartbeat(any(), eq("worker"));
+            RSocketRequester second = sessions.getRequester("worker");
+            assertNotNull(second);
+            assertNotSame(first, second);
+            bulk.stop();
+            bulk.stop();
+            second.rsocket().onClose().onErrorComplete(ConnectionErrorException.class).block(Duration.ofSeconds(3));
+            assertNull(sessions.getRequester("worker"));
+
+            verify(registry, after(1800).times(5)).checkAuth(any());
+            verify(registry).register(any());
+            verify(registry, never()).unRegister(any());
+            verifyNoInteractions(stop);
+            assertSame(controlSocket, control.getWorkingRequester().rsocket());
+            assertFalse(controlSocket.isDisposed());
+        } finally {
+            bulk.stop();
+            control.stop();
+            server.stop();
+        }
     }
 
     @Test
@@ -1634,6 +1740,7 @@ public class ConfigRServiceDispatchTest {
         when(mapper.replaceExpiredConsole(any())).thenReturn(0, 1);
         ApplicationContext context = mock(ApplicationContext.class);
         when(context.getBean(WsChannel.class)).thenReturn(mock(WsChannel.class));
+        when(context.getBean(BulkRSocketSessionRegistry.class)).thenReturn(mock(BulkRSocketSessionRegistry.class));
         when(context.getBean(RSocketServerSender.class)).thenReturn(mock(RSocketServerSender.class));
         ConsoleClusterService rejected = new ConsoleClusterService();
         ConsoleClusterService restarted = new ConsoleClusterService();
@@ -1675,6 +1782,7 @@ public class ConfigRServiceDispatchTest {
         context.getBeanFactory().registerSingleton("mapper", mapper);
         context.getBeanFactory().registerSingleton("channels", channels);
         context.getBeanFactory().registerSingleton("sender", sender);
+        context.getBeanFactory().registerSingleton("bulkSessions", mock(BulkRSocketSessionRegistry.class));
         context.registerBean(ConsoleClusterService.class);
         try {
             verifyNoInteractions(mapper);
@@ -1768,6 +1876,9 @@ public class ConfigRServiceDispatchTest {
         ConsoleInternalController controller = mock(ConsoleInternalController.class);
         ScheduledExecutorService renewal = mock(ScheduledExecutorService.class);
         ApplicationContext context = mock(ApplicationContext.class);
+        BulkRSocketSessionRegistry sessions = mock(BulkRSocketSessionRegistry.class);
+        when(context.getBean(BulkRSocketSessionRegistry.class)).thenReturn(sessions);
+        doThrow(new IllegalStateException("bulk close failed")).when(sessions).shutdown();
         when(context.getBean(WsChannel.class)).thenReturn(channels);
         when(context.getBean(RSocketServerSender.class)).thenReturn(sender);
 
@@ -1791,6 +1902,7 @@ public class ConfigRServiceDispatchTest {
         assertFalse(cluster.isLeaseValid());
         assertEquals(ConsoleLeaseState.DRAINING, ReflectionTestUtils.getField(cluster, "state"));
         verify(channels).stop();
+        verify(sessions).shutdown();
         verify(sender).shutdown();
         InOrder shutdown = inOrder(renewal, mapper, controller, internalClient);
         shutdown.verify(renewal).shutdownNow();
@@ -1847,6 +1959,7 @@ public class ConfigRServiceDispatchTest {
         DmSysConsoleMapper mapper = mock(DmSysConsoleMapper.class);
         ApplicationContext context = mock(ApplicationContext.class);
         when(context.getBean(WsChannel.class)).thenReturn(mock(WsChannel.class));
+        when(context.getBean(BulkRSocketSessionRegistry.class)).thenReturn(mock(BulkRSocketSessionRegistry.class));
         when(context.getBean(RSocketServerSender.class)).thenReturn(mock(RSocketServerSender.class));
         ConsoleClusterService cluster = new ConsoleClusterService();
         ReflectionTestUtils.setField(cluster, "properties", properties);
@@ -1876,6 +1989,7 @@ public class ConfigRServiceDispatchTest {
         DmSysConsoleMapper mapper = mock(DmSysConsoleMapper.class);
         ApplicationContext context = mock(ApplicationContext.class);
         when(context.getBean(WsChannel.class)).thenReturn(mock(WsChannel.class));
+        when(context.getBean(BulkRSocketSessionRegistry.class)).thenReturn(mock(BulkRSocketSessionRegistry.class));
         when(context.getBean(RSocketServerSender.class)).thenReturn(mock(RSocketServerSender.class));
         ConsoleClusterService cluster = new ConsoleClusterService();
         ReflectionTestUtils.setField(cluster, "properties", properties);
@@ -1916,6 +2030,8 @@ public class ConfigRServiceDispatchTest {
         ApplicationContext context = mock(ApplicationContext.class);
         WsChannel channels = mock(WsChannel.class);
         RSocketServerSender sender = mock(RSocketServerSender.class);
+        BulkRSocketSessionRegistry sessions = mock(BulkRSocketSessionRegistry.class);
+        when(context.getBean(BulkRSocketSessionRegistry.class)).thenReturn(sessions);
         when(context.getBean(WsChannel.class)).thenReturn(channels);
         when(context.getBean(RSocketServerSender.class)).thenReturn(sender);
         ConsoleClusterService cluster = new ConsoleClusterService();
@@ -1930,6 +2046,7 @@ public class ConfigRServiceDispatchTest {
             assertFalse(cluster.isAcceptingWork());
             verify(channels).stop();
             verify(sender).shutdown();
+            verify(sessions).shutdown();
             verify(mapper, never()).updateStateAndLeaseUntil(anyString(), anyString());
             verify(mapper, never()).updateStateAndLeaseUntilExcludingState(anyString(), anyString(), anyString());
         } finally {
@@ -2033,6 +2150,7 @@ public class ConfigRServiceDispatchTest {
         DmSysConsoleMapper mapper = mock(DmSysConsoleMapper.class);
         ApplicationContext context = mock(ApplicationContext.class);
         when(context.getBean(WsChannel.class)).thenReturn(mock(WsChannel.class));
+        when(context.getBean(BulkRSocketSessionRegistry.class)).thenReturn(mock(BulkRSocketSessionRegistry.class));
         when(context.getBean(RSocketServerSender.class)).thenReturn(mock(RSocketServerSender.class));
         ConsoleClusterService cluster = new ConsoleClusterService();
         ReflectionTestUtils.setField(cluster, "properties", properties);

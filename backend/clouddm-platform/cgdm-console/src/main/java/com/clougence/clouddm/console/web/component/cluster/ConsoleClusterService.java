@@ -31,6 +31,7 @@ import org.springframework.stereotype.Service;
 import com.clougence.clouddm.api.common.GlobalConfUtils;
 import com.clougence.clouddm.api.common.boot.UnifiedPostConstruct;
 import com.clougence.clouddm.api.common.boot.UnifiedPostConstructOrder;
+import com.clougence.clouddm.comm.BulkRSocketSessionRegistry;
 import com.clougence.clouddm.comm.component.server.RSocketServerSender;
 import com.clougence.clouddm.console.web.component.cluster.model.ConsoleLeaseState;
 import com.clougence.clouddm.console.web.component.config.ConsoleClusterProperties;
@@ -262,6 +263,12 @@ public class ConsoleClusterService implements UnifiedPostConstruct {
             context.getBean(WsChannel.class).stop();
         } catch (Exception e) {
             log.warn("Close console websocket connections failed", e);
+        }
+
+        try {
+            context.getBean(BulkRSocketSessionRegistry.class).shutdown();
+        } catch (Exception e) {
+            log.warn("Close console bulk connections failed", e);
         }
 
         try {

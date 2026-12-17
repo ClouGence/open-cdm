@@ -27,7 +27,9 @@ import org.springframework.messaging.rsocket.RSocketStrategies;
 import org.springframework.messaging.rsocket.annotation.support.RSocketMessageHandler;
 import org.springframework.web.util.pattern.PathPatternRouteMatcher;
 
+import com.clougence.clouddm.comm.BulkRSocketClient;
 import com.clougence.clouddm.comm.WorkerRSocketClient;
+import com.clougence.clouddm.comm.WorkerRSocketTransport;
 import com.clougence.clouddm.comm.component.RSocketRequestDispatcher;
 import com.clougence.clouddm.comm.component.RSocketRequestManager;
 import com.clougence.clouddm.comm.component.client.ClientSideRegistry;
@@ -74,13 +76,23 @@ public class WorkerRSocketConfig {
     }
 
     @Bean
+    public WorkerRSocketTransport sidecarRSocketTransport() {
+        return new WorkerRSocketTransport(sidecarRSocketClientAuthManager());
+    }
+
+    @Bean
     public WorkerRSocketClient sidecarWorkerRSocketClient() {
         return new WorkerRSocketClient(new DmClientStopListener(),
             sidecarRSocketStrategies(),
             sidecarRSocketRequestManager(),
             sidecarRSocketRequestDispatcher(),
-            sidecarRSocketClientAuthManager(),
+            sidecarRSocketTransport(),
             sidecarRSocketRequesterBuilder());
+    }
+
+    @Bean(destroyMethod = "stop")
+    public BulkRSocketClient sidecarBulkRSocketClient() {
+        return new BulkRSocketClient(sidecarRSocketStrategies(), sidecarRSocketTransport());
     }
 
     @Bean
