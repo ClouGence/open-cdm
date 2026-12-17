@@ -15,6 +15,8 @@
  */
 package com.clougence.clouddm.worker.component.rsocket;
 
+import java.nio.file.Path;
+
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.context.ApplicationContext;
 import org.springframework.context.annotation.Bean;
@@ -27,9 +29,8 @@ import org.springframework.messaging.rsocket.RSocketStrategies;
 import org.springframework.messaging.rsocket.annotation.support.RSocketMessageHandler;
 import org.springframework.web.util.pattern.PathPatternRouteMatcher;
 
-import com.clougence.clouddm.comm.BulkRSocketClient;
-import com.clougence.clouddm.comm.WorkerRSocketClient;
-import com.clougence.clouddm.comm.WorkerRSocketTransport;
+import com.clougence.clouddm.api.common.GlobalConfUtils;
+import com.clougence.clouddm.comm.*;
 import com.clougence.clouddm.comm.component.RSocketRequestDispatcher;
 import com.clougence.clouddm.comm.component.RSocketRequestManager;
 import com.clougence.clouddm.comm.component.client.ClientSideRegistry;
@@ -90,9 +91,14 @@ public class WorkerRSocketConfig {
             sidecarRSocketRequesterBuilder());
     }
 
+    @Bean
+    public BulkFileReader sidecarBulkFileReader() {
+        return new BulkFileReader(BulkFileSource.local(Path.of(GlobalConfUtils.getAppDataHome(), "bulk")));
+    }
+
     @Bean(destroyMethod = "stop")
     public BulkRSocketClient sidecarBulkRSocketClient() {
-        return new BulkRSocketClient(sidecarRSocketStrategies(), sidecarRSocketTransport());
+        return new BulkRSocketClient(sidecarRSocketStrategies(), sidecarRSocketTransport(), sidecarBulkFileReader());
     }
 
     @Bean

@@ -18,6 +18,7 @@ package com.clougence.clouddm.worker.component.rsocket;
 import org.springframework.stereotype.Service;
 
 import com.clougence.clouddm.api.common.GlobalConfUtils;
+import com.clougence.clouddm.comm.BulkFileReader;
 import com.clougence.clouddm.comm.BulkRSocketClient;
 import com.clougence.clouddm.comm.WorkerRSocketClient;
 import com.clougence.clouddm.worker.component.plugin.WorkerPluginSyncService;
@@ -42,6 +43,8 @@ public class RSocketClientServiceImpl {
     private WorkerRSocketClient     workerRSocketClient;
     @Resource
     private BulkRSocketClient       bulkRSocketClient;
+    @Resource
+    private BulkFileReader          bulkFileReader;
 
     public void init() throws Exception {
         boolean aloneMode = GlobalConfUtils.isAloneMode();
@@ -64,6 +67,7 @@ public class RSocketClientServiceImpl {
 
             // remote
             bulkRSocketClient.stop();
+            bulkFileReader.close();
             pluginSyncService.stop();
             this.reportService.stop();
             this.workerRSocketClient.stop();

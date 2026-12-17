@@ -16,15 +16,21 @@
 package com.clougence.clouddm.console.web.provider;
 
 import static com.clougence.clouddm.api.console.sqlaudit.Type.SQL_END;
+import static org.awaitility.Awaitility.await;
 import static org.junit.Assert.*;
 import static org.mockito.Mockito.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.asyncDispatch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
+import java.io.EOFException;
 import java.lang.reflect.Type;
 import java.net.SocketTimeoutException;
+import java.nio.channels.SeekableByteChannel;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.NoSuchFileException;
+import java.nio.file.Path;
 import java.time.Duration;
 import java.util.*;
 import java.util.concurrent.*;
@@ -35,9 +41,12 @@ import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
 
 import org.junit.Test;
+import org.junit.rules.TemporaryFolder;
 import org.mockito.ArgumentCaptor;
 import org.mockito.InOrder;
 import org.mockito.MockedStatic;
+import org.reactivestreams.Subscriber;
+import org.reactivestreams.Subscription;
 import org.slf4j.MDC;
 import org.springframework.context.ApplicationContext;
 import org.springframework.context.annotation.AnnotationConfigApplicationContext;
@@ -156,11 +165,13 @@ import com.fasterxml.jackson.databind.ObjectReader;
 import io.rsocket.ConnectionSetupPayload;
 import io.rsocket.RSocket;
 import io.rsocket.SocketAcceptor;
+import io.rsocket.exceptions.ApplicationErrorException;
 import io.rsocket.exceptions.ConnectionErrorException;
 import io.rsocket.exceptions.RejectedSetupException;
 import io.rsocket.transport.netty.server.CloseableChannel;
 import jakarta.servlet.http.HttpServletRequest;
 import okhttp3.OkHttpClient;
+import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 import reactor.core.publisher.Sinks;
 
@@ -753,9 +764,19 @@ public class ConfigRServiceDispatchTest {
         RSocketClientAuthManager credentials = mock(RSocketClientAuthManager.class);
         WorkerRSocketTransport transport = new WorkerRSocketTransport(credentials);
         WorkerRSocketClient control = new WorkerRSocketClient(stop, strategies, requests, dispatcher, transport, RSocketRequester.builder().rsocketStrategies(strategies));
-        BulkRSocketClient bulk = new BulkRSocketClient(strategies, transport);
-        server.start();
+        TemporaryFolder folder = new TemporaryFolder();
+        folder.create();
+        Path directory = folder.getRoot().toPath();
+        BulkFileSource source = BulkFileSource.local(directory);
+        AtomicReference<SeekableByteChannel> opened = new AtomicReference<>();
+        BulkFileReader reader = new BulkFileReader(key -> {
+            SeekableByteChannel channel = source.open(key);
+            opened.set(channel);
+            return channel;
+        });
+        BulkRSocketClient bulk = new BulkRSocketClient(strategies, transport, reader);
         try {
+            server.start();
             CloseableChannel channel = (CloseableChannel) ReflectionTestUtils.getField(server, "channel");
             ConnAuthDTO auth = new ConnAuthDTO();
             auth.setAk("test-ak");
@@ -777,15 +798,20 @@ public class ConfigRServiceDispatchTest {
             verify(sessions, timeout(10000).times(2)).heartbeat(any(), eq("worker"));
             RSocketRequester first = sessions.getRequester("worker");
             assertNotNull(first);
-            first.dispose();
+            BulkFileReceiver receiver = new BulkFileReceiver(sessions);
+            assertBulkFileTransfer(receiver, directory);
+
+            assertBulkCancelAndDisconnect(receiver, first, opened);
             verify(sessions, timeout(8000).times(3)).heartbeat(any(), eq("worker"));
             RSocketRequester second = sessions.getRequester("worker");
             assertNotNull(second);
             assertNotSame(first, second);
+            assertEquals(7, receiver.read("worker", new BulkFileReadRequest("data.bin", 1, 7L)).single().block(Duration.ofSeconds(3)).length);
             bulk.stop();
             bulk.stop();
             second.rsocket().onClose().onErrorComplete(ConnectionErrorException.class).block(Duration.ofSeconds(3));
             assertNull(sessions.getRequester("worker"));
+            assertTrue(receiver.read("worker", new BulkFileReadRequest("data.bin")).materialize().blockLast().getThrowable() instanceof IllegalStateException);
 
             verify(registry, after(1800).times(5)).checkAuth(any());
             verify(registry).register(any());
@@ -795,8 +821,141 @@ public class ConfigRServiceDispatchTest {
             assertFalse(controlSocket.isDisposed());
         } finally {
             bulk.stop();
+            reader.close();
             control.stop();
             server.stop();
+            folder.delete();
+        }
+    }
+
+    private void assertBulkFileTransfer(BulkFileReceiver receiver, Path directory) throws Exception {
+        int chunkSize = 64 * 1024;
+        byte[] data = new byte[10 * chunkSize + 37];
+        new Random(42).nextBytes(data);
+        Files.write(directory.resolve("data.bin"), data);
+        Files.createFile(directory.resolve("empty.bin"));
+        Duration timeout = Duration.ofSeconds(5);
+        List<byte[]> chunks = receiver.read("worker", new BulkFileReadRequest("data.bin")).collectList().block(timeout);
+        assertEquals(11, chunks.size());
+        for (int i = 0; i < chunks.size(); i++) {
+            assertArrayEquals(Arrays.copyOfRange(data, i * chunkSize, Math.min(data.length, (i + 1) * chunkSize)), chunks.get(i));
+        }
+
+        BulkFileReadRequest range = new BulkFileReadRequest("data.bin", 17, chunkSize + 3L);
+        chunks = receiver.read("worker", range).collectList().block(timeout);
+        assertEquals(2, chunks.size());
+        assertArrayEquals(Arrays.copyOfRange(data, 17, 17 + chunkSize), chunks.get(0));
+        assertArrayEquals(Arrays.copyOfRange(data, 17 + chunkSize, 20 + chunkSize), chunks.get(1));
+        assertEquals(Long.valueOf(0), receiver.read("worker", new BulkFileReadRequest("empty.bin")).count().block(timeout));
+        assertTrue(receiver.read("worker", new BulkFileReadRequest("missing")).materialize().blockLast(timeout).getThrowable() instanceof ApplicationErrorException);
+    }
+
+    private void assertBulkCancelAndDisconnect(BulkFileReceiver receiver, RSocketRequester connection, AtomicReference<SeekableByteChannel> opened) throws Exception {
+        Flux<byte[]> download = receiver.read("worker", new BulkFileReadRequest("data.bin"));
+        Subscription subscription = requestFirstChunk(download, mock(Subscriber.class));
+        SeekableByteChannel paused = opened.get();
+        await().atMost(Duration.ofSeconds(2)).until(() -> paused.position() >= 4 * 64 * 1024);
+        assertEquals(4 * 64 * 1024, paused.position());
+        subscription.cancel();
+        await().atMost(Duration.ofSeconds(2)).until(() -> !paused.isOpen());
+
+        Subscriber<byte[]> interrupted = mock(Subscriber.class);
+        Subscription active = requestFirstChunk(download, interrupted);
+        SeekableByteChannel reading = opened.get();
+        connection.dispose();
+        await().atMost(Duration.ofSeconds(2)).until(() -> !reading.isOpen());
+        active.request(Long.MAX_VALUE);
+        verify(interrupted, timeout(2000)).onError(any());
+        verify(interrupted, never()).onComplete();
+    }
+
+    private Subscription requestFirstChunk(Flux<byte[]> stream, Subscriber<byte[]> subscriber) {
+        stream.subscribe(subscriber);
+        ArgumentCaptor<Subscription> subscription = ArgumentCaptor.forClass(Subscription.class);
+        verify(subscriber, timeout(2000)).onSubscribe(subscription.capture());
+        subscription.getValue().request(1);
+        verify(subscriber, timeout(2000)).onNext(any());
+        return subscription.getValue();
+    }
+
+    @Test(timeout = 10000)
+    public void bulkReadsOnlyRequestedChunksAndClosesOnCancelOrTruncation() throws Exception {
+        Path file = Files.createTempFile("bulk-read-", ".bin");
+        int chunkSize = 64 * 1024;
+        AtomicReference<SeekableByteChannel> opened = new AtomicReference<>();
+        AtomicReference<String> opener = new AtomicReference<>();
+        try (BulkFileReader reader = new BulkFileReader(key -> {
+            opener.set(Thread.currentThread().getName());
+            SeekableByteChannel channel = Files.newByteChannel(file);
+            opened.set(channel);
+            return channel;
+        })) {
+            Files.write(file, new byte[3 * chunkSize]);
+            Flux<byte[]> stream = reader.read(new BulkFileReadRequest("data"));
+            Subscription cancelled = requestFirstChunk(stream, mock(Subscriber.class));
+            assertTrue(opener.get().startsWith("bulk-file-read"));
+            assertEquals(chunkSize, opened.get().position());
+            cancelled.cancel();
+            assertFalse(opened.get().isOpen());
+
+            Subscriber<byte[]> truncated = mock(Subscriber.class);
+            Subscription subscription = requestFirstChunk(stream, truncated);
+            Files.write(file, new byte[0]);
+            subscription.request(1);
+            verify(truncated, timeout(2000)).onError(isA(EOFException.class));
+            assertFalse(opened.get().isOpen());
+
+            Files.write(file, new byte[3 * chunkSize]);
+            Subscriber<byte[]> stopped = mock(Subscriber.class);
+            requestFirstChunk(stream, stopped);
+            reader.close();
+            verify(stopped, timeout(2000)).onError(isA(IllegalStateException.class));
+            assertFalse(opened.get().isOpen());
+        } finally {
+            Files.deleteIfExists(file);
+        }
+    }
+
+    @Test(timeout = 10000)
+    public void pausedBulkTransfersAreBoundedAndCancellationReleasesCapacity() throws Exception {
+        try (BulkFileReader reader = new BulkFileReader(key -> mock(SeekableByteChannel.class))) {
+            Flux<byte[]> stream = reader.read(new BulkFileReadRequest("data"));
+            Subscriber<byte[]> paused = mock(Subscriber.class);
+            for (int i = 0; i < 128; i++) {
+                stream.subscribe(paused);
+            }
+            ArgumentCaptor<Subscription> pending = ArgumentCaptor.forClass(Subscription.class);
+            verify(paused, times(128)).onSubscribe(pending.capture());
+            verify(paused, never()).onError(any());
+            assertTrue(stream.materialize().blockLast().getThrowable() instanceof RejectedExecutionException);
+
+            pending.getAllValues().forEach(Subscription::cancel);
+            assertNull(stream.blockFirst());
+        }
+    }
+
+    @Test(timeout = 10000)
+    public void bulkRestrictsFileKeysAndChecksRangesWithoutOverflow() throws Exception {
+        TemporaryFolder folder = new TemporaryFolder();
+        folder.create();
+        Path directory = folder.newFolder("bulk").toPath();
+        try (BulkFileReader reader = new BulkFileReader(BulkFileSource.local(directory))) {
+            Path file = Files.write(directory.resolve("file"), new byte[] { 1, 2, 3 });
+            Files.createSymbolicLink(directory.resolve("link"), file);
+            for (String key : List.of("", ".", "..", "../file", "..\\file", file.toString())) {
+                assertTrue(reader.read(new BulkFileReadRequest(key)).materialize().blockLast().getThrowable() instanceof IllegalArgumentException);
+            }
+            assertTrue(reader.read(new BulkFileReadRequest("link")).materialize().blockLast().getThrowable() instanceof NoSuchFileException);
+            for (BulkFileReadRequest request : List.of(new BulkFileReadRequest("file", -1, null), new BulkFileReadRequest("file", 0, -1L), new BulkFileReadRequest("file",
+                4,
+                null), new BulkFileReadRequest("file", 1, Long.MAX_VALUE))) {
+                assertTrue(reader.read(request).materialize().blockLast().getThrowable() instanceof IllegalArgumentException);
+            }
+            assertArrayEquals(new byte[] { 2, 3 }, reader.read(new BulkFileReadRequest("file", 1, null)).single().block());
+            assertNull(reader.read(new BulkFileReadRequest("file", 3, null)).blockFirst());
+            assertNull(reader.read(new BulkFileReadRequest("file", 1, 0L)).blockFirst());
+        } finally {
+            folder.delete();
         }
     }
 

@@ -22,6 +22,7 @@ import java.time.Duration;
 
 import org.springframework.messaging.rsocket.RSocketRequester;
 import org.springframework.messaging.rsocket.RSocketStrategies;
+import org.springframework.messaging.rsocket.annotation.support.RSocketMessageHandler;
 import org.springframework.util.MimeTypeUtils;
 
 import com.clougence.clouddm.comm.component.RSocketLifeManager;
@@ -44,6 +45,7 @@ public class BulkRSocketClient implements RSocketLifeManager {
 
     private final RSocketStrategies      strategies;
     private final WorkerRSocketTransport transport;
+    private final BulkFileReader         fileReader;
     private Disposable                   subscription;
 
     @Override
@@ -68,7 +70,9 @@ public class BulkRSocketClient implements RSocketLifeManager {
             .setupRoute(ServerRouteNames.BULK_SETUP)
             .setupData(auth)
             .dataMimeType(MimeTypeUtils.APPLICATION_JSON)
-            .rsocketConnector(connector -> connector.fragment(MTU_BYTE_SIZE).keepAlive(Duration.ofSeconds(5), Duration.ofSeconds(30)))
+            .rsocketConnector(connector -> connector.acceptor(RSocketMessageHandler.responder(strategies, fileReader))
+                .fragment(MTU_BYTE_SIZE)
+                .keepAlive(Duration.ofSeconds(5), Duration.ofSeconds(30)))
             .transport(transport.getTcpTransport(auth));
     }
 

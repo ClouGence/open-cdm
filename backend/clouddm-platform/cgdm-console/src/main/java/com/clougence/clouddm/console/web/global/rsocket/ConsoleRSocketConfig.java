@@ -26,6 +26,7 @@ import org.springframework.messaging.rsocket.RSocketStrategies;
 import org.springframework.messaging.rsocket.annotation.support.RSocketMessageHandler;
 import org.springframework.web.util.pattern.PathPatternRouteMatcher;
 
+import com.clougence.clouddm.comm.BulkFileReceiver;
 import com.clougence.clouddm.comm.BulkRSocketSessionRegistry;
 import com.clougence.clouddm.comm.ConnSetupProcessor;
 import com.clougence.clouddm.comm.ConsoleRSocketServer;
@@ -100,6 +101,11 @@ public class ConsoleRSocketConfig {
             new DmServerStopListener(),
             consoleSocketAcceptorInterceptor(),
             config.getRsocketConsolePort());
+    }
+
+    @Bean
+    public BulkFileReceiver consoleBulkFileReceiver() {
+        return new BulkFileReceiver(consoleBulkRSocketSessionRegistry());
     }
 
     @Bean
