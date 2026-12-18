@@ -128,6 +128,14 @@ public class OpenSearchResultWriterTest {
     }
 
     @Test
+    public void fileOnlyForwardsTheOverflowRowToTheReceiver() throws Exception {
+        limits.setFileOnly(true);
+        limits.setFetchRecordCountLimit(1);
+        write("GET /books/_search", 200, "{\"hits\":{\"hits\":[{\"_index\":\"books\",\"_source\":{}},{\"_index\":\"books\",\"_source\":{}}]}}");
+        assertEquals(2, results.rows.size());
+    }
+
+    @Test
     public void rowAndByteLimitsAndMaskingAreAppliedBeforeSuccessfulCompletion() throws Exception {
         limits.setFetchRecordCountLimit(1);
         write("GET /books/_search", 200, "{\"hits\":{\"hits\":[{\"_index\":\"books\",\"_source\":{}},{\"_index\":\"books\",\"_source\":{}}]}}");

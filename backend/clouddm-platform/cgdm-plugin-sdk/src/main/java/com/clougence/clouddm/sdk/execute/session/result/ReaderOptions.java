@@ -15,6 +15,10 @@
  */
 package com.clougence.clouddm.sdk.execute.session.result;
 
+import java.io.InterruptedIOException;
+import java.util.function.BooleanSupplier;
+import java.util.function.Predicate;
+
 import com.clougence.utils.format.WellKnowFormat;
 
 import lombok.Getter;
@@ -24,12 +28,28 @@ import lombok.Setter;
 @Setter
 public class ReaderOptions {
 
-    private long           columnBytesLimit;
-    private long           elementBytesLimit;
-    private String         tempPath;
-    private WellKnowFormat dataFormat;
-    private WellKnowFormat timeFormat;
-    private WellKnowFormat dataTimeFormat;
-    private WellKnowFormat timeWithZoneFormat;
-    private WellKnowFormat dataTimeWithZoneFormat;
+    private long                        columnBytesLimit;
+    private long                        elementBytesLimit;
+    private transient Predicate<String> elementValidator;
+    private transient BooleanSupplier   cancellation;
+    private String                      tempPath;
+    private WellKnowFormat              dataFormat;
+    private WellKnowFormat              timeFormat;
+    private WellKnowFormat              dataTimeFormat;
+    private WellKnowFormat              timeWithZoneFormat;
+    private WellKnowFormat              dataTimeWithZoneFormat;
+
+    public void checkCanceled() throws InterruptedIOException {
+        if (cancellation != null && cancellation.getAsBoolean()) {
+            throw new InterruptedIOException("Query canceled");
+        }
+    }
+
+    public boolean acceptsElement(String value, boolean truncated, long columnBytes) {
+        if (elementValidator == null) {
+            return true;
+        }
+
+        return !truncated && columnBytes <= columnBytesLimit && (value == null || elementValidator.test(value));
+    }
 }

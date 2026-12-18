@@ -29,6 +29,11 @@ import lombok.extern.slf4j.Slf4j;
 public class BytesAsStreamFetcher extends BytesAsBlobFetcher {
 
     @Override
+    public boolean supportsDirectStream() {
+        return true;
+    }
+
+    @Override
     protected BytesValueFCD fetchState(String columnName, ResultSet rs, ValueFetcherContext ctx) throws SQLException {
         BytesValueFCD fcd;
         if (ctx.getContext() == null || !(ctx.getContext() instanceof BytesValueFCD)) {

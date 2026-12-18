@@ -45,16 +45,17 @@ public class FileResultSetOutputStream extends ResultSetOutputStream {
             this.fileName.createNewFile();
         }
         this.ioAccessFile = new RandomAccessFile(this.fileName, "rw");
-        //this.isFileChannel = this.ioAccessFile.getChannel();
-
-        if (this.append) {
-            this.ioAccessFile.seek(this.ioAccessFile.length());
-        } else {
-            this.ioAccessFile.seek(0);
-            this.ioAccessFile.setLength(0);
+        try {
+            if (this.append) {
+                this.ioAccessFile.seek(this.ioAccessFile.length());
+            } else {
+                this.ioAccessFile.setLength(0);
+            }
+            this.initStream(append);
+        } catch (IOException e) {
+            this.ioAccessFile.close();
+            throw e;
         }
-
-        this.initStream(append);
     }
 
     @Override
@@ -83,6 +84,9 @@ public class FileResultSetOutputStream extends ResultSetOutputStream {
 
     @Override
     protected void setLength(long length) throws IOException {
+        if (isFileOnly() && length > fileLimit) {
+            throw new ResultSetOverflowException("Result cache size exceeds limit of " + fileLimit + " bytes", length - fileLimit);
+        }
         this.ioAccessFile.setLength(length);
     }
 
@@ -97,6 +101,9 @@ public class FileResultSetOutputStream extends ResultSetOutputStream {
 
     @Override
     public void flush() throws IOException {
+        if (writingFileValue()) {
+            return;
+        }
         super.flush();
         this.ioAccessFile.getFD().sync();
     }

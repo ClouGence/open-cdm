@@ -89,6 +89,7 @@ import com.clougence.clouddm.sdk.execute.session.QueryResultConf;
 import com.clougence.clouddm.sdk.execute.session.SessionContextDTO;
 import com.clougence.clouddm.sdk.execute.session.SessionSpi;
 import com.clougence.clouddm.sdk.service.secrules.Requester;
+import com.clougence.clouddm.sdk.sql.parser.SplitQueryType;
 import com.clougence.clouddm.sdk.sql.parser.SplitScript;
 import com.clougence.schema.umi.struts.UmiTypes;
 import com.clougence.utils.JsonUtils;
@@ -449,6 +450,9 @@ public class AutoExecServiceImpl implements AutoExecService {
                                 request.setRequester(Requester.TICKET);
                                 request.setRequestTime(Timestamp.valueOf(task.getGmtCreate()));
                                 request.setResultConf(requestResultConf.clone());
+                                if (request.hasQueryType(SplitQueryType.SELECT)) {
+                                    request.getResultConf().setFileOnly(true);
+                                }
                                 this.auditService.prepareAudit(dsDO.getId(), job.getUid(), request);
                                 JsonUtils.defaultObjectMapper().writeValue(jsonOutput, request);
                                 jsonOutput.writeRaw('\n');

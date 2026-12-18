@@ -135,6 +135,7 @@ public class BytesAsBlobFetcher extends AbstractValueFetcher {
                 try {
                     fcd = fetchBytesData(blob, ctx);
                 } catch (Exception e) {
+                    ctx.setErrObject(e);
                     StringWriter sw = new StringWriter();
                     sw.write("ReadException: " + e.getMessage() + "\n");
                     e.printStackTrace(new PrintWriter(sw));
@@ -157,14 +158,14 @@ public class BytesAsBlobFetcher extends AbstractValueFetcher {
         long bytesFullSize = blob.length();
 
         // use DeferredFileOutputStream read, cache max 1M in memory
-        DeferredFileOutputStream dfout = new DeferredFileOutputStream(1048576, tmpFile(ctx));
-        try (InputStream in = blob.getBinaryStream()) {
+        try (DeferredFileOutputStream dfout = new DeferredFileOutputStream(1048576, tmpFile(ctx)); InputStream in = blob.getBinaryStream()) {
             long dataReadSize = 0;
             long charReadSize = 0;
             byte[] buffer = new byte[8192]; // 8K buffer size
             int bytesRead;
 
             while ((bytesRead = in.read(buffer)) != -1) {
+                ctx.getOptions().checkCanceled();
                 dfout.write(buffer, 0, bytesRead);
                 dfout.flush();
                 charReadSize += bytesRead;

@@ -18,12 +18,17 @@ package com.clougence.clouddm.component.resultfile;
 import java.io.*;
 import java.math.BigDecimal;
 import java.math.BigInteger;
+import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
+import java.nio.CharBuffer;
 import java.nio.charset.Charset;
+import java.nio.charset.CharsetEncoder;
+import java.nio.charset.CoderResult;
 import java.nio.charset.StandardCharsets;
 import java.time.*;
 import java.util.function.Consumer;
 
+import com.clougence.clouddm.sdk.execute.session.result.ReaderOptions;
 import com.clougence.utils.ObjectUtils;
 import com.clougence.utils.io.IOUtils;
 import com.clougence.utils.io.bytes.BytesIO;
@@ -34,6 +39,8 @@ public abstract class ResultSetOutputStream extends OutputStream {
     private long            lastRowHeaderPos    = 0;
     private long            lastDataHeadPos     = 0;
     private long            currentPos          = 0;
+    private ReaderOptions   fileOptions;
+    private long            streamValueStart;
     //
     private long            requiredBytes       = 0;
     private boolean         writingRow          = false;
@@ -207,8 +214,34 @@ public abstract class ResultSetOutputStream extends OutputStream {
         this.counterData++;
     }
 
+    /** Enabled after file metadata. Text limits count encoded payload bytes, excluding the charset and length prefix. */
+    public void setFileOptions(ReaderOptions options) {
+        this.fileOptions = options;
+    }
+
+    // Flushing a character encoder in the middle of a value must not sync a partial row to disk.
+    protected boolean writingFileValue() {
+        return fileOptions != null && writingData;
+    }
+
+    protected boolean isFileOnly() { return fileOptions != null; }
+
+    public long position() {
+        return currentPos;
+    }
+
+    private void checkValueBytes(long bytes) throws ResultSetOverflowException {
+        if (fileOptions != null && bytes > fileOptions.getColumnBytesLimit()) {
+            long limit = fileOptions.getColumnBytesLimit();
+            throw new ResultSetOverflowException("Column exceeds " + limit + " bytes", bytes - limit);
+        }
+    }
+
     protected void writeDataHeaderWithSize(byte tag, byte typeHeader, long dataLength) throws IOException {
         this.checkNextData(dataLength);
+        if (typeHeader != EntityType.String && typeHeader != EntityType.JsonDoc) {
+            checkValueBytes(dataLength);
+        }
 
         this.lastDataHeadPos = this.currentPos;
 
@@ -234,6 +267,7 @@ public abstract class ResultSetOutputStream extends OutputStream {
         this.requiredBytes = -1;
         this.writingData = true;
         this.writingDataAsStream = true;
+        this.streamValueStart = this.currentPos;
         this.counterData++;
     }
 
@@ -249,15 +283,20 @@ public abstract class ResultSetOutputStream extends OutputStream {
     // for stream
     //
 
-    private void requiredWritingData() throws IOException {
+    private void requiredWritingData(int length) throws IOException {
         if (!this.writingData) {
             throw new IOException("no data in written.");
+        }
+
+        if (this.writingDataAsStream && fileOptions != null) {
+            fileOptions.checkCanceled();
+            checkValueBytes(currentPos - streamValueStart + length);
         }
     }
 
     /** append data to file */
     public void write(byte b) throws IOException {
-        this.requiredWritingData();
+        this.requiredWritingData(1);
 
         if (!this.writingDataAsStream) {
             if (this.requiredBytes == 0) {
@@ -279,7 +318,7 @@ public abstract class ResultSetOutputStream extends OutputStream {
     /** append data to file */
     @Override
     public void write(byte[] b) throws IOException {
-        this.requiredWritingData();
+        this.requiredWritingData(b.length);
 
         if (!this.writingDataAsStream) {
             if (b.length > this.requiredBytes) {
@@ -295,7 +334,7 @@ public abstract class ResultSetOutputStream extends OutputStream {
     /** append data to file */
     @Override
     public void write(byte[] b, int offset, int length) throws IOException {
-        this.requiredWritingData();
+        this.requiredWritingData(length);
 
         if (!this.writingDataAsStream) {
             if (length > (b.length - offset)) {
@@ -583,6 +622,7 @@ public abstract class ResultSetOutputStream extends OutputStream {
                 nameBytes = charset.name().getBytes(StandardCharsets.US_ASCII);
                 nameLenBytes = lengthBytes(nameBytes.length);
                 dataBytes = v.getBytes(charset);
+                checkValueBytes(dataBytes.length);
                 dataLenBytes = lengthBytes(dataBytes.length);
 
                 long length = nameLenBytes.length + nameBytes.length + dataLenBytes.length + dataBytes.length;
@@ -704,14 +744,18 @@ public abstract class ResultSetOutputStream extends OutputStream {
     }
 
     public void writeString(byte tag, Reader v, Charset charset) throws IOException {
-        writeText(tag, EntityType.String, v, charset);
+        writeText(tag, EntityType.String, v, charset, -1);
+    }
+
+    public void writeClob(byte tag, Reader v, long byteLimit) throws IOException {
+        writeText(tag, EntityType.String, v, StandardCharsets.UTF_8, byteLimit);
     }
 
     public void writeJsonDocument(byte tag, Reader v, Charset charset) throws IOException {
-        writeText(tag, EntityType.JsonDoc, v, charset);
+        writeText(tag, EntityType.JsonDoc, v, charset, -1);
     }
 
-    private void writeText(byte tag, byte type, Reader v, Charset charset) throws IOException {
+    private void writeText(byte tag, byte type, Reader v, Charset charset, long byteLimit) throws IOException {
         try {
             if (v == null) {
                 this.writeDataHeaderWithNull(tag, type);
@@ -721,15 +765,20 @@ public abstract class ResultSetOutputStream extends OutputStream {
                 byte[] nameLenBytes = lengthBytes(nameBytes.length);
 
                 this.writeDataHeaderWithStream(tag, type);
+                this.streamValueStart += nameLenBytes.length + nameBytes.length + 9;
                 this.write(nameLenBytes);
                 this.write(nameBytes);
 
                 long dataLengthPos = this.currentPos;
                 this.write(new byte[9]); // reserve 9 bytes for data length.
-                // Closing this writer would close the result file while the current row is still being written.
-                Writer out = new OutputStreamWriter(this, charset);
-                IOUtils.copy(v, out);
-                out.flush();
+                if (byteLimit >= 0) {
+                    copyClob(tag, v, byteLimit);
+                } else {
+                    // Closing this writer would close the result file while the current row is still being written.
+                    Writer out = new OutputStreamWriter(this, charset);
+                    IOUtils.copy(v, out);
+                    out.flush();
+                }
 
                 long dataLength = this.currentPos - dataLengthPos - 9;
                 // Preserve the reserved nine-byte length field; a variable-width prefix would shift the payload.
@@ -747,13 +796,54 @@ public abstract class ResultSetOutputStream extends OutputStream {
         }
     }
 
+    // The encoder leaves the first character that does not fit unconsumed, including surrogate pairs.
+    private void copyClob(byte tag, Reader reader, long remaining) throws IOException {
+        CharsetEncoder encoder = StandardCharsets.UTF_8.newEncoder();
+        CharBuffer chars = CharBuffer.allocate(4096);
+        ByteBuffer bytes = ByteBuffer.allocate(8192);
+        boolean eof = false;
+        while (!eof) {
+            eof = reader.read(chars) == -1;
+            chars.flip();
+            while (true) {
+                bytes.clear();
+                boolean lastBuffer = remaining <= bytes.capacity();
+                bytes.limit((int) Math.min(bytes.capacity(), remaining));
+                CoderResult result = encoder.encode(chars, bytes, eof);
+                if (result.isError()) {
+                    result.throwException();
+                }
+
+                write(bytes.array(), 0, bytes.position());
+                remaining -= bytes.position();
+                if (result.isUnderflow()) {
+                    break;
+                }
+
+                if (lastBuffer) {
+                    setBytes(lastDataHeadPos + 2, (byte) (tag | ResultDataTag.DATA_CROPPED_TAG));
+                    return;
+                }
+            }
+            chars.compact();
+        }
+    }
+
     public void writeBytes(byte tag, InputStream v) throws IOException {
+        writeBlob(tag, v, -1);
+    }
+
+    public void writeBlob(byte tag, InputStream v, long byteLimit) throws IOException {
         try {
             if (v == null) {
                 this.writeDataHeaderWithNull(tag, EntityType.Bytes);
             } else {
                 this.writeDataHeaderWithStream(tag, EntityType.Bytes);
-                IOUtils.copy(v, this);
+                if (byteLimit < 0) {
+                    IOUtils.copy(v, this);
+                } else if (IOUtils.copyLarge(v, this, 0, byteLimit) == byteLimit && v.read() != -1) {
+                    setBytes(lastDataHeadPos + 2, (byte) (tag | ResultDataTag.DATA_CROPPED_TAG));
+                }
             }
 
             this.finishData();

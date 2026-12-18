@@ -49,15 +49,20 @@ public class EtcdResultWriter {
         }
         var meta = this.builder.newResultMeta(this.query, this.builder.newResultId(this.query));
         ResultSetRowsBuild rows = meta.receiveMeta(metadata);
-        meta.finishRecord(true);
-        int count = 0;
-        for (Map<String, Object> row : data) {
-            rows.receiveRow(false, row);
-            count++;
+        try {
+            meta.finishRecord(true);
+            int count = 0;
+            for (Map<String, Object> row : data) {
+                rows.receiveRow(false, row);
+                count++;
+            }
+            rows.collectMetric(count);
+            rows.collectCost(System.currentTimeMillis() - start);
+            rows.flushData();
+            rows.finishRecord(true);
+        } catch (Exception e) {
+            rows.finishRecord(false, e.getMessage(), e);
+            throw e;
         }
-        rows.collectMetric(count);
-        rows.collectCost(System.currentTimeMillis() - start);
-        rows.flushData();
-        rows.finishRecord(true);
     }
 }

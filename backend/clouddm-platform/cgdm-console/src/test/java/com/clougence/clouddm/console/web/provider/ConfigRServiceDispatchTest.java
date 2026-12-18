@@ -23,7 +23,10 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
+import java.io.ByteArrayInputStream;
 import java.io.EOFException;
+import java.io.InterruptedIOException;
+import java.io.StringReader;
 import java.lang.reflect.Type;
 import java.net.SocketTimeoutException;
 import java.nio.channels.SeekableByteChannel;
@@ -102,6 +105,10 @@ import com.clougence.clouddm.comm.model.auth.ConnAuthDTO;
 import com.clougence.clouddm.comm.model.auth.WorkerIdentity;
 import com.clougence.clouddm.comm.model.rsocket.RSocketRegisterInfo;
 import com.clougence.clouddm.comm.util.RSocketRespUtil;
+import com.clougence.clouddm.component.resultfile.FileResultSetInputStream;
+import com.clougence.clouddm.component.resultfile.FileResultSetOutputStream;
+import com.clougence.clouddm.component.resultfile.ResultDataTag;
+import com.clougence.clouddm.component.resultfile.ResultSetOverflowException;
 import com.clougence.clouddm.console.web.component.approval.ApprovalStarter;
 import com.clougence.clouddm.console.web.component.approval.impl.ApprovalProviderServiceImpl;
 import com.clougence.clouddm.console.web.component.cluster.ConsoleBulkConnectionOwnership;
@@ -163,6 +170,7 @@ import com.clougence.clouddm.sdk.approval.ApprovalProviderSpi;
 import com.clougence.clouddm.sdk.execute.dsconf.Serialization;
 import com.clougence.clouddm.sdk.execute.session.QueryRequest;
 import com.clougence.clouddm.sdk.execute.session.QueryResultConf;
+import com.clougence.clouddm.sdk.execute.session.result.ReaderOptions;
 import com.clougence.clouddm.sdk.execute.session.SessionContextDTO;
 import com.clougence.clouddm.sdk.security.login.LoginProvider;
 import com.clougence.clouddm.sdk.security.login.LoginProviderSpi;
@@ -1353,20 +1361,117 @@ public class ConfigRServiceDispatchTest {
             QueryRequest ticket = new QueryRequest();
             ticket.setRequester(Requester.TICKET);
             ticket.setResultConf(new QueryResultConf());
+            ticket.getResultConf().setFileOnly(true);
             QueryRequest online = new QueryRequest();
             online.setRequester(Requester.CONSOLE);
             online.setResultConf(new QueryResultConf());
             DmDsUtils.fillRequestConfig(List.of(ticket, online), 7L);
-            QueryResultConf limits = ticket.getResultConf().clone();
+            QueryRequest packaged = JsonUtils.toObj(JsonUtils.toJson(ticket.clone()), QueryRequest.class);
+            QueryResultConf limits = packaged.getResultConf();
+            assertTrue(limits.isFileOnly());
+            assertTrue(limits.isCacheResult());
+            assertFalse(online.getResultConf().isFileOnly());
+            assertFalse(online.getResultConf().isCacheResult());
             assertEquals(42, limits.getFetchRecordCountLimit());
+            assertEquals(43, limits.sourceRowLimit());
+            assertEquals(5, online.getResultConf().sourceRowLimit());
             assertEquals(4096L * 1024 * 1024, limits.getFetchResultSetBytesLimit());
             assertEquals(-1, limits.getFetchColumnBytesLimit());
             assertEquals(3 * 1024 * 1024, limits.getFetchElementBytesLimit());
             assertEquals(5, online.getResultConf().getFetchRecordCountLimit());
+            limits.setFetchRecordCountLimit(-1);
+            assertEquals(-1, limits.sourceRowLimit());
+            limits.setFetchRecordCountLimit(0);
+            assertEquals(1, limits.sourceRowLimit());
         } finally {
             ReflectionTestUtils.setField(DmDsUtils.class, "objectQueryDao", oldObjects);
             ReflectionTestUtils.setField(DmDsUtils.class, "dsConfigService", oldSources);
             ReflectionTestUtils.setField(DmDsUtils.class, "consoleService", oldSettings);
+        }
+    }
+
+    @Test
+    public void ticketFileLimitsCountEncodedPayloadAndDiscardFailedRows() throws Exception {
+        Path file = Files.createTempFile("ticket-result", ".dat");
+        try {
+            ReaderOptions options = new ReaderOptions();
+            options.setColumnBytesLimit(7);
+            AtomicBoolean canceled = new AtomicBoolean();
+            options.setCancellation(canceled::get);
+            String value = "中😀";
+            try (var output = new FileResultSetOutputStream(file.toFile(), false)) {
+                output.setFileOptions(options);
+                output.newRow();
+                output.writeString((byte) 0, new StringReader(value), StandardCharsets.UTF_8);
+                output.closeRow();
+
+                output.newRow();
+                try {
+                    output.writeString((byte) 0, new StringReader(value + "x"), StandardCharsets.UTF_8);
+                    fail("Expected a column overflow");
+                } catch (ResultSetOverflowException e) {
+                    assertEquals(1, e.getOverflowSize());
+                    output.discardRow();
+                }
+                output.newRow();
+                canceled.set(true);
+                try {
+                    output.writeString((byte) 0, new StringReader(value), StandardCharsets.UTF_8);
+                    fail("Expected a canceled read");
+                } catch (InterruptedIOException e) {
+                    output.discardRow();
+                }
+            }
+            try (var input = new FileResultSetInputStream(file.toFile())) {
+                assertEquals(1, input.getRowCount());
+                assertTrue(input.nextRow());
+                assertEquals(value, input.readString());
+                assertFalse(input.nextRow());
+            }
+        } finally {
+            Files.deleteIfExists(file);
+        }
+    }
+
+    @Test
+    public void ticketLobsKeepCompleteUtf8CharactersAndMarkOnlyTruncatedValues() throws Exception {
+        Path file = Files.createTempFile("ticket-lob", ".dat");
+        try {
+            ReaderOptions options = new ReaderOptions();
+            options.setColumnBytesLimit(8192);
+            String value = "中😀";
+            String prefix = "a".repeat(4095);
+            try (var output = new FileResultSetOutputStream(file.toFile(), false)) {
+                output.setFileOptions(options);
+                output.newRow();
+                output.writeClob((byte) 0, new StringReader(value), 6);
+                output.writeClob((byte) 0, new StringReader(value), 7);
+                output.writeClob((byte) 0, new StringReader(prefix + "😀x"), 4099);
+                output.writeBlob((byte) 0, new ByteArrayInputStream(new byte[] { 1, 2, 3 }), 2);
+                output.writeBlob((byte) 0, new ByteArrayInputStream(new byte[] { 1, 2 }), 2);
+                output.writeClob((byte) 0, new StringReader(value), 0);
+                output.writeBlob((byte) 0, null, 0);
+                output.closeRow();
+            }
+            try (var input = new FileResultSetInputStream(file.toFile())) {
+                assertTrue(input.nextRow());
+                assertEquals(ResultDataTag.DATA_CROPPED_TAG, input.nextDataHeader().getTag());
+                assertEquals("中", input.readString());
+                assertEquals(0, input.nextDataHeader().getTag());
+                assertEquals(value, input.readString());
+                assertEquals(ResultDataTag.DATA_CROPPED_TAG, input.nextDataHeader().getTag());
+                assertEquals(prefix + "😀", input.readString());
+                assertEquals(ResultDataTag.DATA_CROPPED_TAG, input.nextDataHeader().getTag());
+                assertArrayEquals(new byte[] { 1, 2 }, input.readBytes());
+                assertEquals(0, input.nextDataHeader().getTag());
+                assertArrayEquals(new byte[] { 1, 2 }, input.readBytes());
+                assertEquals(ResultDataTag.DATA_CROPPED_TAG, input.nextDataHeader().getTag());
+                assertEquals("", input.readString());
+                assertEquals(0, input.nextDataHeader().getTag());
+                assertNull(input.readBytes());
+            }
+        } finally {
+            Files.deleteIfExists(file);
         }
     }
 

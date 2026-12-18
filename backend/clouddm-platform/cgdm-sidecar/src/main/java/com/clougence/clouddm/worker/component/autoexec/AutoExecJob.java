@@ -39,6 +39,7 @@ import com.clougence.clouddm.api.console.configs.ConfigRService;
 import com.clougence.clouddm.api.sidecar.autoexec.AutoExecJobDTO;
 import com.clougence.clouddm.api.sidecar.autoexec.AutoExecMessageDTO;
 import com.clougence.clouddm.api.sidecar.session.execute.AsyncWaitResult;
+import com.clougence.clouddm.api.sidecar.session.execute.ResultPhaseOfBatch;
 import com.clougence.clouddm.base.metadata.ds.DataSourceConfig;
 import com.clougence.clouddm.comm.model.auth.WorkerIdentity;
 import com.clougence.clouddm.sdk.execute.dsconf.DsConfigField;
@@ -358,6 +359,8 @@ public class AutoExecJob implements Runnable {
                             affectLine += Math.max(0, ((ResultCount) result).getUpdateCount());
                         } else if (result instanceof ResultMessage && ((ResultMessage) result).getLevel() == MessageLevel.Error) {
                             errorMessage = result.getMessage();
+                        } else if (result instanceof ResultPhaseOfBatch phase && phase.getFailure() != null && errorMessage == null && request.getResultConf().isFileOnly()) {
+                            errorMessage = phase.getFailure().name();
                         }
                     }
                     if (pauseRequested.get() && sessionAgent.isExecuting()) {

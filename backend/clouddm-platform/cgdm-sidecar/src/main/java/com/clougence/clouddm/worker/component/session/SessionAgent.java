@@ -277,9 +277,9 @@ public class SessionAgent implements Session {
 
         QueryRequest request = batch.pollRequest();
         QueryAudit audit = new QueryAudit(request);
-        this.resultBuilder.resetQueryCount();
-
+        this.resultBuilder.beginQuery(request.getResultConf().isFileOnly() ? batch::isCanceled : null);
         if (batch.isCanceled()) {
+            this.resultBuilder.endQuery(false);
             audit.recordFailure(QueryFailure.CANCELED, null);
             this.finishAndContinue(batch, request, batch.getBeginTime(), ResultPhaseType.Cancel, audit);
             return;
@@ -299,6 +299,10 @@ public class SessionAgent implements Session {
             audit.recordFailure(QueryFailure.fromException(e), ExceptionUtils.getRootCauseMessage(e));
         } finally {
             this.activeQueryAudit = null;
+            if (this.resultBuilder.isCanceled()) {
+                audit.recordFailure(QueryFailure.CANCELED, null);
+            }
+            this.resultBuilder.endQuery(audit.getFailure() == null);
             this.resultBuilder.getListenerContainer().enableAll();
             this.updateStatus();
         }
