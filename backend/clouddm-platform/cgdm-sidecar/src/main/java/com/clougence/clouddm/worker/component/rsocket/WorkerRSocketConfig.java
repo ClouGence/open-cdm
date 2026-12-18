@@ -38,6 +38,7 @@ import com.clougence.clouddm.comm.component.client.RSocketClientAuthManager;
 import com.clougence.clouddm.comm.component.client.RSocketClientSender;
 import com.clougence.clouddm.comm.component.impl.MainAsyncRequestManager;
 import com.clougence.clouddm.comm.component.impl.MainRequestDispatcher;
+import com.clougence.clouddm.worker.component.autoexec.storage.ExportStorage;
 
 import jakarta.annotation.Resource;
 
@@ -92,13 +93,20 @@ public class WorkerRSocketConfig {
     }
 
     @Bean
-    public BulkFileReader sidecarBulkFileReader() {
-        return new BulkFileReader(BulkFileSource.local(Path.of(GlobalConfUtils.getAppDataHome(), "bulk")));
+    public BulkFileReader sidecarBulkFileReader(ExportStorage exportStorage) {
+        BulkFileSource bulk = BulkFileSource.local(Path.of(GlobalConfUtils.getAppDataHome(), "bulk"));
+        BulkFileSource source = key -> {
+            if (key.startsWith(ExportStorage.FILE_KEY_PREFIX)) {
+                return exportStorage.open(key);
+            }
+            return bulk.open(key);
+        };
+        return new BulkFileReader(source);
     }
 
     @Bean(destroyMethod = "stop")
-    public BulkRSocketClient sidecarBulkRSocketClient() {
-        return new BulkRSocketClient(sidecarRSocketStrategies(), sidecarRSocketTransport(), sidecarBulkFileReader());
+    public BulkRSocketClient sidecarBulkRSocketClient(BulkFileReader sidecarBulkFileReader) {
+        return new BulkRSocketClient(sidecarRSocketStrategies(), sidecarRSocketTransport(), sidecarBulkFileReader);
     }
 
     @Bean

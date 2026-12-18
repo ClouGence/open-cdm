@@ -29,7 +29,6 @@ import com.clougence.clouddm.comm.constants.rsocket.RSocketRouteNames;
 import com.clougence.clouddm.comm.model.BulkFileReadRequest;
 import com.clougence.utils.StringUtils;
 
-import lombok.RequiredArgsConstructor;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 import reactor.core.publisher.Sinks;
@@ -37,7 +36,6 @@ import reactor.core.publisher.SynchronousSink;
 import reactor.core.scheduler.Scheduler;
 import reactor.core.scheduler.Schedulers;
 
-@RequiredArgsConstructor
 public class BulkFileReader implements AutoCloseable {
     public static final int         CHUNK_BYTES             = 64 * 1024;
     private static final int        READ_THREADS            = 4;
@@ -48,6 +46,10 @@ public class BulkFileReader implements AutoCloseable {
     private final Semaphore         transfers               = new Semaphore(READ_THREADS * QUEUED_TASKS_PER_THREAD);
     private final Sinks.Empty<Void> shutdown                = Sinks.empty();
     private volatile boolean        closed;
+
+    public BulkFileReader(BulkFileSource source){
+        this.source = source;
+    }
 
     @MessageMapping(RSocketRouteNames.BULK_FILE_READ)
     public Flux<byte[]> read(@Payload BulkFileReadRequest request) {

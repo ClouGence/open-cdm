@@ -18,6 +18,7 @@ package com.clougence.clouddm.platform.dal.model.execution;
 import java.time.LocalDateTime;
 
 import com.baomidou.mybatisplus.annotation.*;
+import com.clougence.clouddm.api.console.autoexec.ExportStorageType;
 
 import lombok.Getter;
 import lombok.Setter;
@@ -42,7 +43,7 @@ public class DmExecAutoTaskFileDO {
 
     private String                 workerSeqNumber;
 
-    private String                 storageType = "LOCAL";
+    private ExportStorageType      storageType = ExportStorageType.LOCAL;
 
     private String                 fileKey;
 
