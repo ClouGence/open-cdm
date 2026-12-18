@@ -15,26 +15,32 @@
  */
 package com.clougence.clouddm.worker.component.autoexec.storage;
 
+import java.io.BufferedOutputStream;
 import java.io.IOException;
 import java.io.OutputStream;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
-import java.security.DigestOutputStream;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.HexFormat;
 
-final class LocalExportWriteSession implements ExportWriteSession {
-    private final LocalExportStorage storage;
-    private final Path               staging;
-    private final DigestOutputStream output;
-    private ExportFileInfo           published;
-    private boolean                  aborted;
+import com.clougence.clouddm.api.console.autoexec.ExportSettings;
 
-    LocalExportWriteSession(LocalExportStorage storage, Path directory) throws IOException{
+final class LocalExportWriteSession implements ExportWriteSession {
+    private final LocalExportStorage      storage;
+    private final Path                    staging;
+    private final int                     retentionDays;
+    private final LocalExportOutputStream stream;
+    private final BufferedOutputStream    output;
+    private ExportFileInfo                published;
+    private boolean                       aborted;
+
+    LocalExportWriteSession(LocalExportStorage storage, Path staging, ExportSettings limits) throws IOException{
         this.storage = storage;
+        this.staging = staging;
+        this.retentionDays = limits.retentionDays();
         MessageDigest digest;
         try {
             digest = MessageDigest.getInstance("SHA-256");
@@ -42,13 +48,9 @@ final class LocalExportWriteSession implements ExportWriteSession {
             throw new IllegalStateException("SHA-256 unavailable", e);
         }
 
-        staging = Files.createTempFile(directory, ".writing-", ".part");
-        try {
-            output = new DigestOutputStream(Files.newOutputStream(staging, StandardOpenOption.WRITE, LinkOption.NOFOLLOW_LINKS), digest);
-        } catch (IOException e) {
-            storage.discard(staging);
-            throw e;
-        }
+        OutputStream file = Files.newOutputStream(staging, StandardOpenOption.WRITE, LinkOption.NOFOLLOW_LINKS);
+        stream = new LocalExportOutputStream(file, digest, storage, limits.capacityBytes());
+        output = new BufferedOutputStream(stream, 64 * 1024);
     }
 
     @Override
@@ -68,8 +70,12 @@ final class LocalExportWriteSession implements ExportWriteSession {
 
         try {
             output.close();
-            String sha256 = HexFormat.of().formatHex(output.getMessageDigest().digest());
-            published = storage.publish(staging, sha256);
+            if (stream.isFailed()) {
+                throw new IOException("Cannot publish failed export");
+            }
+
+            String sha256 = HexFormat.of().formatHex(stream.getMessageDigest().digest());
+            published = storage.publish(staging, sha256, retentionDays, stream.getReserved());
             return published;
         } catch (IOException e) {
             try {
@@ -91,7 +97,7 @@ final class LocalExportWriteSession implements ExportWriteSession {
         try {
             output.close();
         } finally {
-            storage.discard(staging);
+            storage.discard(staging, stream.getReserved());
         }
     }
 }

@@ -79,13 +79,44 @@
             f.id
     </select>
 
+    <select id="queryExpired" resultMap="taskFileDO">
+        SELECT
+            id,
+            file_key
+        FROM
+            dm_exec_auto_task_file
+        WHERE
+            worker_seq_number = #{wsn}
+            AND
+            storage_type      = 'LOCAL'
+            AND
+            id                <![CDATA[ > ]]> #{afterId}
+            AND
+            status            IN ('READY', 'EXPIRED')
+            AND
+            expire_time_ms    <![CDATA[ <= ]]> #{nowMs}
+        ORDER BY id
+        LIMIT 100
+    </select>
+
+    <sql id="localWorkerFiles">
+        worker_seq_number = #{wsn}
+        AND
+        storage_type      = 'LOCAL'
+        AND
+        id                IN
+        <foreach collection="ids" item="id" open="(" separator="," close=")">
+            #{id}
+        </foreach>
+    </sql>
+
     <update id="markExpired">
         UPDATE
             dm_exec_auto_task_file
         SET
             status = 'EXPIRED'
         WHERE
-            id             = #{id}
+            <include refid="localWorkerFiles"/>
             AND
             status         = 'READY'
             AND
@@ -98,7 +129,7 @@
         SET
             status = 'DELETED'
         WHERE
-            id     = #{id}
+            <include refid="localWorkerFiles"/>
             AND
             status = 'EXPIRED'
     </update>

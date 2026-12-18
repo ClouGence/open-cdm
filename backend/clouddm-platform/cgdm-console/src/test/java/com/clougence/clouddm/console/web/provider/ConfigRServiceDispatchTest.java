@@ -75,6 +75,7 @@ import com.clougence.clouddm.api.common.exception.ConsoleErrorCode;
 import com.clougence.clouddm.api.common.exception.DmErrorCode;
 import com.clougence.clouddm.api.common.exception.ErrorMessageException;
 import com.clougence.clouddm.api.common.i18n.I18nDictionary;
+import com.clougence.clouddm.api.console.autoexec.ExportSettings;
 import com.clougence.clouddm.api.console.configs.ConfigRService;
 import com.clougence.clouddm.api.console.sqlaudit.SqlExecNotifyDTO;
 import com.clougence.clouddm.api.console.sqlaudit.SqlStatus;
@@ -136,7 +137,9 @@ import com.clougence.clouddm.console.web.util.DmDsUtils;
 import com.clougence.clouddm.console.web.util.RdpAuthUtils;
 import com.clougence.clouddm.platform.dal.access.AuthDal;
 import com.clougence.clouddm.platform.dal.access.ExecutionDal;
+import com.clougence.clouddm.platform.dal.access.ObjectQueryDao;
 import com.clougence.clouddm.platform.dal.access.SystemDal;
+import com.clougence.clouddm.platform.dal.access.entry.DsEntry;
 import com.clougence.clouddm.platform.dal.access.impl.ObjectQueryDaoImpl;
 import com.clougence.clouddm.platform.dal.mapper.auth.DmAuthRoleMapper;
 import com.clougence.clouddm.platform.dal.mapper.auth.DmAuthUserMapper;
@@ -159,11 +162,14 @@ import com.clougence.clouddm.sdk.approval.ApprovalProvider;
 import com.clougence.clouddm.sdk.approval.ApprovalProviderSpi;
 import com.clougence.clouddm.sdk.execute.dsconf.Serialization;
 import com.clougence.clouddm.sdk.execute.session.QueryRequest;
+import com.clougence.clouddm.sdk.execute.session.QueryResultConf;
 import com.clougence.clouddm.sdk.execute.session.SessionContextDTO;
 import com.clougence.clouddm.sdk.security.login.LoginProvider;
 import com.clougence.clouddm.sdk.security.login.LoginProviderSpi;
 import com.clougence.clouddm.sdk.security.login.LoginRequest;
 import com.clougence.clouddm.sdk.security.login.LoginResponse;
+import com.clougence.clouddm.sdk.service.config.ConsoleConfigService;
+import com.clougence.clouddm.sdk.service.secrules.Requester;
 import com.clougence.rdp.service.RdpNotifyService;
 import com.clougence.rdp.service.impl.RdpUserServiceImpl;
 import com.clougence.rdp.service.model.UserConfigMO;
@@ -1325,6 +1331,64 @@ public class ConfigRServiceDispatchTest {
     }
 
     @Test
+    public void ticketRequestsUseTaskLimitsAndKeepUnlimitedValues() {
+        ObjectQueryDao objects = mock(ObjectQueryDao.class);
+        DsEntry ds = new DsEntry();
+        ds.setDsNumId(7L);
+        when(objects.queryByDsId(7L)).thenReturn(ds);
+        DmDsConfigService sources = mock(DmDsConfigService.class);
+        when(sources.fetchDsConfigFromExists(7L)).thenReturn(new DataSourceConfig());
+        ConsoleConfigService settings = mock(ConsoleConfigService.class);
+        Map<String, String> values = Map.of(RootUserConfig.Fields.taskMaxRecordCount, "42", RootUserConfig.Fields.taskMaxResultSetMegaByte, "4096",
+            RootUserConfig.Fields.taskMaxColumnMegaByte, "-1", RootUserConfig.Fields.taskMaxElementMegaByte, "3", RootUserConfig.Fields.onlineMaxRecordCount, "5");
+        when(settings.fetchSettingsMap(argThat(keys -> keys.containsAll(values.keySet())))).thenReturn(values);
+
+        Object oldObjects = ReflectionTestUtils.getField(DmDsUtils.class, "objectQueryDao");
+        Object oldSources = ReflectionTestUtils.getField(DmDsUtils.class, "dsConfigService");
+        Object oldSettings = ReflectionTestUtils.getField(DmDsUtils.class, "consoleService");
+        try {
+            ReflectionTestUtils.setField(DmDsUtils.class, "objectQueryDao", objects);
+            ReflectionTestUtils.setField(DmDsUtils.class, "dsConfigService", sources);
+            ReflectionTestUtils.setField(DmDsUtils.class, "consoleService", settings);
+            QueryRequest ticket = new QueryRequest();
+            ticket.setRequester(Requester.TICKET);
+            ticket.setResultConf(new QueryResultConf());
+            QueryRequest online = new QueryRequest();
+            online.setRequester(Requester.CONSOLE);
+            online.setResultConf(new QueryResultConf());
+            DmDsUtils.fillRequestConfig(List.of(ticket, online), 7L);
+            QueryResultConf limits = ticket.getResultConf().clone();
+            assertEquals(42, limits.getFetchRecordCountLimit());
+            assertEquals(4096L * 1024 * 1024, limits.getFetchResultSetBytesLimit());
+            assertEquals(-1, limits.getFetchColumnBytesLimit());
+            assertEquals(3 * 1024 * 1024, limits.getFetchElementBytesLimit());
+            assertEquals(5, online.getResultConf().getFetchRecordCountLimit());
+        } finally {
+            ReflectionTestUtils.setField(DmDsUtils.class, "objectQueryDao", oldObjects);
+            ReflectionTestUtils.setField(DmDsUtils.class, "dsConfigService", oldSources);
+            ReflectionTestUtils.setField(DmDsUtils.class, "consoleService", oldSettings);
+        }
+    }
+
+    @Test
+    public void exportSettingsCheckLimitsAndConvertCapacityWithoutOverflow() {
+        assertEquals(new ExportSettings(7, 2, 4, 10240L * 1024 * 1024), ExportSettings.from(Map.of()));
+        Map<String, String> max = Map.of(RootUserConfig.Fields.exportRetentionDays, "365", RootUserConfig.Fields.exportConcurrency, "128",
+            RootUserConfig.Fields.exportDownloadConcurrency, "128", RootUserConfig.Fields.exportStorageCapacityMegaByte, "1048576");
+        assertEquals(new ExportSettings(365, 128, 128, 1L << 40), ExportSettings.from(max));
+        max.forEach((key, value) -> {
+            for (String invalid : List.of("0", "-1", "1.5", String.valueOf(Integer.parseInt(value) + 1))) {
+                try {
+                    ExportSettings.from(Map.of(key, invalid));
+                    fail("Accepted invalid setting " + key + "=" + invalid);
+                } catch (IllegalArgumentException expected) {
+                    assertNotNull(expected.getMessage());
+                }
+            }
+        });
+    }
+
+    @Test
     public void configurationNotificationsOnlyIncludeAffectedDomains() {
         ProviderConfigRefresh refresh = spy(new ProviderConfigRefresh());
         ScheduledExecutorService executor = mock(ScheduledExecutorService.class);
@@ -1334,7 +1398,7 @@ public class ConfigRServiceDispatchTest {
         }).when(executor).execute(any(Runnable.class));
         ReflectionTestUtils.setField(refresh, "executor", executor);
         doNothing().when(refresh).apply(any(ProviderConfigChange.class));
-        for (UserConfigTagType tag : List.of(UserConfigTagType.COMMON, UserConfigTagType.QUERY_RESULT, UserConfigTagType.SECURITY)) {
+        for (UserConfigTagType tag : List.of(UserConfigTagType.COMMON, UserConfigTagType.QUERY_RESULT, UserConfigTagType.SECURITY, UserConfigTagType.DATA_EXPORT)) {
             refresh.notifyUserConfig("owner", List.of(providerConfigChange("unrelated", tag)));
         }
 

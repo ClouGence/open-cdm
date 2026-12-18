@@ -289,6 +289,56 @@ export const PREFERENCE_TABS = [
     ]
   },
   {
+    name: 'data-export',
+    labelKey: 'preference-tab-data-export',
+    sections: [
+      {
+        name: 'ticket-export',
+        titleKey: 'preference-section-ticket-export',
+        fields: [
+          {
+            key: 'exportRetentionDays',
+            labelKey: 'preference-export-retention-days',
+            helpKey: 'preference-export-retention-days-help',
+            widget: 'number',
+            defaultValue: 7,
+            min: 1,
+            max: 365,
+            unitKey: 'preference-unit-days'
+          },
+          {
+            key: 'exportConcurrency',
+            labelKey: 'preference-export-concurrency',
+            helpKey: 'preference-export-concurrency-help',
+            widget: 'number',
+            defaultValue: 2,
+            min: 1,
+            max: 128
+          },
+          {
+            key: 'exportDownloadConcurrency',
+            labelKey: 'preference-export-download-concurrency',
+            helpKey: 'preference-export-download-concurrency-help',
+            widget: 'number',
+            defaultValue: 4,
+            min: 1,
+            max: 128
+          },
+          {
+            key: 'exportStorageCapacityMegaByte',
+            labelKey: 'preference-export-storage-capacity-mb',
+            helpKey: 'preference-export-storage-capacity-mb-help',
+            widget: 'number',
+            defaultValue: 10240,
+            min: 1,
+            max: 1048576,
+            unitKey: 'preference-unit-mb'
+          }
+        ]
+      }
+    ]
+  },
+  {
     name: 'approval',
     labelKey: 'preference-tab-approval',
     sections: [

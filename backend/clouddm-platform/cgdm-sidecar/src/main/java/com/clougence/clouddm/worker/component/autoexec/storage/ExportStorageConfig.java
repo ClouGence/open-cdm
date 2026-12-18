@@ -16,17 +16,28 @@
 package com.clougence.clouddm.worker.component.autoexec.storage;
 
 import java.nio.file.Path;
+import java.util.HashMap;
+import java.util.Map;
 
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
 import com.clougence.clouddm.api.common.GlobalConfUtils;
+import com.clougence.clouddm.api.console.autoexec.ExportSettings;
+import com.clougence.clouddm.api.console.configs.ConfigRService;
+import com.clougence.clouddm.sdk.service.config.ConfigData;
 
 @Configuration(proxyBeanMethods = false)
 public class ExportStorageConfig {
 
     @Bean
-    public ExportStorage exportStorage() {
-        return new LocalExportStorage(Path.of(GlobalConfUtils.getAppDataHome(), "ticket-export"));
+    public LocalExportStorage exportStorage(ConfigRService configService) {
+        return new LocalExportStorage(Path.of(GlobalConfUtils.getAppDataHome(), "ticket-export"), () -> {
+            Map<String, String> values = new HashMap<>();
+            for (ConfigData setting : configService.fetchSettings(ExportSettings.KEYS)) {
+                values.put(setting.getConfigName(), setting.getConfigValue());
+            }
+            return ExportSettings.from(values);
+        });
     }
 }

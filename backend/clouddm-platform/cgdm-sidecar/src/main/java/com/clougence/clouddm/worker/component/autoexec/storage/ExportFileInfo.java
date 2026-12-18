@@ -18,5 +18,5 @@ package com.clougence.clouddm.worker.component.autoexec.storage;
 import com.clougence.clouddm.api.console.autoexec.ExportStorageType;
 
 /** Publish returns the SHA-256 of the written bytes. A metadata lookup may omit it to avoid a full reread. */
-public record ExportFileInfo(ExportStorageType storageType, String fileKey, long fileSize, String fileSha256) {
+public record ExportFileInfo(ExportStorageType storageType, String fileKey, long fileSize, String fileSha256, long expireTimeMs) {
 }

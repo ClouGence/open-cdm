@@ -19,18 +19,34 @@ import java.io.IOException;
 import java.nio.channels.SeekableByteChannel;
 import java.nio.file.*;
 import java.nio.file.attribute.BasicFileAttributes;
-import java.util.UUID;
+import java.util.*;
+import java.util.concurrent.TimeUnit;
+import java.util.function.Supplier;
 import java.util.regex.Pattern;
 
+import com.clougence.clouddm.api.console.autoexec.ExportSettings;
 import com.clougence.clouddm.api.console.autoexec.ExportStorageType;
 
+import lombok.extern.slf4j.Slf4j;
+
+@Slf4j
 public class LocalExportStorage implements ExportStorage {
-    private static final Pattern OBJECT_NAME = Pattern.compile("[0-9a-f]{32}");
+    private static final Pattern           OBJECT_NAME  = Pattern.compile("[0-9a-f]{32}-[0-9]{13}");
+    private static final Pattern           STAGING_NAME = Pattern.compile("\\.writing-[0-9]+\\.part");
 
-    private final Path           directory;
+    private final Path                     directory;
+    private final Supplier<ExportSettings> settings;
+    private final Set<Path>                writers      = new HashSet<>();
+    private final Map<Path, Integer>       readers      = new HashMap<>();
+    private int                            downloadCount;
+    private FileStore                      fileStore;
+    private long                           storedBytes  = -1;
+    private long                           reservedBytes;
+    private long                           pendingBytes;
 
-    public LocalExportStorage(Path directory){
+    public LocalExportStorage(Path directory, Supplier<ExportSettings> settings){
         this.directory = directory;
+        this.settings = settings;
     }
 
     @Override
@@ -40,47 +56,200 @@ public class LocalExportStorage implements ExportStorage {
 
     @Override
     public ExportWriteSession create() throws IOException {
-        Files.createDirectories(directory);
-        checkDirectory();
-        return new LocalExportWriteSession(this, directory);
+        ExportSettings limits = settings.get();
+        synchronized (this) {
+            if (writers.size() >= limits.concurrency()) {
+                throw new IOException("Export concurrency limit reached");
+            }
+
+            Files.createDirectories(directory);
+            checkDirectory();
+            fileStore = Files.getFileStore(directory);
+            checkCapacity(limits.capacityBytes(), 1);
+            Path staging = Files.createTempFile(directory, ".writing-", ".part");
+            writers.add(staging);
+
+            try {
+                return new LocalExportWriteSession(this, staging, limits);
+            } catch (IOException | RuntimeException e) {
+                discard(staging, 0);
+                throw e;
+            }
+        }
     }
 
-    ExportFileInfo publish(Path staging, String sha256) throws IOException {
+    private long measureStorage() throws IOException {
+        long total = 0;
+        try (DirectoryStream<Path> files = Files.newDirectoryStream(directory)) {
+            for (Path path : files) {
+                if (!writers.contains(path) && Files.isRegularFile(path, LinkOption.NOFOLLOW_LINKS)) {
+                    total += regularFileAttributes(path).size();
+                }
+            }
+        }
+        return total;
+    }
+
+    private void checkCapacity(long capacity, int bytes) throws IOException {
+        if (storedBytes < 0) {
+            storedBytes = measureStorage();
+        }
+
+        if (bytes > capacity - storedBytes - reservedBytes) {
+            throw new IOException("Export storage capacity exceeded");
+        }
+
+        if (fileStore.getUsableSpace() - pendingBytes < bytes) {
+            throw new IOException("Insufficient disk space for export");
+        }
+    }
+
+    synchronized void reserve(long capacity, int bytes) throws IOException {
+        checkCapacity(capacity, bytes);
+        // Writes run outside this lock. Reserve both the directory quota and the disk space in flight.
+        reservedBytes += bytes;
+        pendingBytes += bytes;
+    }
+
+    synchronized void finishWrite(int bytes) {
+        pendingBytes -= bytes;
+    }
+
+    synchronized ExportFileInfo publish(Path staging, String sha256, int retentionDays, long reserved) throws IOException {
         checkDirectory();
-        String name = UUID.randomUUID().toString().replace("-", "");
         long size = regularFileAttributes(staging).size();
-        // Staging and published files share a filesystem. Never fall back to a visible partial copy.
+        if (size != reserved) {
+            throw new IOException("Incomplete export file");
+        }
+
+        // Persist the deadline in the opaque key so even a crash before reporting cannot orphan the file.
+        long expires = System.currentTimeMillis() + TimeUnit.DAYS.toMillis(retentionDays);
+        String name = UUID.randomUUID().toString().replace("-", "") + "-" + expires;
         Files.move(staging, directory.resolve(name), StandardCopyOption.ATOMIC_MOVE);
-        return new ExportFileInfo(storageType(), FILE_KEY_PREFIX + name, size, sha256);
+        writers.remove(staging);
+        reservedBytes -= reserved;
+        if (storedBytes >= 0) {
+            storedBytes += size;
+        }
+
+        return new ExportFileInfo(storageType(), FILE_KEY_PREFIX + name, size, sha256, expires);
     }
 
-    void discard(Path staging) throws IOException {
-        checkDirectory();
-        Files.deleteIfExists(staging);
+    synchronized void discard(Path staging, long reserved) throws IOException {
+        writers.remove(staging);
+        reservedBytes -= reserved;
+
+        try {
+            checkDirectory();
+            Files.deleteIfExists(staging);
+        } catch (IOException e) {
+            storedBytes = -1;
+            throw e;
+        }
     }
 
     @Override
     public SeekableByteChannel open(String fileKey) throws IOException {
         Path file = resolve(fileKey);
-        regularFileAttributes(file);
-        return Files.newByteChannel(file, StandardOpenOption.READ, LinkOption.NOFOLLOW_LINKS);
+        int limit = settings.get().downloadConcurrency();
+        synchronized (this) {
+            if (expiresAt(file) <= System.currentTimeMillis()) {
+                throw new NoSuchFileException(fileKey);
+            }
+
+            if (downloadCount >= limit) {
+                throw new IOException("Export download concurrency limit reached");
+            }
+
+            checkDirectory();
+            regularFileAttributes(file);
+            SeekableByteChannel channel = Files.newByteChannel(file, StandardOpenOption.READ, LinkOption.NOFOLLOW_LINKS);
+            readers.merge(file, 1, Integer::sum);
+            downloadCount++;
+            return new LocalExportReadChannel(channel, () -> release(file));
+        }
+    }
+
+    private synchronized void release(Path file) {
+        downloadCount--;
+        if (readers.merge(file, -1, Integer::sum) == 0) {
+            readers.remove(file);
+        }
     }
 
     @Override
     public ExportFileInfo stat(String fileKey) throws IOException {
-        long size = regularFileAttributes(resolve(fileKey)).size();
-        return new ExportFileInfo(storageType(), fileKey, size, null);
+        Path file = resolve(fileKey);
+        long size = regularFileAttributes(file).size();
+        return new ExportFileInfo(storageType(), fileKey, size, null, expiresAt(file));
     }
 
     @Override
-    public boolean delete(String fileKey) throws IOException {
+    public synchronized boolean delete(String fileKey) throws IOException {
         Path file = resolve(fileKey);
+        if (readers.containsKey(file)) {
+            throw new FileSystemException(fileKey, null, "Export download in progress");
+        }
+
+        return removeFile(file);
+    }
+
+    private boolean removeFile(Path file) throws IOException {
         try {
-            regularFileAttributes(file);
-            return Files.deleteIfExists(file);
+            long size = regularFileAttributes(file).size();
+            Files.delete(file);
+            if (storedBytes >= 0) {
+                storedBytes -= size;
+            }
+
+            return true;
         } catch (NoSuchFileException e) {
+            // The file might have been removed outside this process. Recount before reserving more space.
+            storedBytes = -1;
             return false;
         }
+    }
+
+    synchronized boolean deleteIfIdle(String fileKey) throws IOException {
+        Path file = resolve(fileKey);
+        if (readers.containsKey(file)) {
+            return false;
+        }
+        // A previous sweep may have removed the file before its acknowledgement reached Console.
+        removeFile(file);
+        return true;
+    }
+
+    void cleanLocalFiles(long nowMs) throws IOException {
+        checkDirectory();
+        if (Files.notExists(directory)) {
+            return;
+        }
+
+        try (DirectoryStream<Path> files = Files.newDirectoryStream(directory)) {
+            for (Path file : files) {
+                String name = file.getFileName().toString();
+                if (!STAGING_NAME.matcher(name).matches() && !(OBJECT_NAME.matcher(name).matches() && expiresAt(file) <= nowMs)) {
+                    continue;
+                }
+
+                try {
+                    synchronized (this) {
+                        checkDirectory();
+                        if (!writers.contains(file) && !readers.containsKey(file) && Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS)) {
+                            removeFile(file);
+                        }
+                    }
+                } catch (IOException e) {
+                    log.error("Failed to clean local export file {}", name, e);
+                }
+            }
+        }
+    }
+
+    private long expiresAt(Path file) {
+        String name = file.getFileName().toString();
+        return Long.parseLong(name.substring(name.lastIndexOf('-') + 1));
     }
 
     private Path resolve(String fileKey) throws IOException {

@@ -24,6 +24,7 @@ import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.clougence.clouddm.api.console.autoexec.ExecJobRService;
+import com.clougence.clouddm.api.console.autoexec.ExpiredExportFile;
 import com.clougence.clouddm.api.sidecar.autoexec.AutoExecMessageDTO;
 import com.clougence.clouddm.comm.RSocketApiClass;
 import com.clougence.clouddm.comm.model.auth.WorkerIdentity;
@@ -33,10 +34,7 @@ import com.clougence.clouddm.console.web.global.i18n.DmI18nUtils;
 import com.clougence.clouddm.console.web.global.i18n.I18nDmMsgKeys;
 import com.clougence.clouddm.platform.dal.access.ExecutionDal;
 import com.clougence.clouddm.platform.dal.access.MonitorDal;
-import com.clougence.clouddm.platform.dal.model.execution.AutoExecJobStatus;
-import com.clougence.clouddm.platform.dal.model.execution.AutoExecTaskStatus;
-import com.clougence.clouddm.platform.dal.model.execution.DmExecAutoJobDO;
-import com.clougence.clouddm.platform.dal.model.execution.DmExecAutoTaskDO;
+import com.clougence.clouddm.platform.dal.model.execution.*;
 import com.clougence.clouddm.platform.dal.model.monitor.DmMonBizLogDO;
 import com.clougence.clouddm.platform.dal.model.monitor.LogDependBizType;
 import com.clougence.clouddm.platform.dal.model.monitor.Loglevel;
@@ -84,6 +82,35 @@ public class ExecJobRServiceProvider extends AbstractBasicProvider implements Ex
         }
 
         return this.autoExecService.read(jobId, attachmentId, offset, length);
+    }
+
+    @Override
+    @Transactional(rollbackFor = Throwable.class)
+    public List<ExpiredExportFile> listExpiredExports(WorkerIdentity identity, long afterId) {
+        if (!checkAccessKey(identity)) {
+            throw new IllegalStateException("Worker authentication failed.");
+        }
+
+        String worker = identity.getWorkerSeqNumber();
+        long nowMs = System.currentTimeMillis();
+        var mapper = execDal.autoTaskFileMapper();
+        List<DmExecAutoTaskFileDO> files = mapper.queryExpired(worker, afterId, nowMs);
+        if (files.isEmpty()) {
+            return List.of();
+        }
+
+        mapper.markExpired(worker, files.stream().map(DmExecAutoTaskFileDO::getId).toList(), nowMs);
+        return files.stream().map(file -> new ExpiredExportFile(file.getId(), file.getFileKey())).toList();
+    }
+
+    @Override
+    public void reportDeletedExports(WorkerIdentity identity, List<Long> fileIds) {
+        if (!checkAccessKey(identity)) {
+            throw new IllegalStateException("Worker authentication failed.");
+        }
+        if (CollectionUtils.isNotEmpty(fileIds)) {
+            execDal.autoTaskFileMapper().markDeleted(identity.getWorkerSeqNumber(), fileIds);
+        }
     }
 
     @Override

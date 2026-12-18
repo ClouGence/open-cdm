@@ -31,7 +31,9 @@ public interface DmExecAutoTaskFileMapper extends BaseMapper<DmExecAutoTaskFileD
 
     List<DmExecAutoTaskFileDO> queryListByJobId(@Param("jobId") Long jobId);
 
-    int markExpired(@Param("id") Long id, @Param("nowMs") long nowMs);
+    List<DmExecAutoTaskFileDO> queryExpired(@Param("wsn") String wsn, @Param("afterId") long afterId, @Param("nowMs") long nowMs);
 
-    int markDeleted(@Param("id") Long id);
+    int markExpired(@Param("wsn") String wsn, @Param("ids") List<Long> ids, @Param("nowMs") long nowMs);
+
+    int markDeleted(@Param("wsn") String wsn, @Param("ids") List<Long> ids);
 }
