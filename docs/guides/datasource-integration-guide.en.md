@@ -80,6 +80,7 @@ The steps below are organized around relational data sources. For non-relational
 - **Work**: Adapt native plan generation, retrieval, and cleanup. Verify the platform's existing analysis, approval, execution, and result-display workflows.
 - **Considerations**: Plan analysis must not execute the original write statement, and concurrent requests must not mix plans. Label native plans separately from statement-based inference, and distinguish zero estimates from unknown estimates. For transactions mixing DDL and other statements, partial commits, retries, and repeated scheduling, compare database effects with platform state.
 - **Acceptance**: Insufficient permissions for regular accounts and plan-retrieval failures are reported. Temporary records are cleaned up on success and failure. Complete an actual ticket workflow. If a shared issue is deferred, record its scope, impact, and follow-up separately; completing the plugin does not resolve that issue.
+- Approved `DM_QUERY` exports use the primary account for execution and masking decisions. SQL auditing records the operator who confirmed execution. Each read-only `SELECT` produces one file. Online query exports retain the current user’s permissions and masking rules.
 
 ### 12. Align UI Capabilities and Internationalization
 

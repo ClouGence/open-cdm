@@ -45,7 +45,7 @@ import com.clougence.clouddm.sdk.execute.session.result.fetcher.ValueFetcherCont
 import com.clougence.clouddm.worker.component.session.storage.ResultStorage;
 import com.clougence.utils.convert.ConverterUtils;
 
-/** Write typed cells directly. Only metadata and the final count cross the result queue. */
+/** Write typed cells directly. Only metadata and row counts cross the result queue. */
 final class FileOnlyResultSetRowsBuild extends AbstractResultBuild<ResultSet> implements ResultSetRowsBuild {
     private final QueryRequest              query;
     private final ResultStorage             storage;
@@ -55,6 +55,7 @@ final class FileOnlyResultSetRowsBuild extends AbstractResultBuild<ResultSet> im
     private final LongConsumer              rowCountCollector;
     private final long                      dataStart;
     private int                             rowCount;
+    private long                            lastReport = System.nanoTime();
 
     FileOnlyResultSetRowsBuild(String resultId, String sessionId, QueryRequest query, ResultListenerContainer listeners, ResultStorage storage, List<ValueFetcherContext> columns,
                                ReaderOptions options, LongConsumer rowCountCollector) throws IOException{
@@ -119,6 +120,13 @@ final class FileOnlyResultSetRowsBuild extends AbstractResultBuild<ResultSet> im
             }
             output.closeRow();
             rowCount = Math.incrementExact(rowCount);
+            long now = System.nanoTime();
+            if (now - lastReport >= 1_000_000_000L) {
+                lastReport = now;
+                ResultSetRowCountUpdateBuild progress = newRowCountUpdate();
+                progress.collectMetric(rowCount);
+                progress.finishRecord(true);
+            }
         } catch (IOException | SQLException | RuntimeException e) {
             output.discardRow();
             throw e;

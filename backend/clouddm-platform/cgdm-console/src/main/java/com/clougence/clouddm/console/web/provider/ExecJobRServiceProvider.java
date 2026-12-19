@@ -25,6 +25,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import com.clougence.clouddm.api.console.autoexec.ExecJobRService;
 import com.clougence.clouddm.api.console.autoexec.ExpiredExportFile;
+import com.clougence.clouddm.api.sidecar.autoexec.AutoExecExportFile;
 import com.clougence.clouddm.api.sidecar.autoexec.AutoExecMessageDTO;
 import com.clougence.clouddm.comm.RSocketApiClass;
 import com.clougence.clouddm.comm.model.auth.WorkerIdentity;
@@ -139,7 +140,7 @@ public class ExecJobRServiceProvider extends AbstractBasicProvider implements Ex
                     break;
                 }
                 case TASK_FINISH: {
-                    taskFinish(message);
+                    taskFinish(identity, message);
                     break;
                 }
                 case TASK_WAIT_CONFIRM: {
@@ -291,11 +292,38 @@ public class ExecJobRServiceProvider extends AbstractBasicProvider implements Ex
         execDal.autoTaskMapper().updateById(taskDO);
     }
 
-    private void taskFinish(AutoExecMessageDTO dto) {
+    private void taskFinish(WorkerIdentity identity, AutoExecMessageDTO dto) {
         DmExecAutoTaskDO taskDO = execDal.autoTaskMapper().queryByQueryId(dto.getQueryId());
         if (taskDO == null || taskDO.getStatus() == AutoExecTaskStatus.FINISH) {
             return;
         }
+
+        AutoExecExportFile file = dto.getExportFile();
+        if (file != null) {
+            DmExecAutoJobDO job = execDal.autoJobMapper().queryByIdForUpdate(taskDO.getAutoExecJobId());
+            if (job == null || !job.getId().equals(dto.getJobId()) || !Objects.equals(job.getWorkerSeqNumber(), identity.getWorkerSeqNumber())
+                || (job.getStatus() != AutoExecJobStatus.EXECUTING && job.getStatus() != AutoExecJobStatus.PAUSING) || taskDO.getStatus() != AutoExecTaskStatus.EXECUTING
+                || job.getConfig().getExportFormat() == null) {
+                log.warn("Ignoring stale export report for query {} and batch {}", dto.getQueryId(), file.batchId());
+                return;
+            }
+
+            String format = job.getConfig().getExportFormat().name();
+            DmExecAutoTaskFileDO record = new DmExecAutoTaskFileDO();
+            record.setAutoExecTaskId(taskDO.getId());
+            record.setBatchId(file.batchId());
+            record.setWorkerSeqNumber(identity.getWorkerSeqNumber());
+            record.setStorageType(file.storageType());
+            record.setFileKey(file.fileKey());
+            record.setFileName("result-" + taskDO.getExecOrder() + "." + format.toLowerCase(Locale.ROOT));
+            record.setFileFormat(format);
+            record.setFileSize(file.fileSize());
+            record.setRowCount(dto.getAffectLine());
+            record.setFileSha256(file.fileSha256());
+            record.setExpireTimeMs(file.expireTimeMs());
+            execDal.autoTaskFileMapper().insertIfAbsent(record);
+        }
+
         taskDO.setStatus(AutoExecTaskStatus.FINISH);
         taskDO.setExecCount(taskDO.getExecCount() + dto.getExecCount());
         taskDO.setAffectRow(dto.getAffectLine());

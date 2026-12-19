@@ -94,6 +94,14 @@ public class ResultStorage {
         this.usingCache = true;
     }
 
+    public File resultFile(String expectedResultId) {
+        if (!resultId.equals(expectedResultId)) {
+            throw new IllegalStateException("Unexpected query result file");
+        }
+
+        return cacheFile;
+    }
+
     private ResultSetOutputStream getResultOutStream() throws IOException {
         if (this.usingCache && this.outputStream == null) {
             if (!this.cacheFile.exists()) {

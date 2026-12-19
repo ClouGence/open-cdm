@@ -15,6 +15,7 @@
  */
 package com.clougence.clouddm.console.web.component.approval.model;
 
+import com.clougence.clouddm.api.console.autoexec.ExportFormat;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 
 import lombok.Getter;
@@ -25,8 +26,9 @@ import lombok.Setter;
 @JsonIgnoreProperties(ignoreUnknown = true)
 public class ApprovalMO {
 
-    private String  message;
-    private boolean autoExec;
-    private String  changeOwnerUid;
-    private Long    changeId;
+    private String       message;
+    private boolean      autoExec;
+    private String       changeOwnerUid;
+    private Long         changeId;
+    private ExportFormat exportFormat;
 }

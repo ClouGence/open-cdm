@@ -15,6 +15,7 @@
  */
 package com.clougence.clouddm.worker.component.session;
 
+import java.io.File;
 import java.util.*;
 import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.Executor;
@@ -179,6 +180,15 @@ public class SessionAgent implements Session {
         }
     }
 
+    public File completedQueryFile(String resultId) {
+        this.checkExecuting();
+        return this.resultBuilder.completedQueryFile(resultId);
+    }
+
+    public void releaseQueryFiles() {
+        this.resultBuilder.releaseQueryFiles();
+    }
+
     public synchronized AsyncWaitResult submitQueries(String batchId, List<QueryRequest> queryRequest) {
         Objects.requireNonNull(batchId, "batchId is null.");
         AsyncWaitResult result = new AsyncWaitResult();
@@ -245,6 +255,8 @@ public class SessionAgent implements Session {
             if (this.current == null) {
                 QueryBatch nextBatch = this.activeQueue.poll();
                 if (nextBatch == null) {
+                    // A submitter observing an idle session must also be able to start its executor.
+                    this.running.set(false);
                     this.statusMap.setExecuting(false);
                     this.statusMap.setWaitBatchSize(0);
                     return null;
@@ -271,7 +283,6 @@ public class SessionAgent implements Session {
     private void doQuery() {
         QueryBatch batch = getOrNextBatch();
         if (batch == null) {
-            this.running.set(false);
             return;
         }
 

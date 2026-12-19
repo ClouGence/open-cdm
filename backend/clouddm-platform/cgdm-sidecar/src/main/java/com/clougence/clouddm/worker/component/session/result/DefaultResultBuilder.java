@@ -15,6 +15,7 @@
  */
 package com.clougence.clouddm.worker.component.session.result;
 
+import java.io.File;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -78,7 +79,20 @@ public class DefaultResultBuilder implements ResultBuilder {
         }
     }
 
-    private void releaseQueryFiles() {
+    public synchronized File completedQueryFile(String resultId) {
+        if (canceled != null || queryFiles.size() != 1) {
+            throw new IllegalStateException("Expected one completed query result file");
+        }
+
+        return queryFiles.get(0).resultFile(resultId);
+    }
+
+    public synchronized void releaseQueryFiles() {
+        if (canceled != null) {
+            // An active file writer owns cleanup until endQuery.
+            return;
+        }
+
         queryFiles.forEach(ResultStorage::free);
         queryFiles.clear();
     }

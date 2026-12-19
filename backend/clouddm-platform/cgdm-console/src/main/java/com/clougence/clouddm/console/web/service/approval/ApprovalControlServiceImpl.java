@@ -36,6 +36,7 @@ import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.clougence.clouddm.api.common.exception.ErrorMessageException;
 import com.clougence.clouddm.api.console.autoexec.ErrorStrategy;
+import com.clougence.clouddm.api.console.autoexec.ExportFormat;
 import com.clougence.clouddm.base.metadata.ds.DataSourceConfig;
 import com.clougence.clouddm.base.metadata.ds.DataSourceType;
 import com.clougence.clouddm.console.web.component.analysis.AnalysisRuleOptions;
@@ -619,6 +620,7 @@ public class ApprovalControlServiceImpl implements ApprovalControlService {
             String message = ticketInfo.getMessage();
             vo.setTicketMessage(message);
             vo.setAutoExec(ticketInfo.isAutoExec());
+            vo.setExportFormat(ticketInfo.getExportFormat());
         }
         return vo;
     }
@@ -884,6 +886,7 @@ public class ApprovalControlServiceImpl implements ApprovalControlService {
 
         // check force
         ApprovalMO mo = new ApprovalMO();
+        mo.setExportFormat(fo.getExportFormat());
         if (!fo.isForce()) {
             if (result.isFailure() || result.isConfirm()) {
                 return result;
@@ -1328,7 +1331,15 @@ public class ApprovalControlServiceImpl implements ApprovalControlService {
         DsLevels dsLevels = dmDsConfigService.parseLevels(levels);
         DataSourceConfig dsConfig = dmDsConfigService.fetchDsConfigFromExists(ticket.getBindDsId());
         DmAutoExecConfigFO config = fo.getAutoExecConfig();
+
+        // The export format belongs to the approved SQL ticket and cannot be changed at confirmation.
+        ExportFormat exportFormat = null;
+        if (ticket.getApproBiz() == ApprovalBiz.DM_QUERY && StringUtils.isNotEmpty(ticket.getTicketInfo())) {
+            exportFormat = JsonUtils.toObj(ticket.getTicketInfo(), ApprovalMO.class).getExportFormat();
+        }
+
         AutoExecCreateMO request = AutoExecCreateMO.builder()//
+            .exportFormat(exportFormat)
             .dsLevels(dsLevels)
             .jobBizId(jobBizId)
             .bizId(ticket.getBizId())

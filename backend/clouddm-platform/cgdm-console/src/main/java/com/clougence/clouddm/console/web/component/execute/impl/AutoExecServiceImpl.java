@@ -51,6 +51,7 @@ import com.clougence.clouddm.base.metadata.ds.DataSourceConfig;
 import com.clougence.clouddm.comm.model.RSocketSendDTO;
 import com.clougence.clouddm.comm.model.RSocketSendType;
 import com.clougence.clouddm.console.web.component.analysis.AnalysisQueryOptions;
+import com.clougence.clouddm.console.web.component.analysis.BehaviorRelations;
 import com.clougence.clouddm.console.web.component.analysis.QueryAnalysisFeature;
 import com.clougence.clouddm.console.web.component.analysis.QueryAnalysisService;
 import com.clougence.clouddm.console.web.component.approval.ApprovalStateService;
@@ -89,6 +90,8 @@ import com.clougence.clouddm.sdk.execute.session.QueryResultConf;
 import com.clougence.clouddm.sdk.execute.session.SessionContextDTO;
 import com.clougence.clouddm.sdk.execute.session.SessionSpi;
 import com.clougence.clouddm.sdk.service.secrules.Requester;
+import com.clougence.clouddm.sdk.sql.analysis.behavior.BehaviorAction;
+import com.clougence.clouddm.sdk.sql.analysis.sysobj.SysObjectRegistrySpi;
 import com.clougence.clouddm.sdk.sql.parser.SplitQueryType;
 import com.clougence.clouddm.sdk.sql.parser.SplitScript;
 import com.clougence.schema.umi.struts.UmiTypes;
@@ -163,7 +166,9 @@ public class AutoExecServiceImpl implements AutoExecService {
         job.setStatus(AutoExecJobStatus.PREPARING);
 
         RsExecAutoJobConfigObj jobConfig = new RsExecAutoJobConfigObj();
-        jobConfig.setEnableTransactional(request.isTransactional());
+        jobConfig.setExportFormat(request.getExportFormat());
+        // A published file is final for this statement and cannot participate in a database rollback.
+        jobConfig.setEnableTransactional(request.getExportFormat() == null && request.isTransactional());
         jobConfig.setRetryWaitTime(request.getRetryWaitTime());
         jobConfig.setErrorStrategy(request.getErrorStrategy());
         jobConfig.setRetryCount(request.getRetryCount());
@@ -371,8 +376,19 @@ public class AutoExecServiceImpl implements AutoExecService {
         levels.addAll(job.getLevels());
 
         Map<UmiTypes, Object> levelsParam = this.configService.parseLevels(levels).levelsParam();
+
+        // Approved exports use the primary account for execution and masking. Keep the actual operator
+        // in job.uid for SQL audit, the execution history and task package ownership.
+        boolean export = job.getConfig().getExportFormat() != null;
+        String executionUid = job.getUid();
+        SysObjectRegistrySpi registry = null;
+        if (export) {
+            executionUid = AuthDal.ROOT_USER_UID;
+            registry = PluginManager.findSysObjectRegistry(dsDO.getDataSourceType(), this.configService.fetchSqlEngineSpi(dsConfig).name());
+        }
+
         AnalysisQueryOptions options = AnalysisQueryOptions.builder()
-            .currentUid(job.getUid())
+            .currentUid(executionUid)
             .dataSourceId(dsDO.getId())
             .levels(levelsParam)
             .parameters(this.configService.fetchSqlParserParameters(dsConfig, levelsParam))
@@ -437,6 +453,10 @@ public class AutoExecServiceImpl implements AutoExecService {
                                     throw new IllegalStateException("Auto execution task must contain exactly one SQL statement.");
                                 }
 
+                                if (export) {
+                                    validateExportQuery(source, registry, options.getParameters().version());
+                                }
+
                                 QueryRequest request = DmDsUtils.createRequestCtx(dsConfig);
                                 request.setQueryId(task.getQueryId());
                                 request.setQueryBody(source.getQueryBody());
@@ -483,6 +503,23 @@ public class AutoExecServiceImpl implements AutoExecService {
                 log.warn("delete incomplete auto execution task package failed: {}", writingFile, deleteError);
             }
             throw new IllegalStateException("Create auto execution task package failed, jobId: " + jobId, e);
+        }
+    }
+
+    private void validateExportQuery(QueryRequest query, SysObjectRegistrySpi registry, String version) {
+        if (!Set.of(SplitQueryType.SELECT).equals(query.getQueryTypes())) {
+            throw new ErrorMessageException(DmI18nUtils.getMessage(I18nDmMsgKeys.AUTO_EXEC_EXPORT_READ_ONLY.name()));
+        }
+
+        // Only allow calls recognized as ordinary built-ins by the datasource registry.
+        for (var resource : BehaviorRelations.flattenResource(registry, version, query.getRelations())) {
+            if (resource.action() == BehaviorAction.CALL && resource.authKind() == null) {
+                continue;
+            }
+
+            if (resource.action() != BehaviorAction.READ) {
+                throw new ErrorMessageException(DmI18nUtils.getMessage(I18nDmMsgKeys.AUTO_EXEC_EXPORT_READ_ONLY.name()));
+            }
         }
     }
 
@@ -536,6 +573,7 @@ public class AutoExecServiceImpl implements AutoExecService {
 
     private AutoExecJobDTO prepareJobData(DmExecAutoJobDO job, AutoExecTaskPackageInfo taskPackage) {
         AutoExecJobDTO job4Auto = new AutoExecJobDTO();
+        job4Auto.setExportFormat(job.getConfig().getExportFormat());
         job4Auto.setErrorStrategy(job.getConfig().getErrorStrategy());
         job4Auto.setRetryCount(job.getConfig().getRetryCount());
         job4Auto.setRetryWaitTime(job.getConfig().getRetryWaitTime());
@@ -554,6 +592,13 @@ public class AutoExecServiceImpl implements AutoExecService {
         params.put(SessionSpi.PARAMS_DEFAULT_SCHEMA, StringUtils.toString(levelsParam.get(UmiTypes.Schema)));
         SessionSpi sessionSpi = PluginManager.findSessionSpi(dsDO.getDataSourceType());
         SessionContextDTO contextDTO = sessionSpi.createSessionContext(dsConfig, params);
+
+        if (job4Auto.getExportFormat() != null) {
+            // Conversion can outlast the idle timeout. The job closes the session and its result files.
+            contextDTO.setMaxIdleTimeSec(0);
+            contextDTO.setRdbReadOnly(true);
+            contextDTO.setRdbAutoCommit(true);
+        }
 
         job4Auto.setContextDTO(contextDTO);
         job4Auto.setDsId(dsDO.getId());
