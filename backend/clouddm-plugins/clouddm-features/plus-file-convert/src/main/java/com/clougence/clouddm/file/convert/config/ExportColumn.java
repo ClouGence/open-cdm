@@ -13,27 +13,15 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package com.clougence.clouddm.file.convert.config.json;
-
-import java.util.List;
+package com.clougence.clouddm.file.convert.config;
 
 import lombok.Getter;
 import lombok.Setter;
 
 @Getter
 @Setter
-public class JsonOption {
+public class ExportColumn {
 
-    private long               offset;
-    private long               limit;
-    private List<ColumnOption> columns;
-
-    @Getter
-    @Setter
-    public static class ColumnOption {
-
-        private String  columnName;
-        private boolean export;
-    }
-
+    private String  columnName;
+    private boolean export;
 }

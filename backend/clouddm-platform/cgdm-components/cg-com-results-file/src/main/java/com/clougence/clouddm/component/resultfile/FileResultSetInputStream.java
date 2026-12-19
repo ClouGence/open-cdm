@@ -36,10 +36,23 @@ public class FileResultSetInputStream extends ResultSetInputStream {
         if (!this.fileName.exists()) {
             throw new IOException("file not exists: " + this.fileName.getAbsolutePath());
         }
-        this.ioAccessFile = new RandomAccessFile(this.fileName, "r");
-        //this.isFileChannel = this.ioAccessFile.getChannel();
 
-        this.initStream();
+        this.ioAccessFile = new RandomAccessFile(this.fileName, "r");
+        try {
+            this.initStream();
+        } catch (IOException | RuntimeException e) {
+            this.ioAccessFile.close();
+            throw e;
+        }
+    }
+
+    @Override
+    public void close() throws IOException {
+        try {
+            super.close();
+        } finally {
+            this.ioAccessFile.close();
+        }
     }
 
     public File getFileName() { return this.fileName; }
