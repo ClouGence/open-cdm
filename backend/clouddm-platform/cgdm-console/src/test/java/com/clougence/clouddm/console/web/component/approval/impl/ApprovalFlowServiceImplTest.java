@@ -29,6 +29,7 @@ import org.junit.Test;
 import org.mockito.ArgumentCaptor;
 import org.mockito.InOrder;
 import org.springframework.context.ApplicationContext;
+import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.SimpleTransactionStatus;
@@ -37,6 +38,7 @@ import com.clougence.clouddm.api.common.boot.UnifiedPostConstruct;
 import com.clougence.clouddm.api.common.boot.UnifiedPostConstructUtils;
 import com.clougence.clouddm.api.common.exception.ErrorMessageException;
 import com.clougence.clouddm.api.console.autoexec.ExportFormat;
+import com.clougence.clouddm.api.console.autoexec.ExportStorageType;
 import com.clougence.clouddm.api.console.autoexec.SqlTicketPurpose;
 import com.clougence.clouddm.console.web.component.approval.*;
 import com.clougence.clouddm.console.web.component.approval.handler.ChangeApprovalHandler;
@@ -48,22 +50,29 @@ import com.clougence.clouddm.console.web.component.cicd.ImSenderService;
 import com.clougence.clouddm.console.web.component.cluster.ConsoleClusterService;
 import com.clougence.clouddm.console.web.component.config.ProviderConfigRefresh;
 import com.clougence.clouddm.console.web.component.config.RootUserConfig;
+import com.clougence.clouddm.console.web.component.execute.AutoExecService;
 import com.clougence.clouddm.console.web.constants.DmConfirmActionType;
+import com.clougence.clouddm.console.web.controller.approval.ApprovalController;
 import com.clougence.clouddm.console.web.global.i18n.DmI18nUtils;
 import com.clougence.clouddm.console.web.global.i18n.I18nDmMsgKeys;
-import com.clougence.clouddm.console.web.model.fo.ticket.DmAddTicketFO;
-import com.clougence.clouddm.console.web.model.fo.ticket.DmAutoExecConfigFO;
-import com.clougence.clouddm.console.web.model.fo.ticket.DmConfirmTicketFO;
-import com.clougence.clouddm.console.web.model.fo.ticket.DmQueryTicketDetailFO;
-import com.clougence.clouddm.console.web.model.fo.ticket.RdpApprovalFO;
+import com.clougence.clouddm.console.web.model.fo.ticket.*;
+import com.clougence.clouddm.console.web.model.vo.ticket.DmAutoExecExportFileListVO;
+import com.clougence.clouddm.console.web.model.vo.ticket.DmAutoExecExportFileVO;
+import com.clougence.clouddm.console.web.model.vo.ticket.DmAutoExecProgressVO;
+import com.clougence.clouddm.console.web.service.approval.ApprovalControlService;
 import com.clougence.clouddm.console.web.service.approval.ApprovalControlServiceImpl;
+import com.clougence.clouddm.console.web.service.auth.RdpUserService;
 import com.clougence.clouddm.console.web.service.datasource.DmDsWebService;
 import com.clougence.clouddm.platform.dal.access.ApprovalDal;
 import com.clougence.clouddm.platform.dal.access.AuthDal;
+import com.clougence.clouddm.platform.dal.access.ExecutionDal;
 import com.clougence.clouddm.platform.dal.access.SystemDal;
 import com.clougence.clouddm.platform.dal.mapper.approval.*;
 import com.clougence.clouddm.platform.dal.mapper.auth.DmAuthResMapper;
 import com.clougence.clouddm.platform.dal.mapper.auth.DmAuthUserMapper;
+import com.clougence.clouddm.platform.dal.mapper.execution.DmExecAutoJobMapper;
+import com.clougence.clouddm.platform.dal.mapper.execution.DmExecAutoTaskFileMapper;
+import com.clougence.clouddm.platform.dal.mapper.execution.DmExecAutoTaskMapper;
 import com.clougence.clouddm.platform.dal.mapper.system.DmSysUserConfMapper;
 import com.clougence.clouddm.platform.dal.model.LifeCycleState;
 import com.clougence.clouddm.platform.dal.model.approval.*;
@@ -71,8 +80,7 @@ import com.clougence.clouddm.platform.dal.model.auth.AccountType;
 import com.clougence.clouddm.platform.dal.model.auth.DmAuthUserDO;
 import com.clougence.clouddm.platform.dal.model.auth.RsAuthPersonObj;
 import com.clougence.clouddm.platform.dal.model.datasource.DmDsDO;
-import com.clougence.clouddm.platform.dal.model.execution.AutoExecJobStatus;
-import com.clougence.clouddm.platform.dal.model.execution.AutoExecType;
+import com.clougence.clouddm.platform.dal.model.execution.*;
 import com.clougence.clouddm.platform.dal.model.system.DmSysUserConfDO;
 import com.clougence.clouddm.sdk.approval.ApprovalProvider;
 import com.clougence.clouddm.sdk.security.auth.AuthKind;
@@ -249,6 +257,204 @@ public class ApprovalFlowServiceImplTest {
         config.setAutoExecType(AutoExecType.IMMEDIATE);
         config.setEnableTransactional(true);
         assertTicketError(I18nDmMsgKeys.TICKET_EXPORT_EXECUTION_INVALID, () -> control.confirmTicket("primary", 1L, request));
+    }
+
+    @Test
+    public void shouldRestrictExportFileDownloadabilityToTicketApplicant() {
+        ApprovalControlServiceImpl control = new ApprovalControlServiceImpl();
+        AutoExecService autoExecService = mock(AutoExecService.class);
+        ReflectionTestUtils.setField(control, "approvalDal", approvalDal);
+        ReflectionTestUtils.setField(control, "autoExecService", autoExecService);
+
+        DmApprovalDO exportTicket = new DmApprovalDO();
+        exportTicket.setId(1L);
+        exportTicket.setBizId("export-biz");
+        exportTicket.setPrimaryUid("primary");
+        exportTicket.setOwnerUid("applicant");
+        exportTicket.setApproBiz(ApprovalBiz.DM_QUERY);
+        exportTicket.setDeleted(false);
+        exportTicket.setTicketInfo("{\"purpose\":\"EXPORT\",\"exportFormat\":\"CSV\"}");
+        when(approvalMapper.queryById(1L)).thenReturn(exportTicket);
+
+        DmAutoExecExportFileVO ready = new DmAutoExecExportFileVO();
+        ready.setFileId(10L);
+        ready.setDownloadable(true);
+        when(autoExecService.queryAutoExecExportFiles("export-biz", true)).thenReturn(List.of(ready));
+        DmAutoExecExportFileVO locked = new DmAutoExecExportFileVO();
+        locked.setFileId(10L);
+        locked.setDownloadable(false);
+        when(autoExecService.queryAutoExecExportFiles("export-biz", false)).thenReturn(List.of(locked));
+
+        DmAutoExecExportFileListVO applicantView = control.queryExecExportFiles("primary", "applicant", 1L);
+        assertTrue(applicantView.isCanDownload());
+        assertEquals(1, applicantView.getFiles().size());
+        assertTrue(applicantView.getFiles().get(0).isDownloadable());
+
+        // Approver, executor, and primary account do not receive download permission for another user's export ticket.
+        for (String viewer : List.of("approver", "executor", "primary")) {
+            DmAutoExecExportFileListVO nonApplicantView = control.queryExecExportFiles("primary", viewer, 1L);
+            assertFalse(nonApplicantView.isCanDownload());
+            assertFalse(nonApplicantView.getFiles().get(0).isDownloadable());
+        }
+
+        // Cross-tenant access is rejected.
+        assertTicketError(I18nDmMsgKeys.CUSTOM_APPROVAL_NO_PERMISSION, () -> control.queryExecExportFiles("other-primary", "applicant", 1L));
+        assertTicketError(I18nDmMsgKeys.CUSTOM_APPROVAL_NO_PERMISSION, () -> control.queryExecProgress("other-primary", "applicant", 1L));
+
+        // Non-export tickets return an empty list without querying auto-exec files.
+        exportTicket.setTicketInfo("{\"purpose\":\"EXECUTE\"}");
+        DmAutoExecExportFileListVO executeView = control.queryExecExportFiles("primary", "applicant", 1L);
+        assertFalse(executeView.isCanDownload());
+        assertTrue(executeView.getFiles().isEmpty());
+    }
+
+    @Test
+    public void shouldAuthorizeExportDownloadOnlyForApplicantWithReadyUnexpiredFile() {
+        ApprovalControlServiceImpl control = new ApprovalControlServiceImpl();
+        ExecutionDal executionDal = mock(ExecutionDal.class);
+        DmExecAutoTaskFileMapper fileMapper = mock(DmExecAutoTaskFileMapper.class);
+        DmExecAutoTaskMapper taskMapper = mock(DmExecAutoTaskMapper.class);
+        DmExecAutoJobMapper jobMapper = mock(DmExecAutoJobMapper.class);
+        when(executionDal.autoTaskFileMapper()).thenReturn(fileMapper);
+        when(executionDal.autoTaskMapper()).thenReturn(taskMapper);
+        when(executionDal.autoJobMapper()).thenReturn(jobMapper);
+        ReflectionTestUtils.setField(control, "approvalDal", approvalDal);
+        ReflectionTestUtils.setField(control, "executionDal", executionDal);
+
+        long futureExpire = System.currentTimeMillis() + 60_000L;
+        DmExecAutoTaskFileDO file = new DmExecAutoTaskFileDO();
+        file.setId(50L);
+        file.setAutoExecTaskId(30L);
+        file.setWorkerSeqNumber("worker-1");
+        file.setStorageType(ExportStorageType.LOCAL);
+        file.setFileKey("ticket-export/abc-" + futureExpire);
+        file.setFileName("result-2.sql");
+        file.setFileFormat("SQL");
+        file.setFileSize(0L);
+        file.setRowCount(0L);
+        file.setStatus(AutoExecTaskFileStatus.READY);
+        file.setExpireTimeMs(futureExpire);
+
+        DmExecAutoTaskDO task = new DmExecAutoTaskDO();
+        task.setId(30L);
+        task.setAutoExecJobId(20L);
+        task.setExecOrder(2);
+
+        DmExecAutoJobDO job = new DmExecAutoJobDO();
+        job.setId(20L);
+        job.setDependOnBizId("export-biz");
+
+        DmApprovalDO ticket = new DmApprovalDO();
+        ticket.setId(11L);
+        ticket.setBizId("export-biz");
+        ticket.setPrimaryUid("primary");
+        ticket.setOwnerUid("applicant");
+        ticket.setApproBiz(ApprovalBiz.DM_QUERY);
+        ticket.setDeleted(false);
+        ticket.setTicketInfo("{\"purpose\":\"EXPORT\",\"exportFormat\":\"SQL\"}");
+
+        when(fileMapper.selectById(50L)).thenReturn(file);
+        when(taskMapper.selectById(30L)).thenReturn(task);
+        when(jobMapper.queryById(20L)).thenReturn(job);
+        when(approvalMapper.queryByBizId("export-biz")).thenReturn(ticket);
+
+        AuthorizedExportFile authorized = control.authorizeExportFileDownload("primary", "applicant", 11L, 50L);
+        assertEquals(Long.valueOf(11L), authorized.ticketId());
+        assertEquals("export-biz", authorized.ticketBizId());
+        assertEquals(Long.valueOf(20L), authorized.jobId());
+        assertEquals(Long.valueOf(30L), authorized.taskId());
+        assertEquals(Integer.valueOf(2), authorized.executeOrder());
+        assertEquals(Long.valueOf(50L), authorized.fileId());
+        assertEquals("worker-1", authorized.workerSeqNumber());
+        assertEquals(ExportStorageType.LOCAL, authorized.storageType());
+        assertEquals("ticket-export/abc-" + futureExpire, authorized.fileKey());
+        assertEquals("result-2.sql", authorized.fileName());
+        assertEquals(ExportFormat.SQL, authorized.fileFormat());
+        assertEquals(0L, authorized.fileSize());
+        assertEquals(0L, authorized.rowCount());
+        assertEquals(futureExpire, authorized.expireTimeMs());
+
+        // Optional ticketId omission still authorizes through reverse lookup.
+        assertEquals(Long.valueOf(50L), control.authorizeExportFileDownload("primary", "applicant", null, 50L).fileId());
+
+        // Tampered ticketId or cross-tenant access fails as not found without leaking details.
+        assertTicketErrorCode(I18nDmMsgKeys.TICKET_EXPORT_FILE_NOT_FOUND, () -> control.authorizeExportFileDownload("primary", "applicant", 99L, 50L));
+        assertTicketErrorCode(I18nDmMsgKeys.TICKET_EXPORT_FILE_NOT_FOUND, () -> control.authorizeExportFileDownload("other-primary", "applicant", 11L, 50L));
+
+        // Non-applicants in the same primary account are denied even if the file is expired.
+        file.setExpireTimeMs(System.currentTimeMillis() - 1_000L);
+        for (String viewer : List.of("approver", "executor", "primary")) {
+            assertTicketErrorCode(I18nDmMsgKeys.TICKET_EXPORT_DOWNLOAD_NO_PERMISSION, () -> control.authorizeExportFileDownload("primary", viewer, 11L, 50L));
+        }
+
+        // Applicant receives explicit expired / deleted errors.
+        assertTicketErrorCode(I18nDmMsgKeys.TICKET_EXPORT_FILE_EXPIRED, () -> control.authorizeExportFileDownload("primary", "applicant", 11L, 50L));
+        file.setStatus(AutoExecTaskFileStatus.EXPIRED);
+        file.setExpireTimeMs(futureExpire);
+        assertTicketErrorCode(I18nDmMsgKeys.TICKET_EXPORT_FILE_EXPIRED, () -> control.authorizeExportFileDownload("primary", "applicant", 11L, 50L));
+        file.setStatus(AutoExecTaskFileStatus.DELETED);
+        assertTicketErrorCode(I18nDmMsgKeys.TICKET_EXPORT_FILE_DELETED, () -> control.authorizeExportFileDownload("primary", "applicant", 11L, 50L));
+
+        // Deleted or non-export ticket rejects download.
+        file.setStatus(AutoExecTaskFileStatus.READY);
+        ticket.setDeleted(true);
+        assertTicketErrorCode(I18nDmMsgKeys.TICKET_EXPORT_FILE_NOT_FOUND, () -> control.authorizeExportFileDownload("primary", "applicant", 11L, 50L));
+        ticket.setDeleted(false);
+        ticket.setTicketInfo("{\"purpose\":\"EXECUTE\"}");
+        assertTicketErrorCode(I18nDmMsgKeys.TICKET_EXPORT_FILE_NOT_FOUND, () -> control.authorizeExportFileDownload("primary", "applicant", 11L, 50L));
+    }
+
+    @Test
+    public void shouldEnforceTicketAccessOnProgressAndExportFileEndpoints() {
+        ApprovalController controller = new ApprovalController();
+        ApprovalControlService control = mock(ApprovalControlService.class);
+        CustomApprovalService custom = mock(CustomApprovalService.class);
+        ReflectionTestUtils.setField(controller, "approvalDal", approvalDal);
+        ReflectionTestUtils.setField(controller, "approvalControlService", control);
+        ReflectionTestUtils.setField(controller, "customApprovalService", custom);
+
+        DmApprovalDO ticket = new DmApprovalDO();
+        ticket.setId(11L);
+        ticket.setPrimaryUid("primary");
+        ticket.setDeleted(false);
+        when(approvalMapper.queryById(11L)).thenReturn(ticket);
+        when(custom.isCustomApproval(ticket)).thenReturn(true);
+        when(custom.canRead(ticket, "outsider")).thenReturn(false);
+        when(custom.canRead(ticket, "applicant")).thenReturn(true);
+
+        DmTicketFO fo = new DmTicketFO();
+        fo.setTicketId(11L);
+
+        MockHttpServletRequest denied = new MockHttpServletRequest();
+        denied.setAttribute(RdpUserService.PUID, "primary");
+        denied.setAttribute(RdpUserService.UID, "outsider");
+        assertTicketError(I18nDmMsgKeys.CUSTOM_APPROVAL_NO_PERMISSION, () -> controller.queryAutoExecProgress(fo, denied));
+        assertTicketError(I18nDmMsgKeys.CUSTOM_APPROVAL_NO_PERMISSION, () -> controller.queryAutoExecExportFiles(fo, denied));
+        verifyNoInteractions(control);
+
+        DmAutoExecProgressVO progress = new DmAutoExecProgressVO();
+        progress.setJobId(20L);
+        DmAutoExecExportFileListVO files = new DmAutoExecExportFileListVO();
+        files.setCanDownload(true);
+        files.setFiles(List.of());
+        when(control.queryExecProgress("primary", "applicant", 11L)).thenReturn(progress);
+        when(control.queryExecExportFiles("primary", "applicant", 11L)).thenReturn(files);
+
+        MockHttpServletRequest allowed = new MockHttpServletRequest();
+        allowed.setAttribute(RdpUserService.PUID, "primary");
+        allowed.setAttribute(RdpUserService.UID, "applicant");
+        assertSame(progress, controller.queryAutoExecProgress(fo, allowed).getData());
+        assertSame(files, controller.queryAutoExecExportFiles(fo, allowed).getData());
+    }
+
+    private void assertTicketErrorCode(I18nDmMsgKeys key, Runnable action) {
+        try {
+            action.run();
+            fail("Expected rejection: " + key);
+        } catch (ErrorMessageException e) {
+            assertEquals(key.name(), e.getErrorCode());
+            assertEquals(DmI18nUtils.getMessage(key.name()), e.getMessage());
+        }
     }
 
     private void assertTicketError(I18nDmMsgKeys key, Runnable action) {

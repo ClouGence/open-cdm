@@ -60,4 +60,7 @@ public class DmExecAutoTaskFileDO {
     private AutoExecTaskFileStatus status      = AutoExecTaskFileStatus.READY;
 
     private Long                   expireTimeMs;
+
+    @TableField(exist = false)
+    private Integer                execOrder;
 }

@@ -1,6 +1,6 @@
 # 工单查询结果导出设计
 
-**当前已完成第 10 步。** SQL 工单已支持选择导出用途和格式。提交时逐句校验只读性，内置和外部审批均展示用途及格式。Worker 能按语句生成并发布文件，Console 能登记文件。文件列表、下载鉴权、浏览器下载和页面进度仍待接入。当前可用范围见[实施进度](#实施进度)。
+**当前已完成第 11 步。** SQL 工单已支持选择导出用途和格式。提交时逐句校验只读性，内置和外部审批均展示用途及格式。Worker 能按语句生成并发布文件，Console 已登记文件并提供进度汇总、导出文件列表查询以及按工单和申请人校验的下载授权。受保护的 HTTP 文件下载、浏览器下载及页面进度展示仍待接入。当前可用范围见[实施进度](#实施进度)。
 
 下文用“已实现”描述当前仓库行为，用“待实现”描述已确定的产品目标，用“建议”标记尚未定案的实现选择。
 
@@ -49,7 +49,7 @@ flowchart LR
 
 | 组件 | 职责 | 代码入口 |
 | --- | --- | --- |
-| Console 工单服务 | 校验只读语句，保存用途和格式，创建执行作业，拆句、分析、打包、准备审计 | [ApprovalControlServiceImpl][approval]、[AutoExecServiceImpl][job-service] |
+| Console 工单服务 | 校验只读语句，保存用途和格式，创建执行作业，拆句、分析、打包、准备审计，汇总进度、文件列表及下载授权 | [ApprovalController][approval-controller]、[ApprovalControlServiceImpl][approval]、[AutoExecServiceImpl][job-service] |
 | Worker 作业服务 | 校验任务包，管理会话、执行顺序、重试和暂停 | [AutoExecJob][job]、[AutoExecExport][export] |
 | Worker 结果接收 | 按类型写入中间文件，统计行数，控制读写和释放 | [SessionAgent][session]、[FileOnlyResultSetRowsBuild][rows] |
 | 格式插件 | 从中间文件逐行读取，向调用方提供的输出流写入 | [plus-file-convert][converters] |
@@ -143,7 +143,7 @@ sequenceDiagram
 
 进度统计不额外执行 `COUNT(*)`。普通 JDBC 语句可能只在结束时返回影响行数，期间只能展示执行阶段。后续分批 DML 订正或 OnlineDDL 可利用已有的执行计划、`information_schema` 统计或数据库原生进度信息，当前未接入这些估算来源。估算仅作展示，不能用于完整性校验或完成判定。例如预计 100,000 行，实际已处理 120,000 行时，展示已处理 120,000 行，不截断计数，也不显示 120% 的完成率。
 
-本次将内部导出专用 RPC 收敛为通用接口，调用端和 Worker 需使用一致的方法名及返回结构。面向用户的 Console 进度汇总和页面展示待接入。
+本次将内部导出专用 RPC 收敛为通用接口，调用端和 Worker 需使用一致的方法名及返回结构。Console 已通过 `POST /api/entry/approval/queryAutoExecProgress` 汇总整单任务计数与当前语句执行快照（仅在 `EXECUTING`/`PAUSING` 且心跳有效时读取 Worker 快照，Worker 不可达或快照已过期时回退到持久化执行中任务，不因进度查询失败阻断页面）；前端进度展示待第 14 步接入。
 
 ## 4. 账号、审批与下载权限
 
@@ -155,7 +155,7 @@ sequenceDiagram
 | 导出打包分析及脱敏 | `AnalysisQueryOptions.currentUid` 使用 `AuthDal.ROOT_USER_UID`。现有主账号逻辑关闭值处理，不自动套用申请人的脱敏规则 |
 | SQL 审计 | `prepareAudit` 使用 `job.uid`。人工确认保留确认执行人，自动确认沿用现有工单主账号身份。任务包归属也保留 `job.uid` |
 | 在线查询导出 | 沿用当前用户的权限及脱敏规则，转换器保留 `usingValueProcess` 控制的脱敏 SPI |
-| 文件下载（待实现） | 按当前登录用户及工单申请人校验。审批权、执行权、查看工单权都不能单独推出下载权 |
+| 文件列表与下载授权 | 工单查看者可见用户侧文件元数据，下载权限按同主账号及工单申请人独立校验。审批权、执行权、查看工单权和主账号查看他人申请均不自动授予下载权；HTTP 下载入口待第 12 步接入 |
 
 这里的主账号指平台身份，数据库连接继续使用工单绑定的数据源配置。以后若要按申请人或指定用户约束导出，可引入独立的 `operateUid` 参与权限和脱敏决策，保留实际操作人的审计字段。当前没有启用该扩展。
 
@@ -376,15 +376,16 @@ sequenceDiagram
 - 执行中按任务顺序展示当前阶段及可用的处理量，区分查询、转换和发布。发布和登记成功后，向有下载权的用户展示文件名、格式、行数、大小和过期时间。已过期、已删除、跳过及失败的任务不显示可用下载链接。
 - 建议逐条展示已成功的文件，即使后续语句失败也保留先前结果的状态。页面按服务器返回的可下载标志显示操作，后端对每次下载独立鉴权。
 
-### 11.2 建议的服务边界
+### 11.2 服务边界与接口契约
 
-以下描述职责和最小数据，公开接口路径、错误码及 VO 字段以落地时的前后端契约为准。
+进度查询、文件列表查询及下载授权后端逻辑已在第 11 步落地，HTTP 文件下载入口将在第 12 步接入。
 
-| 操作 | 请求信息 | 返回及约束 |
+| 操作 | 接口与请求 | 返回及约束 |
 | --- | --- | --- |
-| 查询进度 | 工单标识 | 校验查看权限，定位作业和执行 Worker，合并当前尝试快照及持久化状态 |
-| 查询文件 | 工单标识 | 校验工单归属，按语句顺序返回用户可见元数据和可下载状态，不泄露内部键、绝对路径或集群地址 |
-| 下载文件 | 文件 ID，必要时附工单标识 | 反查任务、作业、工单及申请人，确认当前账号归属和下载权，检查状态及到期时间，再调用内部路由 |
+| 查询进度（已实现） | `POST /api/entry/approval/queryAutoExecProgress`（`DmTicketFO`） | 校验 `RDP_WORKER_ORDER_READ` 及工单查看权，返回 `DmAutoExecProgressVO`（`jobId`、`jobStatus`、任务状态计数及当前语句快照 `currentTask`）。非运行态或心跳未知不调用 Worker；Worker 不可达或快照落后于已终态任务时回退持久化状态 |
+| 查询文件（已实现） | `POST /api/entry/approval/queryAutoExecExportFiles`（`DmTicketFO`） | 校验 `RDP_WORKER_ORDER_READ` 及工单查看权，返回 `DmAutoExecExportFileListVO`（`canDownload` 及按 `exec_order` 排序的 `DmAutoExecExportFileVO`）。按当前时间将已到期 `READY` 折算为 `EXPIRED`，仅申请人且有效 `READY` 时 `downloadable = true`，不返回内部键、Worker 标识或存储路径 |
+| 下载授权（已实现） | `ApprovalControlService.authorizeExportFileDownload(puid, uid, ticketId, fileId)` | 由文件反查任务、作业、工单，先校验主账号归属、`ticketId` 一致性与导出用途（不匹配统一报不存在，避免跨租户探测），再校验申请人 `ownerUid`、状态和到期时间，返回仅限服务端使用的 `AuthorizedExportFile` |
+| 下载文件（待实现） | 文件 ID，必要时附工单标识 | 调用下载授权取得定位信息与安全文件名后，经内部路由流式写出，处理断开取消、错误反馈与下载审计 |
 
 下载应使用浏览器可直接访问的受保护链接。具体认证方式需与现有 Console 登录方式一致。链接本身不能授予跨用户下载权，不能把长期凭证放入 URL。切换账号、转发链接或篡改文件 ID 后，服务端仍需重新校验。
 
@@ -400,7 +401,7 @@ sequenceDiagram
 
 ### 实施进度
 
-步骤 01–10 对应已完成的实施顺序。第 13 步的页面接入已随第 10 步实现，保留原编号便于跟踪。
+步骤 01–11 对应已完成的实施顺序。第 13 步的页面接入已随第 10 步实现，保留原编号便于跟踪。
 
 | 步骤 | 状态 | 交付边界 |
 | --- | --- | --- |
@@ -414,7 +415,7 @@ sequenceDiagram
 | 08 | 已实现 | SQL、CSV、JSON、Excel 四种流式转换及脱敏 SPI |
 | 09 | 已实现 | 格式随工单下发、只读打包、Worker 执行、普通 SQL 与导出的通用进度快照、完整性校验和文件登记 |
 | 10 | 已实现 | 明确工单用途和格式，统一行内与附件只读校验，内置与外部审批展示，限制导出确认方式 |
-| 11 | 待实现 | Console 汇总进度和文件列表，按工单及申请人校验下载权限 |
+| 11 | 已实现 | Console 汇总进度和文件列表（`queryAutoExecProgress` / `queryAutoExecExportFiles`），按工单及申请人校验下载权限（后端可调用） |
 | 12 | 待实现 | 受保护的 HTTP 下载、断开取消、错误处理和下载审计 |
 | 13 | 已并入第 10 步 | 工单申请、审批、确认及详情页展示导出用途和格式 |
 | 14 | 待实现 | 逐条进度、文件状态、浏览器原生下载及多语言文案 |
@@ -425,6 +426,7 @@ sequenceDiagram
 - 已使用 MySQL 和 PostgreSQL 解析器验证行内和附件的多句准入、混合写入、锁定查询、非豁免函数、空脚本及强制提交。使用隔离数据验证了创建和审批页面、相似工单预填，以及中英文外部审批表单生成。真实账号、附件上传和外部审批平台联调仍待验证。
 - 已在进程内验证通用进度 RPC 的注册、分发和两端序列化，覆盖空快照、未知总量、准确零值、估算为零和实际值超过估算的处理。已在受控场景验证普通 DML 影响行数累加、导出阶段切换和尝试结束后清空快照。
 - 已验证 Worker 在 MySQL 8.4、PostgreSQL 17 上的多语句导出、四种格式、超限、超时和暂停。通过受控场景检查了空结果、进度、重试、容量限制、转换失败、结果不完整和临时文件释放。
+- Console 进度汇总、导出文件列表与下载授权已通过模拟 DAL 和 RPC 验证，覆盖准确总量、零总量、未知总量、超估算值、RPC 异常/过期快照/心跳超时回退、非运行态跳过 RPC、文件实时过期折算、仅申请人可下载、审批人/执行人/主账号访问他人导出工单拒绝、跨租户与篡改 `ticketId` 拒绝，以及控制器工单访问校验。真实 MySQL 下新增 Mapper SQL 执行、实网 RSocket 进度拉取及页面联动仍待部署环境验证。
 - Console 打包身份、审计传参、非只读拒绝、文件登记和重复上报已使用模拟依赖验证。完整审批流程、真实数据库登记与浏览器下载仍需在部署环境联调。其他数据源需按其游标、取消能力、类型和方言分别确认。
 - 长期复测流程维护在 `tests/`。现有入口包括[偏好设置][test-settings]、[从查询提交工单][test-submit]、[工单详情][test-detail]和[相似工单][test-similar]。
 
@@ -442,6 +444,7 @@ sequenceDiagram
 [ticket-create]: ../../frontend/src/views/ticket/ticket.vue
 [ticket-detail]: ../../frontend/src/views/ticket/ticketDetail.vue
 [test-similar]: ../../tests/frontend/ticket/create_similar_ticket.md
+[approval-controller]: ../../backend/clouddm-platform/cgdm-console/src/main/java/com/clougence/clouddm/console/web/controller/approval/ApprovalController.java
 [approval]: ../../backend/clouddm-platform/cgdm-console/src/main/java/com/clougence/clouddm/console/web/service/approval/ApprovalControlServiceImpl.java
 [job-service]: ../../backend/clouddm-platform/cgdm-console/src/main/java/com/clougence/clouddm/console/web/component/execute/impl/AutoExecServiceImpl.java
 [job]: ../../backend/clouddm-platform/cgdm-sidecar/src/main/java/com/clougence/clouddm/worker/component/autoexec/AutoExecJob.java

@@ -20,6 +20,11 @@
         <result column="expire_time_ms" property="expireTimeMs"/>
     </resultMap>
 
+    <resultMap id="taskFileWithOrderDO" type="com.clougence.clouddm.platform.dal.model.execution.DmExecAutoTaskFileDO"
+            extends="taskFileDO">
+        <result column="exec_order" property="execOrder"/>
+    </resultMap>
+
     <sql id="taskFileColumns">
         f.id,
         f.gmt_create,
@@ -66,9 +71,10 @@
             f.batch_id          = #{batchId}
     </select>
 
-    <select id="queryListByJobId" resultMap="taskFileDO">
+    <select id="queryListByJobId" resultMap="taskFileWithOrderDO">
         SELECT
-            <include refid="taskFileColumns"/>
+            <include refid="taskFileColumns"/>,
+            t.exec_order
         FROM
             dm_exec_auto_task AS t
             INNER JOIN dm_exec_auto_task_file AS f ON f.auto_exec_task_id = t.id

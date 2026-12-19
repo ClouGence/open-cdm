@@ -73,10 +73,7 @@ import com.clougence.clouddm.platform.dal.access.entry.DsEntry;
 import com.clougence.clouddm.platform.dal.model.approval.*;
 import com.clougence.clouddm.platform.dal.model.auth.*;
 import com.clougence.clouddm.platform.dal.model.datasource.DmDsDO;
-import com.clougence.clouddm.platform.dal.model.execution.AutoExecJobStatus;
-import com.clougence.clouddm.platform.dal.model.execution.AutoExecType;
-import com.clougence.clouddm.platform.dal.model.execution.DmExecAutoJobDO;
-import com.clougence.clouddm.platform.dal.model.execution.DmExecAutoTaskDO;
+import com.clougence.clouddm.platform.dal.model.execution.*;
 import com.clougence.clouddm.platform.dal.model.monitor.DmMonBizLogDO;
 import com.clougence.clouddm.platform.dal.model.monitor.LogDependBizType;
 import com.clougence.clouddm.platform.dal.model.secrule.WarnLevel;
@@ -1440,6 +1437,105 @@ public class ApprovalControlServiceImpl implements ApprovalControlService {
         return this.autoExecService.queryAutoExecJob(ticketDO.getBizId(), canExecuteTicket(ticketDO, uid));
     }
 
+    @Override
+    public DmAutoExecProgressVO queryExecProgress(String puid, String uid, long ticketId) {
+        DmApprovalDO ticketDO = this.checkTicket(ticketId);
+        if (Boolean.TRUE.equals(ticketDO.getDeleted()) || !Objects.equals(puid, ticketDO.getPrimaryUid())) {
+            throw new ErrorMessageException(DmI18nUtils.getMessage(I18nDmMsgKeys.CUSTOM_APPROVAL_NO_PERMISSION.name()));
+        }
+        return this.autoExecService.queryAutoExecProgress(ticketDO.getBizId());
+    }
+
+    @Override
+    public DmAutoExecExportFileListVO queryExecExportFiles(String puid, String uid, long ticketId) {
+        DmApprovalDO ticketDO = this.checkTicket(ticketId);
+        if (Boolean.TRUE.equals(ticketDO.getDeleted()) || !Objects.equals(puid, ticketDO.getPrimaryUid())) {
+            throw new ErrorMessageException(DmI18nUtils.getMessage(I18nDmMsgKeys.CUSTOM_APPROVAL_NO_PERMISSION.name()));
+        }
+
+        boolean exportTicket = isExportTicket(ticketDO);
+        boolean canDownload = exportTicket && canDownloadExport(ticketDO, puid, uid);
+        List<DmAutoExecExportFileVO> files = List.of();
+        if (exportTicket) {
+            files = this.autoExecService.queryAutoExecExportFiles(ticketDO.getBizId(), canDownload);
+        }
+
+        DmAutoExecExportFileListVO vo = new DmAutoExecExportFileListVO();
+        vo.setCanDownload(canDownload);
+        vo.setFiles(files);
+        return vo;
+    }
+
+    @Override
+    public AuthorizedExportFile authorizeExportFileDownload(String puid, String uid, Long ticketId, long fileId) {
+        DmExecAutoTaskFileDO file = this.executionDal.autoTaskFileMapper().selectById(fileId);
+        if (file == null) {
+            throw exportFileError(I18nDmMsgKeys.TICKET_EXPORT_FILE_NOT_FOUND);
+        }
+
+        DmExecAutoTaskDO task = this.executionDal.autoTaskMapper().selectById(file.getAutoExecTaskId());
+        if (task == null) {
+            throw exportFileError(I18nDmMsgKeys.TICKET_EXPORT_FILE_NOT_FOUND);
+        }
+
+        DmExecAutoJobDO job = this.executionDal.autoJobMapper().queryById(task.getAutoExecJobId());
+        if (job == null) {
+            throw exportFileError(I18nDmMsgKeys.TICKET_EXPORT_FILE_NOT_FOUND);
+        }
+
+        DmApprovalDO ticket = this.approvalDal.approvalMapper().queryByBizId(job.getDependOnBizId());
+        if (ticket == null || Boolean.TRUE.equals(ticket.getDeleted()) || !Objects.equals(puid, ticket.getPrimaryUid())) {
+            throw exportFileError(I18nDmMsgKeys.TICKET_EXPORT_FILE_NOT_FOUND);
+        }
+        if (ticketId != null && !ticketId.equals(ticket.getId())) {
+            throw exportFileError(I18nDmMsgKeys.TICKET_EXPORT_FILE_NOT_FOUND);
+        }
+        if (!isExportTicket(ticket)) {
+            throw exportFileError(I18nDmMsgKeys.TICKET_EXPORT_FILE_NOT_FOUND);
+        }
+        if (!canDownloadExport(ticket, puid, uid)) {
+            throw exportFileError(I18nDmMsgKeys.TICKET_EXPORT_DOWNLOAD_NO_PERMISSION);
+        }
+
+        AutoExecTaskFileStatus effectiveStatus = AutoExecService.effectiveFileStatus(file, System.currentTimeMillis());
+        if (effectiveStatus == AutoExecTaskFileStatus.EXPIRED) {
+            throw exportFileError(I18nDmMsgKeys.TICKET_EXPORT_FILE_EXPIRED);
+        }
+        if (effectiveStatus == AutoExecTaskFileStatus.DELETED) {
+            throw exportFileError(I18nDmMsgKeys.TICKET_EXPORT_FILE_DELETED);
+        }
+        if (effectiveStatus != AutoExecTaskFileStatus.READY || file.getFileSize() == null || file.getFileSize() < 0 || StringUtils.isBlank(file.getFileKey())
+            || StringUtils.isBlank(file.getWorkerSeqNumber())) {
+            throw exportFileError(I18nDmMsgKeys.TICKET_EXPORT_FILE_NOT_FOUND);
+        }
+
+        ExportFormat format;
+        try {
+            format = ExportFormat.valueOf(file.getFileFormat());
+        } catch (RuntimeException e) {
+            throw exportFileError(I18nDmMsgKeys.TICKET_EXPORT_FILE_NOT_FOUND);
+        }
+
+        long rowCount = 0L;
+        if (file.getRowCount() != null) {
+            rowCount = file.getRowCount();
+        }
+        return new AuthorizedExportFile(ticket.getId(),
+            ticket.getBizId(),
+            job.getId(),
+            task.getId(),
+            task.getExecOrder(),
+            file.getId(),
+            file.getWorkerSeqNumber(),
+            file.getStorageType(),
+            file.getFileKey(),
+            file.getFileName(),
+            format,
+            file.getFileSize(),
+            rowCount,
+            file.getExpireTimeMs());
+    }
+
     @Transactional(rollbackFor = Throwable.class, propagation = Propagation.REQUIRED)
     @Override
     public void retryJob(String puid, String uid, long ticketId) {
@@ -1656,6 +1752,19 @@ public class ApprovalControlServiceImpl implements ApprovalControlService {
             case CONFIRM -> confirmUser.getUsername();
             default -> throw new UnsupportedOperationException("Not supported confirm action type " + actionType.name());
         };
+    }
+
+    private boolean isExportTicket(DmApprovalDO ticketDO) {
+        return ticketDO.getApproBiz() == ApprovalBiz.DM_QUERY && ApprovalMO.fromTicketInfo(ticketDO.getTicketInfo()).getPurpose() == SqlTicketPurpose.EXPORT;
+    }
+
+    private boolean canDownloadExport(DmApprovalDO ticketDO, String puid, String uid) {
+        // Only the ticket applicant within the same primary account can download export files.
+        return Objects.equals(puid, ticketDO.getPrimaryUid()) && Objects.equals(uid, ticketDO.getOwnerUid());
+    }
+
+    private ErrorMessageException exportFileError(I18nDmMsgKeys key) {
+        return new ErrorMessageException(key.name(), DmI18nUtils.getMessage(key.name()));
     }
 
     private DmApprovalDO checkTicket(long ticketId) {

@@ -365,6 +365,26 @@ public class ApprovalController {
     }
 
     @RequestAuth(RDP_WORKER_ORDER_READ)
+    @RequestMapping(value = "/queryAutoExecProgress", method = RequestMethod.POST)
+    public ResWebData<?> queryAutoExecProgress(@Valid @RequestBody DmTicketFO fo, HttpServletRequest request) {
+        String puid = (String) request.getAttribute(RdpUserService.PUID);
+        String uid = (String) request.getAttribute(RdpUserService.UID);
+        checkTicketAccess(puid, uid, fo.getTicketId());
+        DmAutoExecProgressVO vo = this.approvalControlService.queryExecProgress(puid, uid, fo.getTicketId());
+        return ResWebDataUtils.buildSuccess(vo);
+    }
+
+    @RequestAuth(RDP_WORKER_ORDER_READ)
+    @RequestMapping(value = "/queryAutoExecExportFiles", method = RequestMethod.POST)
+    public ResWebData<?> queryAutoExecExportFiles(@Valid @RequestBody DmTicketFO fo, HttpServletRequest request) {
+        String puid = (String) request.getAttribute(RdpUserService.PUID);
+        String uid = (String) request.getAttribute(RdpUserService.UID);
+        checkTicketAccess(puid, uid, fo.getTicketId());
+        DmAutoExecExportFileListVO vo = this.approvalControlService.queryExecExportFiles(puid, uid, fo.getTicketId());
+        return ResWebDataUtils.buildSuccess(vo);
+    }
+
+    @RequestAuth(RDP_WORKER_ORDER_READ)
     @RequestMapping(value = "/queryAutoExecTaskList", method = RequestMethod.POST)
     public ResWebData<?> queryAutoExecTaskList(@Valid @RequestBody DmQueryTaskListFO fo, HttpServletRequest request) {
         checkTicketAccess((String) request.getAttribute(RdpUserService.PUID), (String) request.getAttribute(RdpUserService.UID), fo.getTicketId());
