@@ -24,7 +24,10 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
 import java.io.EOFException;
+import java.io.IOException;
+import java.io.InputStream;
 import java.io.InterruptedIOException;
 import java.io.StringReader;
 import java.lang.reflect.Type;
@@ -45,6 +48,8 @@ import javax.crypto.spec.SecretKeySpec;
 
 import org.apache.catalina.Context;
 import org.apache.catalina.startup.Tomcat;
+import org.apache.tomcat.util.descriptor.web.FilterDef;
+import org.apache.tomcat.util.descriptor.web.FilterMap;
 import org.junit.Test;
 import org.junit.rules.TemporaryFolder;
 import org.mockito.ArgumentCaptor;
@@ -78,7 +83,9 @@ import com.clougence.clouddm.api.common.exception.ConsoleErrorCode;
 import com.clougence.clouddm.api.common.exception.DmErrorCode;
 import com.clougence.clouddm.api.common.exception.ErrorMessageException;
 import com.clougence.clouddm.api.common.i18n.I18nDictionary;
+import com.clougence.clouddm.api.console.autoexec.ExportFormat;
 import com.clougence.clouddm.api.console.autoexec.ExportSettings;
+import com.clougence.clouddm.api.console.autoexec.ExportStorageType;
 import com.clougence.clouddm.api.console.configs.ConfigRService;
 import com.clougence.clouddm.api.console.sqlaudit.SqlExecNotifyDTO;
 import com.clougence.clouddm.api.console.sqlaudit.SqlStatus;
@@ -111,6 +118,7 @@ import com.clougence.clouddm.component.resultfile.ResultDataTag;
 import com.clougence.clouddm.component.resultfile.ResultSetOverflowException;
 import com.clougence.clouddm.console.web.component.approval.ApprovalStarter;
 import com.clougence.clouddm.console.web.component.approval.impl.ApprovalProviderServiceImpl;
+import com.clougence.clouddm.console.web.component.approval.model.AuthorizedExportFile;
 import com.clougence.clouddm.console.web.component.cluster.ConsoleBulkConnectionOwnership;
 import com.clougence.clouddm.console.web.component.cluster.ConsoleBulkFileRouter;
 import com.clougence.clouddm.console.web.component.cluster.ConsoleClusterService;
@@ -125,9 +133,13 @@ import com.clougence.clouddm.console.web.component.execute.model.ConsoleTaskCont
 import com.clougence.clouddm.console.web.component.execute.model.ConsoleTaskControlRequest;
 import com.clougence.clouddm.console.web.constants.ConsoleInternalPaths;
 import com.clougence.clouddm.console.web.constants.LoginAuthType;
+import com.clougence.clouddm.console.web.controller.approval.ApprovalController;
 import com.clougence.clouddm.console.web.controller.cluster.ClusterController;
 import com.clougence.clouddm.console.web.controller.cluster.ConsoleInternalController;
 import com.clougence.clouddm.console.web.global.events.DmGlobalEventBus;
+import com.clougence.clouddm.console.web.global.exception.GlobalExceptionHandler;
+import com.clougence.clouddm.console.web.global.i18n.DmI18nUtils;
+import com.clougence.clouddm.console.web.global.i18n.I18nDmMsgKeys;
 import com.clougence.clouddm.console.web.global.notify.DmWorkerRegisterNotify;
 import com.clougence.clouddm.console.web.global.rsocket.*;
 import com.clougence.clouddm.console.web.global.ws.WsChannel;
@@ -136,6 +148,9 @@ import com.clougence.clouddm.console.web.model.fo.UpdateUserEmailWithPwdFO;
 import com.clougence.clouddm.console.web.model.fo.UpdateUserPhoneWithPwdFO;
 import com.clougence.clouddm.console.web.model.fo.UpsertUserConfigFO;
 import com.clougence.clouddm.console.web.model.lo.UpsertUserConfigLO;
+import com.clougence.clouddm.console.web.service.approval.ApprovalControlService;
+import com.clougence.clouddm.console.web.service.approval.TicketExportDownloadService;
+import com.clougence.clouddm.console.web.service.auth.RdpUserService;
 import com.clougence.clouddm.console.web.service.cluster.WorkerServiceImpl;
 import com.clougence.clouddm.console.web.service.login.LoginDefService;
 import com.clougence.clouddm.console.web.service.login.LoginStarter;
@@ -156,12 +171,15 @@ import com.clougence.clouddm.platform.dal.mapper.system.DmSysClusterMapper;
 import com.clougence.clouddm.platform.dal.mapper.system.DmSysConsoleMapper;
 import com.clougence.clouddm.platform.dal.mapper.system.DmSysUserConfMapper;
 import com.clougence.clouddm.platform.dal.mapper.system.DmSysWorkerMapper;
+import com.clougence.clouddm.platform.dal.model.ResourceType;
 import com.clougence.clouddm.platform.dal.model.auth.AccountBindType;
 import com.clougence.clouddm.platform.dal.model.auth.AccountType;
 import com.clougence.clouddm.platform.dal.model.auth.DmAuthRoleDO;
 import com.clougence.clouddm.platform.dal.model.auth.DmAuthUserDO;
 import com.clougence.clouddm.platform.dal.model.execution.DmExecAsyncTaskDO;
 import com.clougence.clouddm.platform.dal.model.execution.DmExecSessionDO;
+import com.clougence.clouddm.platform.dal.model.monitor.AuditType;
+import com.clougence.clouddm.platform.dal.model.monitor.SecurityLevel;
 import com.clougence.clouddm.platform.dal.model.system.*;
 import com.clougence.clouddm.platform.plugin.PluginManager;
 import com.clougence.clouddm.sdk.LifeSpiRequest;
@@ -179,6 +197,7 @@ import com.clougence.clouddm.sdk.security.login.LoginResponse;
 import com.clougence.clouddm.sdk.service.config.ConsoleConfigService;
 import com.clougence.clouddm.sdk.service.secrules.Requester;
 import com.clougence.rdp.service.RdpNotifyService;
+import com.clougence.rdp.service.RdpOpAuditService;
 import com.clougence.rdp.service.impl.RdpUserServiceImpl;
 import com.clougence.rdp.service.model.UserConfigMO;
 import com.clougence.utils.JsonUtils;
@@ -191,8 +210,12 @@ import io.rsocket.exceptions.ApplicationErrorException;
 import io.rsocket.exceptions.ConnectionErrorException;
 import io.rsocket.exceptions.RejectedSetupException;
 import io.rsocket.transport.netty.server.CloseableChannel;
+import jakarta.servlet.Filter;
 import jakarta.servlet.http.HttpServletRequest;
+import okhttp3.Call;
 import okhttp3.OkHttpClient;
+import okhttp3.Request;
+import okhttp3.Response;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 import reactor.core.publisher.Sinks;
@@ -3303,6 +3326,409 @@ public class ConfigRServiceDispatchTest {
             assertEquals("changed-by-another-console-v3", clientConfig.get());
             ReflectionTestUtils.invokeMethod(refresh, "refreshApproval", owner);
             verify(provider, times(3)).start(eq(owner), any(LifeSpiRequest.class));
+        }
+    }
+
+    @Test(timeout = 30000)
+    public void ticketExportHttpDownloadStreamsFormatsHandlesErrorsAndAudits() throws Exception {
+        DmI18nUtils.getInstance();
+        ApprovalControlService approvalControl = mock(ApprovalControlService.class);
+        ConsoleBulkFileRouter router = mock(ConsoleBulkFileRouter.class);
+        RdpOpAuditService opAudit = mock(RdpOpAuditService.class);
+
+        TicketExportDownloadService downloadService = new TicketExportDownloadService();
+        ReflectionTestUtils.setField(downloadService, "approvalControlService", approvalControl);
+        ReflectionTestUtils.setField(downloadService, "bulkFileRouter", router);
+        ReflectionTestUtils.setField(downloadService, "opAuditService", opAudit);
+
+        ApprovalController controller = new ApprovalController();
+        ReflectionTestUtils.setField(controller, "ticketExportDownloadService", downloadService);
+
+        TemporaryFolder folder = new TemporaryFolder();
+        folder.create();
+        Tomcat tomcat = new Tomcat();
+        tomcat.setBaseDir(folder.getRoot().getAbsolutePath());
+        tomcat.setPort(0);
+        tomcat.getConnector().setProperty("address", "127.0.0.1");
+        Context context = tomcat.addContext("", folder.getRoot().getAbsolutePath());
+        Filter authFilter = (servletRequest, servletResponse, chain) -> {
+            servletRequest.setAttribute(RdpUserService.PUID, "primary");
+            servletRequest.setAttribute(RdpUserService.UID, "applicant");
+            chain.doFilter(servletRequest, servletResponse);
+        };
+        FilterDef filterDef = new FilterDef();
+        filterDef.setFilterName("testAuth");
+        filterDef.setFilter(authFilter);
+        filterDef.setAsyncSupported("true");
+        context.addFilterDef(filterDef);
+        FilterMap filterMap = new FilterMap();
+        filterMap.setFilterName("testAuth");
+        filterMap.addURLPattern("/*");
+        context.addFilterMap(filterMap);
+
+        GenericWebApplicationContext app = new GenericWebApplicationContext();
+        app.getBeanFactory().registerSingleton("approvalController", controller);
+        app.getBeanFactory().registerSingleton("globalExceptionHandler", new GlobalExceptionHandler());
+        Tomcat.addServlet(context, "export", new DispatcherServlet(app)).setAsyncSupported(true);
+        context.addServletMappingDecoded("/", "export");
+
+        OkHttpClient http = new OkHttpClient.Builder().connectTimeout(3, TimeUnit.SECONDS).readTimeout(5, TimeUnit.SECONDS).build();
+        try {
+            downloadService.init();
+            tomcat.start();
+            String baseUrl = "http://127.0.0.1:" + tomcat.getConnector().getLocalPort() + "/api/entry/approval/downloadAutoExecExportFile";
+            long futureExpire = System.currentTimeMillis() + 600_000L;
+
+            // 1. Multi-chunk CSV download (> 128 KiB)
+            byte[] csvData = new byte[BulkFileReader.CHUNK_BYTES * 2 + 17];
+            new Random(42).nextBytes(csvData);
+            AuthorizedExportFile csvFile = new AuthorizedExportFile(11L, "TKT-11", 20L, 30L, 1, 50L, "worker-1", ExportStorageType.LOCAL,
+                "ticket-export/secret-csv", "result-1.csv", ExportFormat.CSV, csvData.length, 500L, futureExpire);
+            when(approvalControl.authorizeExportFileDownload("primary", "applicant", 11L, 50L)).thenReturn(csvFile);
+            when(router.read("worker-1", new BulkFileReadRequest("ticket-export/secret-csv", 0L, (long) csvData.length))).thenReturn(Flux.just(
+                Arrays.copyOfRange(csvData, 0, BulkFileReader.CHUNK_BYTES),
+                Arrays.copyOfRange(csvData, BulkFileReader.CHUNK_BYTES, BulkFileReader.CHUNK_BYTES * 2),
+                Arrays.copyOfRange(csvData, BulkFileReader.CHUNK_BYTES * 2, csvData.length)));
+
+            try (Response resp = http.newCall(new Request.Builder().url(baseUrl + "?ticketId=11&fileId=50").get().build()).execute()) {
+                assertEquals(200, resp.code());
+                assertEquals("text/csv;charset=UTF-8", resp.header("Content-Type").replace(" ", ""));
+                assertTrue(resp.header("Content-Disposition").contains("attachment"));
+                assertTrue(resp.header("Content-Disposition").contains("result-1.csv"));
+                assertEquals(String.valueOf(csvData.length), resp.header("Content-Length"));
+                assertTrue(resp.header("Cache-Control").contains("no-store"));
+                assertEquals("nosniff", resp.header("X-Content-Type-Options"));
+                assertArrayEquals(csvData, resp.body().bytes());
+            }
+            verifyDownloadAudit(opAudit, "50", "result-1.csv", "SERVER_WRITE_COMPLETED", csvData.length);
+            reset(opAudit);
+
+            // 2. Single-chunk XLSX (binary content-type without charset) and 0-byte SQL file
+            byte[] xlsxData = new byte[] { 0x50, 0x4B, 0x03, 0x04, 1, 2, 3 };
+            AuthorizedExportFile xlsxFile = new AuthorizedExportFile(11L, "TKT-11", 20L, 31L, 2, 51L, "worker-1", ExportStorageType.LOCAL,
+                "ticket-export/secret-xlsx", "result-2.xlsx", ExportFormat.XLSX, xlsxData.length, 1L, futureExpire);
+            when(approvalControl.authorizeExportFileDownload("primary", "applicant", null, 51L)).thenReturn(xlsxFile);
+            when(router.read("worker-1", new BulkFileReadRequest("ticket-export/secret-xlsx", 0L, (long) xlsxData.length))).thenReturn(Flux.just(xlsxData));
+            try (Response resp = http.newCall(new Request.Builder().url(baseUrl + "?fileId=51").get().build()).execute()) {
+                assertEquals(200, resp.code());
+                assertEquals(ExportFormat.XLSX.getMimeType(), resp.header("Content-Type"));
+                assertArrayEquals(xlsxData, resp.body().bytes());
+            }
+            verifyDownloadAudit(opAudit, "51", "result-2.xlsx", "SERVER_WRITE_COMPLETED", xlsxData.length);
+            reset(opAudit);
+
+            AuthorizedExportFile emptySql = new AuthorizedExportFile(11L, "TKT-11", 20L, 32L, 3, 52L, "worker-1", ExportStorageType.LOCAL,
+                "ticket-export/secret-empty", "result-3.sql", ExportFormat.SQL, 0L, 0L, futureExpire);
+            when(approvalControl.authorizeExportFileDownload("primary", "applicant", 11L, 52L)).thenReturn(emptySql);
+            when(router.read("worker-1", new BulkFileReadRequest("ticket-export/secret-empty", 0L, 0L))).thenReturn(Flux.empty());
+            try (Response resp = http.newCall(new Request.Builder().url(baseUrl + "?ticketId=11&fileId=52").get().build()).execute()) {
+                assertEquals(200, resp.code());
+                assertEquals("0", resp.header("Content-Length"));
+                assertEquals(0, resp.body().bytes().length);
+            }
+            verifyDownloadAudit(opAudit, "52", "result-3.sql", "SERVER_WRITE_COMPLETED", 0L);
+            reset(opAudit);
+
+            // 3. Pre-commit authorization and startup errors return proper HTTP status JSON without attachment headers or file keys
+            when(approvalControl.authorizeExportFileDownload("primary", "applicant", 11L, 60L))
+                .thenThrow(new ErrorMessageException(I18nDmMsgKeys.TICKET_EXPORT_DOWNLOAD_NO_PERMISSION.name(),
+                    DmI18nUtils.getMessage(I18nDmMsgKeys.TICKET_EXPORT_DOWNLOAD_NO_PERMISSION.name())));
+            assertJsonErrorResponse(http, baseUrl + "?ticketId=11&fileId=60", 403, I18nDmMsgKeys.TICKET_EXPORT_DOWNLOAD_NO_PERMISSION.name(), "ticket-export/");
+            verifyDownloadAudit(opAudit, "60", "60", "DENIED", -1L);
+            reset(opAudit);
+
+            when(approvalControl.authorizeExportFileDownload("primary", "applicant", 11L, 61L))
+                .thenThrow(new ErrorMessageException(I18nDmMsgKeys.TICKET_EXPORT_FILE_EXPIRED.name(),
+                    DmI18nUtils.getMessage(I18nDmMsgKeys.TICKET_EXPORT_FILE_EXPIRED.name())));
+            assertJsonErrorResponse(http, baseUrl + "?ticketId=11&fileId=61", 410, I18nDmMsgKeys.TICKET_EXPORT_FILE_EXPIRED.name(), "ticket-export/");
+
+            AuthorizedExportFile missingOnDisk = new AuthorizedExportFile(11L, "TKT-11", 20L, 33L, 4, 62L, "worker-1", ExportStorageType.LOCAL,
+                "ticket-export/secret-missing", "result-4.csv", ExportFormat.CSV, 10L, 1L, futureExpire);
+            when(approvalControl.authorizeExportFileDownload("primary", "applicant", 11L, 62L)).thenReturn(missingOnDisk);
+            when(router.read("worker-1", new BulkFileReadRequest("ticket-export/secret-missing", 0L, 10L)))
+                .thenReturn(Flux.error(new NoSuchFileException("ticket-export/secret-missing")));
+            assertJsonErrorResponse(http, baseUrl + "?ticketId=11&fileId=62", 404, I18nDmMsgKeys.TICKET_EXPORT_FILE_NOT_FOUND.name(), "ticket-export/secret-missing");
+            verifyDownloadAudit(opAudit, "62", "result-4.csv", "FAILED", 0L);
+            reset(opAudit);
+
+            AuthorizedExportFile busyFile = new AuthorizedExportFile(11L, "TKT-11", 20L, 34L, 5, 63L, "worker-1", ExportStorageType.LOCAL,
+                "ticket-export/secret-busy", "result-5.csv", ExportFormat.CSV, 10L, 1L, futureExpire);
+            when(approvalControl.authorizeExportFileDownload("primary", "applicant", 11L, 63L)).thenReturn(busyFile);
+            when(router.read("worker-1", new BulkFileReadRequest("ticket-export/secret-busy", 0L, 10L)))
+                .thenReturn(Flux.error(new ApplicationErrorException("Export download concurrency limit reached")));
+            assertJsonErrorResponse(http, baseUrl + "?ticketId=11&fileId=63", 503, I18nDmMsgKeys.TICKET_EXPORT_DOWNLOAD_BUSY.name(), "ticket-export/secret-busy");
+            reset(opAudit);
+
+            AuthorizedExportFile offlineWorkerFile = new AuthorizedExportFile(11L, "TKT-11", 20L, 35L, 6, 64L, "worker-1", ExportStorageType.LOCAL,
+                "ticket-export/secret-offline", "result-6.csv", ExportFormat.CSV, 10L, 1L, futureExpire);
+            when(approvalControl.authorizeExportFileDownload("primary", "applicant", 11L, 64L)).thenReturn(offlineWorkerFile);
+            when(router.read("worker-1", new BulkFileReadRequest("ticket-export/secret-offline", 0L, 10L)))
+                .thenReturn(Flux.error(new IllegalStateException("Bulk connection unavailable for worker worker-1")));
+            assertJsonErrorResponse(http, baseUrl + "?ticketId=11&fileId=64", 502, I18nDmMsgKeys.TICKET_EXPORT_DOWNLOAD_UNAVAILABLE.name(), "worker-1");
+            reset(opAudit);
+
+            // 4. Mid-stream error on JSON format aborts transfer after commit without appending JSON error text
+            byte[] jsonChunk1 = new byte[BulkFileReader.CHUNK_BYTES];
+            Arrays.fill(jsonChunk1, (byte) 'a');
+            byte[] jsonChunk2 = new byte[BulkFileReader.CHUNK_BYTES];
+            Arrays.fill(jsonChunk2, (byte) 'b');
+            byte[] jsonChunk3 = "[{\"id\":1}]".getBytes(StandardCharsets.UTF_8);
+            long totalJsonSize = jsonChunk1.length + jsonChunk2.length + jsonChunk3.length;
+            AuthorizedExportFile truncatedJson = new AuthorizedExportFile(11L, "TKT-11", 20L, 36L, 7, 65L, "worker-1", ExportStorageType.LOCAL,
+                "ticket-export/secret-json", "result-7.json", ExportFormat.JSON, totalJsonSize, 1L, futureExpire);
+            when(approvalControl.authorizeExportFileDownload("primary", "applicant", 11L, 65L)).thenReturn(truncatedJson);
+            when(router.read("worker-1", new BulkFileReadRequest("ticket-export/secret-json", 0L, totalJsonSize)))
+                .thenReturn(Flux.just(jsonChunk1, jsonChunk2, jsonChunk3).concatWith(Flux.error(new EOFException("missing end frame"))));
+
+            long truncateStart = System.nanoTime();
+            try (Response resp = http.newCall(new Request.Builder().url(baseUrl + "?ticketId=11&fileId=65").get().build()).execute()) {
+                assertEquals(200, resp.code());
+                assertEquals(String.valueOf(totalJsonSize), resp.header("Content-Length"));
+                ByteArrayOutputStream received = new ByteArrayOutputStream();
+                byte[] buf = new byte[8192];
+                try (InputStream bodyStream = resp.body().byteStream()) {
+                    while (true) {
+                        int n = bodyStream.read(buf);
+                        if (n < 0) {
+                            fail("Truncated mid-stream response must fail on client instead of completing normally");
+                        }
+                        received.write(buf, 0, n);
+                    }
+                } catch (IOException expected) {
+                    assertFalse("Mid-stream abort must close immediately instead of timing out: " + expected, expected instanceof SocketTimeoutException);
+                }
+                assertArrayEquals(jsonChunk1, received.toByteArray());
+            }
+            assertTrue("Mid-stream abort took too long", TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - truncateStart) < 3000L);
+            verifyDownloadAudit(opAudit, "65", "result-7.json", "FAILED", jsonChunk1.length);
+            reset(opAudit);
+
+            // 5. Client disconnect cancels upstream Flux and releases download concurrency permit
+            CountDownLatch upstreamCancelled = new CountDownLatch(1);
+            byte[] streamChunk = new byte[BulkFileReader.CHUNK_BYTES];
+            long largeSize = (long) BulkFileReader.CHUNK_BYTES * 256L;
+            AuthorizedExportFile largeFile = new AuthorizedExportFile(11L, "TKT-11", 20L, 37L, 8, 66L, "worker-1", ExportStorageType.LOCAL,
+                "ticket-export/secret-large", "result-8.csv", ExportFormat.CSV, largeSize, 100_000L, futureExpire);
+            when(approvalControl.authorizeExportFileDownload("primary", "applicant", 11L, 66L)).thenReturn(largeFile);
+            when(router.read("worker-1", new BulkFileReadRequest("ticket-export/secret-large", 0L, largeSize)))
+                .thenReturn(Flux.<byte[]> generate(sink -> sink.next(streamChunk)).doOnCancel(upstreamCancelled::countDown));
+
+            Call disconnectCall = http.newCall(new Request.Builder().url(baseUrl + "?ticketId=11&fileId=66").get().build());
+            try (Response resp = disconnectCall.execute()) {
+                assertEquals(200, resp.code());
+                byte[] sample = new byte[1024];
+                assertTrue(resp.body().byteStream().read(sample) > 0);
+                disconnectCall.cancel();
+            }
+            assertTrue("Upstream Bulk stream must cancel when browser disconnects", upstreamCancelled.await(5, TimeUnit.SECONDS));
+            await().atMost(5, TimeUnit.SECONDS).untilAsserted(() -> verifyDownloadAudit(opAudit, "66", "result-8.csv", "CLIENT_DISCONNECTED", -1L));
+            reset(opAudit);
+
+            // 6. Download concurrency semaphore saturation rejects with 503 and audits REJECTED_BUSY
+            Semaphore permits = (Semaphore) ReflectionTestUtils.getField(downloadService, "downloadPermits");
+            permits.drainPermits();
+            try {
+                assertJsonErrorResponse(http, baseUrl + "?ticketId=11&fileId=50", 503, I18nDmMsgKeys.TICKET_EXPORT_DOWNLOAD_BUSY.name(), "ticket-export/");
+                verifyDownloadAudit(opAudit, "50", "result-1.csv", "REJECTED_BUSY", 0L);
+            } finally {
+                permits.release(16);
+            }
+        } finally {
+            downloadService.stop();
+            tomcat.stop();
+            tomcat.destroy();
+            app.close();
+            http.dispatcher().executorService().shutdown();
+            http.connectionPool().evictAll();
+            folder.delete();
+        }
+    }
+
+    @Test(timeout = 30000)
+    public void ticketExportHttpDownloadForwardsAcrossConsolesAndCancelsUpstream() throws Exception {
+        DmI18nUtils.getInstance();
+        ConsoleClusterProperties properties = new ConsoleClusterProperties();
+        properties.setEnabled(true);
+        properties.setSecret("export-download-forward-secret");
+        ConsoleClusterService origin = mock(ConsoleClusterService.class);
+        ConsoleClusterService peer = mock(ConsoleClusterService.class);
+        when(origin.getInstanceId()).thenReturn("console-a");
+        when(peer.getInstanceId()).thenReturn("console-b");
+        when(peer.isAlive("console-a")).thenReturn(true);
+        for (ConsoleClusterService cluster : List.of(origin, peer)) {
+            when(cluster.isLeaseValid()).thenReturn(true);
+            when(cluster.isAcceptingWork()).thenReturn(true);
+        }
+
+        DmSysConsoleDO target = new DmSysConsoleDO();
+        target.setInstanceId("console-b");
+        target.setState(ConsoleLeaseState.READY.name());
+        when(origin.findAlive("console-b")).thenReturn(target);
+
+        DmSysWorkerDO worker = new DmSysWorkerDO();
+        worker.setBulkOwnerInstanceId("console-b");
+        worker.setBulkConnectionGeneration(4);
+        SystemDal systemDal = mock(SystemDal.class);
+        DmSysWorkerMapper workers = mock(DmSysWorkerMapper.class);
+        when(systemDal.workerMapper()).thenReturn(workers);
+        when(workers.getBulkConnectionByWsn("worker")).thenReturn(worker);
+        when(workers.claimBulkConnection("worker", "console-b")).thenReturn(1);
+
+        TemporaryFolder folder = new TemporaryFolder();
+        folder.create();
+        Path directory = folder.newFolder("export-bulk").toPath();
+        BulkFileReader reader = spy(new BulkFileReader(BulkFileSource.local(directory)));
+        BulkRSocketSessionRegistry sessions = new BulkRSocketSessionRegistry(peer::isAcceptingWork, new ConsoleBulkConnectionOwnership(systemDal, peer));
+        ServerSideRegistry registry = mock(ServerSideRegistry.class);
+        RSocketStrategies strategies = new ConsoleRSocketConfig().consoleRSocketStrategies();
+        ConsoleRSocketServer socketServer = new ConsoleRSocketServer(strategies, mock(RSocketRequestDispatcher.class), new ConnSetupProcessor(registry),
+            sessions, mock(RSocketRequestManager.class), mock(RSocketStopListener.class), new DmConsoleSAInterceptor(registry), 0);
+        RSocketClientAuthManager credentials = mock(RSocketClientAuthManager.class);
+        BulkRSocketClient bulk = new BulkRSocketClient(strategies, new WorkerRSocketTransport(credentials), reader);
+
+        ConsoleInternalClient client = new ConsoleInternalClient();
+        ConsoleInternalClient server = new ConsoleInternalClient();
+        ReflectionTestUtils.setField(client, "cluster", origin);
+        ReflectionTestUtils.setField(server, "cluster", peer);
+        ReflectionTestUtils.setField(client, "properties", properties);
+        ReflectionTestUtils.setField(server, "properties", properties);
+        ConsoleBulkFileRouter entryRouter = new ConsoleBulkFileRouter(null, mock(BulkFileReceiver.class), properties, origin, systemDal, client);
+        ConsoleBulkFileRouter ownerRouter = new ConsoleBulkFileRouter(null, new BulkFileReceiver(sessions), properties, peer, systemDal, server);
+        ConsoleInternalController peerController = new ConsoleInternalController();
+        ReflectionTestUtils.setField(peerController, "internalClient", server);
+        ReflectionTestUtils.setField(peerController, "bulkFiles", ownerRouter);
+
+        ApprovalControlService approvalControl = mock(ApprovalControlService.class);
+        RdpOpAuditService opAudit = mock(RdpOpAuditService.class);
+        TicketExportDownloadService downloadService = new TicketExportDownloadService();
+        ReflectionTestUtils.setField(downloadService, "approvalControlService", approvalControl);
+        ReflectionTestUtils.setField(downloadService, "bulkFileRouter", entryRouter);
+        ReflectionTestUtils.setField(downloadService, "opAuditService", opAudit);
+        ApprovalController entryController = new ApprovalController();
+        ReflectionTestUtils.setField(entryController, "ticketExportDownloadService", downloadService);
+
+        Tomcat entryTomcat = new Tomcat();
+        entryTomcat.setBaseDir(folder.newFolder("entry-tomcat").getAbsolutePath());
+        entryTomcat.setPort(0);
+        entryTomcat.getConnector().setProperty("address", "127.0.0.1");
+        Context entryCtx = entryTomcat.addContext("", folder.newFolder("entry-doc").getAbsolutePath());
+        Filter authFilter = (servletRequest, servletResponse, chain) -> {
+            servletRequest.setAttribute(RdpUserService.PUID, "primary");
+            servletRequest.setAttribute(RdpUserService.UID, "applicant");
+            chain.doFilter(servletRequest, servletResponse);
+        };
+        FilterDef filterDef = new FilterDef();
+        filterDef.setFilterName("testAuth");
+        filterDef.setFilter(authFilter);
+        filterDef.setAsyncSupported("true");
+        entryCtx.addFilterDef(filterDef);
+        FilterMap filterMap = new FilterMap();
+        filterMap.setFilterName("testAuth");
+        filterMap.addURLPattern("/*");
+        entryCtx.addFilterMap(filterMap);
+        GenericWebApplicationContext entryApp = new GenericWebApplicationContext();
+        entryApp.getBeanFactory().registerSingleton("approvalController", entryController);
+        Tomcat.addServlet(entryCtx, "entry", new DispatcherServlet(entryApp)).setAsyncSupported(true);
+        entryCtx.addServletMappingDecoded("/", "entry");
+
+        Tomcat peerTomcat = new Tomcat();
+        peerTomcat.setBaseDir(folder.newFolder("peer-tomcat").getAbsolutePath());
+        peerTomcat.setPort(0);
+        peerTomcat.getConnector().setProperty("address", "127.0.0.1");
+        Context peerCtx = peerTomcat.addContext("", folder.newFolder("peer-doc").getAbsolutePath());
+        GenericWebApplicationContext peerApp = new GenericWebApplicationContext();
+        peerApp.getBeanFactory().registerSingleton("internalController", peerController);
+        Tomcat.addServlet(peerCtx, "peer", new DispatcherServlet(peerApp)).setAsyncSupported(true);
+        peerCtx.addServletMappingDecoded("/", "peer");
+
+        OkHttpClient http = new OkHttpClient.Builder().connectTimeout(3, TimeUnit.SECONDS).readTimeout(5, TimeUnit.SECONDS).build();
+        try {
+            client.init();
+            server.init();
+            peerController.init();
+            downloadService.init();
+            peerTomcat.start();
+            entryTomcat.start();
+            target.setAdvertiseUrl("http://127.0.0.1:" + peerTomcat.getConnector().getLocalPort());
+            startLoopbackServer(socketServer, credentials);
+            bulk.start();
+            await().atMost(5, TimeUnit.SECONDS).until(() -> sessions.getRequester("worker") != null);
+
+            byte[] payload = new byte[BulkFileReader.CHUNK_BYTES + 123];
+            new Random(77).nextBytes(payload);
+            Files.write(directory.resolve("export-1.csv"), payload);
+            long futureExpire = System.currentTimeMillis() + 600_000L;
+            AuthorizedExportFile forwardedFile = new AuthorizedExportFile(11L, "TKT-11", 20L, 30L, 1, 70L, "worker", ExportStorageType.LOCAL,
+                "export-1.csv", "result-1.csv", ExportFormat.CSV, payload.length, 99L, futureExpire);
+            when(approvalControl.authorizeExportFileDownload("primary", "applicant", 11L, 70L)).thenReturn(forwardedFile);
+
+            String url = "http://127.0.0.1:" + entryTomcat.getConnector().getLocalPort() + "/api/entry/approval/downloadAutoExecExportFile";
+            try (Response resp = http.newCall(new Request.Builder().url(url + "?ticketId=11&fileId=70").get().build()).execute()) {
+                assertEquals(200, resp.code());
+                assertArrayEquals(payload, resp.body().bytes());
+            }
+            verifyDownloadAudit(opAudit, "70", "result-1.csv", "SERVER_WRITE_COMPLETED", payload.length);
+            reset(opAudit);
+
+            // Disconnecting on Entry Console propagates cancel across peer HTTP forward and Bulk RSocket to Worker.
+            CountDownLatch workerCancelled = new CountDownLatch(1);
+            byte[] block = new byte[BulkFileReader.CHUNK_BYTES];
+            long infiniteSize = (long) BulkFileReader.CHUNK_BYTES * 512L;
+            AuthorizedExportFile streamed = new AuthorizedExportFile(11L, "TKT-11", 20L, 31L, 2, 71L, "worker", ExportStorageType.LOCAL,
+                "streamed.csv", "result-2.csv", ExportFormat.CSV, infiniteSize, 100_000L, futureExpire);
+            when(approvalControl.authorizeExportFileDownload("primary", "applicant", 11L, 71L)).thenReturn(streamed);
+            doReturn(Flux.<byte[]> generate(sink -> sink.next(block)).doOnCancel(workerCancelled::countDown))
+                .when(reader).read(new BulkFileReadRequest("streamed.csv", 0L, infiniteSize));
+
+            Call call = http.newCall(new Request.Builder().url(url + "?ticketId=11&fileId=71").get().build());
+            try (Response resp = call.execute()) {
+                assertEquals(200, resp.code());
+                assertTrue(resp.body().byteStream().read(new byte[512]) > 0);
+                call.cancel();
+            }
+            assertTrue("Worker BulkFileReader must cancel when Entry Console client disconnects", workerCancelled.await(5, TimeUnit.SECONDS));
+            await().atMost(5, TimeUnit.SECONDS).untilAsserted(() -> verifyDownloadAudit(opAudit, "71", "result-2.csv", "CLIENT_DISCONNECTED", -1L));
+        } finally {
+            downloadService.stop();
+            bulk.stop();
+            socketServer.stop();
+            reader.close();
+            client.stop();
+            server.stop();
+            peerController.stop();
+            entryTomcat.stop();
+            entryTomcat.destroy();
+            peerTomcat.stop();
+            peerTomcat.destroy();
+            entryApp.close();
+            peerApp.close();
+            http.dispatcher().executorService().shutdown();
+            http.connectionPool().evictAll();
+            folder.delete();
+        }
+    }
+
+    private void assertJsonErrorResponse(OkHttpClient http, String url, int expectedStatus, String expectedCode, String forbiddenLeak) throws IOException {
+        try (Response resp = http.newCall(new Request.Builder().url(url).get().build()).execute()) {
+            assertEquals(expectedStatus, resp.code());
+            assertNull(resp.header("Content-Disposition"));
+            assertTrue(resp.header("Content-Type").contains("application/json"));
+            String body = resp.body().string();
+            assertTrue("Expected error code " + expectedCode + " in body: " + body, body.contains(expectedCode));
+            assertFalse("Error body must not leak internal key or host: " + body, body.contains(forbiddenLeak));
+        }
+    }
+
+    @SuppressWarnings("unchecked")
+    private void verifyDownloadAudit(RdpOpAuditService opAudit, String fileId, String fileName, String expectedResult, long expectedWrittenBytes) {
+        ArgumentCaptor<Object> detailCaptor = ArgumentCaptor.forClass(Object.class);
+        verify(opAudit, atLeastOnce()).logAndAddOperationAudit(eq("primary"), eq("applicant"), eq("/api/entry/approval/downloadAutoExecExportFile"), anyString(),
+            eq(fileId), detailCaptor.capture(), eq(SecurityLevel.HIGH), eq(AuditType.DOWNLOAD_QUERY_RESULT), eq(ResourceType.DATA_EXPORT), eq(fileName));
+        Map<String, Object> detail = (Map<String, Object>) detailCaptor.getValue();
+        assertEquals("TICKET_EXPORT", detail.get("source"));
+        assertEquals(expectedResult, detail.get("result"));
+        if (expectedWrittenBytes >= 0) {
+            assertEquals(expectedWrittenBytes, detail.get("writtenBytes"));
         }
     }
 

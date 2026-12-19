@@ -1,6 +1,6 @@
 # 工单查询结果导出设计
 
-**当前已完成第 11 步。** SQL 工单已支持选择导出用途和格式。提交时逐句校验只读性，内置和外部审批均展示用途及格式。Worker 能按语句生成并发布文件，Console 已登记文件并提供进度汇总、导出文件列表查询以及按工单和申请人校验的下载授权。受保护的 HTTP 文件下载、浏览器下载及页面进度展示仍待接入。当前可用范围见[实施进度](#实施进度)。
+**当前已完成第 12 步。** SQL 工单已支持选择导出用途和格式。提交时逐句校验只读性，内置和外部审批均展示用途及格式。Worker 能按语句生成并发布文件，Console 已登记文件并提供进度汇总、导出文件列表查询、下载授权以及受保护的 HTTP 流式下载（含断开取消、提交前后错误处理与下载审计）。前端页面进度展示与浏览器下载入口仍待接入。当前可用范围见[实施进度](#实施进度)。
 
 下文用“已实现”描述当前仓库行为，用“待实现”描述已确定的产品目标，用“建议”标记尚未定案的实现选择。
 
@@ -45,11 +45,11 @@ flowchart LR
     R -->|按文件键读取| S
 ```
 
-图中实线表示已实现的能力，虚线表示待接入的用户操作。下载路径上的箭头表示请求方向，文件字节沿原路返回。Alone 的 JVM 内调用见第 8 节。
+图中实线表示已实现的能力，虚线表示待接入的前端页面下载入口（后端受保护 HTTP 下载接口已实现）。下载路径上的箭头表示请求方向，文件字节沿原路返回。Alone 的 JVM 内调用见第 8 节。
 
 | 组件 | 职责 | 代码入口 |
 | --- | --- | --- |
-| Console 工单服务 | 校验只读语句，保存用途和格式，创建执行作业，拆句、分析、打包、准备审计，汇总进度、文件列表及下载授权 | [ApprovalController][approval-controller]、[ApprovalControlServiceImpl][approval]、[AutoExecServiceImpl][job-service] |
+| Console 工单服务 | 校验只读语句，保存用途和格式，创建执行作业，拆句、分析、打包、准备审计，汇总进度、文件列表、下载授权与受保护 HTTP 流式下载 | [ApprovalController][approval-controller]、[ApprovalControlServiceImpl][approval]、[AutoExecServiceImpl][job-service]、[TicketExportDownloadService][download-service] |
 | Worker 作业服务 | 校验任务包，管理会话、执行顺序、重试和暂停 | [AutoExecJob][job]、[AutoExecExport][export] |
 | Worker 结果接收 | 按类型写入中间文件，统计行数，控制读写和释放 | [SessionAgent][session]、[FileOnlyResultSetRowsBuild][rows] |
 | 格式插件 | 从中间文件逐行读取，向调用方提供的输出流写入 | [plus-file-convert][converters] |
@@ -155,7 +155,7 @@ sequenceDiagram
 | 导出打包分析及脱敏 | `AnalysisQueryOptions.currentUid` 使用 `AuthDal.ROOT_USER_UID`。现有主账号逻辑关闭值处理，不自动套用申请人的脱敏规则 |
 | SQL 审计 | `prepareAudit` 使用 `job.uid`。人工确认保留确认执行人，自动确认沿用现有工单主账号身份。任务包归属也保留 `job.uid` |
 | 在线查询导出 | 沿用当前用户的权限及脱敏规则，转换器保留 `usingValueProcess` 控制的脱敏 SPI |
-| 文件列表与下载授权 | 工单查看者可见用户侧文件元数据，下载权限按同主账号及工单申请人独立校验。审批权、执行权、查看工单权和主账号查看他人申请均不自动授予下载权；HTTP 下载入口待第 12 步接入 |
+| 文件列表与下载授权 | 工单查看者可见用户侧文件元数据，下载权限按同主账号及工单申请人独立校验。审批权、执行权、查看工单权和主账号查看他人申请均不自动授予下载权；HTTP 下载接口复用现有会话 Cookie 鉴权并记录下载审计 |
 
 这里的主账号指平台身份，数据库连接继续使用工单绑定的数据源配置。以后若要按申请人或指定用户约束导出，可引入独立的 `operateUid` 参与权限和脱敏决策，保留实际操作人的审计字段。当前没有启用该扩展。
 
@@ -281,7 +281,7 @@ sequenceDiagram
     participant A as 入口 Console A
     participant B as Bulk 归属 Console B
     participant W as Worker
-    U->>A: 请求下载文件 ID（用户入口待实现）
+    U->>A: GET /api/entry/approval/downloadAutoExecExportFile
     A->>A: 校验申请人、工单归属、文件状态和有效期
     A->>B: 已签名的 HTTP POST，携带 WSN、代次、读取范围
     B->>B: 校验集群签名、租约、归属和代次
@@ -378,30 +378,32 @@ sequenceDiagram
 
 ### 11.2 服务边界与接口契约
 
-进度查询、文件列表查询及下载授权后端逻辑已在第 11 步落地，HTTP 文件下载入口将在第 12 步接入。
+进度查询、文件列表查询、下载授权及受保护 HTTP 文件下载后端接口已在第 11–12 步落地，前端页面联动将在第 14 步接入。
 
 | 操作 | 接口与请求 | 返回及约束 |
 | --- | --- | --- |
 | 查询进度（已实现） | `POST /api/entry/approval/queryAutoExecProgress`（`DmTicketFO`） | 校验 `RDP_WORKER_ORDER_READ` 及工单查看权，返回 `DmAutoExecProgressVO`（`jobId`、`jobStatus`、任务状态计数及当前语句快照 `currentTask`）。非运行态或心跳未知不调用 Worker；Worker 不可达或快照落后于已终态任务时回退持久化状态 |
 | 查询文件（已实现） | `POST /api/entry/approval/queryAutoExecExportFiles`（`DmTicketFO`） | 校验 `RDP_WORKER_ORDER_READ` 及工单查看权，返回 `DmAutoExecExportFileListVO`（`canDownload` 及按 `exec_order` 排序的 `DmAutoExecExportFileVO`）。按当前时间将已到期 `READY` 折算为 `EXPIRED`，仅申请人且有效 `READY` 时 `downloadable = true`，不返回内部键、Worker 标识或存储路径 |
 | 下载授权（已实现） | `ApprovalControlService.authorizeExportFileDownload(puid, uid, ticketId, fileId)` | 由文件反查任务、作业、工单，先校验主账号归属、`ticketId` 一致性与导出用途（不匹配统一报不存在，避免跨租户探测），再校验申请人 `ownerUid`、状态和到期时间，返回仅限服务端使用的 `AuthorizedExportFile` |
-| 下载文件（待实现） | 文件 ID，必要时附工单标识 | 调用下载授权取得定位信息与安全文件名后，经内部路由流式写出，处理断开取消、错误反馈与下载审计 |
+| 下载文件（已实现） | `GET /api/entry/approval/downloadAutoExecExportFile?fileId=<id>[&ticketId=<id>]` | 复用现有登录会话 Cookie 鉴权与 `RDP_WORKER_ORDER_READ`（`HIGH`），先经 `authorizeExportFileDownload` 复核工单归属、申请人、状态和有效期，再经 `ConsoleBulkFileRouter` 流式写出文件；不接受 URL 长期凭证，不暴露内部存储键或路径 |
 
-下载应使用浏览器可直接访问的受保护链接。具体认证方式需与现有 Console 登录方式一致。链接本身不能授予跨用户下载权，不能把长期凭证放入 URL。切换账号、转发链接或篡改文件 ID 后，服务端仍需重新校验。
+下载使用浏览器可直接访问的受保护 `GET` 链接，复用 Console 现有的 `HttpOnly` 会话 Cookie（`dm_session_token`），无需将长期凭证放入 URL。切换账号、转发链接或篡改文件 ID / 工单 ID 后，服务端均重新鉴权校验。
 
 ### 11.3 HTTP 响应与取消
 
-1. 入口 Console 从数据库取出 WSN、文件键、文件大小和安全文件名。首期按完整文件读取，建议显式约束读取长度为已登记字节数。
-2. 以附件响应返回 `Content-Disposition`、对应 `Content-Type` 和完整下载的 `Content-Length`。建议使用禁止共享缓存的响应头，文件名按 HTTP 规则编码。
-3. 使用有界的异步写出资源。按响应端消费能力订阅 `Flux<byte[]>`，不在 Console 聚合完整文件，也不要求前端将完整响应加载为 Blob。
-4. 写出前的无权访问、过期、不存在、节点不可用等错误应提供可理解的反馈。响应已经写出时发生错误，应中止传输，不能在文件末尾追加 JSON 错误或伪造成功结束帧。
-5. 浏览器断开时取消订阅，跨节点场景继续取消内部 HTTP 和 Bulk 读取。建议记录实际下载人、文件 ID、工单、时间及传输结果，区分服务端写出完成和用户在本地保存成功。
+以下行为已在 [TicketExportDownloadService][download-service] 中实现：
+
+1. 入口 Console 授权通过后从 `AuthorizedExportFile` 取得 WSN、文件键、已登记文件大小和安全文件名。首期按完整文件读取，显式传入 `BulkFileReadRequest(fileKey, 0, expectedBytes)`。
+2. 响应头按 RFC 5987 设置 `Content-Disposition: attachment`（剔除文件名中的控制及路径字符），`Content-Type` 对 CSV/SQL/JSON 附带 `charset=UTF-8`、对 XLSX 使用原始二进制 MIME，同时返回 `Content-Length`、`Cache-Control: private, no-store, no-cache, must-revalidate`、`Pragma: no-cache` 和 `X-Content-Type-Options: nosniff`。HTTP/1.x 响应附加 `Connection: close`，确保中途截断时立即断开连接，避免 keep-alive 客户端或代理挂起。
+3. 使用独立有界异步线程池与并发信号量（单 Console 上限 16，空闲核心线程自动回收，关闭时 `shutdownNow` 中断活跃写出）。通过 `WebAsyncTask` 和 `Flux.toStream(1)` 按响应端消费节奏流式写出，不在 Console 聚合完整文件，也不要求前端将完整响应加载为 Blob；`WebSessionInterceptor` 对 `DispatcherType.ASYNC` 完成派发跳过重复鉴权。
+4. 采用 1 块（≤ 64 KiB）前瞻缓冲：首块写出前发生权限拒绝（403）、文件过期或已删除（410）、文件不存在（404）、并发繁忙（503）或节点不可用（502）时，返回无附件头、无内部键泄漏的本地化 JSON 错误；响应头已提交后发生上游异常、缺少结束帧或字节数不足时，仅记日志与失败审计并中止传输，不在文件末尾追加 JSON 错误，也不刷出未确认结束的末块。
+5. 浏览器断开触发响应写出 `IOException` 后立即退出流并关闭 `Stream`，取消上游 `Flux` 订阅（跨节点场景同步关闭内部 HTTP 转发请求并取消 Bulk RSocket 读取）并归还并发名额。通过 `RdpOpAuditService` 记录 `DOWNLOAD_QUERY_RESULT` / `DATA_EXPORT` 高危审计（含实际下载人、工单 ID、业务 ID、作业/任务/序号、文件 ID、文件名、格式、预期与已写出字节数、行数、耗时、传输结果和错误码），结果枚举显式区分服务端写出完成（`SERVER_WRITE_COMPLETED`）、客户端断开（`CLIENT_DISCONNECTED`）、失败（`FAILED`）、无权拒绝（`DENIED`）和并发繁忙拒绝（`REJECTED_BUSY`），不将服务端写出完成等同于浏览器本地落盘成功。
 
 ## 12. 实施与维护
 
 ### 实施进度
 
-步骤 01–11 对应已完成的实施顺序。第 13 步的页面接入已随第 10 步实现，保留原编号便于跟踪。
+步骤 01–12 对应已完成的实施顺序。第 13 步的页面接入已随第 10 步实现，保留原编号便于跟踪。
 
 | 步骤 | 状态 | 交付边界 |
 | --- | --- | --- |
@@ -416,7 +418,7 @@ sequenceDiagram
 | 09 | 已实现 | 格式随工单下发、只读打包、Worker 执行、普通 SQL 与导出的通用进度快照、完整性校验和文件登记 |
 | 10 | 已实现 | 明确工单用途和格式，统一行内与附件只读校验，内置与外部审批展示，限制导出确认方式 |
 | 11 | 已实现 | Console 汇总进度和文件列表（`queryAutoExecProgress` / `queryAutoExecExportFiles`），按工单及申请人校验下载权限（后端可调用） |
-| 12 | 待实现 | 受保护的 HTTP 下载、断开取消、错误处理和下载审计 |
+| 12 | 已实现 | 受保护的 HTTP 下载（`GET /api/entry/approval/downloadAutoExecExportFile`）、有界异步流式写出、断开取消、提交前后错误处理和下载审计（后端可调用） |
 | 13 | 已并入第 10 步 | 工单申请、审批、确认及详情页展示导出用途和格式 |
 | 14 | 待实现 | 逐条进度、文件状态、浏览器原生下载及多语言文案 |
 | 15 | 待验证 | 三种部署模式端到端联调，确认权限、异常恢复、慢下载、大文件资源占用及升级行为 |
@@ -427,6 +429,7 @@ sequenceDiagram
 - 已在进程内验证通用进度 RPC 的注册、分发和两端序列化，覆盖空快照、未知总量、准确零值、估算为零和实际值超过估算的处理。已在受控场景验证普通 DML 影响行数累加、导出阶段切换和尝试结束后清空快照。
 - 已验证 Worker 在 MySQL 8.4、PostgreSQL 17 上的多语句导出、四种格式、超限、超时和暂停。通过受控场景检查了空结果、进度、重试、容量限制、转换失败、结果不完整和临时文件释放。
 - Console 进度汇总、导出文件列表与下载授权已通过模拟 DAL 和 RPC 验证，覆盖准确总量、零总量、未知总量、超估算值、RPC 异常/过期快照/心跳超时回退、非运行态跳过 RPC、文件实时过期折算、仅申请人可下载、审批人/执行人/主账号访问他人导出工单拒绝、跨租户与篡改 `ticketId` 拒绝，以及控制器工单访问校验。真实 MySQL 下新增 Mapper SQL 执行、实网 RSocket 进度拉取及页面联动仍待部署环境验证。
+- Console 受保护 HTTP 下载已通过内嵌 Tomcat、真实 RSocket 与双 Console 转发的进程内集成测试验证，覆盖多分块 CSV、单块 XLSX 二进制 MIME、0 字节 SQL、提交前 403/410/404/503/502 JSON 错误（无附件头且不泄漏内部文件键）、提交后 JSON 流中途截断立即断连且不追加 JSON 错误文本、浏览器断开取消上游 Bulk 与跨 Console 转发流、并发名额耗尽 503 拒绝、`WebSessionInterceptor` 对 `DispatcherType.ASYNC` 跳过重复鉴权，以及 `RdpOpAuditService` 下载审计载荷。真实浏览器原生下载、真实登录态 Cookie 与反向代理转发、真实多节点部署及页面接入（第 14–15 步）仍待验证。
 - Console 打包身份、审计传参、非只读拒绝、文件登记和重复上报已使用模拟依赖验证。完整审批流程、真实数据库登记与浏览器下载仍需在部署环境联调。其他数据源需按其游标、取消能力、类型和方言分别确认。
 - 长期复测流程维护在 `tests/`。现有入口包括[偏好设置][test-settings]、[从查询提交工单][test-submit]、[工单详情][test-detail]和[相似工单][test-similar]。
 
@@ -446,6 +449,7 @@ sequenceDiagram
 [test-similar]: ../../tests/frontend/ticket/create_similar_ticket.md
 [approval-controller]: ../../backend/clouddm-platform/cgdm-console/src/main/java/com/clougence/clouddm/console/web/controller/approval/ApprovalController.java
 [approval]: ../../backend/clouddm-platform/cgdm-console/src/main/java/com/clougence/clouddm/console/web/service/approval/ApprovalControlServiceImpl.java
+[download-service]: ../../backend/clouddm-platform/cgdm-console/src/main/java/com/clougence/clouddm/console/web/service/approval/TicketExportDownloadService.java
 [job-service]: ../../backend/clouddm-platform/cgdm-console/src/main/java/com/clougence/clouddm/console/web/component/execute/impl/AutoExecServiceImpl.java
 [job]: ../../backend/clouddm-platform/cgdm-sidecar/src/main/java/com/clougence/clouddm/worker/component/autoexec/AutoExecJob.java
 [export]: ../../backend/clouddm-platform/cgdm-sidecar/src/main/java/com/clougence/clouddm/worker/component/autoexec/AutoExecExport.java

@@ -31,6 +31,7 @@ import com.clougence.utils.io.IOUtils;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
 import jakarta.annotation.Resource;
+import jakarta.servlet.DispatcherType;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import lombok.extern.slf4j.Slf4j;
@@ -45,6 +46,11 @@ public class WebSessionInterceptor implements AsyncHandlerInterceptor {
 
     @Override
     public boolean preHandle(HttpServletRequest request, HttpServletResponse response, Object handler) throws Exception {
+        // Async completion dispatches reuse the authentication already established on the initial request.
+        if (request.getDispatcherType() == DispatcherType.ASYNC) {
+            return true;
+        }
+
         RdpWebUtils.initLocal(config, request);
 
         if (handler instanceof ResourceHttpRequestHandler) {
