@@ -1,12 +1,12 @@
 # 工单查询结果导出设计
 
-**当前已完成第 09 步。** Worker 能按语句生成并发布文件，普通 SQL 与导出任务共用执行进度接口，Console 能登记文件。通用文件传输和跨 Console 转发已实现。用户侧文件列表、下载鉴权、浏览器下载和工单页面仍待接入。当前可用范围见[实施进度](#实施进度)。
+**当前已完成第 10 步。** SQL 工单已支持选择导出用途和格式。提交时逐句校验只读性，内置和外部审批均展示用途及格式。Worker 能按语句生成并发布文件，Console 能登记文件。文件列表、下载鉴权、浏览器下载和页面进度仍待接入。当前可用范围见[实施进度](#实施进度)。
 
 下文用“已实现”描述当前仓库行为，用“待实现”描述已确定的产品目标，用“建议”标记尚未定案的实现选择。
 
 | 阅读主题 | 章节 |
 | --- | --- |
-| 产品与权限 | [产品范围](#1-产品范围) · [账号、审批与下载权限](#4-账号审批与下载权限) · [用户操作与下载接口](#11-用户操作与下载接口待实现) |
+| 产品与权限 | [产品范围](#1-产品范围) · [账号、审批与下载权限](#4-账号审批与下载权限) · [用户操作与下载接口](#11-用户操作与下载接口) |
 | 执行与存储 | [架构与职责](#2-架构与职责) · [从申请到发布](#3-从申请到发布) · [数据模型与状态](#5-数据模型与状态) · [结果文件与格式转换](#6-结果文件与格式转换) |
 | 传输与运维 | [Control 与 Bulk 通道](#7-control-与-bulk-通道) · [部署与下载路由](#8-部署与下载路由) · [配置、存储与清理](#9-配置存储与清理) · [暂停、重试与异常恢复](#10-暂停重试与异常恢复) |
 | 开发协作 | [实施进度](#实施进度) · [验证边界](#验证边界) · [同步更新约定](#同步更新约定) |
@@ -17,7 +17,7 @@
 
 | 决策 | 当前约定 |
 | --- | --- |
-| 工单类型 | 复用 `DM_QUERY`。`exportFormat` 有值表示导出，未设置时保留普通工单行为 |
+| 工单类型 | 复用 `DM_QUERY`。`SqlTicketPurpose.EXECUTE` 表示普通执行，`EXPORT` 表示数据导出 |
 | 语句范围 | 只允许只读查询。每个任务恰好一条语句，每条语句恰好一个结果集。允许零行结果 |
 | 导出格式 | `CSV`、`SQL`、`JSON`、`XLSX`。四种格式共用结果文件读取和转换 SPI |
 | 执行和脱敏 | 经审批的导出按主账号执行，按主账号判定脱敏。SQL 审计保留真实确认执行人 |
@@ -31,7 +31,8 @@
 
 ```mermaid
 flowchart LR
-    U[浏览器] -.->|工单导出入口与下载| C[入口 Console]
+    U[浏览器] -->|提交与审批| C[入口 Console]
+    U -.->|下载文件| C
     C -->|工单、任务、审计及文件元数据| M[(平台数据库)]
     C -->|Control 调度与状态| W[执行 Worker]
     W -->|只读查询| D[(业务数据源)]
@@ -44,11 +45,11 @@ flowchart LR
     R -->|按文件键读取| S
 ```
 
-图中实线表示已实现的后端能力，虚线表示待接入的用户操作。下载路径上的箭头表示请求方向，文件字节沿原路返回。Alone 的 JVM 内调用见第 8 节。
+图中实线表示已实现的能力，虚线表示待接入的用户操作。下载路径上的箭头表示请求方向，文件字节沿原路返回。Alone 的 JVM 内调用见第 8 节。
 
 | 组件 | 职责 | 代码入口 |
 | --- | --- | --- |
-| Console 工单服务 | 保存审批时的格式，创建执行作业，拆句、分析、打包、准备审计 | [ApprovalControlServiceImpl][approval]、[AutoExecServiceImpl][job-service] |
+| Console 工单服务 | 校验只读语句，保存用途和格式，创建执行作业，拆句、分析、打包、准备审计 | [ApprovalControlServiceImpl][approval]、[AutoExecServiceImpl][job-service] |
 | Worker 作业服务 | 校验任务包，管理会话、执行顺序、重试和暂停 | [AutoExecJob][job]、[AutoExecExport][export] |
 | Worker 结果接收 | 按类型写入中间文件，统计行数，控制读写和释放 | [SessionAgent][session]、[FileOnlyResultSetRowsBuild][rows] |
 | 格式插件 | 从中间文件逐行读取，向调用方提供的输出流写入 | [plus-file-convert][converters] |
@@ -67,7 +68,8 @@ sequenceDiagram
     participant W as Worker
     participant D as 数据源
     participant S as Worker 本地存储
-    C->>M: 保存工单格式，审批后创建作业与逐句任务
+    C->>C: 校验用途与格式，逐句检查行内或附件 SQL
+    C->>M: 保存工单用途和格式，审批后创建作业与逐句任务
     C->>C: 分析整单、准备 SQL 审计、生成任务包
     C->>W: Control 下发作业及任务包信息
     W->>C: 确认接单，按需分块拉取任务包
@@ -97,7 +99,10 @@ sequenceDiagram
 
 ### 3.1 工单与任务包
 
-- 提交时，`DmAddTicketFO.exportFormat` 写入 `ApprovalMO` 对应的工单信息。详情通过 `DmQueryTicketVO` 返回格式。确认执行时从已保存的 `DM_QUERY` 工单读取，确认人不能通过确认参数替换格式。
+- `DmAddTicketFO.purpose` 省略时默认 `EXECUTE`，普通执行不能指定 `exportFormat`。选择 `EXPORT` 必须提交 `CSV`、`SQL`、`JSON` 或 `XLSX` 之一。新请求仅传格式会被拒绝。
+- 创建事务开始前，Console 用申请人身份分析 `INLINE` 的 `rawSql` 或 `ATTACHMENT` 的 `attachmentId` 对应的 SQL 文件。附件沿用文件类型、归属和有效期校验，按 UTF-8 流式读取。分析跳过改写、血缘和脱敏。空脚本、解析失败或任意一条未通过[只读检查][validator]都会阻止整单创建，`force` 不跳过该检查。大附件提交会增加一次完整扫描。
+- `ApprovalMO` 将用途和格式保存在 `ticket_info`，无需改表。历史 SQL 工单缺少用途时，已有格式的按导出处理，未配置格式的按普通执行处理。`DmQueryTicketVO` 对 `DM_QUERY` 返回 `purpose` 和 `exportFormat`。`DM_CHANGE` 不参与该分支。
+- 确认人不能替换已审批的用途或格式。导出支持立即执行和定时执行，拒绝手动完成和整单事务。自动确认沿用立即执行。
 - `AutoExecCreateMO` 将格式传给作业配置 `RsExecAutoJobConfigObj`，再通过 `AutoExecJobDTO` 下发。普通工单中的 `SELECT` 也可能启用 `fileOnly`，只有设置了导出格式才进入发布分支。
 - Console 对待执行 SQL 逐条重新分析，跳过在线查询的 LIMIT 改写。每个任务须恰好解析出一条语句，类型集合必须恰好为 `SELECT`。分析出的资源行为只允许 `READ` 和数据源注册表判定可豁免的普通内置函数 `CALL`。锁、写入、导入导出、未豁免的程序调用等行为会使打包失败。包生成成功后才下发，避免混合语句先执行一部分。
 - Worker 再次检查 `Requester.TICKET`、语句类型和 `fileOnly`。数据源会话请求只读和自动提交，驱动对只读标志的支持程度不同。只读准入依赖 Console 的拆句及行为分析，接入新数据源时需检查实际识别能力。
@@ -142,12 +147,12 @@ sequenceDiagram
 
 ## 4. 账号、审批与下载权限
 
-**审批授权本次导出按主账号执行。真实操作人保留在审计中。** 这项约定会影响敏感字段最终是否以明文出现在文件里，审批界面应明确展示导出用途、SQL 和格式。
+**审批授权本次导出按主账号执行。真实操作人保留在审计中。** 这项约定会影响敏感字段最终是否以明文出现在文件里，审批人可以在工单详情查看用途、SQL、格式和主账号执行提示。
 
 | 场景 | 身份及处理 |
 | --- | --- |
 | 提交及审批 | 复用现有工单申请、审核、确认执行和执行人权限检查 |
-| 导出 SQL 分析及脱敏 | `AnalysisQueryOptions.currentUid` 使用 `AuthDal.ROOT_USER_UID`。现有主账号逻辑关闭值处理，不自动套用申请人的脱敏规则 |
+| 导出打包分析及脱敏 | `AnalysisQueryOptions.currentUid` 使用 `AuthDal.ROOT_USER_UID`。现有主账号逻辑关闭值处理，不自动套用申请人的脱敏规则 |
 | SQL 审计 | `prepareAudit` 使用 `job.uid`。人工确认保留确认执行人，自动确认沿用现有工单主账号身份。任务包归属也保留 `job.uid` |
 | 在线查询导出 | 沿用当前用户的权限及脱敏规则，转换器保留 `usingValueProcess` 控制的脱敏 SPI |
 | 文件下载（待实现） | 按当前登录用户及工单申请人校验。审批权、执行权、查看工单权都不能单独推出下载权 |
@@ -358,12 +363,16 @@ sequenceDiagram
 
 重试会重新读取数据源。若数据在两次尝试之间发生变化，结果内容可能不同。幂等约束保证同一批次不会重复登记，不保证跨批次的查询结果一致。
 
-## 11. 用户操作与下载接口（待实现）
+## 11. 用户操作与下载接口
 
 ### 11.1 页面行为
 
-- 申请时在 SQL 工单中选择导出用途和一种格式。建议默认 CSV。提交前提示仅允许只读查询，并说明文件按主账号生成。普通 SQL 工单保持原有操作路径。
-- 审批、确认和详情展示已保存的用途、格式及逐条 SQL。导出不展示整单事务选项。建议在申请阶段提前提示非只读 SQL，覆盖手写和附件来源，保留打包时的后端校验。
+- [创建页][ticket-create]默认执行 SQL，切换到数据导出时默认选中 CSV。页面提示只允许只读 SELECT、每条一个文件，以及主账号脱敏规则可能保留敏感原值。切回普通执行后不提交格式。创建相似行内工单时带回原用途和格式，允许修改并重新审批。
+- [内置审批和确认页][ticket-detail]展示已保存的用途及格式。导出隐藏手动完成和整单事务。普通执行选项保持原样。
+- [外部审批][query-handler]在 `QueryForm.ticketTitle` 开头加上用途，例如 `[数据导出 · XLSX · 主账号执行] 月报`。飞书、钉钉、企业微信沿用现有标题字段与模板，SQL 预览仍独立限制为 4000 个字符，超长时附截断说明。
+
+以下页面能力待实现。
+
 - 执行中按任务顺序展示当前阶段及可用的处理量，区分查询、转换和发布。发布和登记成功后，向有下载权的用户展示文件名、格式、行数、大小和过期时间。已过期、已删除、跳过及失败的任务不显示可用下载链接。
 - 建议逐条展示已成功的文件，即使后续语句失败也保留先前结果的状态。页面按服务器返回的可下载标志显示操作，后端对每次下载独立鉴权。
 
@@ -391,7 +400,7 @@ sequenceDiagram
 
 ### 实施进度
 
-步骤 01–09 对应已完成的实施顺序。后续编号按当前剩余工作建议安排，已在第 09 步实现的文件登记和 Worker 进度能力不重复建设。
+步骤 01–10 对应已完成的实施顺序。第 13 步的页面接入已随第 10 步实现，保留原编号便于跟踪。
 
 | 步骤 | 状态 | 交付边界 |
 | --- | --- | --- |
@@ -404,19 +413,20 @@ sequenceDiagram
 | 07 | 已实现 | 后台结果限制、`fileOnly`、类型化落盘及查询取消 |
 | 08 | 已实现 | SQL、CSV、JSON、Excel 四种流式转换及脱敏 SPI |
 | 09 | 已实现 | 格式随工单下发、只读打包、Worker 执行、普通 SQL 与导出的通用进度快照、完整性校验和文件登记 |
-| 10 | 待实现 | 完善工单导出申请及审批契约，统一手写与附件准入，明确不支持的执行方式及数据源反馈 |
+| 10 | 已实现 | 明确工单用途和格式，统一行内与附件只读校验，内置与外部审批展示，限制导出确认方式 |
 | 11 | 待实现 | Console 汇总进度和文件列表，按工单及申请人校验下载权限 |
 | 12 | 待实现 | 受保护的 HTTP 下载、断开取消、错误处理和下载审计 |
-| 13 | 待实现 | 工单申请、审批、确认及详情页展示导出用途和格式 |
+| 13 | 已并入第 10 步 | 工单申请、审批、确认及详情页展示导出用途和格式 |
 | 14 | 待实现 | 逐条进度、文件状态、浏览器原生下载及多语言文案 |
 | 15 | 待验证 | 三种部署模式端到端联调，确认权限、异常恢复、慢下载、大文件资源占用及升级行为 |
 
 ### 验证边界
 
+- 已使用 MySQL 和 PostgreSQL 解析器验证行内和附件的多句准入、混合写入、锁定查询、非豁免函数、空脚本及强制提交。使用隔离数据验证了创建和审批页面、相似工单预填，以及中英文外部审批表单生成。真实账号、附件上传和外部审批平台联调仍待验证。
 - 已在进程内验证通用进度 RPC 的注册、分发和两端序列化，覆盖空快照、未知总量、准确零值、估算为零和实际值超过估算的处理。已在受控场景验证普通 DML 影响行数累加、导出阶段切换和尝试结束后清空快照。
 - 已验证 Worker 在 MySQL 8.4、PostgreSQL 17 上的多语句导出、四种格式、超限、超时和暂停。通过受控场景检查了空结果、进度、重试、容量限制、转换失败、结果不完整和临时文件释放。
 - Console 打包身份、审计传参、非只读拒绝、文件登记和重复上报已使用模拟依赖验证。完整审批流程、真实数据库登记与浏览器下载仍需在部署环境联调。其他数据源需按其游标、取消能力、类型和方言分别确认。
-- 长期复测流程维护在 `tests/`。现有入口包括[偏好设置][test-settings]、[从查询提交工单][test-submit]和[工单详情][test-detail]。后续页面接入时按实际流程更新这些文档。
+- 长期复测流程维护在 `tests/`。现有入口包括[偏好设置][test-settings]、[从查询提交工单][test-submit]、[工单详情][test-detail]和[相似工单][test-similar]。
 
 ### 同步更新约定
 
@@ -427,6 +437,11 @@ sequenceDiagram
 3. 更新验证边界和相关代码或长期复测链接。一次性运行日志、测试输出和临时脚本不写入设计文档。
 4. 若实现调整了原方案，写明新的约定、原因及兼容影响，移除过时描述。未来扩展只在接入并验证后改为已实现。
 
+[validator]: ../../backend/clouddm-platform/cgdm-console/src/main/java/com/clougence/clouddm/console/web/component/analysis/ExportQueryValidator.java
+[query-handler]: ../../backend/clouddm-platform/cgdm-console/src/main/java/com/clougence/clouddm/console/web/component/approval/handler/QueryApprovalHandler.java
+[ticket-create]: ../../frontend/src/views/ticket/ticket.vue
+[ticket-detail]: ../../frontend/src/views/ticket/ticketDetail.vue
+[test-similar]: ../../tests/frontend/ticket/create_similar_ticket.md
 [approval]: ../../backend/clouddm-platform/cgdm-console/src/main/java/com/clougence/clouddm/console/web/service/approval/ApprovalControlServiceImpl.java
 [job-service]: ../../backend/clouddm-platform/cgdm-console/src/main/java/com/clougence/clouddm/console/web/component/execute/impl/AutoExecServiceImpl.java
 [job]: ../../backend/clouddm-platform/cgdm-sidecar/src/main/java/com/clougence/clouddm/worker/component/autoexec/AutoExecJob.java

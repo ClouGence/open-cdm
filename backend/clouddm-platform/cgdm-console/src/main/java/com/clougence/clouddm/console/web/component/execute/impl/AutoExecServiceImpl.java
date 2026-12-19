@@ -51,7 +51,7 @@ import com.clougence.clouddm.base.metadata.ds.DataSourceConfig;
 import com.clougence.clouddm.comm.model.RSocketSendDTO;
 import com.clougence.clouddm.comm.model.RSocketSendType;
 import com.clougence.clouddm.console.web.component.analysis.AnalysisQueryOptions;
-import com.clougence.clouddm.console.web.component.analysis.BehaviorRelations;
+import com.clougence.clouddm.console.web.component.analysis.ExportQueryValidator;
 import com.clougence.clouddm.console.web.component.analysis.QueryAnalysisFeature;
 import com.clougence.clouddm.console.web.component.analysis.QueryAnalysisService;
 import com.clougence.clouddm.console.web.component.approval.ApprovalStateService;
@@ -90,8 +90,6 @@ import com.clougence.clouddm.sdk.execute.session.QueryResultConf;
 import com.clougence.clouddm.sdk.execute.session.SessionContextDTO;
 import com.clougence.clouddm.sdk.execute.session.SessionSpi;
 import com.clougence.clouddm.sdk.service.secrules.Requester;
-import com.clougence.clouddm.sdk.sql.analysis.behavior.BehaviorAction;
-import com.clougence.clouddm.sdk.sql.analysis.sysobj.SysObjectRegistrySpi;
 import com.clougence.clouddm.sdk.sql.parser.SplitQueryType;
 import com.clougence.clouddm.sdk.sql.parser.SplitScript;
 import com.clougence.schema.umi.struts.UmiTypes;
@@ -381,10 +379,8 @@ public class AutoExecServiceImpl implements AutoExecService {
         // in job.uid for SQL audit, the execution history and task package ownership.
         boolean export = job.getConfig().getExportFormat() != null;
         String executionUid = job.getUid();
-        SysObjectRegistrySpi registry = null;
         if (export) {
             executionUid = AuthDal.ROOT_USER_UID;
-            registry = PluginManager.findSysObjectRegistry(dsDO.getDataSourceType(), this.configService.fetchSqlEngineSpi(dsConfig).name());
         }
 
         AnalysisQueryOptions options = AnalysisQueryOptions.builder()
@@ -394,6 +390,11 @@ public class AutoExecServiceImpl implements AutoExecService {
             .parameters(this.configService.fetchSqlParserParameters(dsConfig, levelsParam))
             .skip(QueryAnalysisFeature.REWRITE)
             .build();
+
+        ExportQueryValidator exportValidator = null;
+        if (export) {
+            exportValidator = new ExportQueryValidator(this.configService, dsConfig, options.getParameters().version());
+        }
 
         QueryRequest template = DmDsUtils.createRequestCtx(dsConfig);
         template.setRequester(Requester.TICKET);
@@ -453,8 +454,8 @@ public class AutoExecServiceImpl implements AutoExecService {
                                     throw new IllegalStateException("Auto execution task must contain exactly one SQL statement.");
                                 }
 
-                                if (export) {
-                                    validateExportQuery(source, registry, options.getParameters().version());
+                                if (exportValidator != null) {
+                                    exportValidator.validate(source);
                                 }
 
                                 QueryRequest request = DmDsUtils.createRequestCtx(dsConfig);
@@ -502,24 +503,8 @@ public class AutoExecServiceImpl implements AutoExecService {
             } catch (Exception deleteError) {
                 log.warn("delete incomplete auto execution task package failed: {}", writingFile, deleteError);
             }
+
             throw new IllegalStateException("Create auto execution task package failed, jobId: " + jobId, e);
-        }
-    }
-
-    private void validateExportQuery(QueryRequest query, SysObjectRegistrySpi registry, String version) {
-        if (!Set.of(SplitQueryType.SELECT).equals(query.getQueryTypes())) {
-            throw new ErrorMessageException(DmI18nUtils.getMessage(I18nDmMsgKeys.AUTO_EXEC_EXPORT_READ_ONLY.name()));
-        }
-
-        // Only allow calls recognized as ordinary built-ins by the datasource registry.
-        for (var resource : BehaviorRelations.flattenResource(registry, version, query.getRelations())) {
-            if (resource.action() == BehaviorAction.CALL && resource.authKind() == null) {
-                continue;
-            }
-
-            if (resource.action() != BehaviorAction.READ) {
-                throw new ErrorMessageException(DmI18nUtils.getMessage(I18nDmMsgKeys.AUTO_EXEC_EXPORT_READ_ONLY.name()));
-            }
         }
     }
 

@@ -16,6 +16,9 @@
 package com.clougence.clouddm.console.web.component.approval.model;
 
 import com.clougence.clouddm.api.console.autoexec.ExportFormat;
+import com.clougence.clouddm.api.console.autoexec.SqlTicketPurpose;
+import com.clougence.utils.JsonUtils;
+import com.clougence.utils.StringUtils;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 
 import lombok.Getter;
@@ -26,9 +29,26 @@ import lombok.Setter;
 @JsonIgnoreProperties(ignoreUnknown = true)
 public class ApprovalMO {
 
-    private String       message;
-    private boolean      autoExec;
-    private String       changeOwnerUid;
-    private Long         changeId;
-    private ExportFormat exportFormat;
+    private String           message;
+    private boolean          autoExec;
+    private String           changeOwnerUid;
+    private Long             changeId;
+    private SqlTicketPurpose purpose;
+    private ExportFormat     exportFormat;
+
+    public static ApprovalMO fromTicketInfo(String ticketInfo) {
+        ApprovalMO info = new ApprovalMO();
+        if (StringUtils.isNotEmpty(ticketInfo)) {
+            info = JsonUtils.toObj(ticketInfo, ApprovalMO.class);
+        }
+
+        // Earlier SQL tickets recorded only the format for exports.
+        if (info.purpose == null) {
+            info.purpose = SqlTicketPurpose.EXECUTE;
+            if (info.exportFormat != null) {
+                info.purpose = SqlTicketPurpose.EXPORT;
+            }
+        }
+        return info;
+    }
 }

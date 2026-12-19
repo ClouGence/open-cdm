@@ -36,6 +36,16 @@
           </div>
         </div>
         <div class="ticket-overview">
+          <div v-if="ticketDetail.approBiz === 'DM_QUERY'" class="ticket-overview__purpose">
+            <span class="ticket-meta-item__label">{{ $t('ticket-purpose') }}</span>
+            <template v-if="ticketDetail.purpose === 'EXPORT'">
+              <strong>{{ $t('shu-ju-dao-chu') }}</strong>
+              <span class="ticket-meta-item__label">{{ $t('dao-chu-ge-shi') }}</span>
+              <strong>{{ $t('ticket-export-format.' + ticketDetail.exportFormat) }}</strong>
+              <span>{{ $t('ticket-export-account') }}</span>
+            </template>
+            <span v-else>{{ $t('ticket-purpose-execute') }}</span>
+          </div>
           <div
             :class="[
               'ticket-overview__primary-grid',
@@ -382,7 +392,7 @@
                     <Form class="ticket-execute-form" :model="confirmInfo.autoExecConfig" label-position="top">
                       <FormItem :label="$t('ticket-execution-method')" prop="autoExecType">
                         <RadioGroup class="ticket-execute-mode-options" v-model="confirmInfo.autoExecConfig.autoExecType">
-                          <Radio label="MANUAL_EXEC">{{ $t('yi-shou-dong-wan-cheng') }}</Radio>
+                          <Radio v-if="ticketDetail.purpose !== 'EXPORT'" label="MANUAL_EXEC">{{ $t('yi-shou-dong-wan-cheng') }}</Radio>
                           <Radio label="IMMEDIATE">{{ $t('li-ji-zhi-xing') }}</Radio>
                           <Radio label="SPECIFY_TIME">{{ $t('ding-shi-zhi-xing') }}</Radio>
                         </RadioGroup>
@@ -399,6 +409,7 @@
                       <FormItem
                         prop="enableTransactional"
                         v-if="
+                          ticketDetail.purpose !== 'EXPORT' &&
                           confirmInfo.autoExecConfig.autoExecType !== 'MANUAL_EXEC' &&
                           !isCk(ticketDetail.dataSourceType) &&
                           !isMongoDB(ticketDetail.dataSourceType)
@@ -2541,6 +2552,8 @@ export default {
                 await this.queryAutoExecJobInfo();
                 await this.queryAutoExecTaskList();
               }
+              ticketDetail.purpose = resQuery.data.purpose;
+              ticketDetail.exportFormat = resQuery.data.exportFormat;
               ticketDetail.ticketMessage = resQuery.data?.ticketMessage || '';
               ticketDetail.rollBackSql = resQuery.data?.rollBackSql || '';
               ticketDetail.contentType = resQuery.data?.contentType || 'INLINE';
@@ -3510,6 +3523,16 @@ export default {
 
 .ticket-overview {
   margin-top: 12px;
+}
+
+.ticket-overview__purpose {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 12px;
+  margin-bottom: 12px;
+  color: var(--text-primary);
+  font-size: 14px;
 }
 
 .ticket-info-section__header,

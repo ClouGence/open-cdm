@@ -36,6 +36,8 @@ import org.springframework.transaction.support.SimpleTransactionStatus;
 import com.clougence.clouddm.api.common.boot.UnifiedPostConstruct;
 import com.clougence.clouddm.api.common.boot.UnifiedPostConstructUtils;
 import com.clougence.clouddm.api.common.exception.ErrorMessageException;
+import com.clougence.clouddm.api.console.autoexec.ExportFormat;
+import com.clougence.clouddm.api.console.autoexec.SqlTicketPurpose;
 import com.clougence.clouddm.console.web.component.approval.*;
 import com.clougence.clouddm.console.web.component.approval.handler.ChangeApprovalHandler;
 import com.clougence.clouddm.console.web.component.approval.handler.QueryApprovalHandler;
@@ -47,8 +49,14 @@ import com.clougence.clouddm.console.web.component.cluster.ConsoleClusterService
 import com.clougence.clouddm.console.web.component.config.ProviderConfigRefresh;
 import com.clougence.clouddm.console.web.component.config.RootUserConfig;
 import com.clougence.clouddm.console.web.constants.DmConfirmActionType;
+import com.clougence.clouddm.console.web.global.i18n.DmI18nUtils;
+import com.clougence.clouddm.console.web.global.i18n.I18nDmMsgKeys;
+import com.clougence.clouddm.console.web.model.fo.ticket.DmAddTicketFO;
 import com.clougence.clouddm.console.web.model.fo.ticket.DmAutoExecConfigFO;
+import com.clougence.clouddm.console.web.model.fo.ticket.DmConfirmTicketFO;
+import com.clougence.clouddm.console.web.model.fo.ticket.DmQueryTicketDetailFO;
 import com.clougence.clouddm.console.web.model.fo.ticket.RdpApprovalFO;
+import com.clougence.clouddm.console.web.service.approval.ApprovalControlServiceImpl;
 import com.clougence.clouddm.console.web.service.datasource.DmDsWebService;
 import com.clougence.clouddm.platform.dal.access.ApprovalDal;
 import com.clougence.clouddm.platform.dal.access.AuthDal;
@@ -165,6 +173,90 @@ public class ApprovalFlowServiceImplTest {
             order.verify(first).handleType();
             order.verify(duplicate).handleType();
             verifyNoInteractions(remaining);
+        }
+    }
+
+    @Test
+    public void shouldReturnApprovedPurposeEvenWhenDetailProjectionOmitsBusinessType() {
+        ApprovalControlServiceImpl control = new ApprovalControlServiceImpl();
+        ReflectionTestUtils.setField(control, "approvalDal", approvalDal);
+        when(approvalDal.activityMapper()).thenReturn(mock(DmApprovalProcessActivityMapper.class));
+
+        DmApprovalDO ticket = new DmApprovalDO();
+        ticket.setBizId("query");
+        ticket.setApproBiz(ApprovalBiz.DM_QUERY);
+        when(approvalMapper.queryById(1L)).thenReturn(ticket);
+
+        DmApprovalDO detail = new DmApprovalDO();
+        detail.setId(1L);
+        detail.setContentType(SqlContentType.INLINE);
+        when(approvalMapper.queryByBizIdWithoutRawSql("query")).thenReturn(detail);
+
+        DmQueryTicketDetailFO request = new DmQueryTicketDetailFO();
+        request.setTicketId(1L);
+        assertEquals(SqlTicketPurpose.EXECUTE, control.queryTicketDetail("primary", request).getPurpose());
+        detail.setTicketInfo("{\"exportFormat\":\"CSV\"}");
+        assertEquals(SqlTicketPurpose.EXPORT, control.queryTicketDetail("primary", request).getPurpose());
+
+        ApprovalMO info = new ApprovalMO();
+        info.setPurpose(SqlTicketPurpose.EXPORT);
+        info.setAutoExec(true);
+        for (ExportFormat format : ExportFormat.values()) {
+            info.setExportFormat(format);
+            detail.setTicketInfo(JsonUtils.toJson(info));
+            var result = control.queryTicketDetail("primary", request);
+            assertEquals(SqlTicketPurpose.EXPORT, result.getPurpose());
+            assertEquals(format, result.getExportFormat());
+            assertTrue(result.isAutoExec());
+        }
+
+        ticket.setApproBiz(ApprovalBiz.DM_CHANGE);
+        assertNull(control.queryTicketDetail("primary", request).getPurpose());
+        assertNull(control.queryTicketDetail("primary", request).getExportFormat());
+    }
+
+    @Test
+    public void shouldRejectInconsistentExportRequestsEvenWhenForced() {
+        ApprovalControlServiceImpl control = new ApprovalControlServiceImpl();
+        DmAddTicketFO request = JsonUtils.toObj("{}", DmAddTicketFO.class);
+        assertEquals(SqlTicketPurpose.EXECUTE, request.getPurpose());
+        request.setForce(true);
+        request.setExportFormat(ExportFormat.SQL);
+        assertTicketError(I18nDmMsgKeys.TICKET_EXPORT_FORMAT_INVALID, () -> control.createSqlTicket("primary", "applicant", request));
+
+        request.setPurpose(SqlTicketPurpose.EXPORT);
+        request.setExportFormat(null);
+        assertTicketError(I18nDmMsgKeys.TICKET_EXPORT_FORMAT_INVALID, () -> control.createSqlTicket("primary", "applicant", request));
+    }
+
+    @Test
+    public void shouldRejectManualOrTransactionalExportConfirmation() {
+        ApprovalControlServiceImpl control = new ApprovalControlServiceImpl();
+        ReflectionTestUtils.setField(control, "approvalDal", approvalDal);
+        DmApprovalDO ticket = new DmApprovalDO();
+        ticket.setApproBiz(ApprovalBiz.DM_QUERY);
+        ticket.setPrimaryUid("primary");
+        ticket.setTicketInfo("{\"purpose\":\"EXPORT\",\"exportFormat\":\"JSON\"}");
+        when(approvalMapper.queryById(1L)).thenReturn(ticket);
+
+        DmAutoExecConfigFO config = new DmAutoExecConfigFO();
+        config.setAutoExecType(AutoExecType.MANUAL_EXEC);
+        DmConfirmTicketFO request = new DmConfirmTicketFO();
+        request.setConfirmActionType(DmConfirmActionType.CONFIRM);
+        request.setAutoExecConfig(config);
+        assertTicketError(I18nDmMsgKeys.TICKET_EXPORT_EXECUTION_INVALID, () -> control.confirmTicket("primary", 1L, request));
+
+        config.setAutoExecType(AutoExecType.IMMEDIATE);
+        config.setEnableTransactional(true);
+        assertTicketError(I18nDmMsgKeys.TICKET_EXPORT_EXECUTION_INVALID, () -> control.confirmTicket("primary", 1L, request));
+    }
+
+    private void assertTicketError(I18nDmMsgKeys key, Runnable action) {
+        try {
+            action.run();
+            fail("Expected rejection: " + key);
+        } catch (ErrorMessageException e) {
+            assertEquals(DmI18nUtils.getMessage(key.name()), e.getMessage());
         }
     }
 

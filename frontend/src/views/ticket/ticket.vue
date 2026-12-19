@@ -69,6 +69,19 @@
       </div>
       <div class="create-ticket-content">
         <a-form label-position="top" :labelCol="{ span: 24 }" :label-wrap="true" :model="ticketData" :rules="ticketRuleValidate" ref="ticketContent">
+          <a-form-item :label="$t('ticket-purpose')" name="purpose">
+            <RadioGroup v-model="ticketData.purpose" @on-change="handleCloseValidationResult">
+              <Radio :label="'EXECUTE'">{{ $t('ticket-purpose-execute') }}</Radio>
+              <Radio :label="'EXPORT'">{{ $t('shu-ju-dao-chu') }}</Radio>
+            </RadioGroup>
+          </a-form-item>
+          <a-form-item v-if="ticketData.purpose === 'EXPORT'" :label="$t('dao-chu-ge-shi')" name="exportFormat" :extra="$t('ticket-export-hint')">
+            <a-select v-model:value="ticketData.exportFormat">
+              <a-select-option v-for="format in ['CSV', 'SQL', 'JSON', 'XLSX']" :key="format" :value="format">
+                {{ $t('ticket-export-format.' + format) }}
+              </a-select-option>
+            </a-select>
+          </a-form-item>
           <a-form-item :label="$t('biao-ti')" name="ticketTitle">
             <Input v-model="ticketData.ticketTitle" />
           </a-form-item>
@@ -231,6 +244,8 @@ export default {
         dataSourceType: 'MySQL',
         envId: '',
         approPersonUids: [],
+        purpose: 'EXECUTE',
+        exportFormat: 'CSV',
         ticketTitle: ''
       },
       ticketRuleValidate: {
@@ -315,6 +330,12 @@ export default {
           const pages = await Promise.all(requests);
           if (generation !== this.prefillGeneration || pages.some((page) => !page.success)) return;
           chunks.push(...pages.map((page) => page.data.content || ''));
+        }
+        if (source.approBiz === 'DM_QUERY') {
+          this.ticketData.purpose = detailRes.data.purpose;
+          if (detailRes.data.purpose === 'EXPORT') {
+            this.ticketData.exportFormat = detailRes.data.exportFormat;
+          }
         }
         this.ticketData.ticketTitle = source.ticketTitle;
         this.ticketData.description = source.description;
@@ -584,6 +605,7 @@ export default {
         const data = {
           approvalType: this.ticketData.approvalType,
           dbLevels,
+          purpose: this.ticketData.purpose,
           contentType: this.contentType,
           attachmentId: this.contentType === 'ATTACHMENT' ? this.sqlAttachment.attachmentId : null,
           rawSql: this.contentType === 'INLINE' && this.$refs.rawSqlEditor ? this.$refs.rawSqlEditor?.getSql() : null,
@@ -594,6 +616,10 @@ export default {
           approTemplateName: '',
           force
         };
+
+        if (this.ticketData.purpose === 'EXPORT') {
+          data.exportFormat = this.ticketData.exportFormat;
+        }
 
         const res = await this.$services.dmTicketCreate({ data });
         if (res.success) {
