@@ -10,6 +10,7 @@
 - 关联接口：`/api/entry/query/exportResult`、`/api/entry/query/downloadResult`、操作审计查询与详情接口。
 - 关联状态：结果页签 `exportState.downloadFile`、导出进度、下载文件名弹窗和下载 loading。
 - 关联源码：`frontend/src/views/sql/components/Result.vue`、`frontend/src/locales/zh.json`、`frontend/src/locales/en.json`。
+- MySQL“全部导出”通过后台导出任务重新执行原查询并流式写入导出文件，导出范围由后台任务结果限制控制，不再受在线查询结果缓存行数限制；其他数据源或非 SELECT 场景回退到结果缓存转换。
 - 不覆盖：导出转换器内部实现、服务端临时文件清理策略、浏览器下载目录设置和超大文件下载性能。
 
 ## Preconditions
@@ -29,6 +30,7 @@
 | QRD03 | 自定义文件主体名 | 使用 `query-result-下载测试` | 删除本地下载文件 |
 | QRD04 | 非法文件主体名 | 依次使用空白、`.`、`..`、`query/result`、`query\\result`、`query*result` | 不产生文件，无需清理 |
 | QRD05 | 两个可下载结果页签 | 分别执行 QRD01 两次并完成导出 | 删除本地下载文件，关闭两个结果页签 |
+| QRD06 | 超过在线上限的 MySQL 查询结果 | 在 MySQL 测试库准备行数大于 `onlineMaxRecordCount` 且小于等于 `taskMaxRecordCount`（若已配置）的测试表，执行 `SELECT * FROM <table>` 并完成全部导出 | 删除测试表和本地下载文件，关闭结果页签 |
 
 ## Suites
 
@@ -58,6 +60,15 @@
 - @Browser 操作：打开下载弹窗，将文件主体名改为 `query-result-下载测试`，点击“下载”。
 - 预期结果：`downloadResult` 请求体中的 `downloadFileName` 等于 `query-result-下载测试` 加原固定后缀；浏览器下载文件使用同一名称；文件内容与 QRD-MAIN-01 一致；页面仍保持导出完成状态，可以再次点击下载。
 - 恢复/清理：删除下载文件。
+
+### QRD-MAIN-03 MySQL 全部导出使用后台任务范围
+
+- 风险/目的：P0，确认 MySQL“全部导出”重新执行原查询，导出范围由后台任务限制控制，而不是复用在线查询受限的结果缓存。
+- 初始路由与状态：进入 `/#/sql`，执行 QRD06 查询，结果区可见在线查询返回的受限行数。
+- 测试数据：QRD06。
+- @Browser 操作：打开导出弹窗，导出范围选择“全部导出”，选择 SQL 或 JSON 等支持格式并确认；等待导出进度达到 100%，打开下载弹窗完成下载。
+- 预期结果：导出任务完成后可正常下载；下载文件行数大于 `onlineMaxRecordCount`，且不超过当前 `taskMaxRecordCount`（配置为 `-1` 时为全部满足查询条件的行）；SQL 格式文件头中的查询语句不包含系统在线查询追加的 `LIMIT` 限制；SQL 审计列表出现来源为“导出”的本次查询记录。
+- 恢复/清理：删除下载文件、测试表和结果页签。
 
 ### QRD-AUDIT-01 自定义名称和原始名称写入下载审计
 
@@ -152,3 +163,4 @@
 - 本地后端、可查询数据源或文件转换 worker 不可用时，可以执行静态构建、国际化检查和弹窗组件级检查，但主流程、真实文件内容和失效恢复必须标记为覆盖缺口。
 - 无法安全调整缓存容量、构造容量淘汰或构造 500 响应时，QRD-FAILURE-01 可以跳过破坏性准备，仅验证前端对非 Blob 响应退出 loading 的代码路径，并明确未完成真实接口失败验证。
 - 无法取得无导出权限账号时，可以通过代码核对既有 `DM_QUERY_EXPORT` 权限链路替代 QRD-PERMISSION-01，但不得标记为浏览器实测通过。
+- 无法准备 MySQL 测试表或调整任务结果限制时，QRD-MAIN-03 可以跳过真实导出，但必须在结果中明确标记覆盖缺口。

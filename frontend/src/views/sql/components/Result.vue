@@ -415,6 +415,7 @@ import { DoubleRightOutlined, FullscreenExitOutlined, FullscreenOutlined } from 
 import { Modal, Tooltip } from 'ant-design-vue';
 import { mysqlInsert, pgInsert } from '@/views/sql/components/typeGroup';
 import copyMixin from '@/mixins/copyMixin';
+import browseMixin from '@/mixins/browseMixin';
 import { EVENT_BUS_NAME_LIST } from '@/utils/eventBusName';
 import { isMySQL } from '@/utils';
 import { mapGetters, mapState } from 'vuex';
@@ -427,7 +428,7 @@ import XEClipboard from 'xe-clipboard';
 
 export default {
   name: 'Result',
-  mixins: [copyMixin],
+  mixins: [copyMixin, browseMixin],
   props: {
     tab: Object
   },
@@ -1731,13 +1732,20 @@ export default {
           limit
         };
 
+        const requestData = {
+          resultId: this.selectedTab.resultId || '',
+          dstFileName: '',
+          dstFormatName: formatName,
+          option: exportOption
+        };
+        if (rangeType === 'all') {
+          requestData.exportAll = true;
+          requestData.querySql = this.selectedTab.original || this.selectedTab.querySql || '';
+          requestData.sessionId = this.tab.sessionId || '';
+          requestData.levels = this.tab.node ? this.browseGenLevelsData(this.tab.node) : [];
+        }
         const res = await this.$services.dmQueryExportResult({
-          data: {
-            resultId: this.selectedTab.resultId || '',
-            dstFileName: '',
-            dstFormatName: formatName,
-            option: exportOption
-          }
+          data: requestData
         });
 
         if (res.success) {

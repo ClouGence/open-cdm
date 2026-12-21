@@ -22,7 +22,9 @@ import java.util.Map;
 
 import org.slf4j.Logger;
 
+import com.clougence.clouddm.base.metadata.ds.ColMetaData;
 import com.clougence.clouddm.sdk.Spi;
+import com.clougence.clouddm.sdk.execute.session.QueryRequest;
 
 public interface FileFormatConvert extends Spi {
 
@@ -36,6 +38,16 @@ public interface FileFormatConvert extends Spi {
     String iconName();
 
     long convert(String exportId, DmFileType srcType, File srcFile, File dstFile, Logger logger, FileFormatConvertReport report, String option) throws IOException;
+
+    /**
+     * Convert a streaming result reader into the target file without materializing the full result set on disk.
+     */
+    default long convertStream(String exportId, DmFileType srcType, QueryRequest query, ColMetaData[] metaData, ResultReader reader, File dstFile, Logger logger,
+                               FileFormatConvertReport report, String option) throws IOException {
+        throw new IOException("Streaming export is not supported by format: " + name());
+    }
+
+    default boolean supportsStreaming() { return false; }
 
     default Map<String, Object> getOption() { return Collections.emptyMap(); }
 }

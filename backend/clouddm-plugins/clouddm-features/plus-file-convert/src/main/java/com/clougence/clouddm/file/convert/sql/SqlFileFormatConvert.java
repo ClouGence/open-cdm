@@ -95,6 +95,9 @@ public class SqlFileFormatConvert implements FileFormatConvert {
     }
 
     @Override
+    public boolean supportsStreaming() { return true; }
+
+    @Override
     public long convert(String exportId, DmFileType srcType, File srcFile, File dstFile, Logger logger, FileFormatConvertReport report, String optionStr) throws IOException {
         logger.info("convert the " + srcFile + " file as " + dstFile + " using INSERT format.");
 
@@ -103,33 +106,47 @@ public class SqlFileFormatConvert implements FileFormatConvert {
         }
 
         try (ResultReader rr = service.getResultService().openReader(srcFile.getAbsoluteFile())) {
-            QueryRequest query = rr.getQueryInfo();
-            ColMetaData[] metaData = rr.getMetadataInfo();
-            Map<String, ColMetaData> rowMeta = readResultColumns(metaData);
-
-            SqlOption option = readSqlOption(optionStr, metaData);
-            if (option.getColumns().stream().noneMatch(SqlOption.ColumnOption::isExport)) {
-                return 0;
-            }
-
-            long writeCnt = 0;
-            long batchSize = readSqlValueBatchSize(option);
-            File dstSqlFile = dstFile.getAbsoluteFile();
-            FileUtils.mkdirs(dstSqlFile.getParentFile());
-            try (FileOutputStream fos = new FileOutputStream(dstSqlFile)) {
-                writeCnt += this.doExportToSql(exportId, query, rowMeta, rr, fos, report, option, batchSize);
-            } catch (IOException | RuntimeException e) {
-                try {
-                    Files.deleteIfExists(dstSqlFile.toPath());
-                } catch (IOException cleanupError) {
-                    e.addSuppressed(cleanupError);
-                }
-                throw e;
-            }
-
-            logger.info("convert done.");
-            return writeCnt;
+            return doConvert(exportId, rr.getQueryInfo(), rr.getMetadataInfo(), rr, dstFile, logger, report, optionStr);
         }
+    }
+
+    @Override
+    public long convertStream(String exportId, DmFileType srcType, QueryRequest query, ColMetaData[] metaData, ResultReader rr, File dstFile, Logger logger,
+                              FileFormatConvertReport report, String optionStr) throws IOException {
+        logger.info("convert the streaming result as " + dstFile + " using INSERT format.");
+
+        if (srcType != DmFileType.ResultSet) {
+            throw new IOException("Unsupported source file type: " + srcType);
+        }
+        return doConvert(exportId, query, metaData, rr, dstFile, logger, report, optionStr);
+    }
+
+    private long doConvert(String exportId, QueryRequest query, ColMetaData[] metaData, ResultReader rr, File dstFile, Logger logger, FileFormatConvertReport report,
+                           String optionStr) throws IOException {
+        Map<String, ColMetaData> rowMeta = readResultColumns(metaData);
+
+        SqlOption option = readSqlOption(optionStr, metaData);
+        if (option.getColumns().stream().noneMatch(SqlOption.ColumnOption::isExport)) {
+            return 0;
+        }
+
+        long writeCnt = 0;
+        long batchSize = readSqlValueBatchSize(option);
+        File dstSqlFile = dstFile.getAbsoluteFile();
+        FileUtils.mkdirs(dstSqlFile.getParentFile());
+        try (FileOutputStream fos = new FileOutputStream(dstSqlFile)) {
+            writeCnt += this.doExportToSql(exportId, query, rowMeta, rr, fos, report, option, batchSize);
+        } catch (IOException | RuntimeException e) {
+            try {
+                Files.deleteIfExists(dstSqlFile.toPath());
+            } catch (IOException cleanupError) {
+                e.addSuppressed(cleanupError);
+            }
+            throw e;
+        }
+
+        logger.info("convert done.");
+        return writeCnt;
     }
 
     private long doExportToSql(String trackId, QueryRequest query, Map<String, ColMetaData> meta, ResultReader rr, FileOutputStream fos,//
@@ -169,14 +186,16 @@ public class SqlFileFormatConvert implements FileFormatConvert {
 
         List<SqlRowData> rows = new ArrayList<>();
         long offset = option.getOffset();
-        long limit = option.getLimit() < 0 ? rowCnt : Math.max(1, option.getLimit());
+        long limit = option.getLimit() < 0 ? (rowCnt < 0 ? Long.MAX_VALUE : rowCnt) : Math.max(1, option.getLimit());
+        long progressTotal = rowCnt < 0 ? 0 : limit;
         long writeLength = 0;
         long writeCnt = 0;
-        for (long r = 0; r < rowCnt; r++) {
+        long r = -1;
+        while (rr.nextRow()) {
+            r++;
             if (Thread.currentThread().isInterrupted()) {
                 throw new InterruptedIOException("SQL export cancelled");
             }
-            rr.nextRow();
             if (r < offset) {
                 continue;
             }
@@ -219,7 +238,7 @@ public class SqlFileFormatConvert implements FileFormatConvert {
             // monitoring report
             if ((System.currentTimeMillis() - lastReport) > 1000) {
                 lastReport = System.currentTimeMillis();
-                report.reportProcess("Processing[" + trackId + "] " + writeCnt + " rows", 0, limit, writeCnt);
+                report.reportProcess("Processing[" + trackId + "] " + writeCnt + " rows", 0, progressTotal, writeCnt);
             }
         }
 

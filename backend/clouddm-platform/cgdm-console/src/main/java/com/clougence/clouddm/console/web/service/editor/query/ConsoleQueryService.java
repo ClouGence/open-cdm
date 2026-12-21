@@ -53,6 +53,7 @@ import com.clougence.clouddm.console.web.model.fo.editor.query.WsQueryType;
 import com.clougence.clouddm.console.web.model.vo.editor.query.MessageLevel;
 import com.clougence.clouddm.console.web.model.vo.editor.query.WsQueryResult;
 import com.clougence.clouddm.console.web.service.editor.DsQueryEditorService;
+import com.clougence.clouddm.console.web.service.editor.model.QueryExportPrepareDTO;
 import com.clougence.clouddm.console.web.service.envparam.DmEnvParamService;
 import com.clougence.clouddm.console.web.service.security.AuditService;
 import com.clougence.clouddm.console.web.util.DmDsUtils;
@@ -937,6 +938,154 @@ public class ConsoleQueryService implements UnifiedPostConstruct, ConsoleQueryAp
             contextDTO.setRdbReadOnly(queryDTO.isRdbReadOnly());
             return new QueryCtx(levels, dsConfig, contextDTO, params, sessionSpi, engine, supportSpi);
         }
+    }
+
+    public QueryExportPrepareDTO prepareStreamExportQuery(String primaryUid, String currentUid, DsLevels levels, String sessionId, String querySql) {
+        if (StringUtils.isBlank(querySql)) {
+            throw new ErrorMessageException(DmI18nUtils.getMessage(I18nDmMsgKeys.CONSOLE_QUERY_NO_SQL_SELECT_ERROR.name()));
+        }
+        if (querySql.length() > MAX_QUERY_INPUT_LENGTH) {
+            throw new ErrorMessageException(DmI18nUtils.getMessage(I18nDmMsgKeys.CONSOLE_QUERY_SQL_TOO_LARGE_ERROR.name(), MAX_QUERY_INPUT_LENGTH));
+        }
+
+        WsQueryFO queryFO = new WsQueryFO();
+        queryFO.setPrimaryUserId(primaryUid);
+        queryFO.setCurrentUserId(currentUid);
+        queryFO.setSessionId(sessionId);
+        queryFO.setLevels(levels.levels());
+        queryFO.setQueryString(querySql);
+        queryFO.setQueryArgs(Collections.emptyList());
+        queryFO.setRdbAutoCommit(true);
+        queryFO.setBasicCodeLine(1);
+        queryFO.setBasicCodeColumn(0);
+
+        QueryCtx ctx = this.createQueryCtx(queryFO, levels);
+        SqlParserParameters parameters = this.dmDsConfigService.fetchSqlParserParameters(ctx.getDsConfig(), levels.levelsParam());
+        if (ctx.getCtxDTO().getSqlParameters() != null) {
+            parameters = parameters.putAll(ctx.getCtxDTO().getSqlParameters());
+        }
+
+        QueryRequest analyzed = analyzeExportQuery(querySql, currentUid, levels, ctx, parameters);
+        if (analyzed == null) {
+            return null;
+        }
+        this.checkStatementKinds(queryFO, ctx, parameters, Collections.singletonList(analyzed), false);
+        checkExportRelationAuth(primaryUid, currentUid, levels, analyzed);
+
+        SecRulesCheckResult checkResult = rulesCheck(queryFO, ctx, parameters);
+        if (checkResult.hasAnyTarget(CHECK_LEVELS_FORCE)) {
+            throw new ErrorMessageException(exportRuleMessage(checkResult));
+        }
+
+        QueryExportPrepareDTO prepared = new QueryExportPrepareDTO();
+        prepared.setDsId(levels.dsDO().getId());
+        prepared.setDsConfig(ctx.getDsConfig());
+        prepared.setContextDTO(buildExportSessionContext(ctx));
+        prepared.setQueryRequest(buildExportQueryRequest(levels, ctx, analyzed));
+        return prepared;
+    }
+
+    private QueryRequest analyzeExportQuery(String querySql, String currentUid, DsLevels levels, QueryCtx ctx, SqlParserParameters parameters) {
+        AnalysisQueryOptions options = AnalysisQueryOptions.builder()
+            .currentUid(currentUid)
+            .dataSourceId(levels.dsDO().getId())
+            .levels(levels.levelsParam())
+            .parameters(parameters)
+            .skip(QueryAnalysisFeature.REWRITE)
+            .build();
+
+        List<QueryRequest> requests;
+        try (StringReader reader = new StringReader(querySql);
+                Stream<QueryRequest> analyzed = this.analysisService.analysisRequestsStream(ctx.getDsConfig(), reader, Collections.emptyList(), 1, 0, options)) {
+            requests = analyzed.limit(2).toList();
+        } catch (AntlerSyntaxException e) {
+            CodeLocation location = e.offsetLocation(1, 0);
+            String syntaxMsg = DmI18nUtils.getMessage(I18nDmMsgKeys.CONSOLE_QUERY_SYNTAX_ANALYSIS_ERROR.name(), location.getLineNumber(), location.getColumnNumber());
+            throw new ErrorMessageException(syntaxMsg);
+        }
+
+        if (requests.isEmpty()) {
+            throw new ErrorMessageException(DmI18nUtils.getMessage(I18nDmMsgKeys.CONSOLE_QUERY_NO_SQL_SELECT_ERROR.name()));
+        }
+        if (requests.size() > 1) {
+            throw new ErrorMessageException(DmI18nUtils.getMessage(I18nDmMsgKeys.CONSOLE_QUERY_NOT_SUPPORTED_MULTI_SQL_MESSAGE.name()));
+        }
+
+        QueryRequest request = requests.get(0);
+        if (request.getQueryTypes() == null || request.getQueryTypes().contains(SplitQueryType.UNKNOWN)) {
+            throw new ErrorMessageException(DmI18nUtils.getMessage(I18nDmMsgKeys.CONSOLE_QUERY_NONSUPPORT_QUERY_ERROR.name(), request.getQueryBody()));
+        }
+        if (!request.hasQueryType(SplitQueryType.SELECT)) {
+            return null;
+        }
+        return request;
+    }
+
+    private void checkExportRelationAuth(String primaryUid, String currentUid, DsLevels levels, QueryRequest request) {
+        QueryRelationAuthResult authResult = this.authCheckService.checkQueryRelationAuth(primaryUid, currentUid, levels, Collections.singletonList(request));
+        if (authResult.isPassed()) {
+            return;
+        }
+
+        BehaviorRequest denied = authResult.getDeniedRequests().get(0);
+        String authLabel = denied.authKind().getAuthLabel();
+        String authLabelI18n = DmI18nUtils.getMessage(authLabel);
+        String resourcePath = BehaviorRelations
+            .resourcePath(denied.resource(), DmDsUtils.currentResourcePath(levels.levelsParam()), DmDsUtils.instanceResourcePath(levels.levelsParam()));
+        throw new ErrorMessageException(DmI18nUtils.getMessage(I18nDmMsgKeys.CONSOLE_QUERY_NO_PERMISSION_MESSAGE.name(), resourcePath, authLabelI18n));
+    }
+
+    private String exportRuleMessage(SecRulesCheckResult checkResult) {
+        for (String message : checkResult.getMessageMap().values()) {
+            if (StringUtils.isNotBlank(message)) {
+                return message;
+            }
+        }
+        String ruleName = checkResult.getChecked().keySet().stream().findFirst().orElse("SQL");
+        return DmI18nUtils.getMessage(I18nDmMsgKeys.CONSOLE_QUERY_EXPORT_RULE_BLOCKED.name(), ruleName);
+    }
+
+    private QueryRequest buildExportQueryRequest(DsLevels levels, QueryCtx ctx, QueryRequest analyzed) {
+        SessionSpi sessionSpi = ctx.getSessionSpi();
+        QueryRequest request = sessionSpi.createQueryRequest(ctx.getDsConfig());
+        request.setRequester(Requester.EXPORT);
+        request.setQueryId(sessionSpi.newQueryId());
+        String queryBody = analyzed.getQueryBody();
+        String trimBody = queryBody.trim();
+        if (trimBody.endsWith(";")) {
+            queryBody = trimBody.substring(0, trimBody.length() - 1);
+        }
+        request.setQueryBody(queryBody);
+        request.setQueryArgs(analyzed.getQueryArgs() == null ? Collections.emptyList() : analyzed.getQueryArgs());
+        request.setQueryTypes(analyzed.getQueryTypes());
+        request.setRelations(analyzed.getRelations());
+        request.setDsType(analyzed.getDsType());
+        request.setColumnList(analyzed.getColumnList());
+        request.setUsingValueProcess(analyzed.isUsingValueProcess());
+        request.setHasRewrite(analyzed.isHasRewrite());
+        request.setRewriteTag(analyzed.getRewriteTag());
+        request.setOriginalBody(analyzed.getOriginalBody());
+        request.setRequestTime(new Date());
+        request.getResultConf().setCacheResult(false);
+        request.getResultConf().setReceiveMode(ReceiveMode.STREAM);
+        request.getResultConf().setRefreshStatus(false);
+        request.getResultConf().setFetchMoreResult(false);
+        DmDsUtils.fillRequestConfig(Collections.singletonList(request), levels.dsDO().getId());
+        return request;
+    }
+
+    private SessionContextDTO buildExportSessionContext(QueryCtx ctx) {
+        SessionContextDTO base = ctx.getCtxDTO();
+        SessionContextDTO context = new SessionContextDTO();
+        context.setSessionId(UUID.randomUUID().toString().replace("-", ""));
+        context.setMaxIdleTimeSec(0);
+        context.setRdbCatalog(base.getRdbCatalog());
+        context.setRdbSchema(base.getRdbSchema());
+        context.setRdbAutoCommit(true);
+        context.setRdbReadOnly(true);
+        context.setRdbTxIsolation(base.getRdbTxIsolation());
+        context.setSqlParameters(base.getSqlParameters());
+        return context;
     }
 
     public QueryRequest prepareOpenApiQuery(WsQueryFO query, QueryCtx ctx, SqlParserParameters parameters) {

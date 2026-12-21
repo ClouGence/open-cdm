@@ -3386,6 +3386,7 @@
   "sql-requester-console": "控制台",
   "sql-requester-ticket": "工单",
   "sql-requester-change": "变更",
+  "sql-requester-export": "导出",
   "zhu-ren-wu-ku-biao-bu-neng-wei-kong-qing-zhi-shao-bao-liu-yi-zhang-yi-ding-yue-de-biao": "主任务库表不能为空，请保留至少一张已订阅的表",
   "yun-shi-chang-lei-xing": "云市场类型",
   "ding-yue-1": "{0}订阅",

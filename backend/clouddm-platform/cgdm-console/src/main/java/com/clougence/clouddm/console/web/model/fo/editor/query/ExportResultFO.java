@@ -15,6 +15,7 @@
  */
 package com.clougence.clouddm.console.web.model.fo.editor.query;
 
+import java.util.List;
 import java.util.Map;
 
 import lombok.Getter;
@@ -33,6 +34,12 @@ public class ExportResultFO {
     private String              dstFormatName;
 
     private Map<String, Object> option;
+
+    // Export all rows re-executes the query as a background export task.
+    private boolean             exportAll;
+    private String              querySql;
+    private String              sessionId;
+    private List<String>        levels;
 
     // private boolean compress;
     // private String  compressFormat;

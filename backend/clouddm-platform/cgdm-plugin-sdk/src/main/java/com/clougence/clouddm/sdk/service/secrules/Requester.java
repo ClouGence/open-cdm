@@ -23,7 +23,8 @@ public enum Requester {
 
     CONSOLE,
     TICKET,
-    CHANGE;
+    CHANGE,
+    EXPORT;
 
     public boolean isOnline() { return this == CONSOLE; }
 

@@ -503,6 +503,10 @@ public class SessionAgent implements Session {
         throw new UnsupportedOperationException("SessionAgent not support");
     }
 
+    public void executeTaskQuery(QueryRequest query, ResultBuilder rb) {
+        this.session.executeQuery(query, rb);
+    }
+
     @Override
     public void addCloseListener(SessionCloseListener closeListener) {
         throw new UnsupportedOperationException("SessionAgent not support");

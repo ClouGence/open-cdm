@@ -75,6 +75,9 @@ public class MsExcelFileFormatConvert implements FileFormatConvert {
     }
 
     @Override
+    public boolean supportsStreaming() { return true; }
+
+    @Override
     public long convert(String exportId, DmFileType srcType, File srcFile, File dstFile, Logger logger, FileFormatConvertReport report, String optionStr) throws IOException {
         logger.info("convert the " + srcFile + " file as " + dstFile + " using XLSX format.");
 
@@ -83,21 +86,35 @@ public class MsExcelFileFormatConvert implements FileFormatConvert {
         }
 
         try (ResultReader rr = service.getResultService().openReader(srcFile.getAbsoluteFile())) {
-            QueryRequest query = rr.getQueryInfo();
-            ColMetaData[] metaData = rr.getMetadataInfo();
-            Map<String, ColMetaData> rowMeta = readResultColumns(metaData);
-
-            long writeCnt = 0;
-            File dstExcelFile = dstFile.getAbsoluteFile();
-            FileUtils.mkdirs(dstExcelFile.getParentFile());
-            try (FileOutputStream fos = new FileOutputStream(dstExcelFile)) {
-                XlsxOption option = readXLSXOption(optionStr, metaData);
-                writeCnt += this.doExportToExcel(exportId, query, metaData, rowMeta, rr, fos, report, option);
-            }
-
-            logger.info("convert done.");
-            return writeCnt;
+            return doConvert(exportId, rr.getQueryInfo(), rr.getMetadataInfo(), rr, dstFile, logger, report, optionStr);
         }
+    }
+
+    @Override
+    public long convertStream(String exportId, DmFileType srcType, QueryRequest query, ColMetaData[] metaData, ResultReader rr, File dstFile, Logger logger,
+                              FileFormatConvertReport report, String optionStr) throws IOException {
+        logger.info("convert the streaming result as " + dstFile + " using XLSX format.");
+
+        if (srcType != DmFileType.ResultSet) {
+            throw new IOException("Unsupported source file type: " + srcType);
+        }
+        return doConvert(exportId, query, metaData, rr, dstFile, logger, report, optionStr);
+    }
+
+    private long doConvert(String exportId, QueryRequest query, ColMetaData[] metaData, ResultReader rr, File dstFile, Logger logger, FileFormatConvertReport report,
+                           String optionStr) throws IOException {
+        Map<String, ColMetaData> rowMeta = readResultColumns(metaData);
+
+        long writeCnt = 0;
+        File dstExcelFile = dstFile.getAbsoluteFile();
+        FileUtils.mkdirs(dstExcelFile.getParentFile());
+        try (FileOutputStream fos = new FileOutputStream(dstExcelFile)) {
+            XlsxOption option = readXLSXOption(optionStr, metaData);
+            writeCnt += this.doExportToExcel(exportId, query, metaData, rowMeta, rr, fos, report, option);
+        }
+
+        logger.info("convert done.");
+        return writeCnt;
     }
 
     private long doExportToExcel(String trackId, QueryRequest query, ColMetaData[] columns, Map<String, ColMetaData> meta, ResultReader rr,//
@@ -128,12 +145,14 @@ public class MsExcelFileFormatConvert implements FileFormatConvert {
         writer.write(Collections.singletonList(header), sheet);
 
         long offset = option.getOffset();
-        long limit = option.getLimit() < 0 ? rowCnt : Math.max(1, option.getLimit());
+        long limit = option.getLimit() < 0 ? (rowCnt < 0 ? Long.MAX_VALUE : rowCnt) : Math.max(1, option.getLimit());
+        long progressTotal = rowCnt < 0 ? 0 : limit;
         long writeCnt = 0;
         int colSize = columns.length;
         List<String> tmpCache = new ArrayList<>(3);
-        for (int r = 0; r < rowCnt; r++) {
-            rr.nextRow();
+        long r = -1;
+        while (rr.nextRow()) {
+            r++;
             if (r < offset) {
                 continue;
             }
@@ -165,7 +184,7 @@ public class MsExcelFileFormatConvert implements FileFormatConvert {
             // monitoring report
             if ((System.currentTimeMillis() - lastReport) > 1000) {
                 lastReport = System.currentTimeMillis();
-                report.reportProcess("Processing[" + trackId + "] " + writeCnt + " rows", 0, limit, writeCnt);
+                report.reportProcess("Processing[" + trackId + "] " + writeCnt + " rows", 0, progressTotal, writeCnt);
             }
 
             // try flash write
