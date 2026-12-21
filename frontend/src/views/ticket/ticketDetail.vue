@@ -717,14 +717,133 @@
                 >
                   <div class="analysis-result-collapse__content">
                     <div class="analysis-result-details analysis-result-details--table">
+                      <div v-if="showAutoExecProgressStrip" class="ticket-execution-progress-strip">
+                        <div class="ticket-execution-progress-strip__summary">
+                          <span v-if="autoExecProgress && autoExecProgress.totalTaskCount > 0">
+                            {{
+                              $t('ticket-execution-progress-summary', {
+                                finished: autoExecProgress.finishedTaskCount,
+                                total: autoExecProgress.totalTaskCount
+                              })
+                            }}
+                          </span>
+                          <span v-if="autoExecProgress && autoExecProgress.skippedTaskCount > 0" class="ticket-execution-progress-strip__meta">
+                            {{ $t('ticket-execution-progress-skipped', { count: autoExecProgress.skippedTaskCount }) }}
+                          </span>
+                          <span
+                            v-if="autoExecProgress && autoExecProgress.failedTaskCount > 0"
+                            class="ticket-execution-progress-strip__meta is-failed"
+                          >
+                            {{ $t('ticket-execution-progress-failed', { count: autoExecProgress.failedTaskCount }) }}
+                          </span>
+                          <span v-if="isExportTicket && autoExecExportFiles.length > 0" class="ticket-execution-progress-strip__meta">
+                            {{ $t('ticket-export-file-count', { count: autoExecExportFiles.length }) }}
+                          </span>
+                          <span
+                            v-if="isExportTicket && autoExecExportFilesLoaded && !autoExecExportCanDownload"
+                            class="ticket-execution-progress-strip__notice"
+                          >
+                            {{ $t('ticket-export-download-applicant-only') }}
+                          </span>
+                        </div>
+                        <div v-if="currentStatementProgress" class="ticket-execution-progress-strip__current">
+                          <span
+                            v-if="autoExecProgress && autoExecProgress.currentTask && autoExecProgress.currentTask.executeOrder != null"
+                            class="ticket-execution-progress-strip__order"
+                          >
+                            {{ $t('ticket-execution-current-statement', { order: autoExecProgress.currentTask.executeOrder }) }}
+                          </span>
+                          <span class="ticket-execution-progress-strip__phase">{{ currentStatementProgress.phaseLabel }}</span>
+                          <span v-if="currentStatementProgress.detailText" class="ticket-execution-progress-strip__detail">
+                            {{ currentStatementProgress.detailText }}
+                          </span>
+                          <div
+                            v-if="currentStatementProgress.percent != null"
+                            class="ticket-execution-progress-track"
+                            role="progressbar"
+                            :aria-valuenow="currentStatementProgress.percent"
+                            aria-valuemin="0"
+                            aria-valuemax="100"
+                          >
+                            <div class="ticket-execution-progress-track__fill" :style="{ width: `${currentStatementProgress.percent}%` }"></div>
+                          </div>
+                        </div>
+                      </div>
                       <div class="ticket-execution-table">
-                        <Table :columns="autoExecTaskColumns" :data="autoExecTaskList" border size="small">
+                        <Table :columns="effectiveAutoExecTaskColumns" :data="autoExecTaskList" border size="small">
                           <template #status="{ row }">
-                            <span :class="['ticket-task-status', `is-${row.status}`]">
-                              {{ autoExecTaskStatusText(row.status) }}
+                            <div class="ticket-task-status-cell">
+                              <span :class="['ticket-task-status', `is-${row.status}`]">
+                                {{ autoExecTaskStatusText(row.status) }}
+                              </span>
+                              <span v-if="!isExportTicket && taskStatementProgressText(row)" class="ticket-task-status-cell__progress">
+                                {{ taskStatementProgressText(row) }}
+                              </span>
+                            </div>
+                          </template>
+                          <template #exportFile="{ row }">
+                            <div v-if="exportFileForTask(row)" class="ticket-export-file-cell">
+                              <div class="ticket-export-file-cell__head">
+                                <span class="ticket-export-file-cell__name" :title="exportFileForTask(row).fileName">
+                                  {{ exportFileForTask(row).fileName }}
+                                </span>
+                                <span :class="['ticket-export-file-status', `is-${exportFileForTask(row).status}`]">
+                                  {{ exportFileStatusText(exportFileForTask(row).status) }}
+                                </span>
+                              </div>
+                              <div class="ticket-export-file-cell__meta">
+                                <span>{{ exportFileFormatLabel(exportFileForTask(row).fileFormat) }}</span>
+                                <span>
+                                  {{
+                                    $t('ticket-export-file-rows', {
+                                      count: Number(exportFileForTask(row).rowCount || 0).toLocaleString()
+                                    })
+                                  }}
+                                </span>
+                                <span>{{ formatFileSize(exportFileForTask(row).fileSize) }}</span>
+                                <span v-if="exportFileForTask(row).expireTimeMs">
+                                  {{
+                                    $t('ticket-export-file-expire', {
+                                      time: formatTime(exportFileForTask(row).expireTimeMs, 'YYYY-MM-DD HH:mm:ss')
+                                    })
+                                  }}
+                                </span>
+                              </div>
+                            </div>
+                            <div v-else-if="row.status === 'EXECUTING' && taskStatementProgress(row)" class="ticket-export-file-progress">
+                              <div class="ticket-export-file-progress__text">
+                                <span class="ticket-export-file-progress__phase">{{ taskStatementProgress(row).phaseLabel }}</span>
+                                <span v-if="taskStatementProgress(row).detailText">{{ taskStatementProgress(row).detailText }}</span>
+                              </div>
+                              <div
+                                v-if="taskStatementProgress(row).percent != null"
+                                class="ticket-execution-progress-track ticket-execution-progress-track--inline"
+                                role="progressbar"
+                                :aria-valuenow="taskStatementProgress(row).percent"
+                                aria-valuemin="0"
+                                aria-valuemax="100"
+                              >
+                                <div class="ticket-execution-progress-track__fill" :style="{ width: `${taskStatementProgress(row).percent}%` }"></div>
+                              </div>
+                            </div>
+                            <span v-else-if="row.status === 'CANCELED'" class="ticket-export-file-empty">
+                              {{ $t('ticket-export-file-skipped') }}
                             </span>
+                            <span v-else-if="row.status === 'FAILED'" class="ticket-export-file-empty">
+                              {{ $t('ticket-export-file-failed') }}
+                            </span>
+                            <span v-else class="ticket-export-file-empty">-</span>
                           </template>
                           <template #action="{ row }">
+                            <a
+                              v-if="isExportTicket && exportFileForTask(row) && exportFileForTask(row).downloadable"
+                              class="ticket-export-download-link"
+                              :href="exportFileDownloadUrl(exportFileForTask(row).fileId)"
+                              rel="noopener"
+                              @click="handleExportFileDownload($event, exportFileForTask(row))"
+                            >
+                              {{ $t('xia-zai') }}
+                            </a>
                             <Button type="text" size="small" @click="handleAutoExecSQL(row)">
                               {{ $t('cha-kan') }}
                             </Button>
@@ -1036,8 +1155,16 @@ import { APPROVAL_PARTICIPANT_TYPES, APPROVAL_TASK_STATUSES } from '@/views/syst
 import ReadOnlyEditor from '@/components/editor/ReadOnlyEditor';
 import copyMixin from '@/mixins/copyMixin';
 import { formatTime, isCk, isMongoDB, RULE_WARN_LEVEL } from '@/utils';
+import {
+  buildAutoExecExportDownloadUrl,
+  EXPORT_FILE_STATUS_I18N_KEYS,
+  formatExportFileSize,
+  formatStatementProgress,
+  triggerNativeExportDownload
+} from './autoExecProgress';
 
 const TICKET_AUTO_REFRESH_INTERVAL_MS = 5000;
+const TICKET_EXECUTING_REFRESH_INTERVAL_MS = 2000;
 const TICKET_TERMINAL_STATUSES = new Set(['REJECTED', 'FINISHED', 'CLOSED', 'CANCELED', 'FAILED']);
 
 const dmlExplainChange = (row) => ({
@@ -1265,6 +1392,11 @@ export default {
         }
       ],
       autoExecJobInfo: {},
+      autoExecProgress: null,
+      autoExecExportFiles: [],
+      autoExecExportCanDownload: false,
+      autoExecExportFilesLoaded: false,
+      autoExecLoadSeq: 0,
       autoExecTaskList: [],
       page: 1,
       pageSize: 10,
@@ -1329,6 +1461,9 @@ export default {
       authList: []
     };
   },
+  created() {
+    this.exportDownloadCleanups = new Set();
+  },
   async mounted() {
     this.ticketId = this.$route.params.id;
     this.ticketAutoRefreshActive = true;
@@ -1340,6 +1475,10 @@ export default {
   },
   beforeUnmount() {
     this.stopTicketAutoRefresh();
+    if (this.exportDownloadCleanups) {
+      [...this.exportDownloadCleanups].forEach((cleanup) => cleanup());
+      this.exportDownloadCleanups.clear();
+    }
     if (this.durationTimer) {
       window.clearInterval(this.durationTimer);
     }
@@ -1586,6 +1725,72 @@ export default {
         return false;
       }
       return (this.page - 1) * this.pageSize + this.selectedAutoExecTaskIndex < this.total - 1;
+    },
+    isExportTicket() {
+      return this.ticketDetail.approBiz === 'DM_QUERY' && this.ticketDetail.purpose === 'EXPORT';
+    },
+    effectiveAutoExecTaskColumns() {
+      if (this.isExportTicket) {
+        return [
+          {
+            title: this.$t('xu-hao'),
+            key: 'executeOrder',
+            width: 72
+          },
+          {
+            title: this.$t('zhuang-tai'),
+            slot: 'status',
+            width: 112
+          },
+          {
+            title: this.$t('ticket-export-file-column'),
+            slot: 'exportFile',
+            minWidth: 320
+          },
+          {
+            title: this.$t('sql-yu-ju'),
+            key: 'execSql',
+            minWidth: 180,
+            ellipsis: true
+          },
+          {
+            title: this.$t('zhi-xing-ci-shu'),
+            key: 'execCount',
+            width: 90
+          },
+          {
+            title: this.$t('cao-zuo'),
+            width: 240,
+            fixed: 'right',
+            slot: 'action'
+          }
+        ];
+      }
+      return this.autoExecTaskColumns;
+    },
+    exportFileByTaskId() {
+      const map = {};
+      this.autoExecExportFiles.forEach((file) => {
+        if (file && file.taskId != null) {
+          map[file.taskId] = file;
+        }
+      });
+      return map;
+    },
+    currentStatementProgress() {
+      if (!this.autoExecProgress || !this.autoExecProgress.currentTask) {
+        return null;
+      }
+      return formatStatementProgress(this.autoExecProgress.currentTask, this.$t.bind(this));
+    },
+    showAutoExecProgressStrip() {
+      if (this.currentStatementProgress) {
+        return true;
+      }
+      if (this.autoExecProgress && this.autoExecProgress.totalTaskCount > 0) {
+        return true;
+      }
+      return this.isExportTicket && this.autoExecExportFilesLoaded && !this.autoExecExportCanDownload;
     }
   },
   watch: {
@@ -1624,6 +1829,86 @@ export default {
     autoExecTaskStatusText(status) {
       const key = AUTO_EXEC_TASK_STATUS_I18N_KEYS[status];
       return key ? this.$t(key) : status || '-';
+    },
+    exportFileStatusText(status) {
+      const key = EXPORT_FILE_STATUS_I18N_KEYS[status];
+      if (key) {
+        return this.$t(key);
+      }
+      return status || '-';
+    },
+    exportFileFormatLabel(format) {
+      if (!format) {
+        return '-';
+      }
+      const key = `ticket-export-format.${format}`;
+      if (this.$te(key)) {
+        return this.$t(key);
+      }
+      return format;
+    },
+    exportFileForTask(task) {
+      if (!task || task.taskId == null) {
+        return null;
+      }
+      return this.exportFileByTaskId[task.taskId] || null;
+    },
+    exportFileDownloadUrl(fileId) {
+      return buildAutoExecExportDownloadUrl(this.ticketId, fileId);
+    },
+    handleExportFileDownload(event, file) {
+      if (!file || !file.downloadable) {
+        event.preventDefault();
+        return;
+      }
+      if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) {
+        return;
+      }
+      const url = this.exportFileDownloadUrl(file.fileId);
+      const targetOrigin = new URL(url, window.location.origin).origin;
+      if (targetOrigin !== window.location.origin) {
+        return;
+      }
+      event.preventDefault();
+      const cleanup = triggerNativeExportDownload(url, {
+        onCleanup: (fn) => {
+          this.exportDownloadCleanups.delete(fn);
+        },
+        onError: (errorInfo) => {
+          if (errorInfo.unauthorized) {
+            if (this.$route.name !== 'Login') {
+              this.$router.push({ name: 'Login' });
+            }
+            return;
+          }
+          const message = errorInfo.message || this.$t('ticket-export-download-failed');
+          this.$Message.error(message);
+          if (errorInfo.shouldRefresh) {
+            this.loadAutoExecExecutionData({ modal: false });
+          }
+        }
+      });
+      this.exportDownloadCleanups.add(cleanup);
+    },
+    taskStatementProgress(task) {
+      if (!task || task.status !== 'EXECUTING') {
+        return null;
+      }
+      const current = this.autoExecProgress && this.autoExecProgress.currentTask;
+      if (!current || current.taskId !== task.taskId) {
+        return null;
+      }
+      return formatStatementProgress(current, this.$t.bind(this));
+    },
+    taskStatementProgressText(task) {
+      const progress = this.taskStatementProgress(task);
+      if (!progress) {
+        return '';
+      }
+      if (progress.detailText) {
+        return `${progress.phaseLabel} · ${progress.detailText}`;
+      }
+      return progress.phaseLabel;
     },
     formatResourcePath(targetInfo) {
       if (!targetInfo) {
@@ -2167,13 +2452,7 @@ export default {
       await this.loadTicketSqlContent(true);
     },
     formatFileSize(size) {
-      if (size < 1024) {
-        return `${size} B`;
-      }
-      if (size < 1024 * 1024) {
-        return `${(size / 1024).toFixed(1)} KB`;
-      }
-      return `${(size / 1024 / 1024).toFixed(1)} MB`;
+      return formatExportFileSize(size);
     },
     stopTicketAutoRefresh() {
       this.ticketAutoRefreshActive = false;
@@ -2192,9 +2471,15 @@ export default {
         return;
       }
 
+      let intervalMs = TICKET_AUTO_REFRESH_INTERVAL_MS;
+      const jobStatus = this.autoExecJobInfo && this.autoExecJobInfo.status;
+      if (this.autoExec && (jobStatus === 'EXECUTING' || jobStatus === 'PAUSING' || this.ticketDetail.ticketStatus === 'EXECUTING')) {
+        intervalMs = TICKET_EXECUTING_REFRESH_INTERVAL_MS;
+      }
+
       this.ticketAutoRefreshTimer = window.setTimeout(() => {
         this.refreshTicketAutomatically();
-      }, TICKET_AUTO_REFRESH_INTERVAL_MS);
+      }, intervalMs);
     },
     async refreshTicketAutomatically() {
       this.ticketAutoRefreshTimer = null;
@@ -2236,8 +2521,7 @@ export default {
       if (res.success) {
         this.$Message.success(this.$t('cao-zuo-cheng-gong'));
         await this.getTicketDetail();
-        await this.queryAutoExecJobInfo();
-        await this.queryAutoExecTaskList();
+        this.scheduleTicketAutoRefresh();
       }
     },
     async handleRetryAutoExecJob() {
@@ -2250,8 +2534,7 @@ export default {
       if (res.success) {
         this.$Message.success(this.$t('zhong-shi-cheng-gong'));
         await this.getTicketDetail();
-        await this.queryAutoExecJobInfo();
-        await this.queryAutoExecTaskList();
+        this.scheduleTicketAutoRefresh();
       }
       this.handleCloseModal();
     },
@@ -2265,8 +2548,7 @@ export default {
       if (res.success) {
         this.$Message.success(this.$t('zan-ting-cheng-gong'));
         await this.getTicketDetail();
-        await this.queryAutoExecJobInfo();
-        await this.queryAutoExecTaskList();
+        this.scheduleTicketAutoRefresh();
       }
       this.handleCloseModal();
     },
@@ -2281,8 +2563,7 @@ export default {
       if (res.success) {
         this.$Message.success(this.$t('tiao-guo-cheng-gong'));
         await this.getTicketDetail();
-        await this.queryAutoExecJobInfo();
-        await this.queryAutoExecTaskList();
+        this.scheduleTicketAutoRefresh();
       }
       this.handleCloseModal();
     },
@@ -2297,8 +2578,7 @@ export default {
       if (res.success) {
         this.$Message.success(this.$t('cao-zuo-cheng-gong'));
         await this.getTicketDetail();
-        await this.queryAutoExecJobInfo();
-        await this.queryAutoExecTaskList();
+        this.scheduleTicketAutoRefresh();
       }
     },
     handleTaskPageChange(page) {
@@ -2338,9 +2618,7 @@ export default {
       }
     },
     handleRefreshTaskList() {
-      this.queryAutoExecJobInfo();
-      this.queryAutoExecTaskList();
-      this.queryAutoExecJobInfo();
+      this.loadAutoExecExecutionData({ modal: true });
     },
     async handleAutoExecLog(task = null) {
       const res = await this.$services.dmTicketAutoExecLog({
@@ -2361,17 +2639,71 @@ export default {
         }
       }
     },
-    async queryAutoExecJobInfo() {
-      const res = await this.$services.dmTicketQueryAutoExecJobInfo({
-        data: {
-          ticketId: this.ticketId
-        }
-      });
-
-      if (res.success) {
-        this.autoExecJobInfo = res.data;
-        this.autoExecTaskColumns = res.data.enableTransactional ? this.autoExecTaskColumnsWithTrans : this.autoExecTaskColumnsWithoutTrans;
+    async loadAutoExecExecutionData({ isExport = this.isExportTicket, targetPage = this.page, modal = false } = {}) {
+      const seq = ++this.autoExecLoadSeq;
+      const requests = [
+        this.$services.dmTicketQueryAutoExecJobInfo({ data: { ticketId: this.ticketId }, modal }),
+        this.$services.dmTicketQueryAutoExecTaskList({
+          data: {
+            ticketId: this.ticketId,
+            page: {
+              pageNum: targetPage,
+              pageSize: this.pageSize
+            }
+          },
+          modal
+        }),
+        // Keep progress polling non-blocking if Worker or progress lookup transiently fails.
+        this.$services.dmTicketQueryAutoExecProgress({ data: { ticketId: this.ticketId }, modal: false })
+      ];
+      if (isExport) {
+        requests.push(this.$services.dmTicketQueryAutoExecExportFiles({ data: { ticketId: this.ticketId }, modal: false }));
       }
+
+      const [jobRes, taskRes, progressRes, filesRes] = await Promise.all(requests);
+      if (seq !== this.autoExecLoadSeq) {
+        return false;
+      }
+
+      if (jobRes && jobRes.success && jobRes.data) {
+        this.autoExecJobInfo = jobRes.data;
+        if (jobRes.data.enableTransactional) {
+          this.autoExecTaskColumns = this.autoExecTaskColumnsWithTrans;
+        } else {
+          this.autoExecTaskColumns = this.autoExecTaskColumnsWithoutTrans;
+        }
+      }
+
+      let taskLoaded = false;
+      if (taskRes && taskRes.success && taskRes.data) {
+        this.autoExecTaskList = taskRes.data.records;
+        this.page = taskRes.data.current;
+        this.pageSize = taskRes.data.size;
+        this.total = taskRes.data.total;
+        taskLoaded = true;
+      }
+
+      if (progressRes && progressRes.success) {
+        this.autoExecProgress = progressRes.data || null;
+      }
+
+      if (isExport) {
+        if (filesRes && filesRes.success && filesRes.data) {
+          this.autoExecExportCanDownload = Boolean(filesRes.data.canDownload);
+          if (Array.isArray(filesRes.data.files)) {
+            this.autoExecExportFiles = filesRes.data.files;
+          } else {
+            this.autoExecExportFiles = [];
+          }
+          this.autoExecExportFilesLoaded = true;
+        }
+      } else {
+        this.autoExecExportCanDownload = false;
+        this.autoExecExportFiles = [];
+        this.autoExecExportFilesLoaded = false;
+      }
+
+      return taskLoaded;
     },
     async queryAutoExecTaskList(targetPage = this.page) {
       const res = await this.$services.dmTicketQueryAutoExecTaskList({
@@ -2548,12 +2880,17 @@ export default {
               this.analysisBehaviors = resQuery.data.behaviors || [];
               this.analysisSqlCount = resQuery.data.totalCount ?? null;
               this.autoExec = resQuery.data.autoExec;
-              if (resQuery.data?.autoExec) {
-                await this.queryAutoExecJobInfo();
-                await this.queryAutoExecTaskList();
-              }
               ticketDetail.purpose = resQuery.data.purpose;
               ticketDetail.exportFormat = resQuery.data.exportFormat;
+              if (resQuery.data?.autoExec) {
+                const isExport = res.data?.approBiz === 'DM_QUERY' && resQuery.data.purpose === 'EXPORT';
+                await this.loadAutoExecExecutionData({ isExport, modal: showLoading });
+              } else {
+                this.autoExecProgress = null;
+                this.autoExecExportCanDownload = false;
+                this.autoExecExportFiles = [];
+                this.autoExecExportFilesLoaded = false;
+              }
               ticketDetail.ticketMessage = resQuery.data?.ticketMessage || '';
               ticketDetail.rollBackSql = resQuery.data?.rollBackSql || '';
               ticketDetail.contentType = resQuery.data?.contentType || 'INLINE';
@@ -2614,6 +2951,7 @@ export default {
           this.$Message.success(this.$t('cao-zuo-cheng-gong'));
           this.handleCloseModal();
           await this.getTicketDetail();
+          this.scheduleTicketAutoRefresh();
         }
       } finally {
         this.confirmSubmitting = false;
@@ -2634,6 +2972,7 @@ export default {
           this.$Message.success(this.$t('cao-zuo-cheng-gong'));
           this.handleCloseModal();
           await this.getTicketDetail();
+          this.scheduleTicketAutoRefresh();
         }
       } finally {
         this.confirmSubmitting = false;
@@ -4228,6 +4567,190 @@ export default {
   overflow-x: auto;
 }
 
+.ticket-execution-progress-strip {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 16px;
+  border-top: 1px solid var(--border-light);
+  border-bottom: 1px solid var(--border-light);
+  background: var(--bg-secondary);
+  font-size: 13px;
+  line-height: 20px;
+}
+
+.ticket-execution-progress-strip__summary,
+.ticket-execution-progress-strip__current {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  color: var(--text-primary);
+}
+
+.ticket-execution-progress-strip__meta {
+  color: var(--text-secondary);
+}
+
+.ticket-execution-progress-strip__meta.is-failed {
+  color: #c53b3b;
+}
+
+.ticket-execution-progress-strip__notice {
+  margin-left: auto;
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+
+.ticket-execution-progress-strip__order {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--info-color) 10%, var(--bg-card));
+  color: #1b61c9;
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.ticket-execution-progress-strip__phase {
+  color: var(--text-primary);
+  font-weight: 500;
+}
+
+.ticket-execution-progress-strip__detail {
+  color: var(--text-secondary);
+}
+
+.ticket-execution-progress-track {
+  width: 160px;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--border-light);
+  overflow: hidden;
+}
+
+.ticket-execution-progress-track--inline {
+  width: 140px;
+  margin-top: 4px;
+}
+
+.ticket-execution-progress-track__fill {
+  height: 100%;
+  border-radius: 2px;
+  background: #1b61c9;
+  transition: width 0.2s ease;
+}
+
+.ticket-task-status-cell {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+}
+
+.ticket-task-status-cell__progress {
+  color: var(--text-secondary);
+  font-size: 12px;
+  line-height: 16px;
+}
+
+.ticket-export-file-cell {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 4px 0;
+}
+
+.ticket-export-file-cell__head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.ticket-export-file-cell__name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-primary);
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.ticket-export-file-status {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  padding: 1px 8px;
+  border-radius: 999px;
+  color: var(--text-secondary);
+  background: var(--bg-secondary);
+  font-size: 12px;
+  line-height: 18px;
+}
+
+.ticket-export-file-status.is-READY {
+  color: #16845b;
+  background: #edf9f4;
+}
+
+.ticket-export-file-cell__meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  color: var(--text-secondary);
+  font-size: 12px;
+  line-height: 18px;
+}
+
+.ticket-export-file-progress {
+  display: flex;
+  flex-direction: column;
+  padding: 4px 0;
+}
+
+.ticket-export-file-progress__text {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  color: var(--text-secondary);
+  font-size: 12px;
+  line-height: 18px;
+}
+
+.ticket-export-file-progress__phase {
+  color: #1b61c9;
+  font-weight: 500;
+}
+
+.ticket-export-file-empty {
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+
+.ticket-export-download-link {
+  display: inline-flex;
+  align-items: center;
+  padding: 0 4px;
+  color: #1b61c9;
+  font-size: 12px;
+  text-decoration: none;
+}
+
+.ticket-export-download-link:hover {
+  color: #1b61c9;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.ticket-export-download-link:focus-visible {
+  outline: 2px solid #1b61c9;
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
 .ticket-approval-table :deep(.ant-table-wrapper),
 .ticket-execution-table :deep(.ivu-table-wrapper-with-border),
 .analysis-result-details--table :deep(.ivu-table-wrapper-with-border),
@@ -4700,6 +5223,15 @@ export default {
     grid-column: 3 / 5;
   }
 
+  .ticket-execution-progress-strip__notice {
+    margin-left: 0;
+  }
+
+  .ticket-execution-progress-track {
+    width: 100%;
+    max-width: 200px;
+  }
+
   .ticket-auth-record__meta,
   .ticket-auth-record__permissions {
     grid-template-columns: 1fr;
@@ -4744,7 +5276,8 @@ export default {
   .analysis-result-collapse,
   .analysis-result-details,
   .analysis-summary-row__expand :deep(.ivu-icon),
-  .ticket-execution-actions :deep(.ivu-btn) {
+  .ticket-execution-actions :deep(.ivu-btn),
+  .ticket-execution-progress-track__fill {
     transition-duration: 0.01ms;
   }
 }

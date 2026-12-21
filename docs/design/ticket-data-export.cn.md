@@ -1,6 +1,6 @@
 # 工单查询结果导出设计
 
-**当前已完成第 12 步。** SQL 工单已支持选择导出用途和格式。提交时逐句校验只读性，内置和外部审批均展示用途及格式。Worker 能按语句生成并发布文件，Console 已登记文件并提供进度汇总、导出文件列表查询、下载授权以及受保护的 HTTP 流式下载（含断开取消、提交前后错误处理与下载审计）。前端页面进度展示与浏览器下载入口仍待接入。当前可用范围见[实施进度](#实施进度)。
+**当前已完成第 14 步。** SQL 工单已支持选择导出用途和格式。提交时逐句校验只读性，内置和外部审批均展示用途及格式。Worker 能按语句生成并发布文件，Console 已登记文件并提供进度汇总、导出文件列表查询、下载授权以及受保护的 HTTP 流式下载（含断开取消、提交前后错误处理与下载审计）；工单详情页已接入整单与逐条实时进度、导出文件状态、浏览器原生下载链接及中英文国际化。三种部署模式端到端联调与真实浏览器/异常场景验收待第 15 步完成。当前可用范围见[实施进度](#实施进度)。
 
 下文用“已实现”描述当前仓库行为，用“待实现”描述已确定的产品目标，用“建议”标记尚未定案的实现选择。
 
@@ -32,7 +32,7 @@
 ```mermaid
 flowchart LR
     U[浏览器] -->|提交与审批| C[入口 Console]
-    U -.->|下载文件| C
+    U -->|下载文件| C
     C -->|工单、任务、审计及文件元数据| M[(平台数据库)]
     C -->|Control 调度与状态| W[执行 Worker]
     W -->|只读查询| D[(业务数据源)]
@@ -45,7 +45,7 @@ flowchart LR
     R -->|按文件键读取| S
 ```
 
-图中实线表示已实现的能力，虚线表示待接入的前端页面下载入口（后端受保护 HTTP 下载接口已实现）。下载路径上的箭头表示请求方向，文件字节沿原路返回。Alone 的 JVM 内调用见第 8 节。
+图中实线均表示已实现的能力（端到端部署联调见第 15 步）。下载路径上的箭头表示请求方向，文件字节沿原路返回。Alone 的 JVM 内调用见第 8 节。
 
 | 组件 | 职责 | 代码入口 |
 | --- | --- | --- |
@@ -143,7 +143,7 @@ sequenceDiagram
 
 进度统计不额外执行 `COUNT(*)`。普通 JDBC 语句可能只在结束时返回影响行数，期间只能展示执行阶段。后续分批 DML 订正或 OnlineDDL 可利用已有的执行计划、`information_schema` 统计或数据库原生进度信息，当前未接入这些估算来源。估算仅作展示，不能用于完整性校验或完成判定。例如预计 100,000 行，实际已处理 120,000 行时，展示已处理 120,000 行，不截断计数，也不显示 120% 的完成率。
 
-本次将内部导出专用 RPC 收敛为通用接口，调用端和 Worker 需使用一致的方法名及返回结构。Console 已通过 `POST /api/entry/approval/queryAutoExecProgress` 汇总整单任务计数与当前语句执行快照（仅在 `EXECUTING`/`PAUSING` 且心跳有效时读取 Worker 快照，Worker 不可达或快照已过期时回退到持久化执行中任务，不因进度查询失败阻断页面）；前端进度展示待第 14 步接入。
+本次将内部导出专用 RPC 收敛为通用接口，调用端和 Worker 需使用一致的方法名及返回结构。Console 已通过 `POST /api/entry/approval/queryAutoExecProgress` 汇总整单任务计数与当前语句执行快照（仅在 `EXECUTING`/`PAUSING` 且心跳有效时读取 Worker 快照，Worker 不可达或快照已过期时回退到持久化执行中任务，不因进度查询失败阻断页面）；前端[工单详情页][ticket-detail]与[进度格式化模块][ticket-progress]已接入整单计数与逐条实时阶段/处理量展示。
 
 ## 4. 账号、审批与下载权限
 
@@ -371,14 +371,14 @@ sequenceDiagram
 - [内置审批和确认页][ticket-detail]展示已保存的用途及格式。导出隐藏手动完成和整单事务。普通执行选项保持原样。
 - [外部审批][query-handler]在 `QueryForm.ticketTitle` 开头加上用途，例如 `[数据导出 · XLSX · 主账号执行] 月报`。飞书、钉钉、企业微信沿用现有标题字段与模板，SQL 预览仍独立限制为 4000 个字符，超长时附截断说明。
 
-以下页面能力待实现。
-
-- 执行中按任务顺序展示当前阶段及可用的处理量，区分查询、转换和发布。发布和登记成功后，向有下载权的用户展示文件名、格式、行数、大小和过期时间。已过期、已删除、跳过及失败的任务不显示可用下载链接。
-- 建议逐条展示已成功的文件，即使后续语句失败也保留先前结果的状态。页面按服务器返回的可下载标志显示操作，后端对每次下载独立鉴权。
+- [工单详情页][ticket-detail]的执行步骤已接入整单与逐条实时进度和导出结果展示（辅助逻辑见[autoExecProgress.js][ticket-progress]）：
+  - 执行区域展示整单任务完成/跳过/失败计数及当前执行语句的序号、阶段（`执行中` / `查询中` / `转换中` / `正在发布文件`）和处理量；仅在非估算正总量且非发布阶段时显示百分比进度条，零总量不计百分比，估算总量超限时展示实际处理量而不截断、不显示超过 100%。作业处于 `EXECUTING` / `PAUSING` 时自动按 2 秒轮询刷新，并通过请求序号防旧响应覆盖，进度查询失败不弹窗阻断页面。
+  - 导出工单按任务逐条展示结果文件元数据（文件名、格式、行数、大小、过期时间与 `已生成` / `已过期` / `已删除` 状态），后续语句失败或跳过时仍保留先前已生成文件状态；非申请人查看时展示“仅工单申请人可下载导出文件”提示。
+  - 仅在服务端返回 `downloadable = true` 时在对应语句操作列渲染指向 `GET /api/entry/approval/downloadAutoExecExportFile?fileId=<id>&ticketId=<id>` 的原生 `<a>` 下载链接；同源左键点击通过临时隐藏 `<iframe>` 发起同一次受保护 `GET` 请求，服务端返回 `200` 附件时直接由浏览器原生流式下载（不在前端聚合成 Blob），返回 `403` / `404` / `410` / `502` / `503` 本地化 JSON 错误时在页面直接提示原因并在过期、删除、不存在、无权限或节点不可用时自动刷新执行与文件状态，`401` 时跳转登录；已过期、已删除、跳过、失败及无权限任务均不显示下载链接。
 
 ### 11.2 服务边界与接口契约
 
-进度查询、文件列表查询、下载授权及受保护 HTTP 文件下载后端接口已在第 11–12 步落地，前端页面联动将在第 14 步接入。
+进度查询、文件列表查询、下载授权、受保护 HTTP 文件下载及工单详情页前端联动已在第 11–14 步落地。
 
 | 操作 | 接口与请求 | 返回及约束 |
 | --- | --- | --- |
@@ -403,7 +403,7 @@ sequenceDiagram
 
 ### 实施进度
 
-步骤 01–12 对应已完成的实施顺序。第 13 步的页面接入已随第 10 步实现，保留原编号便于跟踪。
+步骤 01–14 对应已完成的实施顺序。第 13 步的页面接入已随第 10 步实现，保留原编号便于跟踪。
 
 | 步骤 | 状态 | 交付边界 |
 | --- | --- | --- |
@@ -420,7 +420,7 @@ sequenceDiagram
 | 11 | 已实现 | Console 汇总进度和文件列表（`queryAutoExecProgress` / `queryAutoExecExportFiles`），按工单及申请人校验下载权限（后端可调用） |
 | 12 | 已实现 | 受保护的 HTTP 下载（`GET /api/entry/approval/downloadAutoExecExportFile`）、有界异步流式写出、断开取消、提交前后错误处理和下载审计（后端可调用） |
 | 13 | 已并入第 10 步 | 工单申请、审批、确认及详情页展示导出用途和格式 |
-| 14 | 待实现 | 逐条进度、文件状态、浏览器原生下载及多语言文案 |
+| 14 | 已实现 | 工单详情页逐条进度、导出文件状态、浏览器原生下载链接与中英文国际化（页面已接通） |
 | 15 | 待验证 | 三种部署模式端到端联调，确认权限、异常恢复、慢下载、大文件资源占用及升级行为 |
 
 ### 验证边界
@@ -429,7 +429,8 @@ sequenceDiagram
 - 已在进程内验证通用进度 RPC 的注册、分发和两端序列化，覆盖空快照、未知总量、准确零值、估算为零和实际值超过估算的处理。已在受控场景验证普通 DML 影响行数累加、导出阶段切换和尝试结束后清空快照。
 - 已验证 Worker 在 MySQL 8.4、PostgreSQL 17 上的多语句导出、四种格式、超限、超时和暂停。通过受控场景检查了空结果、进度、重试、容量限制、转换失败、结果不完整和临时文件释放。
 - Console 进度汇总、导出文件列表与下载授权已通过模拟 DAL 和 RPC 验证，覆盖准确总量、零总量、未知总量、超估算值、RPC 异常/过期快照/心跳超时回退、非运行态跳过 RPC、文件实时过期折算、仅申请人可下载、审批人/执行人/主账号访问他人导出工单拒绝、跨租户与篡改 `ticketId` 拒绝，以及控制器工单访问校验。真实 MySQL 下新增 Mapper SQL 执行、实网 RSocket 进度拉取及页面联动仍待部署环境验证。
-- Console 受保护 HTTP 下载已通过内嵌 Tomcat、真实 RSocket 与双 Console 转发的进程内集成测试验证，覆盖多分块 CSV、单块 XLSX 二进制 MIME、0 字节 SQL、提交前 403/410/404/503/502 JSON 错误（无附件头且不泄漏内部文件键）、提交后 JSON 流中途截断立即断连且不追加 JSON 错误文本、浏览器断开取消上游 Bulk 与跨 Console 转发流、并发名额耗尽 503 拒绝、`WebSessionInterceptor` 对 `DispatcherType.ASYNC` 跳过重复鉴权，以及 `RdpOpAuditService` 下载审计载荷。真实浏览器原生下载、真实登录态 Cookie 与反向代理转发、真实多节点部署及页面接入（第 14–15 步）仍待验证。
+- Console 受保护 HTTP 下载已通过内嵌 Tomcat、真实 RSocket 与双 Console 转发的进程内集成测试验证，覆盖多分块 CSV、单块 XLSX 二进制 MIME、0 字节 SQL、提交前 403/410/404/503/502 JSON 错误（无附件头且不泄漏内部文件键）、提交后 JSON 流中途截断立即断连且不追加 JSON 错误文本、浏览器断开取消上游 Bulk 与跨 Console 转发流、并发名额耗尽 503 拒绝、`WebSessionInterceptor` 对 `DispatcherType.ASYNC` 跳过重复鉴权，以及 `RdpOpAuditService` 下载审计载荷。
+- 前端工单详情页逐条进度、文件状态、原生下载链接、隐藏 `<iframe>` 错误反馈及中英文国际化已通过 ESLint、硬编码中文及双语词典校验、进度格式化与下载错误解析边界校验（零总量、准确百分比、估算超限、回退态、下载 URL 构造及 401/403/404/410/502/503 错误解析）、前端既有单测及 `package/all_build.sh web` 全量打包验证。真实浏览器原生下载交互、多分辨率页面渲染检查、真实登录态 Cookie 与反向代理转发以及三种部署模式端到端联调仍待第 15 步验证。
 - Console 打包身份、审计传参、非只读拒绝、文件登记和重复上报已使用模拟依赖验证。完整审批流程、真实数据库登记与浏览器下载仍需在部署环境联调。其他数据源需按其游标、取消能力、类型和方言分别确认。
 - 长期复测流程维护在 `tests/`。现有入口包括[偏好设置][test-settings]、[从查询提交工单][test-submit]、[工单详情][test-detail]和[相似工单][test-similar]。
 
@@ -446,6 +447,7 @@ sequenceDiagram
 [query-handler]: ../../backend/clouddm-platform/cgdm-console/src/main/java/com/clougence/clouddm/console/web/component/approval/handler/QueryApprovalHandler.java
 [ticket-create]: ../../frontend/src/views/ticket/ticket.vue
 [ticket-detail]: ../../frontend/src/views/ticket/ticketDetail.vue
+[ticket-progress]: ../../frontend/src/views/ticket/autoExecProgress.js
 [test-similar]: ../../tests/frontend/ticket/create_similar_ticket.md
 [approval-controller]: ../../backend/clouddm-platform/cgdm-console/src/main/java/com/clougence/clouddm/console/web/controller/approval/ApprovalController.java
 [approval]: ../../backend/clouddm-platform/cgdm-console/src/main/java/com/clougence/clouddm/console/web/service/approval/ApprovalControlServiceImpl.java
