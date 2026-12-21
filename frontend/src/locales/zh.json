@@ -3085,9 +3085,8 @@
   "shu-ju-yuan-shi-li-0": "数据源实例：",
   "yu-lan": "预览",
   "ticket-purpose": "工单用途",
-  "ticket-purpose-execute": "执行 SQL",
-  "ticket-export-hint": "仅支持只读 SELECT，每条语句生成一个文件。按主账号执行和脱敏，文件可能包含敏感原值。",
-  "ticket-export-account": "按主账号执行和脱敏，文件可能包含敏感原值。",
+  "ticket-purpose-execute": "执行变更",
+  "ticket-export-hint": "仅支持只读 SELECT，每条语句生成一个文件。",
   "ticket-export-format": {
     "CSV": "CSV",
     "SQL": "SQL (INSERT)",

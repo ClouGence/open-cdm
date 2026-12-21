@@ -3073,9 +3073,8 @@
   "ding-shi-zhi-hang": "Execution At Time",
   "kai-qi-shi-wu": "Start a transaction",
   "ticket-purpose": "Purpose",
-  "ticket-purpose-execute": "Execute SQL",
-  "ticket-export-hint": "Use read-only SELECT statements. Each statement creates a file. Execution and masking use the primary account, so files may contain unmasked data.",
-  "ticket-export-account": "Execution and masking use the primary account. Files may contain unmasked data.",
+  "ticket-purpose-execute": "Execute change",
+  "ticket-export-hint": "Use read-only SELECT statements. Each statement creates a file.",
   "ticket-export-format": {
     "CSV": "CSV",
     "SQL": "SQL (INSERT)",

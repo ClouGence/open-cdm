@@ -70,12 +70,22 @@
       <div class="create-ticket-content">
         <a-form label-position="top" :labelCol="{ span: 24 }" :label-wrap="true" :model="ticketData" :rules="ticketRuleValidate" ref="ticketContent">
           <a-form-item :label="$t('ticket-purpose')" name="purpose">
-            <RadioGroup v-model="ticketData.purpose" @on-change="handleCloseValidationResult">
+            <RadioGroup v-model="ticketData.purpose" vertical class="ticket-purpose-radio-group" @on-change="handleCloseValidationResult">
               <Radio :label="'EXECUTE'">{{ $t('ticket-purpose-execute') }}</Radio>
               <Radio :label="'EXPORT'">{{ $t('shu-ju-dao-chu') }}</Radio>
             </RadioGroup>
           </a-form-item>
-          <a-form-item v-if="ticketData.purpose === 'EXPORT'" :label="$t('dao-chu-ge-shi')" name="exportFormat" :extra="$t('ticket-export-hint')">
+          <a-form-item v-if="ticketData.purpose === 'EXPORT'" name="exportFormat">
+            <template #label>
+              <span class="ticket-export-format-label">
+                {{ $t('dao-chu-ge-shi') }}
+                <Poptip trigger="click" transfer popper-class="description-popup" :content="$t('ticket-export-hint')">
+                  <button type="button" class="ticket-export-hint-btn" :aria-label="$t('shuo-ming')" @click.prevent>
+                    <Icon type="ios-help-circle-outline" :size="16" />
+                  </button>
+                </Poptip>
+              </span>
+            </template>
             <a-select v-model:value="ticketData.exportFormat">
               <a-select-option v-for="format in ['CSV', 'SQL', 'JSON', 'XLSX']" :key="format" :value="format">
                 {{ $t('ticket-export-format.' + format) }}
@@ -967,6 +977,40 @@ export default {
       padding: 24px;
       border-radius: 10px;
       overflow-y: auto;
+
+      .ticket-purpose-radio-group {
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+      }
+
+      .ticket-export-format-label {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+      }
+
+      .ticket-export-hint-btn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        padding: 0;
+        border: 0;
+        background: transparent;
+        color: var(--text-secondary);
+        cursor: pointer;
+        line-height: 1;
+
+        &:hover {
+          color: var(--primary-color);
+        }
+
+        &:focus-visible {
+          outline: 2px solid var(--primary-color);
+          outline-offset: 2px;
+          border-radius: 50%;
+        }
+      }
 
       .ticket-template-container {
         .ticket-from {

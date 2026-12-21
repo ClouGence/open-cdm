@@ -42,7 +42,6 @@
               <strong>{{ $t('shu-ju-dao-chu') }}</strong>
               <span class="ticket-meta-item__label">{{ $t('dao-chu-ge-shi') }}</span>
               <strong>{{ $t('ticket-export-format.' + ticketDetail.exportFormat) }}</strong>
-              <span>{{ $t('ticket-export-account') }}</span>
             </template>
             <span v-else>{{ $t('ticket-purpose-execute') }}</span>
           </div>
@@ -835,15 +834,17 @@
                             <span v-else class="ticket-export-file-empty">-</span>
                           </template>
                           <template #action="{ row }">
-                            <a
+                            <Button
                               v-if="isExportTicket && exportFileForTask(row) && exportFileForTask(row).downloadable"
+                              type="text"
+                              size="small"
                               class="ticket-export-download-link"
                               :href="exportFileDownloadUrl(exportFileForTask(row).fileId)"
                               rel="noopener"
                               @click="handleExportFileDownload($event, exportFileForTask(row))"
                             >
                               {{ $t('xia-zai') }}
-                            </a>
+                            </Button>
                             <Button type="text" size="small" @click="handleAutoExecSQL(row)">
                               {{ $t('cha-kan') }}
                             </Button>
@@ -868,6 +869,35 @@
               </div>
             </div>
           </template>
+
+          <div
+            v-else-if="
+              selectedTicketStep.stage === 'EXECUTION' &&
+              !ticketDetail.canExecute &&
+              executionStageActivities.length &&
+              ['DM_QUERY', 'DM_CHANGE'].includes(ticketType)
+            "
+            class="analysis-summary-list ticket-execution-stage-list"
+          >
+            <div class="analysis-summary-item" v-for="activity in executionStageActivities" :key="activity.activityTitle">
+              <div class="analysis-summary-row ticket-execution-stage-row">
+                <span class="analysis-summary-row__icon">
+                  <Icon :type="executionStageIcon(activity.activityTitle)" />
+                </span>
+                <strong>{{ executionStageTitle(activity.activityTitle) }}</strong>
+                <span :class="['analysis-item-status', analysisStatusClass(activity.activityStatus)]">
+                  {{ executionStageStatusText(activity.activityStatus) }}
+                </span>
+                <span class="analysis-summary-row__result" :title="executionStageProgressText(activity)">
+                  {{ executionStageProgressText(activity) }}
+                </span>
+                <span class="analysis-summary-row__elapsed">
+                  <span>{{ $t('hao-shi') }}</span>
+                  {{ analysisElapsed(activity) }}
+                </span>
+              </div>
+            </div>
+          </div>
 
           <div
             v-else-if="
@@ -1209,6 +1239,8 @@ const aggregateDmlExplainDetails = (details) => {
     };
   });
 };
+
+const EXECUTION_STAGE_ACTIVITY_TITLES = new Set(['EXECUTION_PREPARATION', 'EXECUTION_DISPATCH', 'EXECUTION_RUNNING']);
 
 const AUTO_EXEC_JOB_STATUS_I18N_KEYS = {
   INIT: 'ticket-execution-waiting',
@@ -1791,6 +1823,10 @@ export default {
         return true;
       }
       return this.isExportTicket && this.autoExecExportFilesLoaded && !this.autoExecExportCanDownload;
+    },
+    executionStageActivities() {
+      const activities = (this.selectedTicketStep && this.selectedTicketStep.activities) || [];
+      return activities.filter((activity) => EXECUTION_STAGE_ACTIVITY_TITLES.has(activity.activityTitle));
     }
   },
   watch: {
@@ -1829,6 +1865,83 @@ export default {
     autoExecTaskStatusText(status) {
       const key = AUTO_EXEC_TASK_STATUS_I18N_KEYS[status];
       return key ? this.$t(key) : status || '-';
+    },
+    executionStageIcon(type) {
+      if (type === 'EXECUTION_PREPARATION') {
+        return 'ios-build-outline';
+      }
+      if (type === 'EXECUTION_DISPATCH') {
+        return 'ios-send-outline';
+      }
+      return 'ios-play-outline';
+    },
+    executionStageTitle(type) {
+      if (type === 'EXECUTION_PREPARATION') {
+        return this.$t('ticket-execution-preparation');
+      }
+      if (type === 'EXECUTION_DISPATCH') {
+        return this.$t('ticket-execution-dispatch');
+      }
+      if (type === 'EXECUTION_RUNNING') {
+        return this.$t('ticket-execution-running');
+      }
+      return type || '-';
+    },
+    executionStageStatusText(status) {
+      if (status === 'RUNNING') {
+        return this.$t('ticket-execution-processing');
+      }
+      if (status === 'COMPLETED') {
+        return this.$t('ticket-execution-complete');
+      }
+      if (status === 'REFUSE') {
+        return this.$t('ticket-execution-failed');
+      }
+      if (status === 'CANCELED') {
+        return this.$t('ticket-execution-canceled');
+      }
+      return this.$t('ticket-execution-waiting');
+    },
+    executionStageProgressText(activity) {
+      if (!activity) {
+        return '-';
+      }
+      if (activity.activityStatus === 'REFUSE') {
+        return activity.remark || this.$t('ticket-execution-failed');
+      }
+      if (activity.activityTitle === 'EXECUTION_PREPARATION') {
+        if (activity.processedCount != null && activity.statementCount != null) {
+          let percentage = 0;
+          if (activity.statementCount > 0) {
+            percentage = Math.min(100, Math.floor((activity.processedCount * 100) / activity.statementCount));
+          }
+          return this.$t('ticket-execution-preparation-progress', {
+            processed: activity.processedCount,
+            total: activity.statementCount,
+            percentage
+          });
+        }
+        return this.executionStageStatusText(activity.activityStatus);
+      }
+      if (activity.activityTitle === 'EXECUTION_DISPATCH') {
+        if (activity.activityStatus === 'RUNNING') {
+          return this.$t('ticket-execution-dispatching');
+        }
+        if (activity.activityStatus === 'COMPLETED') {
+          return this.$t('ticket-execution-dispatched');
+        }
+        return this.executionStageStatusText(activity.activityStatus);
+      }
+      if (activity.activityTitle === 'EXECUTION_RUNNING') {
+        if (activity.activityStatus === 'RUNNING') {
+          return this.$t('ticket-execution-sidecar-running');
+        }
+        if (activity.activityStatus === 'COMPLETED') {
+          return this.$t('ticket-execution-finished');
+        }
+        return this.executionStageStatusText(activity.activityStatus);
+      }
+      return '-';
     },
     exportFileStatusText(status) {
       const key = EXPORT_FILE_STATUS_I18N_KEYS[status];
@@ -4730,25 +4843,17 @@ export default {
   font-size: 12px;
 }
 
-.ticket-export-download-link {
-  display: inline-flex;
-  align-items: center;
-  padding: 0 4px;
-  color: #1b61c9;
-  font-size: 12px;
-  text-decoration: none;
-}
-
 .ticket-export-download-link:hover {
-  color: #1b61c9;
-  text-decoration: underline;
-  text-underline-offset: 2px;
+  border-bottom: none;
 }
 
-.ticket-export-download-link:focus-visible {
-  outline: 2px solid #1b61c9;
-  outline-offset: 2px;
-  border-radius: 4px;
+.ticket-execution-stage-row {
+  grid-template-columns: 32px minmax(120px, 0.8fr) 96px minmax(200px, 2fr) 130px;
+  cursor: default;
+}
+
+.ticket-execution-stage-row:hover {
+  background: transparent;
 }
 
 .ticket-approval-table :deep(.ant-table-wrapper),
@@ -5195,6 +5300,15 @@ export default {
 
   .ticket-execution-summary-row {
     grid-template-columns: 28px 40px 1fr auto;
+  }
+
+  .ticket-execution-stage-row {
+    grid-template-columns: 32px 1fr auto;
+  }
+
+  .ticket-execution-stage-row .analysis-summary-row__result,
+  .ticket-execution-stage-row .analysis-summary-row__elapsed {
+    grid-column: ~'2 / 4';
   }
 
   .analysis-summary-row__result,
