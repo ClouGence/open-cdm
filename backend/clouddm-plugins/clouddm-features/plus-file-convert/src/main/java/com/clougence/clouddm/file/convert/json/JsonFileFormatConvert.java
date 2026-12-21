@@ -71,6 +71,9 @@ public class JsonFileFormatConvert implements FileFormatConvert {
     }
 
     @Override
+    public boolean supportsStreaming() { return true; }
+
+    @Override
     public long convert(String exportId, DmFileType srcType, File srcFile, File dstFile, Logger logger, FileFormatConvertReport report, String optionStr) throws IOException {
         logger.info("convert the " + srcFile + " file as " + dstFile + " using JSON format.");
 
@@ -79,21 +82,35 @@ public class JsonFileFormatConvert implements FileFormatConvert {
         }
 
         try (ResultReader rr = service.getResultService().openReader(srcFile.getAbsoluteFile())) {
-            QueryRequest query = rr.getQueryInfo();
-            ColMetaData[] metaData = rr.getMetadataInfo();
-            Map<String, ColMetaData> rowMeta = readResultColumns(metaData);
-
-            long writeCnt = 0;
-            File dstJsonFile = dstFile.getAbsoluteFile();
-            FileUtils.mkdirs(dstJsonFile.getParentFile());
-            try (FileOutputStream fos = new FileOutputStream(dstJsonFile)) {
-                JsonOption option = readJSONOption(optionStr, metaData);
-                writeCnt += this.doExportToJson(exportId, query, rowMeta, rr, fos, report, option);
-            }
-
-            logger.info("convert done.");
-            return writeCnt;
+            return doConvert(exportId, rr.getQueryInfo(), rr.getMetadataInfo(), rr, dstFile, logger, report, optionStr);
         }
+    }
+
+    @Override
+    public long convertStream(String exportId, DmFileType srcType, QueryRequest query, ColMetaData[] metaData, ResultReader rr, File dstFile, Logger logger,
+                              FileFormatConvertReport report, String optionStr) throws IOException {
+        logger.info("convert the streaming result as " + dstFile + " using JSON format.");
+
+        if (srcType != DmFileType.ResultSet) {
+            throw new IOException("Unsupported source file type: " + srcType);
+        }
+        return doConvert(exportId, query, metaData, rr, dstFile, logger, report, optionStr);
+    }
+
+    private long doConvert(String exportId, QueryRequest query, ColMetaData[] metaData, ResultReader rr, File dstFile, Logger logger, FileFormatConvertReport report,
+                           String optionStr) throws IOException {
+        Map<String, ColMetaData> rowMeta = readResultColumns(metaData);
+
+        long writeCnt = 0;
+        File dstJsonFile = dstFile.getAbsoluteFile();
+        FileUtils.mkdirs(dstJsonFile.getParentFile());
+        try (FileOutputStream fos = new FileOutputStream(dstJsonFile)) {
+            JsonOption option = readJSONOption(optionStr, metaData);
+            writeCnt += this.doExportToJson(exportId, query, rowMeta, rr, fos, report, option);
+        }
+
+        logger.info("convert done.");
+        return writeCnt;
     }
 
     private long doExportToJson(String trackId, QueryRequest query, Map<String, ColMetaData> meta, ResultReader rr, FileOutputStream fos, //
@@ -106,11 +123,13 @@ public class JsonFileFormatConvert implements FileFormatConvert {
         fos.write("[".getBytes());
 
         long offset = option.getOffset();
-        long limit = option.getLimit() < 0 ? rowCnt : Math.max(1, option.getLimit());
+        long limit = option.getLimit() < 0 ? (rowCnt < 0 ? Long.MAX_VALUE : rowCnt) : Math.max(1, option.getLimit());
+        long progressTotal = rowCnt < 0 ? 0 : limit;
         long writeCnt = 0;
         if (option.getColumns().stream().anyMatch(JsonOption.ColumnOption::isExport)) {
-            for (int r = 0; r < rowCnt; r++) {
-                rr.nextRow();
+            long r = -1;
+            while (rr.nextRow()) {
+                r++;
                 if (r < offset) {
                     continue;
                 }
@@ -142,7 +161,7 @@ public class JsonFileFormatConvert implements FileFormatConvert {
                 // monitoring report
                 if ((System.currentTimeMillis() - lastReport) > 1000) {
                     lastReport = System.currentTimeMillis();
-                    report.reportProcess("Processing[" + trackId + "] " + writeCnt + " rows", 0, limit, writeCnt);
+                    report.reportProcess("Processing[" + trackId + "] " + writeCnt + " rows", 0, progressTotal, writeCnt);
                 }
             }
         }

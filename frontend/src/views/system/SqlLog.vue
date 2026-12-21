@@ -73,6 +73,9 @@
                 <Option value="CHANGE" :label="$t('sql-requester-change')">
                   {{ $t('sql-requester-change') }}
                 </Option>
+                <Option value="EXPORT" :label="$t('sql-requester-export')">
+                  {{ $t('sql-requester-export') }}
+                </Option>
               </Select>
               <Select v-if="searchType === 'status'" v-model="searchData.status" style="width: 200px" clearable>
                 <Option value="" :label="$t('quan-bu')">{{ $t('quan-bu') }}</Option>
@@ -332,6 +335,7 @@ export default {
             if (text === 'CONSOLE') text = this.$t('sql-requester-console');
             else if (text === 'TICKET') text = this.$t('sql-requester-ticket');
             else if (text === 'CHANGE') text = this.$t('sql-requester-change');
+            else if (text === 'EXPORT') text = this.$t('sql-requester-export');
             else if (!text) text = this.$t('quan-bu');
             return h('span', text);
           }

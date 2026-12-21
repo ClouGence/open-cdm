@@ -43,6 +43,7 @@ import com.clougence.clouddm.console.web.model.vo.editor.query.DsStatusSupportCo
 import com.clougence.clouddm.console.web.model.vo.editor.query.OperationSessionVO;
 import com.clougence.clouddm.console.web.service.auth.RdpUserService;
 import com.clougence.clouddm.console.web.service.editor.DsQueryEditorService;
+import com.clougence.clouddm.console.web.service.editor.QueryStreamExportService;
 import com.clougence.clouddm.console.web.service.editor.model.DataResultDataVO;
 import com.clougence.clouddm.console.web.service.editor.model.DataResultPageVO;
 import com.clougence.clouddm.console.web.service.editor.model.DsAvailableDTO;
@@ -99,6 +100,8 @@ public class QueryEditorController {
     private ExecutionDal         executionDal;
     @Resource
     private DsQueryEditorService queryService;
+    @Resource
+    private QueryStreamExportService streamExportService;
     @Resource
     private DmDsConfigService    dmDsConfigService;
     @Resource
@@ -308,14 +311,20 @@ public class QueryEditorController {
         }
 
         this.dmAuthServiceForBiz.checkResultFile(puid, uid, fo.getResultId());
-        if (this.queryService.fetchFileSizeByUniqueId(puid, uid, fo.getResultId()) <= 0) {
-            throw new ErrorMessageException(DmI18nUtils.getMessage(I18nDmMsgKeys.CONSOLE_QUERY_RESULT_FILE_NOT_EXIST_ERROR.name()));
-        }
-
         this.executionDal.fileMapper().updateAccessTimeByUniqueId(fo.getResultId(), "prepare for export " + fo.getDstFormatName());
 
-        String optionJson = fo.getOption() == null ? null : JsonUtils.toJson(fo.getOption());
-        FileSaveAsDTO taskId = this.queryService.resultSetFileSaveAs(puid, uid, fo.getResultId(), null, fo.getDstFormatName(), true, optionJson);
+        FileSaveAsDTO taskId = null;
+        if (fo.isExportAll()) {
+            taskId = this.streamExportService.exportAllQuery(puid, uid, fo);
+        }
+        if (taskId == null) {
+            if (this.queryService.fetchFileSizeByUniqueId(puid, uid, fo.getResultId()) <= 0) {
+                throw new ErrorMessageException(DmI18nUtils.getMessage(I18nDmMsgKeys.CONSOLE_QUERY_RESULT_FILE_NOT_EXIST_ERROR.name()));
+            }
+
+            String optionJson = fo.getOption() == null ? null : JsonUtils.toJson(fo.getOption());
+            taskId = this.queryService.resultSetFileSaveAs(puid, uid, fo.getResultId(), null, fo.getDstFormatName(), true, optionJson);
+        }
         URI exportFileUri = DmConvertUtils.createFileUri(taskId.getNewFile());
         String exportFileName = FilenameUtils.getName(exportFileUri.getPath());
         this.opAuditService.logAndAddOperationAudit(puid, uid, request.getRequestURI(), request.getRemoteAddr(), taskId

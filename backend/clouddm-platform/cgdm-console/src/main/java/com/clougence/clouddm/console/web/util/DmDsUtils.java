@@ -199,8 +199,8 @@ public class DmDsUtils {
             limit.setFetchPageSize(30);
             limit.setQueryTimeoutSec(Objects.requireNonNullElse(dsConfig.getOnlineMaxQueryTimeoutSec(), 30));
         } else {
-            limit.setFetchRecordCountLimit(safeGetConfSize(configMap.get(RootUserConfig.Fields.taskMaxRecordCount), 3000));
-            limit.setFetchResultSetBytesLimit(safeGetConfSize(configMap.get(RootUserConfig.Fields.taskMaxResultSetMegaByte), 200) * MB_SIZE);
+            limit.setFetchRecordCountLimit(safeGetConfSize(configMap.get(RootUserConfig.Fields.taskMaxRecordCount), -1));
+            limit.setFetchResultSetBytesLimit(safeGetConfSize(configMap.get(RootUserConfig.Fields.taskMaxResultSetMegaByte), 1024) * MB_SIZE);
             limit.setFetchColumnBytesLimit(safeGetConfSize(configMap.get(RootUserConfig.Fields.taskMaxColumnMegaByte), 4) * MB_SIZE);
             limit.setFetchElementBytesLimit(safeGetConfSize(configMap.get(RootUserConfig.Fields.taskMaxElementMegaByte), 1) * MB_SIZE);
             limit.setFetchPageSize(-1);
@@ -222,11 +222,15 @@ public class DmDsUtils {
         DsEntry dsEntry = objectQueryDao.queryByDsId(dsId);
         DataSourceConfig dsConfig = dsConfigService.fetchDsConfigFromExists(dsEntry.getDsNumId());
         Map<String, String> configMap = consoleService.fetchSettingsMap(Arrays.asList(//
-                RootUserConfig.Fields.defaultColumnDisplayChars, //
-                RootUserConfig.Fields.onlineMaxRecordCount,      //
-                RootUserConfig.Fields.onlineMaxResultSetMegaByte,//
-                RootUserConfig.Fields.onlineMaxColumnMegaByte,   //
-                RootUserConfig.Fields.onlineMaxElementMegaByte)  //
+                RootUserConfig.Fields.defaultColumnDisplayChars,  //
+                RootUserConfig.Fields.onlineMaxRecordCount,       //
+                RootUserConfig.Fields.onlineMaxResultSetMegaByte, //
+                RootUserConfig.Fields.onlineMaxColumnMegaByte,    //
+                RootUserConfig.Fields.onlineMaxElementMegaByte,   //
+                RootUserConfig.Fields.taskMaxRecordCount,         //
+                RootUserConfig.Fields.taskMaxResultSetMegaByte,   //
+                RootUserConfig.Fields.taskMaxColumnMegaByte,      //
+                RootUserConfig.Fields.taskMaxElementMegaByte)     //
         );
 
         queryList.forEach(query -> {

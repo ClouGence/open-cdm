@@ -3380,6 +3380,7 @@
   "sql-requester-console": "Console",
   "sql-requester-ticket": "Ticket",
   "sql-requester-change": "Change",
+  "sql-requester-export": "Export",
   "zhu-ren-wu-ku-biao-bu-neng-wei-kong-qing-zhi-shao-bao-liu-yi-zhang-yi-ding-yue-de-biao": "The main DataJob database and table cannot be empty. Please retain at least one subscribed table.",
   "yun-shi-chang-lei-xing": "Marketplace Type",
   "ding-yue-1": "{0} Subscription",
