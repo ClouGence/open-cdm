@@ -4407,6 +4407,7 @@
   "ticket-export-file-expire": "过期时间：{time}",
   "ticket-export-file-skipped": "已跳过，无文件",
   "ticket-export-file-failed": "执行失败，无文件",
+  "ticket-export-download-data": "下载数据",
   "ticket-export-download-applicant-only": "仅工单申请人可下载导出文件",
   "ticket-export-download-failed": "导出文件下载失败，请稍后重试",
   "cicd-linked-ticket-running": "关联工单正在处理中，点击查看详情",

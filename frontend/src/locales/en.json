@@ -4428,6 +4428,7 @@
   "ticket-export-file-expire": "Expires: {time}",
   "ticket-export-file-skipped": "Skipped, no file",
   "ticket-export-file-failed": "Failed, no file",
+  "ticket-export-download-data": "Download data",
   "ticket-export-download-applicant-only": "Only the ticket applicant can download export files",
   "ticket-export-download-failed": "Failed to download export file. Please retry later.",
   "cicd-linked-ticket-running": "The linked work order is being processed. Click to view details",

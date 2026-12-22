@@ -21,10 +21,7 @@ import java.math.BigInteger;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.nio.CharBuffer;
-import java.nio.charset.Charset;
-import java.nio.charset.CharsetEncoder;
-import java.nio.charset.CoderResult;
-import java.nio.charset.StandardCharsets;
+import java.nio.charset.*;
 import java.time.*;
 import java.util.function.Consumer;
 
@@ -35,19 +32,27 @@ import com.clougence.utils.io.bytes.BytesIO;
 
 public abstract class ResultSetOutputStream extends OutputStream {
 
-    private final ByteOrder byteOrder;
-    private long            lastRowHeaderPos    = 0;
-    private long            lastDataHeadPos     = 0;
-    private long            currentPos          = 0;
-    private ReaderOptions   fileOptions;
-    private long            streamValueStart;
+    private static final byte[] UTF8_NAME_BYTES     = StandardCharsets.UTF_8.name().getBytes(StandardCharsets.US_ASCII);
+    private static final byte[] UTF8_NAME_LEN_BYTES = new byte[] { 0x01, (byte) UTF8_NAME_BYTES.length };
+
+    private final ByteOrder     byteOrder;
+    private long                lastRowHeaderPos    = 0;
+    private long                lastDataHeadPos     = 0;
+    private long                currentPos          = 0;
+    private ReaderOptions       fileOptions;
+    private long                streamValueStart;
     //
-    private long            requiredBytes       = 0;
-    private boolean         writingRow          = false;
-    private boolean         writingData         = false;
-    private boolean         writingDataAsStream = false;
-    private long            counterRows         = 0;
-    private long            counterData         = 0;
+    private long                requiredBytes       = 0;
+    private boolean             writingRow          = false;
+    private boolean             writingData         = false;
+    private boolean             writingDataAsStream = false;
+    private long                counterRows         = 0;
+    private long                counterData         = 0;
+    private CharBuffer          streamCharBuffer;
+    private ByteBuffer          streamByteBuffer;
+    private CharsetEncoder      utf8ReportEncoder;
+    private CharsetEncoder      utf8ReplaceEncoder;
+    private byte[]              blobCopyBuffer;
 
     public ResultSetOutputStream(ByteOrder order){
         this.byteOrder = order == null ? ByteOrder.BIG_ENDIAN : order;
@@ -362,7 +367,7 @@ public abstract class ResultSetOutputStream extends OutputStream {
 
                 long dataLenHeader = this.lastDataHeadPos + 3;
                 this.setBytes(dataLenHeader, lenBytes, 0, lenBytes.length);
-            } else {
+            } else if (this.requiredBytes > 0) {
                 this.currentPos += this.requiredBytes;
                 this.setLength(this.currentPos);
             }
@@ -619,8 +624,14 @@ public abstract class ResultSetOutputStream extends OutputStream {
                 byte[] dataLenBytes;
                 byte[] dataBytes;
 
-                nameBytes = charset.name().getBytes(StandardCharsets.US_ASCII);
-                nameLenBytes = lengthBytes(nameBytes.length);
+                if (StandardCharsets.UTF_8.equals(charset)) {
+                    nameBytes = UTF8_NAME_BYTES;
+                    nameLenBytes = UTF8_NAME_LEN_BYTES;
+                } else {
+                    nameBytes = charset.name().getBytes(StandardCharsets.US_ASCII);
+                    nameLenBytes = lengthBytes(nameBytes.length);
+                }
+
                 dataBytes = v.getBytes(charset);
                 checkValueBytes(dataBytes.length);
                 dataLenBytes = lengthBytes(dataBytes.length);
@@ -761,8 +772,15 @@ public abstract class ResultSetOutputStream extends OutputStream {
                 this.writeDataHeaderWithNull(tag, type);
             } else {
                 charset = (Charset) ObjectUtils.defaultIfNull(charset, Charset.defaultCharset());
-                byte[] nameBytes = charset.name().getBytes(StandardCharsets.US_ASCII);
-                byte[] nameLenBytes = lengthBytes(nameBytes.length);
+                byte[] nameBytes;
+                byte[] nameLenBytes;
+                if (StandardCharsets.UTF_8.equals(charset)) {
+                    nameBytes = UTF8_NAME_BYTES;
+                    nameLenBytes = UTF8_NAME_LEN_BYTES;
+                } else {
+                    nameBytes = charset.name().getBytes(StandardCharsets.US_ASCII);
+                    nameLenBytes = lengthBytes(nameBytes.length);
+                }
 
                 this.writeDataHeaderWithStream(tag, type);
                 this.streamValueStart += nameLenBytes.length + nameBytes.length + 9;
@@ -773,6 +791,8 @@ public abstract class ResultSetOutputStream extends OutputStream {
                 this.write(new byte[9]); // reserve 9 bytes for data length.
                 if (byteLimit >= 0) {
                     copyClob(tag, v, byteLimit);
+                } else if (StandardCharsets.UTF_8.equals(charset)) {
+                    copyTextStreamUtf8(v);
                 } else {
                     // Closing this writer would close the result file while the current row is still being written.
                     Writer out = new OutputStreamWriter(this, charset);
@@ -798,9 +818,10 @@ public abstract class ResultSetOutputStream extends OutputStream {
 
     // The encoder leaves the first character that does not fit unconsumed, including surrogate pairs.
     private void copyClob(byte tag, Reader reader, long remaining) throws IOException {
-        CharsetEncoder encoder = StandardCharsets.UTF_8.newEncoder();
-        CharBuffer chars = CharBuffer.allocate(4096);
-        ByteBuffer bytes = ByteBuffer.allocate(8192);
+        CharsetEncoder encoder = utf8ReportEncoder();
+        CharBuffer chars = scratchCharBuffer();
+        ByteBuffer bytes = scratchByteBuffer();
+        chars.clear();
         boolean eof = false;
         while (!eof) {
             eof = reader.read(chars) == -1;
@@ -829,6 +850,87 @@ public abstract class ResultSetOutputStream extends OutputStream {
         }
     }
 
+    private void copyTextStreamUtf8(Reader reader) throws IOException {
+        CharsetEncoder encoder = utf8ReplaceEncoder();
+        CharBuffer chars = scratchCharBuffer();
+        ByteBuffer bytes = scratchByteBuffer();
+        chars.clear();
+
+        boolean eof = false;
+        while (!eof) {
+            eof = reader.read(chars) == -1;
+            chars.flip();
+            while (true) {
+                bytes.clear();
+                CoderResult result = encoder.encode(chars, bytes, eof);
+                if (bytes.position() > 0) {
+                    write(bytes.array(), 0, bytes.position());
+                }
+                if (result.isUnderflow()) {
+                    break;
+                }
+                if (result.isError()) {
+                    result.throwException();
+                }
+            }
+            chars.compact();
+        }
+
+        while (true) {
+            bytes.clear();
+            CoderResult result = encoder.flush(bytes);
+            if (bytes.position() > 0) {
+                write(bytes.array(), 0, bytes.position());
+            }
+            if (result.isUnderflow()) {
+                break;
+            }
+            if (result.isError()) {
+                result.throwException();
+            }
+        }
+    }
+
+    private CharBuffer scratchCharBuffer() {
+        if (this.streamCharBuffer == null) {
+            this.streamCharBuffer = CharBuffer.allocate(4096);
+        }
+
+        return this.streamCharBuffer;
+    }
+
+    private ByteBuffer scratchByteBuffer() {
+        if (this.streamByteBuffer == null) {
+            this.streamByteBuffer = ByteBuffer.allocate(8192);
+        }
+
+        return this.streamByteBuffer;
+    }
+
+    private CharsetEncoder utf8ReportEncoder() {
+        if (this.utf8ReportEncoder == null) {
+            this.utf8ReportEncoder = StandardCharsets.UTF_8.newEncoder();
+        }
+
+        return this.utf8ReportEncoder.reset();
+    }
+
+    private CharsetEncoder utf8ReplaceEncoder() {
+        if (this.utf8ReplaceEncoder == null) {
+            this.utf8ReplaceEncoder = StandardCharsets.UTF_8.newEncoder().onMalformedInput(CodingErrorAction.REPLACE).onUnmappableCharacter(CodingErrorAction.REPLACE);
+        }
+
+        return this.utf8ReplaceEncoder.reset();
+    }
+
+    private byte[] scratchBlobCopyBuffer() {
+        if (this.blobCopyBuffer == null) {
+            this.blobCopyBuffer = new byte[8192];
+        }
+
+        return this.blobCopyBuffer;
+    }
+
     public void writeBytes(byte tag, InputStream v) throws IOException {
         writeBlob(tag, v, -1);
     }
@@ -840,7 +942,13 @@ public abstract class ResultSetOutputStream extends OutputStream {
             } else {
                 this.writeDataHeaderWithStream(tag, EntityType.Bytes);
                 if (byteLimit < 0) {
-                    IOUtils.copy(v, this);
+                    byte[] buffer = scratchBlobCopyBuffer();
+                    int read;
+                    while ((read = v.read(buffer)) != -1) {
+                        if (read > 0) {
+                            this.write(buffer, 0, read);
+                        }
+                    }
                 } else if (IOUtils.copyLarge(v, this, 0, byteLimit) == byteLimit && v.read() != -1) {
                     setBytes(lastDataHeadPos + 2, (byte) (tag | ResultDataTag.DATA_CROPPED_TAG));
                 }

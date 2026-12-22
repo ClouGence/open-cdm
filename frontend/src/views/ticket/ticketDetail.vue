@@ -686,15 +686,19 @@
                   </div>
                   <div class="ticket-execution-actions" @click.stop>
                     <Button v-if="autoExecJobInfo.canEnd" type="text" size="small" @click="handleShowEndAutoExecJobModal">
+                      <Icon type="ios-close-circle-outline" />
                       {{ $t('ticket-execution-action-terminate') }}
                     </Button>
                     <Button v-if="autoExecJobInfo.canPause" type="text" size="small" @click="handleShowStopAutoExecJobModal">
+                      <Icon type="ios-pause-outline" />
                       {{ $t('zan-ting') }}
                     </Button>
                     <Button v-if="autoExecJobInfo.canRestart" type="text" size="small" @click="handleShowRetryAutoExecJobModal">
+                      <Icon type="ios-play-outline" />
                       {{ $t('hui-fu') }}
                     </Button>
                     <Button v-if="autoExecJobInfo.canRetry" type="text" size="small" @click="handleShowRetryAutoExecJobModal">
+                      <Icon type="ios-refresh-circle-outline" />
                       {{ $t('zhong-shi') }}
                     </Button>
                     <Button type="text" size="small" @click="handleAutoExecLog(null)">
@@ -843,7 +847,7 @@
                               rel="noopener"
                               @click="handleExportFileDownload($event, exportFileForTask(row))"
                             >
-                              {{ $t('xia-zai') }}
+                              {{ $t('ticket-export-download-data') }}
                             </Button>
                             <Button type="text" size="small" @click="handleAutoExecSQL(row)">
                               {{ $t('cha-kan') }}
@@ -950,7 +954,7 @@
       <section v-if="ticketType === 'DM_QUERY' || ticketType === 'DM_CHANGE'" class="page-section ticket-sql-section">
         <div class="ticket-sql-toolbar">
           <div class="ticket-sql-toolbar__meta">
-            <div class="page-section__title">{{ $t('sql-nei-rong') }}</div>
+            <div class="page-section__title">{{ $t('gong-dan-nei-rong') }}</div>
             <span v-if="ticketDetail.contentType === 'ATTACHMENT'" class="ticket-sql-file">
               <Icon type="ios-document-outline" />
               <span>{{ $t('ticket-sql-attachment') }}</span>
@@ -4645,6 +4649,18 @@ export default {
   justify-content: flex-end;
   gap: 4px;
   white-space: nowrap;
+}
+
+.ticket-execution-actions :deep(.dm-button) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.ticket-execution-actions :deep(.ivu-icon) {
+  margin-right: 4px;
+  font-size: 15px;
+  line-height: 1;
 }
 
 .ticket-execution-actions :deep(.ivu-btn) {

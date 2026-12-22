@@ -210,7 +210,7 @@ Console 接收带文件的完成消息时检查 Worker 身份、作业归属、�
 | `temporary/ticket-results/<随机标识>.dat` | 查询请求、列元数据和类型化结果行 | 仅供本次转换读取。失败、转换结束或会话关闭时释放。Worker 启动时清理遗留文件 |
 | `ticket-export/` | 写入中的 `.writing-*.part` 和已发布的最终文件 | 暂存文件在失败时放弃，最终文件按到期时间清理 |
 
-在线查询可以回显结果，也可以缓存结果。`ResultStorage` 中的 `outputStream` 负责写内部格式，`fileService` 负责内部文件的创建和删除，`cacheFile` 是实际文件。工单导出复用这套内部格式，最终交付的文件由 `ExportStorage` 管理。工单文件通过 Bulk 读取器的 `ticket-export/` 命名空间定位导出对象，工单下载不能暴露内部结果、任务包或任意本地路径。
+在线查询可以回显结果，也可以缓存结果。`ResultStorage` 中的 `outputStream` 负责写内部格式，`fileService` 负责内部文件的创建和删除，`cacheFile` 是实际文件。工单导出复用这套内部格式，最终交付的文件由 `ExportStorage` 管理。中间结果文件读写流（[FileResultSetOutputStream][result-out] / [FileResultSetInputStream][result-in]）采用 64 KiB 内存读写窗口，在内存中完成行头/流式字段长度回填与冗余 `setLength` 消除，并复用 UTF-8 编码与流拷贝缓冲区，避免大结果集导出时的百万级小块随机写与 `ftruncate` 系统调用。工单文件通过 Bulk 读取器的 `ticket-export/` 命名空间定位导出对象，工单下载不能暴露内部结果、任务包或任意本地路径。
 
 ### 6.2 格式约定
 
@@ -433,6 +433,7 @@ sequenceDiagram
 - Console 受保护 HTTP 下载已通过内嵌 Tomcat、真实 RSocket 与双 Console 转发的进程内集成测试验证，覆盖多分块 CSV、单块 XLSX 二进制 MIME、0 字节 SQL、提交前 403/410/404/503/502 JSON 错误（无附件头且不泄漏内部文件键）、提交后 JSON 流中途截断立即断连且不追加 JSON 错误文本、浏览器断开取消上游 Bulk 与跨 Console 转发流、并发名额耗尽 503 拒绝、`WebSessionInterceptor` 对 `DispatcherType.ASYNC` 跳过重复鉴权，以及 `RdpOpAuditService` 下载审计载荷。
 - 前端工单详情页逐条进度、文件状态、原生下载链接、隐藏 `<iframe>` 错误反馈及中英文国际化已通过 ESLint、硬编码中文及双语词典校验、进度格式化与下载错误解析边界校验（零总量、准确百分比、估算超限、回退态、下载 URL 构造及 401/403/404/410/502/503 错误解析）、前端既有单测及 `package/all_build.sh web` 全量打包验证。真实浏览器原生下载交互、多分辨率页面渲染检查、真实登录态 Cookie 与反向代理转发以及三种部署模式端到端联调仍待第 15 步验证。
 - 数据查询页表右键“导出数据”菜单顺序、MySQL/PostgreSQL/SQLServer/Oracle 及兼容方言过滤、无 `RDP_WORKER_ORDER_REQUEST` 权限隐藏、带 Schema 前缀的方言 `SELECT` 构造与定界符转义及路由参数解析已通过后端与前端单元测试验证；真实浏览器新标签页打开与多数据库预填联调待在部署环境确认。
+- 中间结果文件 64 KiB 读写缓冲与流式编码缓冲区复用已通过单元测试验证，覆盖混合类型跨 64 KiB 边界往返、跨边界行头/流长度回填、内存与落盘溢出后的 `discardRow` 截断、大 LOB 截断标志回填、`fileLimit` 溢出检查、追加模式，以及 35 万行读写吞吐验证；真实 SQL Server 等大数据量端到端导出仍待部署环境实测确认。
 - Console 打包身份、审计传参、非只读拒绝、文件登记和重复上报已使用模拟依赖验证。完整审批流程、真实数据库登记与浏览器下载仍需在部署环境联调。其他数据源需按其游标、取消能力、类型和方言分别确认。
 - 长期复测流程维护在 `tests/`。现有入口包括[偏好设置][test-settings]、[从查询提交工单][test-submit]、[工单详情][test-detail]和[相似工单][test-similar]。
 
@@ -462,6 +463,8 @@ sequenceDiagram
 [export]: ../../backend/clouddm-platform/cgdm-sidecar/src/main/java/com/clougence/clouddm/worker/component/autoexec/AutoExecExport.java
 [session]: ../../backend/clouddm-platform/cgdm-sidecar/src/main/java/com/clougence/clouddm/worker/component/session/SessionAgent.java
 [rows]: ../../backend/clouddm-platform/cgdm-sidecar/src/main/java/com/clougence/clouddm/worker/component/session/result/FileOnlyResultSetRowsBuild.java
+[result-out]: ../../backend/clouddm-platform/cgdm-components/cg-com-results-file/src/main/java/com/clougence/clouddm/component/resultfile/FileResultSetOutputStream.java
+[result-in]: ../../backend/clouddm-platform/cgdm-components/cg-com-results-file/src/main/java/com/clougence/clouddm/component/resultfile/FileResultSetInputStream.java
 [converters]: ../../backend/clouddm-plugins/clouddm-features/plus-file-convert/src/main/java/com/clougence/clouddm/file/convert
 [storage]: ../../backend/clouddm-platform/cgdm-sidecar/src/main/java/com/clougence/clouddm/worker/component/autoexec/storage
 [report]: ../../backend/clouddm-platform/cgdm-console/src/main/java/com/clougence/clouddm/console/web/provider/ExecJobRServiceProvider.java

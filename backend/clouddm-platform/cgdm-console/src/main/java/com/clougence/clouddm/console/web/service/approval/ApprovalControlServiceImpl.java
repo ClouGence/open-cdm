@@ -87,6 +87,7 @@ import com.clougence.clouddm.sdk.model.exception.ThirdPartyApiErrorType;
 import com.clougence.clouddm.sdk.model.exception.ThirdPartyApiException;
 import com.clougence.clouddm.sdk.security.auth.AuthInfo;
 import com.clougence.clouddm.sdk.security.auth.AuthKind;
+import com.clougence.clouddm.sdk.security.auth.def.SecDataAuthLabel;
 import com.clougence.clouddm.sdk.security.auth.def.SecRoleAuthLabel;
 import com.clougence.clouddm.sdk.service.secrules.Requester;
 import com.clougence.clouddm.sdk.sql.parser.SplitScript;
@@ -1697,34 +1698,37 @@ public class ApprovalControlServiceImpl implements ApprovalControlService {
         }
 
         DmAuthUserDO rdpUserDO = authDal.userMapper().queryByUid(uid);
-        DmAuthRoleDO rdpRoleDO = authDal.roleMapper().selectById(rdpUserDO.getRoleId());
+        if (rdpUserDO == null) {
+            return false;
+        }
+
         if (rdpUserDO.getAccountType() == AccountType.PRIMARY_ACCOUNT) {
+            return Objects.equals(uid, ticketDO.getPrimaryUid());
+        }
+
+        DmAuthRoleDO rdpRoleDO = authDal.roleMapper().selectById(rdpUserDO.getRoleId());
+        if (rdpRoleDO == null || CollectionUtils.isEmpty(rdpRoleDO.getRoleAuthLabels()) || !rdpRoleDO.getRoleAuthLabels().contains(SecRoleAuthLabel.RDP_WORKER_ORDER_EXECUTE)) {
+            return false;
+        }
+
+        if (Objects.equals(ticketDO.getOwnerUid(), uid)) {
             return true;
         }
 
-        if (rdpRoleDO.getRoleAuthLabels().contains(SecRoleAuthLabel.RDP_WORKER_ORDER_EXECUTE) && ticketDO.getOwnerUid().equals(uid)) {
-            return true;
-        }
-
-        List<RsAuthPersonObj> rdpTicketApproPersonDOS = this.authDal.userMapper()
-            .queryApproPerson(AccountType.SUB_ACCOUNT, rdpUserDO.getParentId(), ticketDO.getBindDsId(), ticketDO.getTargetInfo());
-        for (RsAuthPersonObj rdpTicketApproPersonDO : rdpTicketApproPersonDOS) {
-            if (rdpTicketApproPersonDO.getUid().equals(uid)) {
-                return true;
+        if (ticketDO.getBindDsId() != null) {
+            List<RsAuthPersonObj> rdpTicketApproPersonDOS = this.authDal.userMapper()
+                .queryApproPerson(AccountType.SUB_ACCOUNT, rdpUserDO.getParentId(), ticketDO.getBindDsId(), ticketDO.getLevelPath());
+            for (RsAuthPersonObj rdpTicketApproPersonDO : rdpTicketApproPersonDOS) {
+                List<String> resAuthLabel = rdpTicketApproPersonDO.getResAuthLabel();
+                if (Objects.equals(rdpTicketApproPersonDO.getUid(), uid) && CollectionUtils.isNotEmpty(resAuthLabel) && resAuthLabel.contains(SecDataAuthLabel.DM_DAUTH_TICKET)) {
+                    return true;
+                }
             }
         }
 
-        // A global datasource grant (res_id = 0 and res_path = '/') covers every datasource, so it covers the ticket
-        // datasource as well. ApprovalPersonService merges exactly these users into dm_approval_person, the list behind
-        // both the waiting-for-confirmation page and the detail page's canExecute flag, while queryApproPerson above
-        // only matches an exact res_id. Without this check the console offers the action and then rejects it.
-        List<DmAuthUserDO> globalUsers = this.authServiceForManage.listEffectiveGlobalAuthUsersByPrimaryUid(ticketDO.getPrimaryUid(), AuthKind.DataSource);
-        for (DmAuthUserDO globalUser : globalUsers) {
-            if (globalUser.getUid().equals(uid)) {
-                return true;
-            }
-        }
-        return false;
+        // A global datasource grant (res_id = 0 and res_path = '/') covers every datasource when it carries
+        // datasource ticket permission, and the role-level ticket execute permission has already been verified above.
+        return this.authServiceForManage.hasGlobalAuth(uid, AuthKind.DataSource, SecDataAuthLabel.DM_DAUTH_TICKET);
     }
 
     protected ApprovalStatus statusFromConfirmAction(DmConfirmActionType actionType, AutoExecType autoExecType) {

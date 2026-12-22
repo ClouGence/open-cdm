@@ -193,7 +193,7 @@ public class ApprovalController {
         return ResWebDataUtils.buildSuccess();
     }
 
-    @RequestAuth(level = HIGH, value = RDP_WORKER_ORDER_READ)
+    @RequestAuth(level = HIGH, value = RDP_WORKER_ORDER_EXECUTE)
     @RequestMapping(value = "/skipAutoExecTask", method = RequestMethod.POST)
     public ResWebData<?> skipAutoExecTask(@Valid @RequestBody DmQueryAutoExecFO fo, HttpServletRequest request) {
         checkTicketAccess((String) request.getAttribute(RdpUserService.PUID), (String) request.getAttribute(RdpUserService.UID), fo.getTicketId());
@@ -214,7 +214,7 @@ public class ApprovalController {
         return ResWebDataUtils.buildSuccess();
     }
 
-    @RequestAuth(level = HIGH, value = RDP_WORKER_ORDER_READ)
+    @RequestAuth(level = HIGH, value = RDP_WORKER_ORDER_EXECUTE)
     @RequestMapping(value = "/continueAutoExecTask", method = RequestMethod.POST)
     public ResWebData<?> continueAutoExecTask(@Valid @RequestBody DmQueryAutoExecFO fo, HttpServletRequest request) {
         checkTicketAccess((String) request.getAttribute(RdpUserService.PUID), (String) request.getAttribute(RdpUserService.UID), fo.getTicketId());
@@ -250,7 +250,7 @@ public class ApprovalController {
         return ResWebDataUtils.buildSuccess();
     }
 
-    @RequestAuth(level = HIGH, value = RDP_WORKER_ORDER_READ)
+    @RequestAuth(level = HIGH, value = RDP_WORKER_ORDER_EXECUTE)
     @RequestMapping(value = "/endAutoExecJob", method = RequestMethod.POST)
     public ResWebData<?> endAutoExecJob(@Valid @RequestBody DmTicketFO fo, HttpServletRequest request) {
         checkTicketAccess((String) request.getAttribute(RdpUserService.PUID), (String) request.getAttribute(RdpUserService.UID), fo.getTicketId());
