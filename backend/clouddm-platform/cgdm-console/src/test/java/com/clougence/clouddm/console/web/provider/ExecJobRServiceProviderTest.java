@@ -899,6 +899,35 @@ public class ExecJobRServiceProviderTest {
     }
 
     @Test
+    public void shouldLocalizeExportTimeoutFailureInChinese() {
+        jobMapper.queryById(6L).getConfig().setLanguageTag("zh-CN");
+        String workerMessage = "Ticket export timed out (phase=QUERYING, elapsed=300s, timeout=300s, processedRows=350000). "
+                               + "You can adjust the datasource advanced option \"Task timeout\" (查询超时(任务)) and click \"Retry\".";
+        AutoExecMessageDTO message = AutoExecMessageDTO.taskFailMessage("task-query", workerMessage, 1);
+
+        ReflectionTestUtils.invokeMethod(provider, "taskFailed", message);
+
+        String expected = "数据导出执行超时（阶段：查询中，已耗时：300 秒，超时阈值：300 秒，已处理：350000 行）。可通过修改对应数据源高级选项参数“查询超时(任务)”，再点击“重试”。";
+        verify(bizLogMapper).insert(argThat((DmMonBizLogDO log) -> log.getLogLevel() == Loglevel.ERROR && log.getDependOnBizType() == LogDependBizType.AUTO_EXEC_TASK
+                                                                   && "ticket-task".equals(log.getDependOnBizId()) && expected.equals(log.getContent())));
+    }
+
+    @Test
+    public void shouldLocalizeExportTimeoutFailureInEnglish() {
+        jobMapper.queryById(6L).getConfig().setLanguageTag("en-US");
+        String workerMessage = "Ticket export timed out (phase=CONVERTING, elapsed=301s, timeout=300s, processedRows=120000). "
+                               + "You can adjust the datasource advanced option \"Task timeout\" (查询超时(任务)) and click \"Retry\".";
+        AutoExecMessageDTO message = AutoExecMessageDTO.taskFailMessage("task-query", workerMessage, 1);
+
+        ReflectionTestUtils.invokeMethod(provider, "taskFailed", message);
+
+        String expected = "Ticket export timed out (phase: Converting, elapsed: 301s, timeout limit: 300s, processed rows: 120000). "
+                          + "You can adjust the datasource advanced option \"Task timeout\", then click \"Retry\".";
+        verify(bizLogMapper).insert(argThat((DmMonBizLogDO log) -> log.getLogLevel() == Loglevel.ERROR && log.getDependOnBizType() == LogDependBizType.AUTO_EXEC_TASK
+                                                                   && "ticket-task".equals(log.getDependOnBizId()) && expected.equals(log.getContent())));
+    }
+
+    @Test
     public void shouldIgnoreDuplicateJobFailureAfterTerminalTransition() {
         when(jobMapper.markJobFailedIfActive(6L)).thenReturn(0);
 

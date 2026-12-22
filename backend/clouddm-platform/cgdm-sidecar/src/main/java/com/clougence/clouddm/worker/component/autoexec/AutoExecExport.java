@@ -51,8 +51,11 @@ final class AutoExecExport {
     private final String                     batchId;
     private final String                     queryId;
     private final long                       started = System.nanoTime();
+    private final int                        timeoutSec;
     private final long                       timeout;
     private final Consumer<AutoExecProgress> reportProgress;
+    private AutoExecPhase                    phase   = AutoExecPhase.QUERYING;
+    private long                             processedRows;
     private ResultSetMeta                    metadata;
     private ResultSet                        rows;
     private boolean                          completed;
@@ -62,7 +65,8 @@ final class AutoExecExport {
         this.paused = paused;
         this.batchId = batchId;
         this.queryId = request.getQueryId();
-        this.timeout = TimeUnit.SECONDS.toNanos(request.getResultConf().getQueryTimeoutSec());
+        this.timeoutSec = request.getResultConf().getQueryTimeoutSec();
+        this.timeout = TimeUnit.SECONDS.toNanos(this.timeoutSec);
         this.reportProgress = reportProgress;
     }
 
@@ -84,8 +88,11 @@ final class AutoExecExport {
             query(request);
             File source = session.completedQueryFile(rows.getResultId());
             long expected = rows.getFetchCount();
+            phase = AutoExecPhase.CONVERTING;
+            processedRows = 0;
             reportProgress.accept(AutoExecProgress.rows(queryId, batchId, AutoExecPhase.CONVERTING, 0, expected));
             long converted = converter.convertToStream(batchId, DmFileType.ResultSet, source, writer.outputStream(), (message, from, to, current) -> {
+                processedRows = current;
                 checkActive();
                 reportProgress.accept(AutoExecProgress.rows(queryId, batchId, AutoExecPhase.CONVERTING, current, expected));
             }, null);
@@ -93,6 +100,8 @@ final class AutoExecExport {
             if (converted != expected) {
                 throw new IOException("Export row count mismatch: expected " + expected + ", converted " + converted);
             }
+            phase = AutoExecPhase.PUBLISHING;
+            processedRows = converted;
             checkActive();
             reportProgress.accept(AutoExecProgress.rows(queryId, batchId, AutoExecPhase.PUBLISHING, converted, expected));
             ExportFileInfo file = writer.publish();
@@ -170,9 +179,11 @@ final class AutoExecExport {
         if (result instanceof ResultSetMeta meta && metadata == null) {
             metadata = meta;
         } else if (result instanceof ResultSetCount count) {
+            processedRows = count.getFetchCount();
             reportProgress.accept(AutoExecProgress.rows(queryId, batchId, AutoExecPhase.QUERYING, count.getFetchCount(), null));
         } else if (result instanceof ResultSet data && rows == null) {
             rows = data;
+            processedRows = data.getFetchCount();
         } else if (result instanceof ResultCount || result instanceof ResultSetMeta || result instanceof ResultSet) {
             throw new IOException("Ticket export requires exactly one result set");
         }
@@ -184,7 +195,13 @@ final class AutoExecExport {
         }
 
         if (timeout > 0 && System.nanoTime() - started >= timeout) {
-            throw new InterruptedIOException("Ticket export timed out");
+            long elapsedSec = TimeUnit.NANOSECONDS.toSeconds(System.nanoTime() - started);
+            throw new InterruptedIOException(formatTimeoutMessage(elapsedSec));
         }
+    }
+
+    private String formatTimeoutMessage(long elapsedSec) {
+        return "Ticket export timed out (phase=" + phase.name() + ", elapsed=" + elapsedSec + "s, timeout=" + timeoutSec + "s, processedRows=" + processedRows
+               + "). You can adjust the datasource advanced option \"Task timeout\" (查询超时(任务)) and click \"Retry\".";
     }
 }

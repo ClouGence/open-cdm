@@ -18,6 +18,8 @@ package com.clougence.clouddm.console.web.provider;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
@@ -49,6 +51,8 @@ import lombok.extern.slf4j.Slf4j;
 @Service
 @RSocketApiClass
 public class ExecJobRServiceProvider extends AbstractBasicProvider implements ExecJobRService {
+    private static final Pattern EXPORT_TIMEOUT_PATTERN = Pattern.compile("^Ticket export timed out \\(phase=([A-Z_]+), elapsed=(\\d+)s, timeout=(\\d+)s, processedRows=(\\d+)\\).*");
+
     @Resource
     private MonitorDal           monitorDal;
     @Resource
@@ -343,10 +347,45 @@ public class ExecJobRServiceProvider extends AbstractBasicProvider implements Ex
         execDal.autoTaskMapper().updateById(taskDO);
 
         DmMonBizLogDO logDO = new DmMonBizLogDO(Loglevel.ERROR,
-            message.getMessage(),
+            formatTaskFailureMessage(taskDO, message.getMessage()),
             LogDependBizType.AUTO_EXEC_TASK, //
             taskDO.getBizId());
         monitorDal.bizLogMapper().insert(logDO);
+    }
+
+    private String formatTaskFailureMessage(DmExecAutoTaskDO taskDO, String rawMessage) {
+        if (StringUtils.isBlank(rawMessage)) {
+            return rawMessage;
+        }
+        Matcher matcher = EXPORT_TIMEOUT_PATTERN.matcher(rawMessage);
+        if (!matcher.matches()) {
+            return rawMessage;
+        }
+
+        DmExecAutoJobDO job = execDal.autoJobMapper().queryById(taskDO.getAutoExecJobId());
+        Locale locale = resolveJobLocale(job);
+        String phase = formatExportPhase(matcher.group(1), locale);
+        return DmI18nUtils.getMessage(I18nDmMsgKeys.AUTO_EXEC_EXPORT_TIMEOUT_MESSAGE.name(), locale, phase, matcher.group(2), matcher.group(3), matcher.group(4));
+    }
+
+    private String formatExportPhase(String phase, Locale locale) {
+        if ("QUERYING".equals(phase)) {
+            return DmI18nUtils.getMessage(I18nDmMsgKeys.AUTO_EXEC_EXPORT_PHASE_QUERYING.name(), locale);
+        }
+        if ("CONVERTING".equals(phase)) {
+            return DmI18nUtils.getMessage(I18nDmMsgKeys.AUTO_EXEC_EXPORT_PHASE_CONVERTING.name(), locale);
+        }
+        if ("PUBLISHING".equals(phase)) {
+            return DmI18nUtils.getMessage(I18nDmMsgKeys.AUTO_EXEC_EXPORT_PHASE_PUBLISHING.name(), locale);
+        }
+        return phase;
+    }
+
+    private Locale resolveJobLocale(DmExecAutoJobDO job) {
+        if (job != null && job.getConfig() != null && StringUtils.isNotBlank(job.getConfig().getLanguageTag())) {
+            return Locale.forLanguageTag(job.getConfig().getLanguageTag());
+        }
+        return DmI18nUtils.getLocale();
     }
 
     private void taskStart(AutoExecMessageDTO message) {
@@ -376,10 +415,7 @@ public class ExecJobRServiceProvider extends AbstractBasicProvider implements Ex
 
     private void jobLog(Loglevel logLevel, I18nDmMsgKeys messageKey, Long jobId, Object... args) {
         DmExecAutoJobDO job = execDal.autoJobMapper().queryById(jobId);
-        Locale locale = DmI18nUtils.getLocale();
-        if (job.getConfig() != null && StringUtils.isNotBlank(job.getConfig().getLanguageTag())) {
-            locale = Locale.forLanguageTag(job.getConfig().getLanguageTag());
-        }
+        Locale locale = resolveJobLocale(job);
         String message = DmI18nUtils.getMessage(messageKey.name(), locale, args);
         DmMonBizLogDO logDO = new DmMonBizLogDO(logLevel, message, LogDependBizType.AUTO_EXEC_JOB, job.getBizId());
         monitorDal.bizLogMapper().insert(logDO);
