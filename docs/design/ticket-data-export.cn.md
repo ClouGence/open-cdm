@@ -368,6 +368,7 @@ sequenceDiagram
 ### 11.1 页面行为
 
 - [创建页][ticket-create]工单用途上下排列，默认“执行变更”，切换到“数据导出”时默认选中 CSV；导出格式标题旁提供点击展开的 `?` 提示，说明仅允许只读 SELECT、每条语句生成一个文件。切回“执行变更”后不提交格式。创建相似行内工单时带回原用途和格式，允许修改并重新审批。
+- [数据查询页表右键菜单][table-list]在“编辑数据”下方新增“导出数据”（`MENU_BROWSE_TABLE_EXPORT`），由 [DmHomeController][home-controller] 按发起工单权限（`RDP_WORKER_ORDER_REQUEST`）与数据源白名单（MySQL、PostgreSQL、SQLServer、Oracle 及其兼容方言）下发。点击后在新浏览器标签页打开 `/ticket_create` 并自动选中目标实例与所属库/Schema，工单用途设为“数据导出”（默认 CSV）、标题保持默认、需求描述预填为 `导出 <表名> 数据`，SQL 编辑器按对应方言定界符与转义规则预填带 Schema 前缀的 `SELECT * FROM <schema>.<table>;`（辅助逻辑见[tableExportPrefill.js][table-export-prefill]）。
 - [内置审批和确认页][ticket-detail]展示已保存的用途及格式。导出隐藏手动完成和整单事务。普通执行选项保持原样。
 - [外部审批][query-handler]在 `QueryForm.ticketTitle` 开头加上用途，例如 `[数据导出 · XLSX · 主账号执行] 月报`。飞书、钉钉、企业微信沿用现有标题字段与模板，SQL 预览仍独立限制为 4000 个字符，超长时附截断说明。
 
@@ -431,6 +432,7 @@ sequenceDiagram
 - Console 进度汇总、导出文件列表与下载授权已通过模拟 DAL 和 RPC 验证，覆盖准确总量、零总量、未知总量、超估算值、RPC 异常/过期快照/心跳超时回退、非运行态跳过 RPC、文件实时过期折算、仅申请人可下载、审批人/执行人/主账号访问他人导出工单拒绝、跨租户与篡改 `ticketId` 拒绝，以及控制器工单访问校验。真实 MySQL 下新增 Mapper SQL 执行、实网 RSocket 进度拉取及页面联动仍待部署环境验证。
 - Console 受保护 HTTP 下载已通过内嵌 Tomcat、真实 RSocket 与双 Console 转发的进程内集成测试验证，覆盖多分块 CSV、单块 XLSX 二进制 MIME、0 字节 SQL、提交前 403/410/404/503/502 JSON 错误（无附件头且不泄漏内部文件键）、提交后 JSON 流中途截断立即断连且不追加 JSON 错误文本、浏览器断开取消上游 Bulk 与跨 Console 转发流、并发名额耗尽 503 拒绝、`WebSessionInterceptor` 对 `DispatcherType.ASYNC` 跳过重复鉴权，以及 `RdpOpAuditService` 下载审计载荷。
 - 前端工单详情页逐条进度、文件状态、原生下载链接、隐藏 `<iframe>` 错误反馈及中英文国际化已通过 ESLint、硬编码中文及双语词典校验、进度格式化与下载错误解析边界校验（零总量、准确百分比、估算超限、回退态、下载 URL 构造及 401/403/404/410/502/503 错误解析）、前端既有单测及 `package/all_build.sh web` 全量打包验证。真实浏览器原生下载交互、多分辨率页面渲染检查、真实登录态 Cookie 与反向代理转发以及三种部署模式端到端联调仍待第 15 步验证。
+- 数据查询页表右键“导出数据”菜单顺序、MySQL/PostgreSQL/SQLServer/Oracle 及兼容方言过滤、无 `RDP_WORKER_ORDER_REQUEST` 权限隐藏、带 Schema 前缀的方言 `SELECT` 构造与定界符转义及路由参数解析已通过后端与前端单元测试验证；真实浏览器新标签页打开与多数据库预填联调待在部署环境确认。
 - Console 打包身份、审计传参、非只读拒绝、文件登记和重复上报已使用模拟依赖验证。完整审批流程、真实数据库登记与浏览器下载仍需在部署环境联调。其他数据源需按其游标、取消能力、类型和方言分别确认。
 - 长期复测流程维护在 `tests/`。现有入口包括[偏好设置][test-settings]、[从查询提交工单][test-submit]、[工单详情][test-detail]和[相似工单][test-similar]。
 
@@ -448,6 +450,9 @@ sequenceDiagram
 [ticket-create]: ../../frontend/src/views/ticket/ticket.vue
 [ticket-detail]: ../../frontend/src/views/ticket/ticketDetail.vue
 [ticket-progress]: ../../frontend/src/views/ticket/autoExecProgress.js
+[table-export-prefill]: ../../frontend/src/views/ticket/tableExportPrefill.js
+[table-list]: ../../frontend/src/views/sql/components/TableList.vue
+[home-controller]: ../../backend/clouddm-platform/cgdm-console/src/main/java/com/clougence/clouddm/console/web/controller/system/DmHomeController.java
 [test-similar]: ../../tests/frontend/ticket/create_similar_ticket.md
 [approval-controller]: ../../backend/clouddm-platform/cgdm-console/src/main/java/com/clougence/clouddm/console/web/controller/approval/ApprovalController.java
 [approval]: ../../backend/clouddm-platform/cgdm-console/src/main/java/com/clougence/clouddm/console/web/service/approval/ApprovalControlServiceImpl.java
