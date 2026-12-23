@@ -1161,7 +1161,7 @@ export default {
             theme: 'flat',
             items,
             customClass: 'sql-context-menu',
-            zIndex: 3,
+            zIndex: 1050,
             minWidth: 176
           });
         }
