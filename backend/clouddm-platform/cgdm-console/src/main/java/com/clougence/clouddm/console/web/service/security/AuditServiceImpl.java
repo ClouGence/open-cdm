@@ -29,6 +29,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.clougence.clouddm.api.common.DmTime;
 import com.clougence.clouddm.api.common.boot.UnifiedPostConstruct;
 import com.clougence.clouddm.api.console.sqlaudit.SqlExecNotifyDTO;
 import com.clougence.clouddm.api.console.sqlaudit.SqlStatus;
@@ -161,7 +162,7 @@ public class AuditServiceImpl implements AuditService, DmWorkerRegisterNotify, U
             audit.getDataSourceType(),
             audit.getDsDesc(),
             audit.getRequester(),
-            Instant.now(),
+            DmTime.now().toInstant(),
             sql,
             objects,
             false);
@@ -256,7 +257,7 @@ public class AuditServiceImpl implements AuditService, DmWorkerRegisterNotify, U
             return;
         }
 
-        Instant finalizedAt = Instant.now();
+        Instant finalizedAt = DmTime.now().toInstant();
         Map<String, Optional<String>> primaryUids = new HashMap<>();
         for (DmExecSqlAuditDO audit : audits) {
             if (StringUtils.isBlank(audit.getQueryId())) {
@@ -349,7 +350,7 @@ public class AuditServiceImpl implements AuditService, DmWorkerRegisterNotify, U
 
     private void deleteTimeoutLog() {
         for (DmAuthUserDO rdpUserDO : userService.listPrimaryUser()) {
-            Date now = new Date();
+            Date now = DmTime.now();
             DmSysUserConfDO configDO = systemDal.userConfMapper().queryByUidAndConfigName(rdpUserDO.getUid(), RootUserConfig.Fields.sqlAuditRetentionDays);
             int day = 30;
             String configValue = configDO.getConfigValue();

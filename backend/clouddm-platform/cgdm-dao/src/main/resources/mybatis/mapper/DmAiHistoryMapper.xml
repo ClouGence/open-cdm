@@ -95,11 +95,6 @@
         ORDER BY id DESC
     </select>
 
-    <select id="findCurrentTimeMillis" resultType="long">
-        SELECT
-            UNIX_TIMESTAMP(CURRENT_TIMESTAMP(3)) * 1000
-    </select>
-
     <select id="findByUuid" resultMap="history">
         SELECT
             <include refid="columns"/>
@@ -137,8 +132,7 @@
         UPDATE
             dm_ai_history
         SET
-            usage_json   = #{usageJson},
-            gmt_modified = #{gmtModified}
+            usage_json = #{usageJson}
         WHERE
             id = #{id}
     </update>

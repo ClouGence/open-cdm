@@ -25,9 +25,11 @@ import java.util.concurrent.TimeUnit;
 
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+import com.clougence.clouddm.api.common.DmTime;
 import com.clougence.clouddm.api.common.boot.UnifiedPostConstruct;
 import com.clougence.clouddm.api.common.exception.ErrorMessageException;
 import com.clougence.clouddm.base.metadata.ds.DataSourceType;
@@ -77,6 +79,7 @@ public class SqlScriptServiceImpl implements SqlScriptService, UnifiedPostConstr
     }
 
     @Override
+    @Transactional(rollbackFor = Throwable.class)
     public SqlScriptMutationVO create(String ownerUid, SqlScriptCreateFO fo) {
         String name = normalizeName(fo.getName());
         validateDsType(fo.getDsType());
@@ -91,19 +94,16 @@ public class SqlScriptServiceImpl implements SqlScriptService, UnifiedPostConstr
         script.setSqlContent(fo.getSqlContent());
         script.setStatus(SqlScriptStatus.Ready);
         script.setVersion(0L);
-        Date modified = currentSecond();
-        script.setGmtCreate(modified);
-        script.setGmtModified(modified);
         try {
             this.executionDal.sqlScriptMapper().insert(script);
         } catch (DuplicateKeyException e) {
             throw error(I18nDmMsgKeys.CONSOLE_QUERY_SCRIPT_NAME_EXISTS_ERROR);
         }
-
-        return new SqlScriptMutationVO(script.getId(), 0L, modified);
+        return new SqlScriptMutationVO(script.getId(), 0L, this.executionDal.sqlScriptMapper().queryModifiedTime(script.getId(), ownerUid));
     }
 
     @Override
+    @Transactional(rollbackFor = Throwable.class)
     public SqlScriptMutationVO update(String ownerUid, SqlScriptUpdateFO fo) {
         String name = normalizeName(fo.getName());
         validateDsType(fo.getDsType());
@@ -113,10 +113,10 @@ public class SqlScriptServiceImpl implements SqlScriptService, UnifiedPostConstr
         if (!Objects.equals(current.getVersion(), fo.getVersion())) {
             throw error(I18nDmMsgKeys.CONSOLE_QUERY_SCRIPT_VERSION_CONFLICT_ERROR);
         }
-        Date modified = currentSecond();
+
         int updated;
         try {
-            updated = this.executionDal.sqlScriptMapper().updateByVersion(fo.getScriptId(), ownerUid, fo.getVersion(), name, fo.getDsType(), fo.getSqlContent(), modified);
+            updated = this.executionDal.sqlScriptMapper().updateByVersion(fo.getScriptId(), ownerUid, fo.getVersion(), name, fo.getDsType(), fo.getSqlContent());
         } catch (DuplicateKeyException e) {
             throw error(I18nDmMsgKeys.CONSOLE_QUERY_SCRIPT_NAME_EXISTS_ERROR);
         }
@@ -127,8 +127,7 @@ public class SqlScriptServiceImpl implements SqlScriptService, UnifiedPostConstr
             }
             throw error(I18nDmMsgKeys.CONSOLE_QUERY_SCRIPT_VERSION_CONFLICT_ERROR);
         }
-
-        return new SqlScriptMutationVO(fo.getScriptId(), fo.getVersion() + 1, modified);
+        return new SqlScriptMutationVO(fo.getScriptId(), fo.getVersion() + 1, this.executionDal.sqlScriptMapper().queryModifiedTime(fo.getScriptId(), ownerUid));
     }
 
     @Override
@@ -160,8 +159,7 @@ public class SqlScriptServiceImpl implements SqlScriptService, UnifiedPostConstr
     public void delete(String ownerUid, long scriptId) {
         for (int attempt = 0; attempt < 3; attempt++) {
             DmExecSqlScriptDO script = requireScript(ownerUid, scriptId);
-            Date modified = currentSecond();
-            if (this.executionDal.sqlScriptMapper().markDeleting(scriptId, ownerUid, script.getVersion(), modified) > 0) {
+            if (this.executionDal.sqlScriptMapper().markDeleting(scriptId, ownerUid, script.getVersion()) > 0) {
                 return;
             }
         }
@@ -170,7 +168,7 @@ public class SqlScriptServiceImpl implements SqlScriptService, UnifiedPostConstr
 
     private void cleanup() {
         try {
-            Date expireBefore = new Date(System.currentTimeMillis() - FILE_GRACE_MS);
+            Date expireBefore = new Date(DmTime.now().getTime() - FILE_GRACE_MS);
             IPage<DmExecSqlScriptDO> deleting = this.executionDal.sqlScriptMapper().listDeleting(new Page<>(1, CLEAN_BATCH), expireBefore);
             for (DmExecSqlScriptDO script : deleting.getRecords()) {
                 this.executionDal.sqlScriptMapper().deleteDeleting(script.getId());
@@ -233,9 +231,5 @@ public class SqlScriptServiceImpl implements SqlScriptService, UnifiedPostConstr
 
     private static ErrorMessageException error(I18nDmMsgKeys key, Object... args) {
         return new ErrorMessageException(DmI18nUtils.getMessage(key.name(), args));
-    }
-
-    private static Date currentSecond() {
-        return new Date(System.currentTimeMillis() / 1000 * 1000);
     }
 }

@@ -109,8 +109,7 @@
         SET
             engine_id      = #{engineId},
             engine_version = #{engineVersion},
-            engine_name    = #{engineName},
-            gmt_modified   = #{gmtModified}
+            engine_name    = #{engineName}
         WHERE
             session_id = #{sessionId}
     </update>
@@ -119,7 +118,7 @@
         UPDATE
             dm_ai_session
         SET
-            gmt_modified = #{gmtModified}
+            gmt_modified = DEFAULT
         WHERE
             session_id = #{id}
     </update>

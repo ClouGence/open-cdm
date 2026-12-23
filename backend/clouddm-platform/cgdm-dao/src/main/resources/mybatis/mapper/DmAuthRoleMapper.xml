@@ -67,8 +67,7 @@
         UPDATE
             dm_auth_role
         SET
-            role_auth_labels = #{newLabels},
-            gmt_modified     = NOW()
+            role_auth_labels = #{newLabels}
         WHERE
             role_name = #{roleName}
             AND

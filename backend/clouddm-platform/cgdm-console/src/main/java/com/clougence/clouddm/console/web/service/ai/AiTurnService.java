@@ -28,6 +28,7 @@ import java.util.concurrent.RejectedExecutionException;
 import org.springframework.context.i18n.LocaleContextHolder;
 import org.springframework.stereotype.Service;
 
+import com.clougence.clouddm.api.common.DmTime;
 import com.clougence.clouddm.api.common.exception.ErrorMessageException;
 import com.clougence.clouddm.console.web.component.auth.DmAuthServiceForBiz;
 import com.clougence.clouddm.console.web.global.i18n.DmI18nUtils;
@@ -103,7 +104,8 @@ public class AiTurnService {
                 permit.close();
                 return resume(puid, uid, new AiResumeTurnFO(fo.getSessionId(), fo.getRequestId(), fo.getStreamClientId()));
             }
-            AiRunHandle handle = new AiRunHandle(Duration.between(store.now().toInstant(), started.getTurn().getDeadline().toInstant()));
+
+            AiRunHandle handle = new AiRunHandle(Duration.between(DmTime.now().toInstant(), started.getTurn().getDeadline().toInstant()));
             String runId = started.getTurn().getRunId();
             AiRunEvents events = new AiRunEvents(started.getTurn().getDeadline().toInstant(), (type, data) -> store.appendEvent(runId, type, data));
             run = new AiActiveRun(puid, uid, started.getSession(), started.getTurn(), handle, permit, events, LocaleContextHolder.getLocale());

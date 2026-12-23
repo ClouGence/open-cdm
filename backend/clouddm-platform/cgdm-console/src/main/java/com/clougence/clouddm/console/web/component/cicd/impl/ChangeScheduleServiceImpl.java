@@ -22,6 +22,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import org.springframework.context.ApplicationContext;
 import org.springframework.stereotype.Service;
 
+import com.clougence.clouddm.api.common.DmTime;
 import com.clougence.clouddm.api.common.boot.UnifiedPostConstruct;
 import com.clougence.clouddm.console.web.component.cicd.ChangeFlowConstants;
 import com.clougence.clouddm.console.web.component.cicd.ImMessageType;
@@ -112,8 +113,7 @@ public class ChangeScheduleServiceImpl implements UnifiedPostConstruct {
     }
 
     private void scanPendingJob() {
-        Date date = new Date();
-        date = new Date(date.getTime() - 5 * 1000);
+        Date date = new Date(DmTime.now().getTime() - TimeUnit.SECONDS.toMillis(5));
 
         try {
             if (!this.cluster.isSchedulerLeader()) {
@@ -121,7 +121,7 @@ public class ChangeScheduleServiceImpl implements UnifiedPostConstruct {
             }
 
             recoverFailedFinishChanges();
-            int recovered = this.changeCascadeService.recoverStaleTransfers(new Date(System.currentTimeMillis() - STALE_TRANSFER_MILLIS));
+            int recovered = this.changeCascadeService.recoverStaleTransfers(new Date(DmTime.now().getTime() - STALE_TRANSFER_MILLIS));
             if (recovered > 0) {
                 log.warn("recovered " + recovered + " stale change transfers");
             }

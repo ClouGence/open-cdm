@@ -31,11 +31,10 @@
     </sql>
 
     <insert id="insertReviewSnapshot">
+        <bind name="_now" value="@com.clougence.clouddm.api.common.DmTime@now()"/>
         INSERT INTO
             dm_change_version
             (
-                gmt_create,
-                gmt_modified,
                 owner_uid,
                 ref_flow_id,
                 ref_change_id,
@@ -45,12 +44,10 @@
                 type
             )
         SELECT
-            CURRENT_TIMESTAMP,
-            CURRENT_TIMESTAMP,
             owner_uid,
             #{flowId},
             #{changeId},
-            CURRENT_TIMESTAMP,
+            #{_now},
             #{commitId},
             content,
             'Change'

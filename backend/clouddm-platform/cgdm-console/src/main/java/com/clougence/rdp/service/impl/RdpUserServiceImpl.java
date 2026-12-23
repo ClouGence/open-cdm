@@ -23,6 +23,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.clougence.clouddm.api.common.DmTime;
 import com.clougence.clouddm.api.common.crypt.CryptService;
 import com.clougence.clouddm.api.common.exception.ErrorMessageException;
 import com.clougence.clouddm.api.common.rpc.ResWebData;
@@ -767,7 +768,7 @@ public class RdpUserServiceImpl implements RdpUserService, DmUserService {
         boolean loginLocked = Boolean.TRUE.equals(fo.getLoginLocked());
         userDO.setLoginLocked(loginLocked);
         userDO.setLoginFailCount(loginLocked ? 1 : 0);
-        userDO.setLastTryLoginTime(loginLocked ? new Date() : new Date(0));
+        userDO.setLastTryLoginTime(loginLocked ? DmTime.now() : new Date(0));
         userDO.setAccessKey(this.namingDao.genAccessKey());
         userDO.setSecretKey(CryptService.INSTANCE.encryptUseDefaultKeyAndSalt(this.namingDao.genSecretKey()));
         this.authDal.userMapper().insert(userDO);
@@ -880,11 +881,12 @@ public class RdpUserServiceImpl implements RdpUserService, DmUserService {
         if (fo.getDisable() != null) {
             oldUser.setDisable(Boolean.TRUE.equals(fo.getDisable()));
         }
+
         if (fo.getLoginLocked() != null) {
             boolean loginLocked = Boolean.TRUE.equals(fo.getLoginLocked());
             oldUser.setLoginLocked(loginLocked);
             oldUser.setLoginFailCount(loginLocked ? Math.max(oldUser.getLoginFailCount(), 1) : 0);
-            oldUser.setLastTryLoginTime(loginLocked ? new Date() : new Date(0));
+            oldUser.setLastTryLoginTime(loginLocked ? DmTime.now() : new Date(0));
         }
 
         this.authDal.userMapper().updateById(oldUser);

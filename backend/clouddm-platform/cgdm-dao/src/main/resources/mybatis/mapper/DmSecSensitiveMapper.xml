@@ -55,17 +55,16 @@
         UPDATE
             dm_sec_sensitive
         SET
-            sen_id       = #{senDO.senId},
-            sen_name     = #{senDO.name},
-            sen_desc     = #{senDO.description},
-            sen_type     = #{senDO.scriptType, javaType=com.clougence.clouddm.platform.dal.model.secrule.RuleScriptType},
-            sen_def      = #{senDO.scriptDef},
-            sen_content  = #{senDO.scriptContent},
-            sen_md5      = #{senDO.scriptMD5},
-            sen_mode     = #{senDO.senMode, javaType=com.clougence.clouddm.platform.dal.model.secrule.RuleSensitiveMode},
-            inner_share  = #{senDO.innerShare},
-            deprecated   = #{senDO.deprecated},
-            gmt_modified = NOW()
+            sen_id      = #{senDO.senId},
+            sen_name    = #{senDO.name},
+            sen_desc    = #{senDO.description},
+            sen_type    = #{senDO.scriptType, javaType=com.clougence.clouddm.platform.dal.model.secrule.RuleScriptType},
+            sen_def     = #{senDO.scriptDef},
+            sen_content = #{senDO.scriptContent},
+            sen_md5     = #{senDO.scriptMD5},
+            sen_mode    = #{senDO.senMode, javaType=com.clougence.clouddm.platform.dal.model.secrule.RuleSensitiveMode},
+            inner_share = #{senDO.innerShare},
+            deprecated  = #{senDO.deprecated}
         WHERE
             id          = #{senId}
             AND
@@ -73,18 +72,17 @@
         LIMIT 1
     </update>
 
-    <delete id="markInnerDeprecatedById">
+    <update id="markInnerDeprecatedById">
         UPDATE
             dm_sec_sensitive
         SET
-            deprecated   = 1,
-            gmt_modified = NOW()
+            deprecated = 1
         WHERE
             sen_id      = #{senStrId}
             AND
             inner_share = 1
         LIMIT 1
-    </delete>
+    </update>
 
     <select id="searchSens" resultMap="dmSecSensitiveDO">
         SELECT
@@ -156,14 +154,13 @@
         UPDATE
             dm_sec_sensitive
         SET
-            sen_name     = #{senDO.name},
-            sen_desc     = #{senDO.description},
-            sen_type     = #{senDO.scriptType, javaType=com.clougence.clouddm.platform.dal.model.secrule.RuleScriptType},
-            sen_def      = #{senDO.scriptDef},
-            sen_content  = #{senDO.scriptContent},
-            sen_md5      = #{senDO.scriptMD5},
-            sen_mode     = #{senDO.senMode, javaType=com.clougence.clouddm.platform.dal.model.secrule.RuleSensitiveMode},
-            gmt_modified = NOW()
+            sen_name    = #{senDO.name},
+            sen_desc    = #{senDO.description},
+            sen_type    = #{senDO.scriptType, javaType=com.clougence.clouddm.platform.dal.model.secrule.RuleScriptType},
+            sen_def     = #{senDO.scriptDef},
+            sen_content = #{senDO.scriptContent},
+            sen_md5     = #{senDO.scriptMD5},
+            sen_mode    = #{senDO.senMode, javaType=com.clougence.clouddm.platform.dal.model.secrule.RuleSensitiveMode}
         WHERE
             owner_uid   = #{ownerUid}
             AND

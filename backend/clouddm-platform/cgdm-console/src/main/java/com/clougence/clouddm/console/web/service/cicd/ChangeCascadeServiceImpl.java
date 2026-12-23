@@ -21,6 +21,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.clougence.clouddm.api.common.DmTime;
 import com.clougence.clouddm.api.common.exception.ErrorMessageException;
 import com.clougence.clouddm.console.web.component.cicd.ImMessageType;
 import com.clougence.clouddm.console.web.component.cicd.ImSenderService;
@@ -96,7 +97,7 @@ public class ChangeCascadeServiceImpl implements ChangeCascadeService {
             transfer.setRefSourceChangeId(change.getId());
             transfer.setRefTargetFlowId(child.getId());
             transfer.setTransferStatus(ChangeTransferStatus.PENDING);
-            transfer.setScheduleTime(new Date());
+            transfer.setScheduleTime(DmTime.now());
             transfer.setTryTimes(0);
             this.changeFlowDal.transferMapper().insertIgnore(transfer);
         }
@@ -334,7 +335,7 @@ public class ChangeCascadeServiceImpl implements ChangeCascadeService {
         child.setRefBatchId(source.getRefBatchId());
         child.setRefParentChangeId(source.getId());
         child.setChangeName(DmI18nUtils.getMessage(I18nDmMsgKeys.CICD_CHANGE_INIT_PARENT_NAME.name(), source.getChangeName()));
-        child.setChangeTime(new Date());
+        child.setChangeTime(DmTime.now());
         child.setChangeBranch(source.getChangeBranch());
         child.setCurrentStep(ChangeStep.APPROVAL);
         child.setCurrentStatus(ChangeStatus.READY);
@@ -375,7 +376,7 @@ public class ChangeCascadeServiceImpl implements ChangeCascadeService {
             this.changeFlowDal.transferMapper().markFailed(transfer.getId(), errorMessage);
             notifyTransferFailure(transfer, errorMessage);
         } else {
-            Date retryAt = new Date(System.currentTimeMillis() + RETRY_DELAY_MILLIS);
+            Date retryAt = new Date(DmTime.now().getTime() + RETRY_DELAY_MILLIS);
             this.changeFlowDal.transferMapper().markRetry(transfer.getId(), retryAt, errorMessage);
         }
     }

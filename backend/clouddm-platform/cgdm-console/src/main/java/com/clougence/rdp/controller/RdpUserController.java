@@ -20,7 +20,10 @@ import static com.clougence.clouddm.console.web.global.jwtsession.RequestAuth.Au
 import static com.clougence.clouddm.platform.dal.model.monitor.SecurityLevel.HIGH;
 import static com.clougence.clouddm.sdk.security.auth.def.SecRoleAuthLabel.*;
 
-import java.util.*;
+import java.util.Collection;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
 import java.util.stream.Collectors;
 
 import org.springframework.web.bind.annotation.RequestBody;
@@ -28,7 +31,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 import org.springframework.web.bind.annotation.RestController;
 
-import com.clougence.clouddm.console.web.global.session.WebSessionManager;
+import com.clougence.clouddm.api.common.DmTime;
 import com.clougence.clouddm.api.common.rpc.ResWebData;
 import com.clougence.clouddm.api.common.rpc.ResWebDataUtils;
 import com.clougence.clouddm.console.web.component.auth.DmAuthServiceForBiz;
@@ -38,9 +41,10 @@ import com.clougence.clouddm.console.web.constants.DmControllerUrlPrefix;
 import com.clougence.clouddm.console.web.global.i18n.DmI18nUtils;
 import com.clougence.clouddm.console.web.global.i18n.I18nRdpMsgKeys;
 import com.clougence.clouddm.console.web.global.jwtsession.RequestAuth;
-import com.clougence.clouddm.console.web.global.session.SessionCookieService;
 import com.clougence.clouddm.console.web.global.session.SessionAccountPolicy;
+import com.clougence.clouddm.console.web.global.session.SessionCookieService;
 import com.clougence.clouddm.console.web.global.session.SessionPrincipal;
+import com.clougence.clouddm.console.web.global.session.WebSessionManager;
 import com.clougence.clouddm.console.web.model.fo.*;
 import com.clougence.clouddm.console.web.model.fo.user.CheckSubAccountFO;
 import com.clougence.clouddm.console.web.model.fo.user.ResetSubAccountPwdFO;
@@ -205,14 +209,13 @@ public class RdpUserController {
             data.put("user_id", "Unknown");
             data.put("user_name", "Unknown");
             data.put("user_phone", "Unknown");
-            data.put("time", DateFormatType.s_yyyyMMdd_HHmmss.format(new Date(System.currentTimeMillis())));
+            data.put("time", DateFormatType.s_yyyyMMdd_HHmmss.format(DmTime.now()));
         } else {
             data.put("user_id", userDO.getUid());
             data.put("user_name", userDO.getUsername());
             data.put("user_phone", userDO.getPhone());
-            data.put("time", DateFormatType.s_yyyyMMdd_HHmmss.format(new Date(System.currentTimeMillis())));
+            data.put("time", DateFormatType.s_yyyyMMdd_HHmmss.format(DmTime.now()));
         }
-
         return ResWebDataUtils.buildSuccess(data);
     }
 

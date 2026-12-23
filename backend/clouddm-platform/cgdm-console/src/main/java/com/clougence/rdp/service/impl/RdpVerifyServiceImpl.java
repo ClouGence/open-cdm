@@ -15,7 +15,6 @@
  */
 package com.clougence.rdp.service.impl;
 
-import java.util.Calendar;
 import java.util.Date;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
@@ -23,6 +22,7 @@ import java.util.concurrent.TimeUnit;
 
 import org.springframework.stereotype.Service;
 
+import com.clougence.clouddm.api.common.DmTime;
 import com.clougence.clouddm.api.common.boot.UnifiedPostConstruct;
 import com.clougence.clouddm.console.web.util.NamedThreadFactory;
 import com.clougence.clouddm.platform.dal.access.AuthDal;
@@ -48,10 +48,7 @@ public class RdpVerifyServiceImpl implements RdpVerifyService, UnifiedPostConstr
         ScheduledExecutorService verifyCleanExecutor = Executors.newSingleThreadScheduledExecutor(new NamedThreadFactory("clouddm-auth-integrity-check", true));
         verifyCleanExecutor.scheduleAtFixedRate(() -> {
             try {
-                Calendar calendar = Calendar.getInstance();
-                calendar.setTime(new Date());
-                calendar.add(Calendar.MINUTE, -10);
-                authDal.verifyMapper().deleteOldData(calendar.getTime());
+                authDal.verifyMapper().deleteOldData(new Date(DmTime.now().getTime() - TimeUnit.MINUTES.toMillis(10)));
                 log.info("[Rdp Verify Service] Verify info cleaned.");
             } catch (Throwable e) {
                 log.error("Clean verify info failed, but ignore. msg:" + ExceptionUtils.getRootCauseMessage(e), e);

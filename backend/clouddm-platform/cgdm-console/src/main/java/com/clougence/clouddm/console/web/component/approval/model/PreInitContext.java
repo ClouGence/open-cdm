@@ -26,6 +26,7 @@ import java.util.UUID;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
 
+import com.clougence.clouddm.api.common.DmTime;
 import com.clougence.clouddm.base.metadata.ds.DataSourceConfig;
 import com.clougence.clouddm.console.web.component.dsconfig.mode.DsLevels;
 import com.clougence.clouddm.platform.dal.access.ApprovalDal;
@@ -75,10 +76,8 @@ public class PreInitContext {
         DmApprovalProcessDO processDO = this.queryExplainProcess();
         ApprovalAnalysisStateMO state = new ApprovalAnalysisStateMO(this.taskType);
         state.setRunId(this.runId);
-        long now = System.currentTimeMillis();
-        Date gmtModified = new Date(now);
-        Date expiredBefore = new Date(now - TASK_LEASE_TIMEOUT_MILLIS);
-        boolean claimed = this.approvalDal.activityMapper().claimPreInitTask(processDO.getId(), this.taskType, expiredBefore, JsonUtils.toJson(state), gmtModified) == 1;
+        long expiredBeforeMs = DmTime.now().getTime() - TASK_LEASE_TIMEOUT_MILLIS;
+        boolean claimed = this.approvalDal.activityMapper().claimPreInitTask(processDO.getId(), this.taskType, expiredBeforeMs, JsonUtils.toJson(state)) == 1;
         if (claimed) {
             this.processId = processDO.getId();
         }
@@ -156,7 +155,7 @@ public class PreInitContext {
         this.processedBytes = this.totalBytes;
         this.completeState(ApprovalAnalysisStateMO.STATUS_FINISHED, state -> {
             state.setAnalysisStatus(ApprovalAnalysisStateMO.STATUS_FINISHED);
-            state.setFinishTimeUtc(System.currentTimeMillis());
+            state.setFinishTimeUtc(DmTime.now().getTime());
             state.setProcessedCount(this.processedCount);
             state.setProcessedBytes(this.processedBytes);
             state.setTotalBytes(this.totalBytes);
@@ -171,7 +170,7 @@ public class PreInitContext {
     public void fail(Exception error) {
         this.completeState(ApprovalAnalysisStateMO.STATUS_FAILED, state -> {
             state.setAnalysisStatus(ApprovalAnalysisStateMO.STATUS_FAILED);
-            state.setFinishTimeUtc(System.currentTimeMillis());
+            state.setFinishTimeUtc(DmTime.now().getTime());
             state.setProcessedCount(this.processedCount);
             state.setProcessedBytes(this.processedBytes);
             state.setTotalBytes(this.totalBytes);
@@ -210,7 +209,7 @@ public class PreInitContext {
         DmApprovalProcessActivityDO activityDO = this.requireActivity(processDO);
         ApprovalAnalysisStateMO state = this.readState(activityDO);
         updater.accept(state);
-        if (this.approvalDal.activityMapper().updatePreInitContext(processDO.getId(), this.taskType, this.runId, JsonUtils.toJson(state), new Date()) != 1) {
+        if (this.approvalDal.activityMapper().updatePreInitContext(processDO.getId(), this.taskType, this.runId, JsonUtils.toJson(state)) != 1) {
             throw new IllegalStateException("Analysis task lease lost, ticketId=" + this.approval.getId() + ", analysisType=" + this.taskType);
         }
     }
@@ -220,7 +219,7 @@ public class PreInitContext {
         DmApprovalProcessActivityDO activityDO = this.requireActivity(processDO);
         ApprovalAnalysisStateMO state = this.readState(activityDO);
         updater.accept(state);
-        if (this.approvalDal.activityMapper().completePreInitTask(processDO.getId(), this.taskType, taskStatus, this.runId, JsonUtils.toJson(state), new Date()) != 1) {
+        if (this.approvalDal.activityMapper().completePreInitTask(processDO.getId(), this.taskType, taskStatus, this.runId, JsonUtils.toJson(state)) != 1) {
             throw new IllegalStateException("Analysis task is not running, ticketId=" + this.approval.getId() + ", analysisType=" + this.taskType);
         }
     }

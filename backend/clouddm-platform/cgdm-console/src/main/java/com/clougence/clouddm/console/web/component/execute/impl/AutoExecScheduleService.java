@@ -24,6 +24,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 
 import org.springframework.stereotype.Service;
 
+import com.clougence.clouddm.api.common.DmTime;
 import com.clougence.clouddm.api.common.boot.UnifiedPostConstruct;
 import com.clougence.clouddm.console.web.component.approval.ApprovalStateService;
 import com.clougence.clouddm.console.web.component.cluster.ConsoleClusterService;
@@ -107,7 +108,7 @@ public class AutoExecScheduleService implements UnifiedPostConstruct {
                 return;
             }
 
-            Date date = new Date(new Date().getTime() - 5 * 60 * 1000);
+            Date date = new Date(DmTime.now().getTime() - 5 * 60 * 1000);
             List<AutoExecJobStatus> statuses = List.of(AutoExecJobStatus.PACKAGING, AutoExecJobStatus.WAIT_EXEC);
             for (DmExecAutoJobDO job : this.executionDal.autoJobMapper().queryByStatusesAndLastReportTimeBefore(statuses, date)) {
                 if (this.executionDal.autoJobMapper().updateStatusByIdAndLastReportTimeBefore(job.getId(), AutoExecJobStatus.FAILED, statuses, date) == 1) {
@@ -120,8 +121,7 @@ public class AutoExecScheduleService implements UnifiedPostConstruct {
     }
 
     private void scanPendingJob() {
-        Date date = new Date();
-        date = new Date(date.getTime() - 5 * 1000);
+        Date date = new Date(DmTime.now().getTime() - TimeUnit.SECONDS.toMillis(5));
 
         try {
             if (!this.cluster.isSchedulerLeader()) {

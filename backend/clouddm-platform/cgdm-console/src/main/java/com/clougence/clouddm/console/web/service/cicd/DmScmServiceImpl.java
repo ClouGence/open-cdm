@@ -15,7 +15,7 @@
  */
 package com.clougence.clouddm.console.web.service.cicd;
 
-import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.*;
 import java.util.stream.Collectors;
@@ -24,6 +24,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.clougence.clouddm.api.common.DmTime;
 import com.clougence.clouddm.api.common.boot.UnifiedPostConstruct;
 import com.clougence.clouddm.api.common.exception.ErrorMessageException;
 import com.clougence.clouddm.console.web.global.i18n.DmI18nUtils;
@@ -39,7 +40,10 @@ import com.clougence.clouddm.platform.dal.model.cicd.DmChangeFlowDO;
 import com.clougence.clouddm.platform.dal.model.gitops.DmGitOpsScmDO;
 import com.clougence.clouddm.platform.dal.model.gitops.ScmType;
 import com.clougence.clouddm.platform.plugin.PluginManager;
-import com.clougence.clouddm.sdk.scm.*;
+import com.clougence.clouddm.sdk.scm.ScmBranch;
+import com.clougence.clouddm.sdk.scm.ScmProviderSpi;
+import com.clougence.clouddm.sdk.scm.ScmRepo;
+import com.clougence.clouddm.sdk.scm.ScmUtils;
 import com.clougence.utils.StringUtils;
 
 import jakarta.annotation.Resource;
@@ -112,9 +116,10 @@ public class DmScmServiceImpl implements DmScmService, UnifiedPostConstruct {
             String scmTypeI18n = DmI18nUtils.getMessage(fo.getScmType().getI18nKey());
             throw new ErrorMessageException(DmI18nUtils.getMessage(I18nDmMsgKeys.DEVOPS_MISSING_PROVIDER.name(), scmTypeI18n));
         }
+
         if (StringUtils.isBlank(fo.getDisplay())) {
             String scmTypeI18n = DmI18nUtils.getMessage(fo.getScmType().getI18nKey());
-            String nowStr = DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss").format(LocalDateTime.now());
+            String nowStr = DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss").withZone(ZoneId.systemDefault()).format(DmTime.now().toInstant());
             fo.setDisplay(scmTypeI18n + "-" + nowStr);
         }
 

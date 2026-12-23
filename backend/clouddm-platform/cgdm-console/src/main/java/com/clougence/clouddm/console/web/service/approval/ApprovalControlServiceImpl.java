@@ -34,6 +34,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+import com.clougence.clouddm.api.common.DmTime;
 import com.clougence.clouddm.api.common.exception.ErrorMessageException;
 import com.clougence.clouddm.api.console.autoexec.ErrorStrategy;
 import com.clougence.clouddm.base.metadata.ds.DataSourceConfig;
@@ -1041,7 +1042,7 @@ public class ApprovalControlServiceImpl implements ApprovalControlService {
             }
 
             if (fo.getAutoExecConfig().getAutoExecType() == AutoExecType.SPECIFY_TIME
-                && (fo.getAutoExecConfig().getExecTime() == null || fo.getAutoExecConfig().getExecTime() <= System.currentTimeMillis())) {
+                && (fo.getAutoExecConfig().getExecTime() == null || fo.getAutoExecConfig().getExecTime() <= DmTime.now().getTime())) {
                 throw new ErrorMessageException(DmI18nUtils.getMessage(I18nDmMsgKeys.CUSTOM_APPROVAL_CONFIG_INVALID.name()));
             }
 
@@ -1099,7 +1100,7 @@ public class ApprovalControlServiceImpl implements ApprovalControlService {
             }
 
             if (current.getStatus() == ApprovalExecutionAttemptStatus.PREPARING) {
-                if (System.currentTimeMillis() - current.getClaimedAt() < EXECUTION_PREPARATION_TIMEOUT_MILLIS) {
+                if (DmTime.now().getTime() - current.getClaimedAt() < EXECUTION_PREPARATION_TIMEOUT_MILLIS) {
                     return null;
                 }
 
@@ -1110,7 +1111,7 @@ public class ApprovalControlServiceImpl implements ApprovalControlService {
 
             current.setStatus(ApprovalExecutionAttemptStatus.PREPARING);
             current.setRunId(UUID.randomUUID().toString());
-            current.setClaimedAt(System.currentTimeMillis());
+            current.setClaimedAt(DmTime.now().getTime());
             approvalDal.processMapper().updateContextById(confirm.getId(), CustomApprovalConfigService.serializeContext(summary));
             return current;
         });

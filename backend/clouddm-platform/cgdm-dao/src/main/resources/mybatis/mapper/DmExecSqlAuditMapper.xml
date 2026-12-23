@@ -133,8 +133,7 @@
             affect_line       = 0,
             query_count       = 0,
             end_time          = NULL,
-            message           = NULL,
-            gmt_modified      = CURRENT_TIMESTAMP
+            message           = NULL
         WHERE
             query_id = #{queryId}
             AND
@@ -161,13 +160,12 @@
         UPDATE
             dm_exec_sql_audit
         SET
-            status       = #{status},
-            session_id   = COALESCE(#{sessionId}, session_id),
-            affect_line  = #{affectLine},
-            query_count  = #{queryCount},
-            message      = #{message},
-            end_time     = #{time},
-            gmt_modified = CURRENT_TIMESTAMP
+            status      = #{status},
+            session_id  = COALESCE(#{sessionId}, session_id),
+            affect_line = #{affectLine},
+            query_count = #{queryCount},
+            message     = #{message},
+            end_time    = #{time}
         WHERE
             query_id = #{queryId}
             AND
@@ -200,8 +198,7 @@
         UPDATE
             dm_exec_sql_audit
         SET
-            status       = #{status},
-            gmt_modified = CURRENT_TIMESTAMP
+            status = #{status}
         WHERE
             id IN
             <foreach collection="ids" item="id" open="(" separator="," close=")">

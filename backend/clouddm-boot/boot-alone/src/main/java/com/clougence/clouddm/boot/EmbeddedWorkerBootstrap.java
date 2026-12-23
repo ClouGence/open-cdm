@@ -15,13 +15,13 @@
  */
 package com.clougence.clouddm.boot;
 
-import java.util.Date;
 import java.util.List;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.clougence.clouddm.api.common.DmTime;
 import com.clougence.clouddm.api.common.GlobalConfUtils;
 import com.clougence.clouddm.api.console.status.WorkerState;
 import com.clougence.clouddm.comm.constants.worker.WorkerConnStatus;
@@ -198,10 +198,8 @@ public class EmbeddedWorkerBootstrap {
         }
 
         if (changed) {
-            worker.setGmtModified(new Date());
             this.systemDal.workerMapper().updateById(worker);
         }
-
         return worker;
     }
 
@@ -210,9 +208,8 @@ public class EmbeddedWorkerBootstrap {
         worker.setOwnerInstanceId(this.consoleCluster.getInstanceId());
         worker.setConnectionGeneration(worker.getConnectionGeneration() + 1);
         worker.setConnStatus(WorkerConnStatus.CONNECTED);
-        worker.setLastHeartbeatReportMs(System.currentTimeMillis());
+        worker.setLastHeartbeatReportMs(DmTime.now().getTime());
         worker.setLastHeartbeatPingMs(null);
-        worker.setGmtModified(new Date());
         this.systemDal.workerMapper().updateById(worker);
     }
 

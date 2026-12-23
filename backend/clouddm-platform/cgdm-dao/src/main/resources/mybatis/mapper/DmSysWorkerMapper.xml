@@ -362,18 +362,17 @@
             dm_sys_worker
         <set>
             <if test="workerIp != null">
-                worker_ip = #{workerIp},
+                worker_ip                = #{workerIp},
             </if>
             <if test="connStatus != null">
-                conn_status = #{connStatus},
+                conn_status              = #{connStatus},
             </if>
             <if test="lastHeartbeatReportMs != null">
                 last_heartbeat_report_ms = #{lastHeartbeatReportMs},
             </if>
             <if test="lastHeartbeatPingMs != null">
-                last_heartbeat_ping_ms = #{lastHeartbeatPingMs},
+                last_heartbeat_ping_ms   = #{lastHeartbeatPingMs},
             </if>
-            gmt_modified = NOW()
         </set>
         WHERE
             worker_seq_number = #{workerSeqNumber}
@@ -383,8 +382,7 @@
         UPDATE
             dm_sys_worker
         SET
-            conn_status  = #{connStatus},
-            gmt_modified = NOW()
+            conn_status = #{connStatus}
         WHERE
             id = #{id}
     </update>
@@ -394,28 +392,28 @@
             dm_sys_worker
         <set>
             <if test="physicMemMb != null">
-                physic_mem_mb = #{physicMemMb},
+                physic_mem_mb    = #{physicMemMb},
             </if>
             <if test="physicCoreNum != null">
-                physic_core_num = #{physicCoreNum},
+                physic_core_num  = #{physicCoreNum},
             </if>
             <if test="physicDiskGb != null">
-                physic_disk_gb = #{physicDiskGb},
+                physic_disk_gb   = #{physicDiskGb},
             </if>
             <if test="cpuUseRatio != null">
-                cpu_use_ratio = #{cpuUseRatio},
+                cpu_use_ratio    = #{cpuUseRatio},
             </if>
             <if test="memUseRatio != null">
-                mem_use_ratio = #{memUseRatio},
+                mem_use_ratio    = #{memUseRatio},
             </if>
             <if test="workerLoad != null">
-                worker_load = #{workerLoad},
+                worker_load      = #{workerLoad},
             </if>
             <if test="freeDiskGb != null">
-                free_disk_gb = #{freeDiskGb},
+                free_disk_gb     = #{freeDiskGb},
             </if>
             <if test="freeMemMb != null">
-                free_mem_mb = #{freeMemMb},
+                free_mem_mb      = #{freeMemMb},
             </if>
             <if test="sessionPoolUse != null">
                 session_pool_use = #{sessionPoolUse},
@@ -460,8 +458,7 @@
             connection_generation    = #{connectionGeneration},
             worker_ip                = #{workerIp},
             conn_status              = #{connStatus},
-            last_heartbeat_report_ms = #{lastHeartbeatReportMs},
-            gmt_modified             = NOW()
+            last_heartbeat_report_ms = #{lastHeartbeatReportMs}
         WHERE
             worker_seq_number        = #{workerSeqNumber}
     </update>
@@ -471,18 +468,17 @@
             dm_sys_worker
         <set>
             <if test="workerIp != null">
-                worker_ip = #{workerIp},
+                worker_ip                = #{workerIp},
             </if>
             <if test="connStatus != null">
-                conn_status = #{connStatus},
+                conn_status              = #{connStatus},
             </if>
             <if test="lastHeartbeatReportMs != null">
                 last_heartbeat_report_ms = #{lastHeartbeatReportMs},
             </if>
             <if test="lastHeartbeatPingMs != null">
-                last_heartbeat_ping_ms = #{lastHeartbeatPingMs},
+                last_heartbeat_ping_ms   = #{lastHeartbeatPingMs},
             </if>
-            gmt_modified = NOW()
         </set>
         WHERE
             worker_seq_number     = #{workerSeqNumber}
@@ -496,8 +492,7 @@
         UPDATE
             dm_sys_worker
         SET
-            conn_status  = #{worker.connStatus},
-            gmt_modified = NOW()
+            conn_status = #{worker.connStatus}
         WHERE
             worker_seq_number     = #{worker.workerSeqNumber}
             AND
@@ -519,8 +514,7 @@
             dm_sys_worker
         SET
             worker_state     = #{worker.workerState},
-            life_cycle_state = #{worker.lifeCycleState},
-            gmt_modified     = NOW()
+            life_cycle_state = #{worker.lifeCycleState}
         WHERE
             worker_seq_number     = #{worker.workerSeqNumber}
             AND

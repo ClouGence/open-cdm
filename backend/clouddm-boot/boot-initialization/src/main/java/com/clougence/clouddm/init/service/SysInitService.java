@@ -510,7 +510,7 @@ public class SysInitService {
                         log.warn("[SysInitService] Admin user not found by uid={}, inserting new admin user...", InitSeedConstants.ADMIN_UID);
                         String encryptedSecretKey = CryptService.INSTANCE.encryptUseDefaultKeyAndSalt(InitSeedConstants.DEFAULT_PRIMARY_SECRET_KEY);
                         try (PreparedStatement insertStmt = conn
-                            .prepareStatement("INSERT INTO dm_auth_user (uid, email, phone, password, username, account, allow_local, access_key, secret_key, account_type, gmt_create, gmt_modified) VALUES (?, ?, NULL, ?, ?, ?, 1, ?, ?, 'PRIMARY_ACCOUNT', now(), now())")) {
+                            .prepareStatement("INSERT INTO dm_auth_user (uid, email, phone, password, username, account, allow_local, access_key, secret_key, account_type) VALUES (?, ?, NULL, ?, ?, ?, 1, ?, ?, 'PRIMARY_ACCOUNT')")) {
                             insertStmt.setString(1, InitSeedConstants.ADMIN_UID);
                             insertStmt.setString(2, adminEmail);
                             insertStmt.setString(3, encodedPassword);
@@ -520,6 +520,7 @@ public class SysInitService {
                             insertStmt.setString(7, encryptedSecretKey);
                             insertStmt.executeUpdate();
                         }
+
                         log.info("[SysInitService] New admin user inserted: {}", adminEmail);
                     }
                 }

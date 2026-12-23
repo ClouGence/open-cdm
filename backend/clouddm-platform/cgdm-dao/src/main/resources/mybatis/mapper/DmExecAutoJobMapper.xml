@@ -75,11 +75,12 @@
     </update>
 
     <update id="finishJobIfActive">
+        <bind name="_now" value="@com.clougence.clouddm.api.common.DmTime@now()"/>
         UPDATE
             dm_exec_auto_job
         SET
             status   = 'FINISH',
-            end_time = NOW()
+            end_time = #{_now}
         WHERE
             id         = #{jobId}
             AND
@@ -108,10 +109,11 @@
     </update>
 
     <update id="updateReportTime">
+        <bind name="_now" value="@com.clougence.clouddm.api.common.DmTime@now()"/>
         UPDATE
             dm_exec_auto_job
         SET
-            last_report_time = NOW()
+            last_report_time = #{_now}
         WHERE
             id IN
             <foreach collection="jobIdList" item="item" separator="," open="(" close=")">
@@ -120,11 +122,12 @@
     </update>
 
     <update id="startJob">
+        <bind name="_now" value="@com.clougence.clouddm.api.common.DmTime@now()"/>
         UPDATE
             dm_exec_auto_job
         SET
             status           = 'EXECUTING',
-            last_report_time = NOW()
+            last_report_time = #{_now}
         WHERE
             id                = #{jobId}
             AND
@@ -146,11 +149,12 @@
     </update>
 
     <update id="claimJobForPackaging">
+        <bind name="_now" value="@com.clougence.clouddm.api.common.DmTime@now()"/>
         UPDATE
             dm_exec_auto_job
         SET
             status           = 'PACKAGING',
-            last_report_time = NOW()
+            last_report_time = #{_now}
         WHERE
             id     = #{jobId}
             AND
@@ -158,10 +162,11 @@
     </update>
 
     <update id="heartbeatPackaging">
+        <bind name="_now" value="@com.clougence.clouddm.api.common.DmTime@now()"/>
         UPDATE
             dm_exec_auto_job
         SET
-            last_report_time = NOW()
+            last_report_time = #{_now}
         WHERE
             id     = #{jobId}
             AND
@@ -208,11 +213,12 @@
     </update>
 
     <update id="finishJob">
+        <bind name="_now" value="@com.clougence.clouddm.api.common.DmTime@now()"/>
         UPDATE
             dm_exec_auto_job
         SET
             status   = 'FINISH',
-            end_time = NOW()
+            end_time = #{_now}
         WHERE
             id = #{jobId}
     </update>

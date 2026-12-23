@@ -21,13 +21,13 @@ import java.nio.channels.FileChannel;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.*;
 import java.util.Collections;
-import java.util.Date;
 import java.util.LinkedList;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 import org.springframework.stereotype.Service;
 
+import com.clougence.clouddm.api.common.DmTime;
 import com.clougence.clouddm.api.common.GlobalConfUtils;
 import com.clougence.clouddm.api.common.boot.UnifiedPostConstruct;
 import com.clougence.clouddm.api.console.sqlaudit.SqlAuditRService;
@@ -75,7 +75,7 @@ public class SidecarSqlNotifyServiceImpl implements SidecarSqlNotifyService, Uni
         SqlExecNotifyDTO sqlExecNotifyDTO = new SqlExecNotifyDTO();
         sqlExecNotifyDTO.setSessionId(sessionId);
         sqlExecNotifyDTO.setType(Type.COMMIT);
-        sqlExecNotifyDTO.setTime(new Date());
+        sqlExecNotifyDTO.setTime(DmTime.now());
         this.cache(sqlExecNotifyDTO);
     }
 
@@ -84,7 +84,7 @@ public class SidecarSqlNotifyServiceImpl implements SidecarSqlNotifyService, Uni
         SqlExecNotifyDTO sqlExecNotifyDTO = new SqlExecNotifyDTO();
         sqlExecNotifyDTO.setSessionId(sessionId);
         sqlExecNotifyDTO.setType(Type.ROLLBACK);
-        sqlExecNotifyDTO.setTime(new Date());
+        sqlExecNotifyDTO.setTime(DmTime.now());
         this.cache(sqlExecNotifyDTO);
     }
 
@@ -93,7 +93,7 @@ public class SidecarSqlNotifyServiceImpl implements SidecarSqlNotifyService, Uni
         SqlExecNotifyDTO sqlExecNotifyDTO = new SqlExecNotifyDTO();
         sqlExecNotifyDTO.setSessionId(sessionId);
         sqlExecNotifyDTO.setType(Type.START_TRANSACTION);
-        sqlExecNotifyDTO.setTime(new Date());
+        sqlExecNotifyDTO.setTime(DmTime.now());
         this.cache(sqlExecNotifyDTO);
     }
 
@@ -106,7 +106,7 @@ public class SidecarSqlNotifyServiceImpl implements SidecarSqlNotifyService, Uni
         dto.setStatus(status);
         dto.setAffectLine(affectLine);
         dto.setQueryCount(queryCount);
-        dto.setTime(new Date());
+        dto.setTime(DmTime.now());
         dto.setType(Type.SQL_END);
         this.cache(dto);
     }
@@ -114,7 +114,7 @@ public class SidecarSqlNotifyServiceImpl implements SidecarSqlNotifyService, Uni
     @Override
     public void beginForQuery(QueryRequest query, String sessionId) {
         SqlExecNotifyDTO dto = new SqlExecNotifyDTO();
-        dto.setTime(new Date());
+        dto.setTime(DmTime.now());
         dto.setSessionId(sessionId);
         dto.setQueryId(query.getQueryId());
         dto.setClientIp(HostUtil.getHostIp());
@@ -184,7 +184,8 @@ public class SidecarSqlNotifyServiceImpl implements SidecarSqlNotifyService, Uni
                     return;
                 }
             }
-            this.auditRService.reportSqlAudit(identity(), new Date(), this.pendingReport);
+
+            this.auditRService.reportSqlAudit(identity(), DmTime.now(), this.pendingReport);
             this.confirmPendingReport();
         }
     }

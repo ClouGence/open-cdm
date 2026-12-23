@@ -24,6 +24,7 @@ import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 
+import com.clougence.clouddm.api.common.DmTime;
 import com.clougence.clouddm.api.common.boot.UnifiedPostConstruct;
 import com.clougence.clouddm.api.common.boot.UnifiedPostConstructOrder;
 import com.clougence.clouddm.console.web.component.approval.*;
@@ -310,7 +311,7 @@ public class ApprovalTaskProcessor implements UnifiedPostConstruct {
 
     private void getLastInfoIfNecessary(DmApprovalProcessDO processDO, DmApprovalDO ticketDO) {
         long last = processDO.getGmtModified().getTime();
-        long now = new Date().getTime();
+        long now = DmTime.now().getTime();
         long timeInterval = now - last;
         long diff = TimeUnit.SECONDS.convert(timeInterval, TimeUnit.MILLISECONDS);
         long intervalTime;

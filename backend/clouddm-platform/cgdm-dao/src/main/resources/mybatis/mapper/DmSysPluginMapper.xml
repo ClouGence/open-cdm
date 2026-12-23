@@ -61,8 +61,7 @@
             `dm_sys_plugin`
         SET
             `active_version_id` = #{versionId,jdbcType=BIGINT},
-            `operator_uid`      = #{operatorUid},
-            `gmt_modified`      = CURRENT_TIMESTAMP(3)
+            `operator_uid`      = #{operatorUid}
         WHERE
             `id` = #{id}
     </update>
@@ -72,8 +71,7 @@
             `dm_sys_plugin`
         SET
             `enabled`      = #{enabled},
-            `operator_uid` = #{operatorUid},
-            `gmt_modified` = CURRENT_TIMESTAMP(3)
+            `operator_uid` = #{operatorUid}
         WHERE
             `id` = #{id}
     </update>

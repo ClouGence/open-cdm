@@ -26,6 +26,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 import org.springframework.web.bind.annotation.RestController;
 
+import com.clougence.clouddm.api.common.DmTime;
 import com.clougence.clouddm.api.common.exception.ErrorMessageException;
 import com.clougence.clouddm.api.common.rpc.ResWebData;
 import com.clougence.clouddm.api.common.rpc.ResWebDataUtils;
@@ -507,9 +508,9 @@ public class DmChangeFlowController {
         DmChangeDO changeDO = new DmChangeDO();
         changeDO.setOwnerUid(gitOpsFlowDO.getOwnerUid());
         changeDO.setRefFlowId(gitOpsFlowDO.getId());
-        changeDO.setChangeName(DmI18nUtils.getMessage(I18nDmMsgKeys.CICD_CHANGE_INIT_SNAPSHOT_NAME.name(), WellKnowFormat.WKF_DATE_TIME24.now()));
+        changeDO.setChangeName(DmI18nUtils.getMessage(I18nDmMsgKeys.CICD_CHANGE_INIT_SNAPSHOT_NAME.name(), WellKnowFormat.WKF_DATE_TIME24.format(DmTime.now())));
         changeDO.setChangeBranch(branch.getBranch());
-        changeDO.setChangeTime(new Date());
+        changeDO.setChangeTime(DmTime.now());
         changeDO.setCurrentStep(ChangeStep.INIT_SNAPSHOT);
         changeDO.setCurrentStatus(ChangeStatus.READY);
         changeDO.setVersion(0);

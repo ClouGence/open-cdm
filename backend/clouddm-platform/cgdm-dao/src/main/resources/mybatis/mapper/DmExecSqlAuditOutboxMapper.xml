@@ -18,6 +18,7 @@
     </insert>
 
     <select id="lockClaimable" resultMap="outboxDO">
+        <bind name="_nowMs" value="@com.clougence.clouddm.api.common.DmTime@now().getTime()"/>
         SELECT
             candidate.id,
             candidate.event_type,
@@ -29,13 +30,13 @@
                 (
                     candidate.status = 'PENDING'
                     AND
-                    candidate.next_retry_time_ms <![CDATA[ <= ]]> UNIX_TIMESTAMP(CURRENT_TIMESTAMP(3)) * 1000
+                    candidate.next_retry_time_ms <![CDATA[ <= ]]> #{_nowMs}
                 )
                 OR
                 (
                     candidate.status = 'SENDING'
                     AND
-                    candidate.lease_expire_time_ms <![CDATA[ <= ]]> UNIX_TIMESTAMP(CURRENT_TIMESTAMP(3)) * 1000
+                    candidate.lease_expire_time_ms <![CDATA[ <= ]]> #{_nowMs}
                 )
             )
             AND
@@ -65,12 +66,13 @@
     </select>
 
     <update id="markSending">
+        <bind name="_now" value="@com.clougence.clouddm.api.common.DmTime@now()"/>
         UPDATE
             dm_exec_sql_audit_outbox
         SET
             status               = 'SENDING',
             lease_token          = #{leaseToken},
-            lease_expire_time_ms = UNIX_TIMESTAMP(CURRENT_TIMESTAMP(3)) * 1000 + #{leaseMs},
+            lease_expire_time_ms = #{_now.time} + #{leaseMs},
             delivery_attempts    = delivery_attempts + 1
         WHERE
             id IN
@@ -88,15 +90,16 @@
         AND
         lease_token = #{leaseToken}
         AND
-        lease_expire_time_ms <![CDATA[ > ]]> UNIX_TIMESTAMP(CURRENT_TIMESTAMP(3)) * 1000
+        lease_expire_time_ms <![CDATA[ > ]]> #{_now.time}
     </sql>
 
     <update id="confirmDelivery">
+        <bind name="_now" value="@com.clougence.clouddm.api.common.DmTime@now()"/>
         UPDATE
             dm_exec_sql_audit_outbox
         SET
             status               = 'SENT',
-            sent_time_ms         = UNIX_TIMESTAMP(CURRENT_TIMESTAMP(3)) * 1000,
+            sent_time_ms         = #{_now.time},
             lease_token          = NULL,
             lease_expire_time_ms = NULL
         WHERE
@@ -104,11 +107,12 @@
     </update>
 
     <update id="scheduleRetry">
+        <bind name="_now" value="@com.clougence.clouddm.api.common.DmTime@now()"/>
         UPDATE
             dm_exec_sql_audit_outbox
         SET
             status               = 'PENDING',
-            next_retry_time_ms   = UNIX_TIMESTAMP(CURRENT_TIMESTAMP(3)) * 1000
+            next_retry_time_ms   = #{_now.time}
                 + LEAST(#{maxDelayMs}, #{initialDelayMs} * POW(2, LEAST(GREATEST(delivery_attempts, 1) - 1, 10))),
             lease_token          = NULL,
             lease_expire_time_ms = NULL
@@ -117,12 +121,13 @@
     </update>
 
     <delete id="deleteExpiredSent">
+        <bind name="_nowMs" value="@com.clougence.clouddm.api.common.DmTime@now().getTime()"/>
         DELETE FROM
             dm_exec_sql_audit_outbox
         WHERE
             status = 'SENT'
             AND
-            sent_time_ms <![CDATA[ < ]]> UNIX_TIMESTAMP(CURRENT_TIMESTAMP(3)) * 1000 - #{retentionMs}
+            sent_time_ms <![CDATA[ < ]]> #{_nowMs} - #{retentionMs}
         ORDER BY
             sent_time_ms, id
         LIMIT #{limit}

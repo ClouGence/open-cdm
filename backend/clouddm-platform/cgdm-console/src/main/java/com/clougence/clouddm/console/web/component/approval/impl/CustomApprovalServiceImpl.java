@@ -24,6 +24,7 @@ import java.util.*;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.clougence.clouddm.api.common.DmTime;
 import com.clougence.clouddm.api.common.exception.ErrorMessageException;
 import com.clougence.clouddm.console.web.component.approval.ApprovalHandler;
 import com.clougence.clouddm.console.web.component.approval.ApprovalStateService;
@@ -242,16 +243,14 @@ public class CustomApprovalServiceImpl implements CustomApprovalService {
             approverNames.add(task.getApproverName());
         }
 
-        Date now = new Date();
+        Date now = DmTime.now();
         for (DmApprovalNodeTaskDO task : tasks) {
             task.setStatus(ApprovalNodeTaskStatus.PENDING);
             task.setStartTime(now);
-            task.setGmtModified(new Date());
             approvalDal.nodeTaskMapper().updateById(task);
         }
 
         activity.setTaskStatus(RdpTicketProcessActivityStatus.RUNNING.name());
-        activity.setGmtModified(new Date());
         approvalDal.activityMapper().updateById(activity);
         summary.getCustomApproval().setCurrentActivityId(activity.getId());
         summary.setExecUserName(approverNames);
@@ -315,10 +314,10 @@ public class CustomApprovalServiceImpl implements CustomApprovalService {
             throw new ErrorMessageException(DmI18nUtils.getMessage(I18nDmMsgKeys.CUSTOM_APPROVAL_CONFIG_INVALID.name()));
         }
 
+        Date now = DmTime.now();
         task.setStatus(action);
         task.setComment(request.getComment());
-        task.setFinishTime(new Date());
-        task.setGmtModified(new Date());
+        task.setFinishTime(now);
         approvalDal.nodeTaskMapper().updateById(task);
         ApprovalNodeContext context = JsonUtils.toObj(activity.getContext(), ApprovalNodeContext.class);
         int required = context.getEffectiveRequiredCount();
@@ -339,7 +338,6 @@ public class CustomApprovalServiceImpl implements CustomApprovalService {
         summary.setExecUserName(List.of(task.getApproverName()));
         if (request.isRejected()) {
             activity.setTaskStatus(RdpTicketProcessActivityStatus.REFUSE.name());
-            activity.setGmtModified(new Date());
             approvalDal.activityMapper().updateById(activity);
             cancelPendingApprovals(ticket.getId());
             stateService.updateProcessStatus(ticket.getId(), ApprovalStage.APPROVAL, ApprovalProcessStatus.REJECT, JsonUtils.toJson(summary));
@@ -354,7 +352,6 @@ public class CustomApprovalServiceImpl implements CustomApprovalService {
         }
 
         activity.setTaskStatus(RdpTicketProcessActivityStatus.COMPLETED.name());
-        activity.setGmtModified(new Date());
         approvalDal.activityMapper().updateById(activity);
         DmApprovalProcessActivityDO next = null;
         for (DmApprovalProcessActivityDO candidate : activities) {
@@ -521,18 +518,17 @@ public class CustomApprovalServiceImpl implements CustomApprovalService {
             cancelPendingTasks(tasks);
             if (RdpTicketProcessActivityStatus.NEW.name().equals(activity.getTaskStatus()) || RdpTicketProcessActivityStatus.RUNNING.name().equals(activity.getTaskStatus())) {
                 activity.setTaskStatus(RdpTicketProcessActivityStatus.CANCELED.name());
-                activity.setGmtModified(new Date());
                 approvalDal.activityMapper().updateById(activity);
             }
         }
     }
 
     private void cancelPendingTasks(List<DmApprovalNodeTaskDO> tasks) {
+        Date now = DmTime.now();
         for (DmApprovalNodeTaskDO task : tasks) {
             if (task.getStatus() == ApprovalNodeTaskStatus.PENDING || task.getStatus() == ApprovalNodeTaskStatus.WAITING) {
                 task.setStatus(ApprovalNodeTaskStatus.CANCELED);
-                task.setFinishTime(new Date());
-                task.setGmtModified(new Date());
+                task.setFinishTime(now);
                 approvalDal.nodeTaskMapper().updateById(task);
             }
         }

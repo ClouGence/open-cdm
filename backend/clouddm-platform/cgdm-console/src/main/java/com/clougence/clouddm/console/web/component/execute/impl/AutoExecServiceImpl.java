@@ -24,7 +24,6 @@ import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
 import java.security.DigestOutputStream;
 import java.security.MessageDigest;
-import java.sql.Timestamp;
 import java.util.*;
 import java.util.stream.Stream;
 import java.util.zip.Deflater;
@@ -40,6 +39,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+import com.clougence.clouddm.api.common.DmTime;
 import com.clougence.clouddm.api.common.GlobalConfUtils;
 import com.clougence.clouddm.api.common.exception.DmErrorCode;
 import com.clougence.clouddm.api.common.exception.ErrorMessageException;
@@ -169,7 +169,7 @@ public class AutoExecServiceImpl implements AutoExecService {
         jobConfig.setLanguageTag(request.getLanguageTag());
         job.setConfig(jobConfig);
         if (job.getExecType() == AutoExecType.IMMEDIATE) {
-            job.setScheduleTime(new Date());
+            job.setScheduleTime(DmTime.now());
         } else {
             job.setScheduleTime(new Date(request.getExecTime()));
         }
@@ -336,7 +336,7 @@ public class AutoExecServiceImpl implements AutoExecService {
             AutoExecJobDTO autoExecJob = prepareJobData(jobDO, taskPackage);
 
             jobDO.setStatus(AutoExecJobStatus.WAIT_EXEC);
-            jobDO.setLastReportTime(new Date());
+            jobDO.setLastReportTime(DmTime.now());
             jobDO.setWorkerSeqNumber(sendDTO.getWorkerSeqNumber());
             execDal.autoJobMapper().updateById(jobDO);
             return new AbstractMap.SimpleImmutableEntry<>(sendDTO, autoExecJob);
@@ -447,7 +447,7 @@ public class AutoExecServiceImpl implements AutoExecService {
                                 request.setColumnList(source.getColumnList());
                                 request.setUsingValueProcess(source.isUsingValueProcess());
                                 request.setRequester(Requester.TICKET);
-                                request.setRequestTime(Timestamp.valueOf(task.getGmtCreate()));
+                                request.setRequestTime(task.getGmtCreate());
                                 request.setResultConf(requestResultConf.clone());
                                 this.auditService.prepareAudit(dsDO.getId(), job.getUid(), request);
                                 JsonUtils.defaultObjectMapper().writeValue(jsonOutput, request);
@@ -673,7 +673,7 @@ public class AutoExecServiceImpl implements AutoExecService {
 
     private boolean isExecutionUnknown(DmExecAutoJobDO job) {
         return (job.getStatus() == AutoExecJobStatus.EXECUTING || job.getStatus() == AutoExecJobStatus.PAUSING)
-               && job.getLastReportTime().before(new Date(System.currentTimeMillis() - 5 * 60 * 1000));
+               && job.getLastReportTime().before(new Date(DmTime.now().getTime() - 5 * 60 * 1000));
     }
 
     @Transactional(rollbackFor = Throwable.class, propagation = Propagation.REQUIRED)

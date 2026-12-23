@@ -28,6 +28,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+import com.clougence.clouddm.api.common.DmTime;
 import com.clougence.clouddm.console.web.component.auth.DmAuthServiceForBiz;
 import com.clougence.clouddm.console.web.model.ai.AiError;
 import com.clougence.clouddm.console.web.model.fo.ai.AiEngineListFO;
@@ -161,7 +162,6 @@ public class AiEngineService {
             }
             engine.setAccessToken(fo.getApiKey());
         }
-        Date now = new Date();
         try {
             if (create) {
                 DmAiProviderConfigDO provider = new DmAiProviderConfigDO();
@@ -170,8 +170,6 @@ public class AiEngineService {
                 provider.setAdapterType(engine.getPreset());
                 provider.setBaseUrl(engine.getBaseUrl());
                 provider.setAccessToken(engine.getAccessToken());
-                provider.setGmtCreate(now);
-                provider.setGmtModified(now);
 
                 DmAiModelConfigDO model = new DmAiModelConfigDO();
                 model.setModelCode(engine.getId());
@@ -182,19 +180,18 @@ public class AiEngineService {
                 model.setVerificationStatus(engine.getVerificationStatus());
                 model.setCreatedBy(engine.getCreatedBy());
                 model.setUpdatedBy(engine.getUpdatedBy());
-                model.setGmtCreate(now);
-                model.setGmtModified(now);
 
                 aiDal.providerConfigMapper().insert(provider);
                 aiDal.modelConfigMapper().insert(model);
             } else {
                 if (aiDal.modelConfigMapper()
                     .updateByCodeAndVersion(engine.getId(), engine.getName(), engine.getModel(), engine.getUpdatedBy(), engine.getVersion() + 1, engine
-                        .getVerificationStatus(), null, null, fo.getVersion(), now) != 1) {
+                        .getVerificationStatus(), null, null, fo.getVersion()) != 1) {
                     throw AiError.ENGINE_VERSION_CONFLICT.exception();
                 }
+
                 aiDal.providerConfigMapper()
-                    .updateByCode(engine.getProviderCode(), engine.getName(), engine.getPreset(), engine.getBaseUrl(), engine.getAccessToken(), replaceApiKey, now);
+                    .updateByCode(engine.getProviderCode(), engine.getName(), engine.getPreset(), engine.getBaseUrl(), engine.getAccessToken(), replaceApiKey);
             }
         } catch (DuplicateKeyException e) {
             throw AiError.ENGINE_NAME_MODEL_CONFLICT.exception();
@@ -264,9 +261,10 @@ public class AiEngineService {
 
     @Transactional(rollbackFor = Throwable.class, propagation = Propagation.REQUIRED)
     public AiEngineConfigVO verify(String id, int version, AiVerificationStatus status) {
-        if (aiDal.modelConfigMapper().updateVerificationByCodeAndVersion(id, version, status, new Date()) != 1) {
+        if (aiDal.modelConfigMapper().updateVerificationByCodeAndVersion(id, version, status, DmTime.now()) != 1) {
             throw AiError.ENGINE_VERSION_CONFLICT.exception();
         }
+
         AiEngineConfigVO current = find(id);
         if (current == null || current.getVersion() != version) {
             throw AiError.ENGINE_VERSION_CONFLICT.exception();

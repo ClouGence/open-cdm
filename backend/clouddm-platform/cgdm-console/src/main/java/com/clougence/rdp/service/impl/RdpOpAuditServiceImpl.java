@@ -27,6 +27,7 @@ import java.util.stream.Collectors;
 
 import org.springframework.stereotype.Service;
 
+import com.clougence.clouddm.api.common.DmTime;
 import com.clougence.clouddm.api.common.GlobalConfUtils;
 import com.clougence.clouddm.component.resultfile.ResultFileRequests;
 import com.clougence.clouddm.component.resultfile.ResultFileWriter;
@@ -155,7 +156,7 @@ public class RdpOpAuditServiceImpl implements RdpOpAuditService {
     @Override
     public void addOperationAudit(DmMonOpAuditDO auditDO) {
         if (StringUtils.isNotBlank(auditDO.getUid()) && StringUtils.isNotBlank(auditDO.getResourceValue())) {
-            auditDO.setOperateDate(new Date());
+            auditDO.setOperateDate(DmTime.now());
             try {
                 monitorDal.opAuditMapper().insert(auditDO);
             } catch (Exception e) {
@@ -217,7 +218,7 @@ public class RdpOpAuditServiceImpl implements RdpOpAuditService {
         try {
             DmAuthUserDO rdpUserDO = authDal.userMapper().queryByUid(uid);
             DmMonOpAuditDO opAuditDO = new DmMonOpAuditDO();
-            Date currentTime = new Date();
+            Date currentTime = DmTime.now();
             opAuditDO.setResourceName(resourceName);
             String UUIDKey = genUUIDKey(currentTime);
             opAuditDO.setUuidKey(AuditType.genUK(type, UUIDKey, resId));
@@ -447,7 +448,7 @@ public class RdpOpAuditServiceImpl implements RdpOpAuditService {
 
         String exportId = StringUtils.isBlank(fo.getExportId()) ? UUID.randomUUID().toString() : fo.getExportId();
         String requesterUid = StringUtils.isBlank(fo.getRequesterUid()) ? fo.getPuid() : fo.getRequesterUid();
-        String baseName = new SimpleDateFormat("yyyyMMddHHmmss").format(new Date()) + "_operation_audit";
+        String baseName = new SimpleDateFormat("yyyyMMddHHmmss").format(DmTime.now()) + "_operation_audit";
         File exportDir = new File(GlobalConfUtils.getAppDataHome(), "export");
         File resultFile = new File(exportDir, exportId + ".resultset");
         File exportFile = new File(exportDir, exportId + "." + convert.extension());
@@ -478,7 +479,7 @@ public class RdpOpAuditServiceImpl implements RdpOpAuditService {
     }
 
     private long prepareAuditResultFile(ExportOpAuditFO fo, String requesterUid, String exportId, File resultFile) throws IOException {
-        ResultFileRequests.ResultFileRequest resultRequest = ResultFileRequests.fromColumns(exportId, "operation audit export", this.exportColumns());
+        ResultFileRequests.ResultFileRequest resultRequest = ResultFileRequests.fromColumns(exportId, "operation audit export", this.exportColumns(), DmTime.now());
         long preparedRows = 0;
         int offset = 0;
         int batchSize = 1000;

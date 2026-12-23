@@ -20,6 +20,7 @@ import java.util.stream.Collectors;
 
 import org.springframework.stereotype.Service;
 
+import com.clougence.clouddm.api.common.DmTime;
 import com.clougence.clouddm.api.common.exception.ErrorMessageException;
 import com.clougence.clouddm.api.sidecar.session.execute.ResultList;
 import com.clougence.clouddm.base.metadata.ds.DataSourceConfig;
@@ -418,7 +419,7 @@ public class DsDataEditorServiceImpl implements DsDataEditorService {
                     fileDO.setStatus(FileStatus.Ready);
                     fileDO.setQueryId(rm.getQueryId());
                     fileDO.setUniqueId(rm.getResultId());
-                    fileDO.setHeartbeat(new Date());
+                    fileDO.setHeartbeat(DmTime.now());
                     this.executionDal.fileMapper().insert(fileDO);
                 }
 

@@ -28,6 +28,7 @@ import org.springframework.core.io.ClassPathResource;
 import org.springframework.stereotype.Component;
 import org.springframework.web.util.HtmlUtils;
 
+import com.clougence.clouddm.api.common.DmTime;
 import com.clougence.clouddm.console.web.component.config.AiProperties;
 import com.clougence.clouddm.console.web.model.ai.AiCompactionBlock;
 import com.clougence.clouddm.console.web.model.ai.AiSqlConstants;
@@ -177,7 +178,7 @@ public class AiPromptBuilder {
 
     private String runtimeContext(AiTurnContext context) {
         ZoneId zone = runtimeTimeZone(context);
-        ZonedDateTime now = Instant.now().atZone(zone);
+        ZonedDateTime now = DmTime.now().toInstant().atZone(zone);
         String timezone = zone.getId();
         if (ZoneOffset.UTC.equals(zone)) {
             timezone = "GMT";

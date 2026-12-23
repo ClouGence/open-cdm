@@ -221,7 +221,6 @@ public class CustomApprovalConfigServiceImpl implements CustomApprovalConfigServ
         engine.setEngineName(name);
         template.setTemplateName(name);
         template.setTemplateContent(serializeContext(request.getDefinition()));
-        template.setGmtModified(new Date());
         if (creating) {
             approvalDal.templateMapper().insert(template);
         } else {

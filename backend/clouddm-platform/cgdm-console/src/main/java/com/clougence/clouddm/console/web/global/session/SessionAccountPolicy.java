@@ -21,6 +21,7 @@ import java.time.temporal.ChronoUnit;
 
 import org.springframework.stereotype.Service;
 
+import com.clougence.clouddm.api.common.DmTime;
 import com.clougence.clouddm.console.web.component.config.RootUserConfig;
 import com.clougence.clouddm.platform.dal.access.SystemDal;
 import com.clougence.clouddm.platform.dal.model.auth.DmAuthUserDO;
@@ -38,13 +39,14 @@ public class SessionAccountPolicy {
         if (expiresAt == null) {
             return null;
         }
-        long diffMinutes = ChronoUnit.MINUTES.between(LocalDateTime.now(), expiresAt);
+
+        long diffMinutes = ChronoUnit.MINUTES.between(LocalDateTime.ofInstant(DmTime.now().toInstant(), ZoneId.systemDefault()), expiresAt);
         return (long) Math.floor(((double) diffMinutes) / 60 / 24);
     }
 
     public boolean isPasswordExpired(DmAuthUserDO user) {
         LocalDateTime expiresAt = passwordExpiresAt(user);
-        return expiresAt != null && !expiresAt.isAfter(LocalDateTime.now());
+        return expiresAt != null && !expiresAt.isAfter(LocalDateTime.ofInstant(DmTime.now().toInstant(), ZoneId.systemDefault()));
     }
 
     private LocalDateTime passwordExpiresAt(DmAuthUserDO user) {

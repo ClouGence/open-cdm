@@ -23,6 +23,7 @@ import java.util.stream.Collectors;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
+import com.clougence.clouddm.api.common.DmTime;
 import com.clougence.clouddm.api.common.exception.ErrorMessageException;
 import com.clougence.clouddm.base.metadata.ds.DataSourceConfig;
 import com.clougence.clouddm.comm.constants.worker.WorkerConnStatus;
@@ -281,7 +282,7 @@ public class DsQueryEditorServiceImpl implements DsQueryEditorService {
             exportFileDO.setStatus(FileStatus.Pending);
             exportFileDO.setQueryId(fileDO.getQueryId());
             exportFileDO.setUniqueId(exportId);
-            exportFileDO.setHeartbeat(new Date());
+            exportFileDO.setHeartbeat(DmTime.now());
             this.executionDal.fileMapper().insert(exportFileDO);
 
             FileSaveAsDTO saveAs = new FileSaveAsDTO();

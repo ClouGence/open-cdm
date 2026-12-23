@@ -15,7 +15,6 @@
  */
 package com.clougence.clouddm.console.web.component.execute.impl;
 
-import java.util.Date;
 import java.util.List;
 import java.util.Random;
 
@@ -122,8 +121,6 @@ public class ToolsServiceImpl implements ToolsService {
         sessionDO.setDatasourceId(0L);
         sessionDO.setDatasourceType(null);
         sessionDO.setConfig(JsonUtils.toJson(context));
-        sessionDO.setGmtCreate(new Date());
-        sessionDO.setGmtModified(new Date());
 
         int insert = this.executionDal.sessionMapper().insert(sessionDO);
         if (insert != 1) {

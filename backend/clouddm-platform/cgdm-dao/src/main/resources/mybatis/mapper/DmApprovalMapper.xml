@@ -89,15 +89,15 @@
     <!--   =============================== ========================================================================-->
 
     <update id="updateStatusByEnum">
+        <bind name="_now" value="@com.clougence.clouddm.api.common.DmTime@now()"/>
         UPDATE
             dm_approval
         SET
             ticket_status  = #{ticketStatus},
-            status_message = #{statusMessage},
-            gmt_modified   = NOW()
+            status_message = #{statusMessage}
             <if test="ticketStatus.name() == 'REJECTED' || ticketStatus.name() == 'FINISHED' || ticketStatus.name() == 'CLOSED' || ticketStatus.name() == 'CANCELED'">
                 ,
-                finish_time = NOW()
+                finish_time    = #{_now}
             </if>
         WHERE
             id = #{ticketId}
@@ -566,8 +566,7 @@
         UPDATE
             dm_approval
         SET
-            owner_uid    = #{targetUid},
-            gmt_modified = CURRENT_TIMESTAMP
+            owner_uid = #{targetUid}
         WHERE
             id          = #{ticketId}
             AND

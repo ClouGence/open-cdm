@@ -22,7 +22,6 @@ import java.nio.file.*;
 import java.security.DigestInputStream;
 import java.security.DigestOutputStream;
 import java.security.MessageDigest;
-import java.time.Instant;
 import java.util.*;
 import java.util.concurrent.ScheduledThreadPoolExecutor;
 import java.util.concurrent.ThreadFactory;
@@ -55,9 +54,10 @@ import lombok.extern.slf4j.Slf4j;
 @Service
 public class LocalFileServiceImpl implements LocalFileService, UnifiedPostConstruct {
 
-    private static final long           EDITING_TTL_MS = TimeUnit.HOURS.toMillis(1);
-    private static final int            CLEAN_BATCH    = 500;
-    private final Object[]              restoreLocks   = new Object[64];
+    private static final long           LOCAL_FILE_TTL_MS = TimeUnit.HOURS.toMillis(1);
+    private static final int            CLEAN_BATCH       = 500;
+    private final Object[]              restoreLocks      = new Object[64];
+
     @Resource
     private SystemDal                   systemDal;
     private ScheduledThreadPoolExecutor cleanExecutor;
@@ -73,36 +73,40 @@ public class LocalFileServiceImpl implements LocalFileService, UnifiedPostConstr
         ThreadFactory factory = ThreadUtils.daemonThreadFactory(this.getClass().getClassLoader(), "LocalFileClear-%s");
         this.cleanExecutor = new ScheduledThreadPoolExecutor(1, factory);
         this.cleanExecutor.scheduleWithFixedDelay(() -> {
-            Date before = Date.from(Instant.ofEpochMilli(System.currentTimeMillis() - EDITING_TTL_MS));
             try {
                 while (true) {
-                    List<DmSysAttachmentDO> attachments = this.systemDal.attachmentMapper().listExpiredEditing(before, CLEAN_BATCH);
+                    List<DmSysAttachmentDO> attachments = this.systemDal.attachmentMapper().listExpiredEditing(CLEAN_BATCH);
                     if (attachments.isEmpty()) {
                         break;
                     }
+
                     for (DmSysAttachmentDO attachment : attachments) {
-                        if (this.systemDal.attachmentMapper().deleteExpiredEditing(attachment.getId(), before) == 1) {
+                        if (this.systemDal.attachmentMapper().deleteExpiredEditing(attachment.getId()) == 1) {
                             deleteTemporaryFile(attachment);
                         }
                     }
                 }
 
+                long before = System.currentTimeMillis() - LOCAL_FILE_TTL_MS;
                 Path uploadDirectory = uploadDir();
                 if (Files.isDirectory(uploadDirectory)) {
                     try (DirectoryStream<Path> files = Files.newDirectoryStream(uploadDirectory)) {
                         for (Path file : files) {
-                            if (!Files.isRegularFile(file) || Files.getLastModifiedTime(file).toMillis() > before.getTime()) {
+                            if (!Files.isRegularFile(file) || Files.getLastModifiedTime(file).toMillis() > before) {
                                 continue;
                             }
+
                             String fileName = file.getFileName().toString();
                             if (fileName.startsWith(".uploading-") || fileName.endsWith(".tmp")) {
                                 deleteQuietly(file);
                                 continue;
                             }
+
                             int extensionIndex = fileName.lastIndexOf('.');
                             if (extensionIndex <= 0) {
                                 continue;
                             }
+
                             try {
                                 long fileId = Long.parseLong(fileName.substring(0, extensionIndex));
                                 DmSysAttachmentDO attachment = this.systemDal.attachmentMapper().selectById(fileId);
@@ -120,7 +124,7 @@ public class LocalFileServiceImpl implements LocalFileService, UnifiedPostConstr
                 if (Files.isDirectory(execDirectory)) {
                     try (DirectoryStream<Path> files = Files.newDirectoryStream(execDirectory, "*.tmp")) {
                         for (Path file : files) {
-                            if (Files.isRegularFile(file) && Files.getLastModifiedTime(file).toMillis() <= before.getTime()) {
+                            if (Files.isRegularFile(file) && Files.getLastModifiedTime(file).toMillis() <= before) {
                                 deleteQuietly(file);
                             }
                         }
@@ -133,7 +137,7 @@ public class LocalFileServiceImpl implements LocalFileService, UnifiedPostConstr
                         paths.sorted(Comparator.reverseOrder()).forEach(path -> {
                             try {
                                 if (Files.isRegularFile(path)) {
-                                    if (Files.getLastModifiedTime(path).toMillis() <= before.getTime()) {
+                                    if (Files.getLastModifiedTime(path).toMillis() <= before) {
                                         Files.deleteIfExists(path);
                                     }
                                 } else if (!sqlFileDirectory.equals(path)) {
@@ -282,12 +286,12 @@ public class LocalFileServiceImpl implements LocalFileService, UnifiedPostConstr
 
     @Override
     public boolean exists(long fileId) {
-        DmSysAttachmentDO attachment = this.systemDal.attachmentMapper().selectById(fileId);
+        DmSysAttachmentDO attachment = this.systemDal.attachmentMapper().selectByIdWithExpiry(fileId);
         if (attachment == null) {
             return false;
         }
         if (attachment.getAttachmentStatus() == SysAttachmentStatus.EDITING) {
-            return !expired(attachment);
+            return !attachment.isEditingExpired();
         }
         return attachment.getAttachmentStatus() == SysAttachmentStatus.CONFIRMED;
     }
@@ -317,7 +321,7 @@ public class LocalFileServiceImpl implements LocalFileService, UnifiedPostConstr
 
     @Override
     public <T> T consumeEditing(String userUid, long fileId, EFunction<Path, T, Exception> visitor) {
-        DmSysAttachmentDO attachment = this.systemDal.attachmentMapper().selectById(fileId);
+        DmSysAttachmentDO attachment = this.systemDal.attachmentMapper().selectByIdWithExpiry(fileId);
         if (!isEditingOwner(attachment, userUid)) {
             throw fileNotFound(attachment == null ? null : attachment.getAttachmentType());
         }
@@ -333,8 +337,7 @@ public class LocalFileServiceImpl implements LocalFileService, UnifiedPostConstr
 
     @Override
     public void renewEditing(String userUid, long fileId) {
-        Date before = Date.from(Instant.ofEpochMilli(System.currentTimeMillis() - EDITING_TTL_MS));
-        if (this.systemDal.attachmentMapper().touchEditing(fileId, userUid, before) != 1) {
+        if (this.systemDal.attachmentMapper().touchEditing(fileId, userUid) != 1) {
             throw fileNotFound();
         }
     }
@@ -352,14 +355,10 @@ public class LocalFileServiceImpl implements LocalFileService, UnifiedPostConstr
         if (!isEditingOwner(attachment, userUid)) {
             throw fileNotFound();
         }
-        Date before = Date.from(Instant.ofEpochMilli(System.currentTimeMillis() - EDITING_TTL_MS));
-        if (!attachment.getGmtModified().after(before)) {
-            throw new ErrorMessageException(DmI18nUtils.getMessage(I18nDmMsgKeys.TICKET_SQL_FILE_EXPIRED_ERROR.name()));
-        }
 
         this.requireEditingFile(attachment);
 
-        if (this.systemDal.attachmentMapper().lock(fileId, approvalId, userUid, before) != 1) {
+        if (this.systemDal.attachmentMapper().lock(fileId, approvalId, userUid) != 1) {
             throw new ErrorMessageException(DmI18nUtils.getMessage(I18nDmMsgKeys.TICKET_SQL_FILE_EXPIRED_ERROR.name()));
         }
         TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
@@ -390,7 +389,8 @@ public class LocalFileServiceImpl implements LocalFileService, UnifiedPostConstr
         if (attachment.getAttachmentStatus() != SysAttachmentStatus.EDITING) {
             throw fileNotFound(attachment.getAttachmentType());
         }
-        if (expired(attachment)) {
+
+        if (attachment.isEditingExpired()) {
             if (attachment.getAttachmentType() == SysAttachmentType.CERTIFICATE_FILE) {
                 throw fileNotFound(SysAttachmentType.CERTIFICATE_FILE);
             }
@@ -436,10 +436,6 @@ public class LocalFileServiceImpl implements LocalFileService, UnifiedPostConstr
                 throw new IllegalStateException("restore local file failed, fileId: " + attachment.getId(), e);
             }
         }
-    }
-
-    private static boolean expired(DmSysAttachmentDO attachment) {
-        return attachment.getGmtModified().getTime() <= System.currentTimeMillis() - EDITING_TTL_MS;
     }
 
     private static Path uploadDir() {

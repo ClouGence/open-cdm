@@ -15,7 +15,6 @@
  */
 package com.clougence.clouddm.platform.dal.mapper.system;
 
-import java.util.Date;
 import java.util.List;
 
 import org.apache.ibatis.annotations.Param;
@@ -26,17 +25,19 @@ import com.clougence.clouddm.platform.dal.model.system.SysAttachmentType;
 
 public interface DmSysAttachmentMapper extends BaseMapper<DmSysAttachmentDO> {
 
+    DmSysAttachmentDO selectByIdWithExpiry(@Param("id") long id);
+
     DmSysAttachmentDO selectByIdForUpdate(@Param("id") long id);
 
     DmSysAttachmentDO selectConfirmedByApprovalId(@Param("approvalId") long approvalId);
 
     List<DmSysAttachmentDO> listEditingByTypeAndFileName(@Param("attachmentType") SysAttachmentType attachmentType, @Param("fileName") String fileName);
 
-    List<DmSysAttachmentDO> listExpiredEditing(@Param("before") Date before, @Param("limit") int limit);
+    List<DmSysAttachmentDO> listExpiredEditing(@Param("limit") int limit);
 
-    int deleteExpiredEditing(@Param("id") long id, @Param("before") Date before);
+    int deleteExpiredEditing(@Param("id") long id);
 
-    int touchEditing(@Param("id") long id, @Param("ownerUid") String ownerUid, @Param("before") Date before);
+    int touchEditing(@Param("id") long id, @Param("ownerUid") String ownerUid);
 
-    int lock(@Param("id") long id, @Param("approvalId") long approvalId, @Param("ownerUid") String ownerUid, @Param("before") Date before);
+    int lock(@Param("id") long id, @Param("approvalId") long approvalId, @Param("ownerUid") String ownerUid);
 }

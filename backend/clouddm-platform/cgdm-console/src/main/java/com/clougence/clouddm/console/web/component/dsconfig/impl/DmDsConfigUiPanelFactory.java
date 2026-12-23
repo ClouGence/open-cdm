@@ -23,6 +23,7 @@ import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.util.*;
 
+import com.clougence.clouddm.api.common.DmTime;
 import com.clougence.clouddm.base.metadata.ds.*;
 import com.clougence.clouddm.base.metadata.ui.form.*;
 import com.clougence.clouddm.base.metadata.ui.form.value.FieldOptionValueDef;
@@ -335,7 +336,7 @@ public class DmDsConfigUiPanelFactory {
 
     protected UiPanelField timeZoneField(DsConfigKvDef clientTimeZone) {
         UiPanelField field = createField(DsConfigGroup.OPTIONS, clientTimeZone);
-        Instant now = Instant.now();
+        Instant now = DmTime.now().toInstant();
         List<String> zoneIds = new ArrayList<>(ZoneId.getAvailableZoneIds());
         zoneIds.sort(Comparator.comparingInt((String zoneId) -> {
             return ZoneId.of(zoneId).getRules().getOffset(now).getTotalSeconds();

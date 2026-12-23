@@ -21,6 +21,7 @@ import java.util.stream.Collectors;
 
 import org.springframework.stereotype.Service;
 
+import com.clougence.clouddm.api.common.DmTime;
 import com.clougence.clouddm.api.common.exception.ErrorMessageException;
 import com.clougence.clouddm.console.web.component.auth.DmAuthServiceForBiz;
 import com.clougence.clouddm.console.web.component.config.AiProperties;
@@ -143,7 +144,7 @@ public class AiSessionService {
         AiTurnRecordVO active = null;
         if (session.getActiveTurnId() != null) {
             active = store.find(session.getActiveTurnId());
-            if (active != null && active.getStatus() == AiTurnStatus.RUNNING && !active.getDeadline().after(store.now())) {
+            if (active != null && active.getStatus() == AiTurnStatus.RUNNING && !active.getDeadline().after(DmTime.now())) {
                 active = store.finish(session.getSessionId(), active.getId(), AiTurnStatus.EXPIRED, null, null, AiError.TURN_EXPIRED.name(), AiError.TURN_EXPIRED.message(), null);
             }
         }
@@ -209,7 +210,7 @@ public class AiSessionService {
             history,
             database,
             prompt,
-            Instant.now());
+            DmTime.now().toInstant());
         result.put(AiSqlConstants.FIELD_CONTEXT_USAGE, conversation.contextUsage(conversation.messages(), toolService.definitions(current)));
         result.put(AiSqlConstants.FIELD_ACCESSIBLE, true);
         result.put(AiSqlConstants.FIELD_ENGINE_ID, session.getEngineId());
