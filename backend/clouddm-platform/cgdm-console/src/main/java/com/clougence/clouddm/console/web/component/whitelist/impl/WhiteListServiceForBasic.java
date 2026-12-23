@@ -65,7 +65,7 @@ public class WhiteListServiceForBasic implements WhiteListService, DsFeatureIDs,
             this.addMenu(MENU_BROWSE_CONSOLE, true, true, true);
             this.addMenu(MENU_BROWSE_REFRESH, true, true, true);
             this.addMenu(MENU_BROWSE_COPY_NAME, true, true, true);
-            this.addMenu(MENU_BROWSE_COPY_JDBC, true, true, true);
+            this.addMenu(MENU_BROWSE_COPY_DS_INFO, true, true, true);
             this.addMenu(MENU_BROWSE_PERMISSIONS, true, true, true);
             //
             this.addMenu(MENU_BROWSE_INSTANCE_CREATE, false, false, false); // team can not open.

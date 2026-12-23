@@ -307,7 +307,7 @@
     <CCModal
       :model-value="mcpCredentialTarget !== null"
       :title="$t(confirmMcpCredentialReset ? 'mcp-reset-token-confirm-title' : 'mcp-connection')"
-      :width="560"
+      :width="580"
       :closable="!mcpCredentialLoading"
       :keyboard="!mcpCredentialLoading"
       @on-cancel="closeMcpCredentials"
@@ -319,14 +319,17 @@
         <p v-if="confirmMcpCredentialReset">{{ $t('mcp-reset-token-confirm-content') }}</p>
         <template v-else>
           <FormItem :label="$t('mcp-endpoint-url')">
-            <div class="mcp-endpoint-row">
-              <Input :model-value="mcpEndpointUrl" :aria-label="$t('mcp-endpoint-url')" readonly />
+            <div class="mcp-field-row">
+              <Input class="mcp-field-input" :model-value="mcpEndpointUrl" :aria-label="$t('mcp-endpoint-url')" readonly />
               <Button @click="copyText(mcpEndpointUrl)">{{ $t('fu-zhi') }}</Button>
             </div>
           </FormItem>
           <template v-if="mcpCredential">
             <FormItem :label="$t('mcp-token')">
-              <Input :model-value="mcpCredential.token" :aria-label="$t('mcp-token')" type="password" password readonly autocomplete="off" />
+              <div class="mcp-field-row">
+                <a-input-password class="mcp-field-input" :value="mcpCredential.token" :aria-label="$t('mcp-token')" readonly autocomplete="off" />
+                <Button :aria-label="$t('mcp-copy-token')" @click="copyText(mcpCredential.token)">{{ $t('fu-zhi') }}</Button>
+              </div>
             </FormItem>
             <p class="mcp-credential-hint">{{ $t('mcp-auth-hint') }}</p>
           </template>
@@ -340,8 +343,7 @@
         <template v-else>
           <Button :disabled="mcpCredentialLoading" @click="closeMcpCredentials">{{ $t('guan-bi') }}</Button>
           <Button :disabled="mcpCredentialLoading" @click="confirmMcpCredentialReset = true">{{ $t('mcp-reset-token') }}</Button>
-          <Button v-if="mcpCredential" @click="copyText(buildMcpClientConfig())">{{ $t('mcp-copy-client-config') }}</Button>
-          <Button v-if="mcpCredential" type="primary" @click="copyText(mcpCredential.token)">{{ $t('mcp-copy-token') }}</Button>
+          <Button v-if="mcpCredential" type="primary" @click="copyText(buildMcpClientConfig())">{{ $t('mcp-copy-client-config') }}</Button>
           <Button v-else type="primary" :loading="mcpCredentialLoading" @click="requestMcpCredential(false)">{{ $t('mcp-get-token') }}</Button>
         </template>
       </template>
@@ -1281,11 +1283,20 @@ export default {
   overflow-wrap: anywhere;
 }
 
-.mcp-endpoint-row {
+.mcp-field-row {
   display: flex;
   align-items: center;
   gap: 8px;
   width: 100%;
+
+  .mcp-field-input {
+    flex: 1 1 0;
+    min-width: 0;
+  }
+
+  :deep(.ant-btn) {
+    flex-shrink: 0;
+  }
 }
 
 .mcp-credential-hint {

@@ -47,8 +47,7 @@ public class RdbUiMenuDef extends UiMenuDef {
             MENU_BROWSE_CATALOG_CREATE,         // create database
             MENU_SEPARATOR,                     // --- separator ---
             MENU_BROWSE_INSTANCE_RENAME,        // Modify Name
-            MENU_BROWSE_COPY_NAME,              // Copy
-            MENU_BROWSE_COPY_JDBC,              // Copy JdbcUrl
+            MENU_BROWSE_COPY_DS_INFO,           // Copy DataSource Info
             MENU_BROWSE_REFRESH,                // Refresh
             MENU_BROWSE_PERMISSIONS,            // Permissions
             MENU_SEPARATOR,                     // --- separator ---
@@ -60,8 +59,7 @@ public class RdbUiMenuDef extends UiMenuDef {
             MENU_BROWSE_SCHEMA_CREATE,          // create schema
             MENU_SEPARATOR,                     // --- separator ---
             MENU_BROWSE_INSTANCE_RENAME,        // Modify Name
-            MENU_BROWSE_COPY_NAME,              // Copy
-            MENU_BROWSE_COPY_JDBC,              // Copy JdbcUrl
+            MENU_BROWSE_COPY_DS_INFO,           // Copy DataSource Info
             MENU_BROWSE_REFRESH,                // Refresh
             MENU_BROWSE_PERMISSIONS,            // Permissions
             MENU_SEPARATOR,                     // --- separator ---
