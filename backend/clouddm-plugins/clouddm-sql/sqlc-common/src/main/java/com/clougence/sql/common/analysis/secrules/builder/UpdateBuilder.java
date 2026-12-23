@@ -77,6 +77,7 @@ public class UpdateBuilder extends AbstractDomainBuilder {
                     updateDomain.addChild(rdbSelectDomain);
                     updateDomain.setSelectInWhere(true);
                 } else if (domain instanceof RdbCallDomain rdbCallDomain) {
+                    updateDomain.addWhereColumns(rdbCallDomain);
                     updateDomain.addChild(rdbCallDomain);
                 }
             }
