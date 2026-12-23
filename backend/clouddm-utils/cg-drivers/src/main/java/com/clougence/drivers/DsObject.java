@@ -84,9 +84,9 @@ public class DsObject<T> implements Closeable {
             try {
                 if (this.closeable != null) {
                     this.closeable.eAccept(this.target);
-                    logger.log(Level.SEVERE, "close ignored, the 'close' interface was not set.");
-                } else {
                     logger.log(Level.INFO, "close dsObject.");
+                } else {
+                    logger.log(Level.SEVERE, "close ignored, the 'close' interface was not set.");
                 }
             } catch (Exception e) {
                 logger.log(Level.SEVERE, "close failed " + e.getMessage(), e);
