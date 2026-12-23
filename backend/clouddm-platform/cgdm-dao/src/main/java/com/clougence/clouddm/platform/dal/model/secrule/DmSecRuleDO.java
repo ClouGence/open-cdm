@@ -21,8 +21,6 @@ import java.util.List;
 import com.baomidou.mybatisplus.annotation.*;
 import com.baomidou.mybatisplus.extension.handlers.JacksonTypeHandler;
 import com.clougence.clouddm.base.metadata.ds.DataSourceType;
-import com.clougence.clouddm.platform.dal.model.secrule.RuleScriptType;
-import com.clougence.clouddm.platform.dal.model.secrule.RuleTarget;
 
 import lombok.Getter;
 import lombok.Setter;
