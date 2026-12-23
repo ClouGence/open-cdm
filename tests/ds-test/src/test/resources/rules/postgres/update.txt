@@ -198,6 +198,38 @@ vars:
 sql:
 update table1 t1 set t1.a=1
 ----------
+[PgRuleUpdateEmptyWhereTest#functionWhere#001]
+rule: _rules/update/update-empty-where.rule
+expect: true
+vars:
+  allow: false
+sql:
+update abc set name = '11' where length(name) > 10
+----------
+[PgRuleUpdateEmptyWhereTest#functionWhere#002]
+rule: _rules/update/update-empty-where.rule
+expect: true
+vars:
+  allow: false
+sql:
+update abc set name = '11' where length(lower(name)) > 10
+----------
+[PgRuleUpdateEmptyWhereTest#functionWhere#003]
+rule: _rules/update/update-empty-where.rule
+expect: false
+vars:
+  allow: false
+sql:
+update abc set name = '11' where length('abc') > 1
+----------
+[PgRuleUpdateEmptyWhereTest#functionWhere#004]
+rule: _rules/update/update-empty-where.rule
+expect: false
+vars:
+  allow: false
+sql:
+update abc set name = '11' where now() > 1
+----------
 [PgRuleUpdateRequireColumnsTest#requireColumns_1#001]
 rule: _rules/update/update-require-columns.rule
 expect: true
