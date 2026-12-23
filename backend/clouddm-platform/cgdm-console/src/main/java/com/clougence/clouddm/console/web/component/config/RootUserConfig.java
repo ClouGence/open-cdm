@@ -255,6 +255,8 @@ public class RootUserConfig {
     private Boolean       openApiEnabled;
     @UserConfigDef(name = "mcpEnabled", defaultValue = "false", descKey = I18nUserConfigMsgKeys.MCP_ENABLED, kvConfWebOp = ConfigValType.BOOLEAN, confBelong = ConfBelong.CloudDM)
     private Boolean       mcpEnabled;
+    @UserConfigDef(name = "apiMaxResponseMegaByte", defaultValue = "4", descKey = I18nUserConfigMsgKeys.API_MAX_RESPONSE_MB, valueRange = "1 ~ 16 MB", configTagType = UserConfigTagType.COMMON, confBelong = ConfBelong.CloudDM)
+    private Integer       apiMaxResponseMegaByte;
     @UserConfigDef(name = "approvalSqlFileMaxMegaByte", defaultValue = "20", descKey = I18nUserConfigMsgKeys.APPROVAL_SQL_FILE_MAX_MB, valueRange = "1 ~ 20 MB", configTagType = UserConfigTagType.COMMON, confBelong = ConfBelong.CloudDM)
     private Integer       approvalSqlFileMaxMegaByte;
     @UserConfigDef(name = "approvalDmlExplainMaxStatements", defaultValue = "100", descKey = I18nUserConfigMsgKeys.APPROVAL_DML_EXPLAIN_MAX_STATEMENTS, valueRange = "1 ~ 10000", configTagType = UserConfigTagType.COMMON, confBelong = ConfBelong.CloudDM)

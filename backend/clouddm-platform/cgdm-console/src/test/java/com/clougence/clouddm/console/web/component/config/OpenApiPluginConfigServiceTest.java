@@ -201,6 +201,54 @@ public class OpenApiPluginConfigServiceTest {
         assertEquals("zh_CN", service.resolveDefaultLanguage(null));
     }
 
+    @Test
+    public void resolvesAndValidatesOnlineMaxRowsAndApiMaxResponseSize() {
+        SystemDal systemDal = mock(SystemDal.class);
+        DmSysUserConfMapper mapper = mock(DmSysUserConfMapper.class);
+        when(systemDal.userConfMapper()).thenReturn(mapper);
+
+        DmSysUserConfDO customRows = new DmSysUserConfDO();
+        customRows.setConfigValue("5000");
+        DmSysUserConfDO unlimitedRows = new DmSysUserConfDO();
+        unlimitedRows.setConfigValue("-1");
+        DmSysUserConfDO customResponseMb = new DmSysUserConfDO();
+        customResponseMb.setConfigValue("8");
+        DmSysUserConfDO oversizedResponseMb = new DmSysUserConfDO();
+        oversizedResponseMb.setConfigValue("64");
+
+        when(mapper.queryByUidAndConfigName("pri-custom", Fields.onlineMaxRecordCount)).thenReturn(customRows);
+        when(mapper.queryByUidAndConfigName("pri-unlimited", Fields.onlineMaxRecordCount)).thenReturn(unlimitedRows);
+        when(mapper.queryByUidAndConfigName("pri-default", Fields.onlineMaxRecordCount)).thenReturn(null);
+        when(mapper.queryByUidAndConfigName("pri-custom", Fields.apiMaxResponseMegaByte)).thenReturn(customResponseMb);
+        when(mapper.queryByUidAndConfigName("pri-oversized", Fields.apiMaxResponseMegaByte)).thenReturn(oversizedResponseMb);
+        when(mapper.queryByUidAndConfigName("pri-default", Fields.apiMaxResponseMegaByte)).thenReturn(null);
+
+        OpenApiPluginConfigService service = new OpenApiPluginConfigService(systemDal);
+        assertEquals(5000, service.resolveOnlineMaxRecordCount("pri-custom"));
+        assertEquals(-1, service.resolveOnlineMaxRecordCount("pri-unlimited"));
+        assertEquals(1000, service.resolveOnlineMaxRecordCount("pri-default"));
+        assertEquals(8 * 1024 * 1024, service.resolveApiMaxResponseBytes("pri-custom"));
+        assertEquals(16 * 1024 * 1024, service.resolveApiMaxResponseBytes("pri-oversized"));
+        assertEquals(4 * 1024 * 1024, service.resolveApiMaxResponseBytes("pri-default"));
+
+        UserConfigMO outOfRange = new UserConfigMO();
+        outOfRange.setConfig(Fields.apiMaxResponseMegaByte);
+        outOfRange.setNewValue("32");
+
+        try (MockedStatic<PluginManager> plugins = mockStatic(PluginManager.class)) {
+            plugins.when(PluginManager::isReady).thenReturn(true);
+            plugins.when(() -> PluginManager.findSpi(OpenApiSpi.class, OpenApiSpi.NAME)).thenReturn(mock(OpenApiSpi.class));
+            plugins.when(() -> PluginManager.findSpi(McpSpi.class, McpSpi.NAME)).thenReturn(mock(McpSpi.class));
+
+            try {
+                service.notifyUserConfig("pri-custom", List.of(outOfRange));
+                fail("Expected ErrorMessageException when apiMaxResponseMegaByte exceeds 16 MB.");
+            } catch (ErrorMessageException ignored) {
+                // expected
+            }
+        }
+    }
+
     private static RdpUserConfigVO configVo(String name, String value) {
         RdpUserConfigVO vo = new RdpUserConfigVO();
         vo.setConfigName(name);

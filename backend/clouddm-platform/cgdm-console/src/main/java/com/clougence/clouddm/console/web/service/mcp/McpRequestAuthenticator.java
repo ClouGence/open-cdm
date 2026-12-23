@@ -21,6 +21,7 @@ import java.util.Optional;
 import org.springframework.stereotype.Service;
 
 import com.clougence.clouddm.sdk.openapi.OpenApiCaller;
+import com.clougence.clouddm.sdk.service.secrules.Requester;
 
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.RequiredArgsConstructor;
@@ -39,7 +40,11 @@ public class McpRequestAuthenticator {
         for (McpAuthProvider provider : this.providers) {
             Optional<OpenApiCaller> caller = provider.authenticate(request);
             if (caller.isPresent()) {
-                return caller.get();
+                OpenApiCaller authenticated = caller.get();
+                if (authenticated.requester() == Requester.MCP) {
+                    return authenticated;
+                }
+                return new OpenApiCaller(authenticated.uid(), authenticated.puid(), Requester.MCP);
             }
         }
         return null;

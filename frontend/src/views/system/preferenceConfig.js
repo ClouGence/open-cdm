@@ -476,6 +476,24 @@ export const PREFERENCE_TABS = [
             requiresPlugin: true
           }
         ]
+      },
+      {
+        name: 'api-limits',
+        titleKey: 'preference-section-api-limits',
+        fields: [
+          {
+            key: 'apiMaxResponseMegaByte',
+            labelKey: 'preference-api-max-response-mb',
+            tooltipKey: 'preference-api-max-response-mb-tooltip',
+            helpKey: 'preference-api-max-response-mb-help',
+            widget: 'number',
+            defaultValue: 4,
+            min: 1,
+            max: 16,
+            unitKey: 'preference-unit-mb',
+            requiresPlugin: true
+          }
+        ]
       }
     ]
   }

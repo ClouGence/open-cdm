@@ -28,6 +28,7 @@ import com.clougence.clouddm.console.web.global.session.SessionTokens;
 import com.clougence.clouddm.platform.dal.access.AuthDal;
 import com.clougence.clouddm.platform.dal.model.auth.DmMcpActiveCredentialDO;
 import com.clougence.clouddm.sdk.openapi.OpenApiCaller;
+import com.clougence.clouddm.sdk.service.secrules.Requester;
 import com.clougence.utils.StringUtils;
 
 import jakarta.annotation.Resource;
@@ -69,7 +70,7 @@ public class McpTokenAuthProvider implements McpAuthProvider {
             return Optional.empty();
         }
 
-        return Optional.of(new OpenApiCaller(credential.getUid(), credential.getPrimaryUid()));
+        return Optional.of(new OpenApiCaller(credential.getUid(), credential.getPrimaryUid(), Requester.MCP));
     }
 
     private static String resolveToken(HttpServletRequest request) {

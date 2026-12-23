@@ -33,6 +33,7 @@ import com.clougence.clouddm.platform.dal.access.AuthDal;
 import com.clougence.clouddm.platform.dal.mapper.auth.DmMcpCredentialMapper;
 import com.clougence.clouddm.platform.dal.model.auth.DmMcpActiveCredentialDO;
 import com.clougence.clouddm.sdk.openapi.OpenApiCaller;
+import com.clougence.clouddm.sdk.service.secrules.Requester;
 
 public class McpRequestAuthenticatorTest {
 
@@ -45,7 +46,7 @@ public class McpRequestAuthenticatorTest {
         request.addHeader(HttpHeaders.AUTHORIZATION, "bearer " + rawToken);
 
         OpenApiCaller caller = authenticator.authenticate(request);
-        assertEquals(new OpenApiCaller("sub-1", "pri-1"), caller);
+        assertEquals(new OpenApiCaller("sub-1", "pri-1", Requester.MCP), caller);
     }
 
     @Test
@@ -57,7 +58,7 @@ public class McpRequestAuthenticatorTest {
         request.addHeader(McpTokenAuthProvider.API_KEY_HEADER, rawToken);
 
         OpenApiCaller caller = authenticator.authenticate(request);
-        assertEquals(new OpenApiCaller("sub-2", "pri-1"), caller);
+        assertEquals(new OpenApiCaller("sub-2", "pri-1", Requester.MCP), caller);
     }
 
     @Test
@@ -70,7 +71,7 @@ public class McpRequestAuthenticatorTest {
         request.addHeader(McpTokenAuthProvider.API_KEY_HEADER, rawToken);
 
         OpenApiCaller caller = authenticator.authenticate(request);
-        assertEquals(new OpenApiCaller("sub-3", "pri-1"), caller);
+        assertEquals(new OpenApiCaller("sub-3", "pri-1", Requester.MCP), caller);
     }
 
     @Test
@@ -138,7 +139,7 @@ public class McpRequestAuthenticatorTest {
         McpRequestAuthenticator authenticator = new McpRequestAuthenticator(List.of(tokenProvider, oauthProvider));
         OpenApiCaller caller = authenticator.authenticate(request);
 
-        assertEquals(new OpenApiCaller("sub-oauth", "pri-1"), caller);
+        assertEquals(new OpenApiCaller("sub-oauth", "pri-1", Requester.MCP), caller);
         verify(authDal, never()).mcpCredentialMapper();
     }
 

@@ -43,7 +43,12 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor
 public class OpenApiPluginConfigService implements PluginConfigService<OpenApiAccessConfig>, RdpNotifyService {
 
-    private static final String DEFAULT_LANGUAGE = "zh_CN";
+    private static final String DEFAULT_LANGUAGE                = "zh_CN";
+    private static final int    DEFAULT_ONLINE_MAX_RECORD_COUNT = 1000;
+    private static final int    DEFAULT_API_MAX_RESPONSE_MB     = 4;
+    private static final int    MIN_API_MAX_RESPONSE_MB         = 1;
+    private static final int    MAX_API_MAX_RESPONSE_MB         = 16;
+    private static final int    BYTES_PER_MB                    = 1024 * 1024;
 
     private final SystemDal     systemDal;
 
@@ -62,6 +67,12 @@ public class OpenApiPluginConfigService implements PluginConfigService<OpenApiAc
                 config.setPluginAvailable(mcpAvailable);
                 config.setEffectiveEnabled(mcpAvailable && owner != null && Boolean.parseBoolean(config.getConfigValue()));
                 if (!mcpAvailable) {
+                    config.setReadOnly(true);
+                }
+            } else if (Fields.apiMaxResponseMegaByte.equals(config.getConfigName())) {
+                boolean anyAvailable = openApiAvailable || mcpAvailable;
+                config.setPluginAvailable(anyAvailable);
+                if (!anyAvailable) {
                     config.setReadOnly(true);
                 }
             }
@@ -94,6 +105,43 @@ public class OpenApiPluginConfigService implements PluginConfigService<OpenApiAc
         return record.getConfigValue().trim();
     }
 
+    public int resolveOnlineMaxRecordCount(String primaryUid) {
+        if (StringUtils.isBlank(primaryUid)) {
+            return DEFAULT_ONLINE_MAX_RECORD_COUNT;
+        }
+
+        DmSysUserConfDO record = this.systemDal.userConfMapper().queryByUidAndConfigName(primaryUid, Fields.onlineMaxRecordCount);
+        if (record == null || StringUtils.isBlank(record.getConfigValue())) {
+            return DEFAULT_ONLINE_MAX_RECORD_COUNT;
+        }
+
+        try {
+            int parsed = Integer.parseInt(record.getConfigValue().trim());
+            if (parsed <= 0) {
+                return -1;
+            }
+            return parsed;
+        } catch (NumberFormatException e) {
+            return DEFAULT_ONLINE_MAX_RECORD_COUNT;
+        }
+    }
+
+    public int resolveApiMaxResponseBytes(String primaryUid) {
+        int megabytes = DEFAULT_API_MAX_RESPONSE_MB;
+        if (StringUtils.isNotBlank(primaryUid)) {
+            DmSysUserConfDO record = this.systemDal.userConfMapper().queryByUidAndConfigName(primaryUid, Fields.apiMaxResponseMegaByte);
+            if (record != null && StringUtils.isNotBlank(record.getConfigValue())) {
+                try {
+                    int parsed = Integer.parseInt(record.getConfigValue().trim());
+                    megabytes = Math.max(MIN_API_MAX_RESPONSE_MB, Math.min(MAX_API_MAX_RESPONSE_MB, parsed));
+                } catch (NumberFormatException ignored) {
+                    megabytes = DEFAULT_API_MAX_RESPONSE_MB;
+                }
+            }
+        }
+        return megabytes * BYTES_PER_MB;
+    }
+
     public void requireOpenApiEnabled(String primaryUid) {
         requireOpenApiPluginAvailable();
         if (!isSwitchEnabled(primaryUid, Fields.openApiEnabled)) {
@@ -117,6 +165,11 @@ public class OpenApiPluginConfigService implements PluginConfigService<OpenApiAc
             } else if (Fields.mcpEnabled.equals(config.getConfig())) {
                 requireMcpPluginAvailable();
                 validateBooleanValue(config.getNewValue(), I18nUserConfigMsgKeys.MCP_ENABLED);
+            } else if (Fields.apiMaxResponseMegaByte.equals(config.getConfig())) {
+                if (!isPluginAvailable() && !isMcpPluginAvailable()) {
+                    throw new ErrorMessageException(DmI18nUtils.getMessage(I18nDmMsgKeys.OPENAPI_PLUGIN_UNAVAILABLE));
+                }
+                validateIntRange(config.getNewValue(), MIN_API_MAX_RESPONSE_MB, MAX_API_MAX_RESPONSE_MB, I18nUserConfigMsgKeys.API_MAX_RESPONSE_MB);
             }
         }
     }
@@ -156,6 +209,21 @@ public class OpenApiPluginConfigService implements PluginConfigService<OpenApiAc
 
     private static void validateBooleanValue(String value, I18nUserConfigMsgKeys label) {
         if (!"true".equalsIgnoreCase(value) && !"false".equalsIgnoreCase(value)) {
+            throw new ErrorMessageException(DmI18nUtils.getMessage(I18nDmMsgKeys.SYS_CONFIG_VERIFICATION_ERROR, DmI18nUtils.getMessage(label)));
+        }
+    }
+
+    private static void validateIntRange(String value, int min, int max, I18nUserConfigMsgKeys label) {
+        if (StringUtils.isBlank(value)) {
+            throw new ErrorMessageException(DmI18nUtils.getMessage(I18nDmMsgKeys.SYS_CONFIG_VERIFICATION_ERROR, DmI18nUtils.getMessage(label)));
+        }
+        int parsed;
+        try {
+            parsed = Integer.parseInt(value.trim());
+        } catch (NumberFormatException e) {
+            throw new ErrorMessageException(DmI18nUtils.getMessage(I18nDmMsgKeys.SYS_CONFIG_VERIFICATION_ERROR, DmI18nUtils.getMessage(label)));
+        }
+        if (parsed < min || parsed > max) {
             throw new ErrorMessageException(DmI18nUtils.getMessage(I18nDmMsgKeys.SYS_CONFIG_VERIFICATION_ERROR, DmI18nUtils.getMessage(label)));
         }
     }
