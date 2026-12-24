@@ -29,6 +29,7 @@ public abstract class MySqlLexerBase extends Lexer {
     private boolean           insideExecutableComment;
     private int               lastDefaultTokenType      = Token.INVALID_TYPE;
     private int               lastDefaultTokenStopIndex = -2;
+    private int               charBeforeToken           = IntStream.EOF;
 
     protected MySqlLexerBase(CharStream input){
         super(input);
@@ -51,6 +52,8 @@ public abstract class MySqlLexerBase extends Lexer {
                 }
             }
         }
+        // No rule of this grammar skips, so one call reads exactly one token.
+        charBeforeToken = _input.LA(-1);
         token = super.nextToken();
         downgradeVersionedToken(token);
         classifySpecialFunctionToken(token);
@@ -273,7 +276,7 @@ public abstract class MySqlLexerBase extends Lexer {
     }
 
     protected final boolean isLeadingDotRealAllowed() {
-        int previous = _input.LA(-1);
+        int previous = charBeforeToken;
         return previous == IntStream.EOF || !(previous == '$' || previous == '_' || previous == '`' || previous == '"' || Character.isLetterOrDigit(previous) || previous >= 0x80);
     }
 
