@@ -310,6 +310,19 @@ public class CollectionUtils {
         return inSensitiveMap;
     }
 
+    /** Indexes items by key, keeping the last item encountered for each key. */
+    public static <T, K> Map<K, T> indexBy(Collection<T> items, Function<T, K> keyMapper) {
+        if (items == null) {
+            return Collections.emptyMap();
+        }
+
+        Map<K, T> result = new HashMap<>();
+        for (T item : items) {
+            result.put(keyMapper.apply(item), item);
+        }
+        return result;
+    }
+
     public static <T, G> Map<G, List<T>> groupBy(List<T> list, Function<T, G> groupBy) {
         return groupBy(list, groupBy, t -> t);
     }
