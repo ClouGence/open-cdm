@@ -93,7 +93,7 @@ public class AutoExecJob implements Runnable {
             // dog
             if (this.pauseRequested.get()) {
                 sendMessage(AutoExecMessageDTO.jobPauseMessage(this.job.getJobId()), true);
-                log.info("job paused");
+                log.info("Job paused");
                 return;
             }
 
@@ -111,7 +111,7 @@ public class AutoExecJob implements Runnable {
             } catch (Throwable e) {
                 if (this.pauseRequested.get()) {
                     sendMessage(AutoExecMessageDTO.jobPauseMessage(job.getJobId()), true);
-                    log.info("job paused while pulling tasks");
+                    log.info("Job paused while pulling tasks");
                 } else {
                     sendMessage(AutoExecMessageDTO.jobPrepareFailed(job.getJobId(), e.getMessage()), true);
                     log.error("prepare auto execution task file failed, jobId: " + job.getJobId(), e);
@@ -120,7 +120,7 @@ public class AutoExecJob implements Runnable {
             }
             if (this.pauseRequested.get()) {
                 sendMessage(AutoExecMessageDTO.jobPauseMessage(job.getJobId()), true);
-                log.info("job paused after pulling tasks");
+                log.info("Job paused after pulling tasks");
                 return;
             }
 
@@ -138,13 +138,13 @@ public class AutoExecJob implements Runnable {
                 log.info("create session success,query id: " + currentQueryId);
             } catch (Throwable e) {
                 sendMessage(AutoExecMessageDTO.createSessionFailed(this.job.getJobId(), e.getMessage()), true);
-                log.error("create session failed", e);
+                log.error("Failed to create a session for job {}", this.job.getJobId(), e);
                 return;
             }
 
             // exec job
             try {
-                log.info("job start");
+                log.info("Job start");
                 JobResult result = jobWrap(taskPackageFile);
                 switch (result) {
                     case SUCCESS:
@@ -186,11 +186,11 @@ public class AutoExecJob implements Runnable {
         if (Files.isRegularFile(packageFile)) {
             try {
                 if (Files.size(packageFile) == expected.getFileSize() && expected.getMd5().equals(fileMd5(packageFile))) {
-                    log.info("reuse local auto execution task package, jobId: {}, md5: {}", this.job.getJobId(), expected.getMd5());
+                    log.info("Reuse local auto execution task package, jobId: {}, md5: {}", this.job.getJobId(), expected.getMd5());
                     return;
                 }
             } catch (Exception e) {
-                log.warn("check local auto execution task package failed, download again, jobId: {}", this.job.getJobId(), e);
+                log.warn("Check local auto execution task package failed, download again, jobId: {}", this.job.getJobId(), e);
             }
             Files.deleteIfExists(packageFile);
         }
@@ -221,13 +221,15 @@ public class AutoExecJob implements Runnable {
                     Files.move(downloading, packageFile, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
                     return;
                 }
-                log.warn("auto execution task package MD5 mismatch, jobId: {}, attempt: {}", this.job.getJobId(), attempt);
+
+                log.warn("Auto execution task package MD5 mismatch, jobId: {}, attempt: {}", this.job.getJobId(), attempt);
             } catch (Exception e) {
                 lastError = e;
                 if (this.pauseRequested.get()) {
                     throw e;
                 }
-                log.warn("download auto execution task package failed, jobId: {}, attempt: {}", this.job.getJobId(), attempt, e);
+
+                log.warn("Download auto execution task package failed, jobId: {}, attempt: {}", this.job.getJobId(), attempt, e);
             } finally {
                 Files.deleteIfExists(downloading);
             }
@@ -259,7 +261,7 @@ public class AutoExecJob implements Runnable {
         boolean transaction = job.isEnableTransactional();
         try {
             if (transaction) {
-                log.info("transaction start");
+                log.info("Transaction start");
                 sessionAgent.setAutoCommit(false);
             }
 
@@ -339,7 +341,7 @@ public class AutoExecJob implements Runnable {
             }
 
             this.runningQueryId = queryId;
-            log.info("sql start exec, query id: {}", queryId);
+            log.info("SQL start exec, query id: {}", queryId);
             sendMessage(AutoExecMessageDTO.taskStartMessage(queryId), true);
             try {
                 AsyncWaitResult submitted = sessionAgent.submitQueries("autoexec-" + queryId + "-" + retryCount, Collections.singletonList(request));
@@ -394,7 +396,8 @@ public class AutoExecJob implements Runnable {
                     sendMessage(AutoExecMessageDTO.taskSkipMessage(job.getJobId(), this.runningQueryId), false);
                     return true;
                 }
-                log.error("sql exec failed, query id: {}, error msg:{}", queryId, e.getMessage());
+
+                log.error("SQL exec failed, query id: {}, error msg:{}", queryId, e.getMessage(), e);
                 sendMessage(AutoExecMessageDTO.taskFailMessage(queryId, e.getMessage(), retryCount + 1), false);
                 throw e;
             }
@@ -412,7 +415,7 @@ public class AutoExecJob implements Runnable {
         try {
             Files.deleteIfExists(taskFile);
         } catch (IOException e) {
-            log.warn("delete auto execution task file failed: {}", taskFile, e);
+            log.warn("Delete auto execution task file failed: {}", taskFile, e);
         }
     }
 
@@ -420,7 +423,8 @@ public class AutoExecJob implements Runnable {
         if (!this.pauseRequested.compareAndSet(false, true)) {
             return;
         }
-        log.warn("job start pause");
+
+        log.warn("Job start pause");
         if (this.sessionAgent != null && this.sessionAgent.isExecuting()) {
             sessionAgent.cancel();
         }
@@ -462,7 +466,7 @@ public class AutoExecJob implements Runnable {
                     this.messageList = new LinkedList<>();
                     return;
                 } catch (Exception e) {
-                    log.error("reportExecMessage error", e);
+                    log.error("Failed to report execution messages for job {}", this.job.getJobId(), e);
                     // wait next
                     ThreadUtils.sleep(5000);
                 }

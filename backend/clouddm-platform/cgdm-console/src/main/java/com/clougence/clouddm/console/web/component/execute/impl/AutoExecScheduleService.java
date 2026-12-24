@@ -135,7 +135,7 @@ public class AutoExecScheduleService implements UnifiedPostConstruct {
                 submitTask(id);
             }
         } catch (Exception e) {
-            log.warn("scan and submit failed,msg:" + ExceptionUtils.getRootCauseMessage(e), e);
+            log.warn("Scan and submit failed,msg:{}", ExceptionUtils.getRootCauseMessage(e), e);
         }
     }
 
@@ -154,7 +154,7 @@ public class AutoExecScheduleService implements UnifiedPostConstruct {
             });
         } catch (RejectedExecutionException e) {
             // queue full
-            log.warn("reject job id:" + id + ", msg:" + ExceptionUtils.getRootCauseMessage(e));
+            log.warn("Reject job id:{}, msg:{}", id, ExceptionUtils.getRootCauseMessage(e));
             this.taskInQueueSet.remove(id);
         }
     }

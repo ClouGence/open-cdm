@@ -104,7 +104,7 @@ public class AutoExecJobManagerImpl implements AutoExecJobManager, UnifiedPostCo
                 try {
                     MDC.put("jobId", jobId.toString());
                     if (!this.execJobRService.startJob(identity(), jobId)) {
-                        log.warn("job was not accepted, jobId: {}", jobId);
+                        log.warn("Job was not accepted, jobId: {}", jobId);
                         return;
                     }
                     task.run();

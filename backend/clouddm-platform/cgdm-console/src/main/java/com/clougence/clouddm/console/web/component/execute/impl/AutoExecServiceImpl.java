@@ -794,7 +794,7 @@ public class AutoExecServiceImpl implements AutoExecService {
         }
 
         if (status == AutoExecJobStatus.PAUSE || status == AutoExecJobStatus.FAILED || status == AutoExecJobStatus.FINISH || status == AutoExecJobStatus.TERMINATION) {
-            log.warn("{} was already stop", jobId);
+            log.warn("Job {} was already stopped", jobId);
             return;
         }
 

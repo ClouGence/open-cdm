@@ -37,6 +37,7 @@ import com.clougence.clouddm.api.console.sqlaudit.Type;
 import com.clougence.clouddm.comm.model.auth.WorkerIdentity;
 import com.clougence.clouddm.sdk.execute.session.QueryRequest;
 import com.clougence.clouddm.worker.component.report.ReportUtils;
+import com.clougence.utils.ExceptionUtils;
 import com.clougence.utils.HostUtil;
 import com.clougence.utils.JsonUtils;
 import com.clougence.utils.ThreadUtils;
@@ -153,12 +154,13 @@ public class SidecarSqlNotifyServiceImpl implements SidecarSqlNotifyService, Uni
                 try {
                     doReport();
                     if (!this.running.get()) {
-                        log.warn("[SQL RECODE TASK] thread exit, (" + Thread.currentThread().getName() + ")");
+                        log.warn("[SQL RECODE TASK] Thread exit, ({})", Thread.currentThread().getName());
                         return;
                     }
+
                     ThreadUtils.sleep(1000);
                 } catch (Throwable e) {
-                    log.error("[Sql RECODE TASK] error " + e.getMessage(), e);
+                    log.error("[Sql RECODE TASK] Error.msg:{}", ExceptionUtils.getRootCauseMessage(e), e);
                     ThreadUtils.sleep(5000);
                 }
             }
@@ -169,7 +171,7 @@ public class SidecarSqlNotifyServiceImpl implements SidecarSqlNotifyService, Uni
                         this.cacheChannel.force(false);
                         this.cacheChannel.close();
                     } catch (IOException e) {
-                        log.warn("close SQL audit cache failed", e);
+                        log.warn("Close SQL audit cache failed", e);
                     }
                 }
             }
@@ -206,7 +208,7 @@ public class SidecarSqlNotifyServiceImpl implements SidecarSqlNotifyService, Uni
                 }
                 this.cacheChannel.force(false);
             } catch (IOException e) {
-                throw new IllegalStateException("cache SQL audit event failed", e);
+                throw new IllegalStateException("Cache SQL audit event failed", e);
             }
         }
     }
@@ -281,7 +283,7 @@ public class SidecarSqlNotifyServiceImpl implements SidecarSqlNotifyService, Uni
             try {
                 this.confirmedOffset = Long.parseLong(Files.readString(this.offsetFile, StandardCharsets.UTF_8).trim());
             } catch (Exception e) {
-                log.warn("read SQL audit cache offset failed, report from beginning", e);
+                log.warn("Read SQL audit cache offset failed, report from beginning", e);
             }
         }
         if (this.confirmedOffset < 0 || this.confirmedOffset > fileSize) {

@@ -235,7 +235,7 @@ public class SystemDalImpl implements SystemDal {
                 return (T) Enum.valueOf((Class<? extends Enum>) type.asSubclass(Enum.class), trimmedValue);
             }
         } catch (RuntimeException e) {
-            log.warn("failed to convert system config value, configName={}, type={}", configName, type.getName(), e);
+            log.warn("Failed to convert system config value, configName={}, type={}", configName, type.getName(), e);
             return null;
         }
 

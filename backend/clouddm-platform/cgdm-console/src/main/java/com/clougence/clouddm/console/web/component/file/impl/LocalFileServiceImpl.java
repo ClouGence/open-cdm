@@ -170,12 +170,12 @@ public class LocalFileServiceImpl implements LocalFileService, UnifiedPostConstr
         Path cacheDirectory = sqlFileCacheDir();
         Path localFile = cacheFile.toAbsolutePath().normalize();
         if (cacheDirectory.equals(localFile) || !localFile.startsWith(cacheDirectory)) {
-            throw new IllegalArgumentException("cache file must be under the CloudDM SQL file cache directory");
+            throw new IllegalArgumentException("Cache file must be under the CloudDM SQL file cache directory");
         }
         try {
             Files.deleteIfExists(localFile);
         } catch (IOException e) {
-            throw new IllegalStateException("invalidate local file cache failed: " + localFile, e);
+            throw new IllegalStateException("Invalidate local file cache failed: " + localFile, e);
         }
     }
 
@@ -183,10 +183,10 @@ public class LocalFileServiceImpl implements LocalFileService, UnifiedPostConstr
     @Transactional(rollbackFor = Throwable.class, propagation = Propagation.REQUIRED)
     public long addAsEditing(String userUid, Path temporaryFile, String fileName, SysAttachmentType attachmentType) {
         if (StringUtils.isBlank(userUid)) {
-            throw new IllegalArgumentException("userUid cannot be blank");
+            throw new IllegalArgumentException("Parameter userUid cannot be blank");
         }
         if (attachmentType == null) {
-            throw new IllegalArgumentException("attachmentType cannot be null");
+            throw new IllegalArgumentException("Parameter attachmentType cannot be null");
         }
 
         Path sourceDirectory = attachmentType == SysAttachmentType.SQL_FILE_TASK ? execDir().toAbsolutePath().normalize() : uploadDir().toAbsolutePath().normalize();
@@ -234,7 +234,8 @@ public class LocalFileServiceImpl implements LocalFileService, UnifiedPostConstr
             if (e instanceof ErrorMessageException error) {
                 throw error;
             }
-            log.error("store local file failed: {}", source, e);
+
+            log.error("Store local file failed: {}", source, e);
             I18nDmMsgKeys messageKey = attachmentType == SysAttachmentType.CERTIFICATE_FILE ? I18nDmMsgKeys.CONSOLE_UPLOAD_CERT_SAVE_FAILED_ERROR : I18nDmMsgKeys.TICKET_SQL_FILE_SAVE_FAILED_ERROR;
             throw new ErrorMessageException(DmI18nUtils.getMessage(messageKey.name(), e.getMessage()));
         }
@@ -306,7 +307,7 @@ public class LocalFileServiceImpl implements LocalFileService, UnifiedPostConstr
         Path temporaryDirectory = Paths.get(GlobalConfUtils.getTempDataHome()).toAbsolutePath().normalize();
         Path localFile = cacheFile.toAbsolutePath().normalize();
         if (temporaryDirectory.equals(localFile) || !localFile.startsWith(temporaryDirectory)) {
-            throw new IllegalArgumentException("cache file must be under the CloudDM temporary directory");
+            throw new IllegalArgumentException("Cache file must be under the CloudDM temporary directory");
         }
 
         this.restoreFile(attachment, localFile);
@@ -315,7 +316,7 @@ public class LocalFileServiceImpl implements LocalFileService, UnifiedPostConstr
         } catch (ErrorMessageException e) {
             throw e;
         } catch (Exception e) {
-            throw new IllegalStateException("consume local file failed, fileId: " + fileId, e);
+            throw new IllegalStateException("Consume local file failed, fileId: " + fileId, e);
         }
     }
 
@@ -331,7 +332,7 @@ public class LocalFileServiceImpl implements LocalFileService, UnifiedPostConstr
         } catch (ErrorMessageException e) {
             throw e;
         } catch (Exception e) {
-            throw new IllegalStateException("consume editing local file failed, fileId: " + fileId, e);
+            throw new IllegalStateException("Consume editing local file failed, fileId: " + fileId, e);
         }
     }
 
@@ -419,12 +420,12 @@ public class LocalFileServiceImpl implements LocalFileService, UnifiedPostConstr
                             throw fileNotFound();
                         }
                     } catch (Exception e) {
-                        throw new IllegalStateException("restore local file content failed", e);
+                        throw new IllegalStateException("Restore local file content failed", e);
                     }
 
                     String fileHash = HexFormat.of().formatHex(digest.digest());
                     if (Files.size(staging) != attachment.getFileSize() || !fileHash.equals(attachment.getFileHash())) {
-                        throw new IllegalStateException("local file checksum mismatch");
+                        throw new IllegalStateException("Local file checksum mismatch");
                     }
 
                     move(staging, localFile);
@@ -432,8 +433,8 @@ public class LocalFileServiceImpl implements LocalFileService, UnifiedPostConstr
                     Files.deleteIfExists(staging);
                 }
             } catch (Exception e) {
-                log.error("restore local file failed, fileId: {}", attachment.getId(), e);
-                throw new IllegalStateException("restore local file failed, fileId: " + attachment.getId(), e);
+                log.error("Restore local file failed, fileId: {}", attachment.getId(), e);
+                throw new IllegalStateException("Restore local file failed, fileId: " + attachment.getId(), e);
             }
         }
     }
@@ -489,7 +490,7 @@ public class LocalFileServiceImpl implements LocalFileService, UnifiedPostConstr
         try {
             Files.deleteIfExists(file);
         } catch (IOException e) {
-            log.warn("delete temporary file failed: {}", file, e);
+            log.warn("Delete temporary file failed: {}", file, e);
         }
     }
 
