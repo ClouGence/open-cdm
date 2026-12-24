@@ -25,9 +25,12 @@ import org.antlr.v4.runtime.CharStreams;
 import org.antlr.v4.runtime.Lexer;
 import org.antlr.v4.runtime.Token;
 import org.antlr.v4.runtime.UnbufferedCharStream;
+import org.antlr.v4.runtime.atn.ParserATNSimulator;
+import org.antlr.v4.runtime.tree.AbstractParseTreeVisitor;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 
+import com.clougence.dslpaser.antlr.DslHelper;
 import com.clougence.sql.mysql.parser.MyDslProvider;
 import com.clougence.sql.mysql.parser.MySqlParserConfig;
 import com.clougence.sql.mysql.parser.MySqlParserConfig.Feature;
@@ -64,6 +67,24 @@ public class MySqlParserPerformanceTest {
         Assertions.assertEquals(List.of(MySqlLexer.ID, MySqlLexer.REAL_LITERAL), types(plain, "t .5"));
         Assertions.assertEquals(List.of(MySqlLexer.ID, MySqlLexer.DOT, MySqlLexer.DECIMAL_LITERAL), types(plain, "t.5"));
         Assertions.assertEquals(List.of(MySqlLexer.REVERSE_QUOTE_ID, MySqlLexer.DOT, MySqlLexer.DECIMAL_LITERAL), types(plain, "`t`.5"));
+    }
+
+    @Test
+    public void statementAnalysisReusesThePredictionCache() {
+        Assertions.assertSame(parseAndGetInterpreter("SELECT a FROM t1").decisionToDFA, parseAndGetInterpreter("SELECT b FROM t2").decisionToDFA);
+    }
+
+    private static ParserATNSimulator parseAndGetInterpreter(String sql) {
+        ParserATNSimulator[] interpreter = new ParserATNSimulator[1];
+        DslHelper.doVisitor(new MyDslProvider(MySqlParserConfig.unknownSqlMode(null)), new StringReader(sql), (lexer, parser) -> new AbstractParseTreeVisitor<Void>() {
+
+            @Override
+            public Void visit(org.antlr.v4.runtime.tree.ParseTree tree) {
+                interpreter[0] = parser.getInterpreter();
+                return null;
+            }
+        });
+        return interpreter[0];
     }
 
     private static MySqlParserConfig known(Set<Feature> features) {

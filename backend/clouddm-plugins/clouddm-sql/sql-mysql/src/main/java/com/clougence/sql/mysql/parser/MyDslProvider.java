@@ -35,6 +35,7 @@ import com.clougence.dslpaser.antlr.DslProvider;
 import com.clougence.dslpaser.ast.StatementSet;
 import com.clougence.dslpaser.parse.AntlrStatementParser;
 import com.clougence.dslpaser.parse.AstSplitScript;
+import com.clougence.sql.common.parser.AntlrPredictionCaches;
 import com.clougence.sql.mysql.MySqlEngineSpi;
 import com.clougence.sql.mysql.parser.MySqlParserConfig.Feature;
 import com.clougence.sql.mysql.parser.antlr.MySqlLexer;
@@ -124,7 +125,7 @@ public class MyDslProvider implements DslProvider {
 
     private List<AstSplitScript> split(Lexer lexer, Parser parser) {
         TokenStream tokenStream = parser.getTokenStream();
-        List<ParseTree> astList = this.treeParser().statementList(lexer, parser);
+        List<ParseTree> astList = parseStatements(lexer, parser);
 
         List<AstSplitScript> result = new ArrayList<>();
         ParseTree lastTree = null;
@@ -166,8 +167,15 @@ public class MyDslProvider implements DslProvider {
     }
 
     private void visit(Lexer lexer, Parser parser, AbstractParseTreeVisitor<?> visitor) {
-        for (ParseTree astTree : this.treeParser().statementList(lexer, parser)) {
+        for (ParseTree astTree : parseStatements(lexer, parser)) {
             visitor.visit(astTree);
+        }
+    }
+
+    /** A parser that starts with an empty prediction cache spends most of its time filling it, so reuse a pooled one. */
+    private List<ParseTree> parseStatements(Lexer lexer, Parser parser) {
+        try (AntlrPredictionCaches.Lease ignored = AntlrPredictionCaches.acquire(lexer, parser, config)) {
+            return this.treeParser().statementList(lexer, parser);
         }
     }
 
