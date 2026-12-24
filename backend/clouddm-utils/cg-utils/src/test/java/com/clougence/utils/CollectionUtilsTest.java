@@ -19,6 +19,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import java.util.Arrays;
 import java.util.List;
+import java.util.Map;
 
 import org.junit.jupiter.api.Test;
 
@@ -27,6 +28,18 @@ import org.junit.jupiter.api.Test;
  * @author 赵永春 (zyc@hasor.net)
  */
 public class CollectionUtilsTest {
+
+    @Test
+    public void indexByKeepsTheLastItemForEachKey() {
+        List<String> items = List.of("one", "four", "two");
+        assertEquals(Map.of(3, "two", 4, "four"), CollectionUtils.indexBy(items, String::length));
+    }
+
+    @Test
+    public void indexByReturnsAnEmptyMapForNullOrEmptyInput() {
+        assertEquals(Map.of(), CollectionUtils.indexBy(null, String::length));
+        assertEquals(Map.of(), CollectionUtils.indexBy(List.of(), String::length));
+    }
 
     @Test
     public void splitList_01() {
