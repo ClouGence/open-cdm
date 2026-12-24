@@ -40,7 +40,10 @@ import com.clougence.clouddm.sdk.mcp.McpResponse;
 import com.clougence.clouddm.sdk.mcp.McpSpi;
 import com.clougence.clouddm.sdk.openapi.OpenApiCaller;
 import com.clougence.utils.StringUtils;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.json.JsonMapper;
 import com.fasterxml.jackson.databind.node.JsonNodeFactory;
+import com.fasterxml.jackson.databind.node.NullNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 
 import jakarta.annotation.Resource;
@@ -60,6 +63,7 @@ public class McpGatewayController {
     private static final int           JSON_RPC_INVALID_REQUEST    = -32600;
     private static final int           JSON_RPC_INTERNAL_ERROR     = -32603;
     private static final int           JSON_RPC_SERVER_ERROR       = -32000;
+    private static final JsonMapper    JSON                        = JsonMapper.builder().build();
 
     @Resource
     private McpRequestAuthenticator    authenticator;
@@ -70,45 +74,50 @@ public class McpGatewayController {
     @RequestMapping(MCP_V1_PREFIX)
     public CompletionStage<ResponseEntity<String>> dispatch(HttpServletRequest request) {
         String requestId = UUID.randomUUID().toString();
+        String method = request.getMethod();
         McpSpi spi = PluginManager.findSpi(McpSpi.class, McpSpi.NAME);
         if (!PluginManager.isReady() || spi == null) {
-            return completedError(HttpStatus.NOT_FOUND, JSON_RPC_SERVER_ERROR, "MCP is unavailable.");
-        }
-
-        if (!"POST".equals(request.getMethod())) {
-            return completedError(HttpStatus.METHOD_NOT_ALLOWED, JSON_RPC_INVALID_REQUEST, "MCP requests must use POST.");
+            return rejected(requestId, method, HttpStatus.NOT_FOUND, NullNode.getInstance(), JSON_RPC_SERVER_ERROR, "MCP is unavailable.");
         }
 
         OpenApiCaller caller = this.authenticator.authenticate(request);
         if (caller == null) {
-            return completedError(HttpStatus.UNAUTHORIZED, JSON_RPC_SERVER_ERROR, "MCP authentication failed.");
+            return rejected(requestId, method, HttpStatus.UNAUTHORIZED, NullNode.getInstance(), JSON_RPC_SERVER_ERROR, "MCP authentication failed.");
         }
 
         if (!this.openApiPluginConfigService.isMcpEnabled(caller.puid())) {
-            return completedError(HttpStatus.FORBIDDEN, JSON_RPC_SERVER_ERROR, "MCP access is disabled.");
+            JsonNode jsonRpcId = extractJsonRpcId(request, method);
+            return rejected(requestId, method, HttpStatus.FORBIDDEN, jsonRpcId, JSON_RPC_SERVER_ERROR, "MCP access is disabled.");
+        }
+
+        if (!"POST".equals(method)) {
+            return rejected(requestId, method, HttpStatus.METHOD_NOT_ALLOWED, NullNode.getInstance(), JSON_RPC_INVALID_REQUEST, "MCP requests must use POST.");
         }
 
         if (!isJson(request.getContentType())) {
-            return completedError(HttpStatus.UNSUPPORTED_MEDIA_TYPE, JSON_RPC_INVALID_REQUEST, "MCP requests require application/json.");
+            return rejected(requestId, method, HttpStatus.UNSUPPORTED_MEDIA_TYPE, NullNode.getInstance(), JSON_RPC_INVALID_REQUEST, "MCP requests require application/json.");
         }
 
+        JsonNode jsonRpcId = NullNode.getInstance();
         try {
             byte[] body = request.getInputStream().readNBytes(MAX_BODY_BYTES + 1);
             if (body.length == 0 || body.length > MAX_BODY_BYTES) {
-                return completedError(HttpStatus.BAD_REQUEST, JSON_RPC_INVALID_REQUEST, "Expected a JSON body of at most 1 MiB.");
+                return rejected(requestId, method, HttpStatus.BAD_REQUEST, NullNode.getInstance(), JSON_RPC_INVALID_REQUEST, "Expected a JSON body of at most 1 MiB.");
             }
 
+            jsonRpcId = extractJsonRpcId(body);
             String jsonBody = StandardCharsets.UTF_8.newDecoder().decode(ByteBuffer.wrap(body)).toString();
             String protocolVersionHeader = request.getHeader(MCP_PROTOCOL_VERSION_HEADER);
             String defaultLanguage = this.openApiPluginConfigService.resolveDefaultLanguage(caller.puid());
             String locale = resolveRequestLocale(request, defaultLanguage);
             McpRequest mcpRequest = new McpRequest(requestId, jsonBody, protocolVersionHeader, locale);
 
-            return spi.handle(mcpRequest, caller).thenApply(McpGatewayController::toResponseEntity).exceptionally(error -> internalError(requestId, error));
+            JsonNode finalJsonRpcId = jsonRpcId;
+            return spi.handle(mcpRequest, caller).thenApply(McpGatewayController::toResponseEntity).exceptionally(error -> internalError(requestId, finalJsonRpcId, error));
         } catch (IOException e) {
-            return completedError(HttpStatus.BAD_REQUEST, JSON_RPC_PARSE_ERROR, "Could not read the UTF-8 request body.");
+            return rejected(requestId, method, HttpStatus.BAD_REQUEST, NullNode.getInstance(), JSON_RPC_PARSE_ERROR, "Could not read the UTF-8 request body.");
         } catch (RuntimeException e) {
-            return CompletableFuture.completedFuture(internalError(requestId, e));
+            return CompletableFuture.completedFuture(internalError(requestId, jsonRpcId, e));
         }
     }
 
@@ -190,18 +199,57 @@ public class McpGatewayController {
         return builder.contentType(MediaType.APPLICATION_JSON).body(result.getBody());
     }
 
-    private static CompletionStage<ResponseEntity<String>> completedError(HttpStatus status, int jsonRpcCode, String message) {
-        return CompletableFuture.completedFuture(error(status, jsonRpcCode, message));
+    private static JsonNode extractJsonRpcId(HttpServletRequest request, String method) {
+        if (!"POST".equals(method) || !isJson(request.getContentType())) {
+            return NullNode.getInstance();
+        }
+
+        try {
+            byte[] body = request.getInputStream().readNBytes(MAX_BODY_BYTES + 1);
+            return extractJsonRpcId(body);
+        } catch (IOException ignored) {
+            return NullNode.getInstance();
+        }
     }
 
-    private static ResponseEntity<String> error(HttpStatus status, int jsonRpcCode, String message) {
+    private static JsonNode extractJsonRpcId(byte[] body) {
+        if (body == null || body.length == 0 || body.length > MAX_BODY_BYTES) {
+            return NullNode.getInstance();
+        }
+
+        try {
+            JsonNode root = JSON.readTree(body);
+            if (root != null && root.isObject() && root.has("id")) {
+                JsonNode idNode = root.get("id");
+                if (idNode != null && (idNode.isTextual() || idNode.isIntegralNumber())) {
+                    return idNode;
+                }
+            }
+        } catch (IOException ignored) {
+            // Fall back to null id when body is not valid JSON.
+        }
+
+        return NullNode.getInstance();
+    }
+
+    private CompletionStage<ResponseEntity<String>> rejected(String requestId, String method, HttpStatus status, JsonNode idNode, int jsonRpcCode, String message) {
+        String idLabel = idNode == null || idNode.isNull() ? "null" : StringUtils.left(idNode.asText(), 64);
+        log.warn("MCP request {} rejected: method={}, status={}, id={}, reason={}", requestId, method, status.value(), idLabel, message);
+        return completedError(status, idNode, jsonRpcCode, message);
+    }
+
+    private static CompletionStage<ResponseEntity<String>> completedError(HttpStatus status, JsonNode idNode, int jsonRpcCode, String message) {
+        return CompletableFuture.completedFuture(error(status, idNode, jsonRpcCode, message));
+    }
+
+    private static ResponseEntity<String> error(HttpStatus status, JsonNode idNode, int jsonRpcCode, String message) {
         ObjectNode errorNode = JsonNodeFactory.instance.objectNode();
         errorNode.put("code", jsonRpcCode);
         errorNode.put("message", message);
 
         ObjectNode body = JsonNodeFactory.instance.objectNode();
         body.put("jsonrpc", "2.0");
-        body.putNull("id");
+        body.set("id", idNode != null ? idNode : NullNode.getInstance());
         body.set("error", errorNode);
 
         ResponseEntity.BodyBuilder builder = ResponseEntity.status(status.value()).contentType(MediaType.APPLICATION_JSON).cacheControl(CacheControl.noStore());
@@ -214,7 +262,7 @@ public class McpGatewayController {
         return builder.body(body.toString());
     }
 
-    private ResponseEntity<String> internalError(String requestId, Throwable error) {
+    private ResponseEntity<String> internalError(String requestId, JsonNode idNode, Throwable error) {
         Throwable cause = error;
         while (cause instanceof CompletionException && cause.getCause() != null) {
             cause = cause.getCause();
@@ -226,6 +274,6 @@ public class McpGatewayController {
             log.error("MCP request {} failed.", requestId, cause);
         }
 
-        return error(HttpStatus.INTERNAL_SERVER_ERROR, JSON_RPC_INTERNAL_ERROR, "MCP request failed.");
+        return error(HttpStatus.INTERNAL_SERVER_ERROR, idNode, JSON_RPC_INTERNAL_ERROR, "MCP request failed.");
     }
 }

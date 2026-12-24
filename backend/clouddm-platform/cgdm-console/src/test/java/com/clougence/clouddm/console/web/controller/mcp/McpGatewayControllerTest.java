@@ -62,8 +62,13 @@ public class McpGatewayControllerTest {
     }
 
     @Test
-    public void returns405ForNonPostRequests() {
-        McpGatewayController controller = newController(mock(McpRequestAuthenticator.class), mock(OpenApiPluginConfigService.class));
+    public void returns405ForNonPostRequestsWhenMcpEnabled() {
+        McpRequestAuthenticator authenticator = mock(McpRequestAuthenticator.class);
+        OpenApiPluginConfigService configService = mock(OpenApiPluginConfigService.class);
+        when(authenticator.authenticate(any())).thenReturn(new OpenApiCaller("sub-1", "pri-1"));
+        when(configService.isMcpEnabled("pri-1")).thenReturn(true);
+
+        McpGatewayController controller = newController(authenticator, configService);
         MockHttpServletRequest request = new MockHttpServletRequest("GET", "/api/mcp/v1");
 
         try (MockedStatic<PluginManager> plugins = mockStatic(PluginManager.class)) {
@@ -72,6 +77,43 @@ public class McpGatewayControllerTest {
             ResponseEntity<String> response = controller.dispatch(request).toCompletableFuture().join();
             assertEquals(405, response.getStatusCode().value());
             assertTrue(response.getHeaders().getAllow().contains(org.springframework.http.HttpMethod.POST));
+        }
+    }
+
+    @Test
+    public void returns401ForUnauthenticatedNonPostRequests() {
+        McpRequestAuthenticator authenticator = mock(McpRequestAuthenticator.class);
+        when(authenticator.authenticate(any())).thenReturn(null);
+        McpGatewayController controller = newController(authenticator, mock(OpenApiPluginConfigService.class));
+        MockHttpServletRequest request = new MockHttpServletRequest("GET", "/api/mcp/v1");
+
+        try (MockedStatic<PluginManager> plugins = mockStatic(PluginManager.class)) {
+            stubMcpReady(plugins, mock(McpSpi.class));
+
+            ResponseEntity<String> response = controller.dispatch(request).toCompletableFuture().join();
+            assertEquals(401, response.getStatusCode().value());
+            assertEquals("Bearer realm=\"clouddm-mcp\"", response.getHeaders().getFirst(HttpHeaders.WWW_AUTHENTICATE));
+        }
+    }
+
+    @Test
+    public void returns403ForNonPostWhenMcpSwitchIsDisabled() {
+        McpRequestAuthenticator authenticator = mock(McpRequestAuthenticator.class);
+        OpenApiPluginConfigService configService = mock(OpenApiPluginConfigService.class);
+        when(authenticator.authenticate(any())).thenReturn(new OpenApiCaller("sub-1", "pri-1"));
+        when(configService.isMcpEnabled("pri-1")).thenReturn(false);
+
+        McpSpi spi = mock(McpSpi.class);
+        McpGatewayController controller = newController(authenticator, configService);
+        MockHttpServletRequest request = new MockHttpServletRequest("GET", "/api/mcp/v1");
+
+        try (MockedStatic<PluginManager> plugins = mockStatic(PluginManager.class)) {
+            stubMcpReady(plugins, spi);
+
+            ResponseEntity<String> response = controller.dispatch(request).toCompletableFuture().join();
+            assertEquals(403, response.getStatusCode().value());
+            assertTrue(response.getBody().contains("\"id\":null"));
+            verify(spi, never()).handle(any(), any());
         }
     }
 
@@ -108,6 +150,28 @@ public class McpGatewayControllerTest {
 
             ResponseEntity<String> response = controller.dispatch(request).toCompletableFuture().join();
             assertEquals(403, response.getStatusCode().value());
+            assertTrue(response.getBody().contains("\"id\":1"));
+            verify(spi, never()).handle(any(), any());
+        }
+    }
+
+    @Test
+    public void returns403EchoingStringRequestIdWhenMcpSwitchIsDisabled() {
+        McpRequestAuthenticator authenticator = mock(McpRequestAuthenticator.class);
+        OpenApiPluginConfigService configService = mock(OpenApiPluginConfigService.class);
+        when(authenticator.authenticate(any())).thenReturn(new OpenApiCaller("sub-1", "pri-1"));
+        when(configService.isMcpEnabled("pri-1")).thenReturn(false);
+
+        McpSpi spi = mock(McpSpi.class);
+        McpGatewayController controller = newController(authenticator, configService);
+        MockHttpServletRequest request = jsonPost("{\"jsonrpc\":\"2.0\",\"id\":\"call-42\",\"method\":\"tools/call\"}");
+
+        try (MockedStatic<PluginManager> plugins = mockStatic(PluginManager.class)) {
+            stubMcpReady(plugins, spi);
+
+            ResponseEntity<String> response = controller.dispatch(request).toCompletableFuture().join();
+            assertEquals(403, response.getStatusCode().value());
+            assertTrue(response.getBody().contains("\"id\":\"call-42\""));
             verify(spi, never()).handle(any(), any());
         }
     }
@@ -221,6 +285,7 @@ public class McpGatewayControllerTest {
 
             ResponseEntity<String> response = controller.dispatch(request).toCompletableFuture().join();
             assertEquals(500, response.getStatusCode().value());
+            assertTrue(response.getBody().contains("\"id\":1"));
             assertTrue(response.getBody().contains("-32603"));
             assertFalse(response.getBody().contains("db timeout"));
         }
