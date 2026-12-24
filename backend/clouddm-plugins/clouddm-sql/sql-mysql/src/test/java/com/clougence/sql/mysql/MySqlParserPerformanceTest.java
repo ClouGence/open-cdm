@@ -32,15 +32,19 @@ import org.antlr.v4.runtime.tree.AbstractParseTreeVisitor;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 
+import com.clougence.clouddm.sdk.sql.analysis.security.ContextInfo;
 import com.clougence.clouddm.sdk.sql.parser.SplitQueryType;
 import com.clougence.clouddm.sdk.sql.parser.SplitScript;
+import com.clougence.dslpaser.antlr.AntlerSyntaxException;
 import com.clougence.dslpaser.antlr.DslHelper;
+import com.clougence.schema.umi.struts.UmiTypes;
 import com.clougence.sql.mysql.analysis.behavior.MyBehaviorAnalysisSpi;
 import com.clougence.sql.mysql.parser.MyDslProvider;
 import com.clougence.sql.mysql.parser.MySplitAnalysisSpi;
 import com.clougence.sql.mysql.parser.MySqlParserConfig;
 import com.clougence.sql.mysql.parser.MySqlParserConfig.Feature;
 import com.clougence.sql.mysql.parser.antlr.MySqlLexer;
+import com.fasterxml.jackson.databind.ObjectMapper;
 
 /** Guards the properties that keep parsing fast, and the results that depend on the same code. */
 public class MySqlParserPerformanceTest {
@@ -103,6 +107,41 @@ public class MySqlParserPerformanceTest {
             List<Integer> relations = behaviors.map(behavior -> behavior.getRelations().size()).toList();
             Assertions.assertEquals(List.of(2, 2), relations, "one relation for the procedure and one for the setting");
         }
+    }
+
+    @Test
+    public void aSplitStatementGivesTheSameBehaviorsWithoutASecondSplit() throws Exception {
+        String script = """
+                -- leading comment; with a semicolon
+                INSERT INTO t (a, b) VALUES (1, 'x;y'), (2, 'it''s');
+                  /* block */ UPDATE s.t SET a = 1 WHERE b = "q;"; SELECT a FROM t1 JOIN t2 USING (id);
+                /*!80000 CREATE TABLE c (id INT) */;
+                CREATE PROCEDURE p(IN a INT) BEGIN DECLARE x INT; SET x = 1; DELETE FROM t WHERE id = a; END;
+                GRANT SELECT ON d.* TO 'u'@'%'; SELECT 'a\\'; DROP TABLE a, b
+                """;
+        MySqlParserConfig config = MySqlParserConfig.unknownSqlMode(null);
+        MyBehaviorAnalysisSpi spi = new MyBehaviorAnalysisSpi(config);
+        ContextInfo context = ContextInfo.builder().levelsParam(Map.of(UmiTypes.Schema, "d")).build();
+        ObjectMapper json = new ObjectMapper();
+        List<SplitScript> statements;
+        try (Stream<SplitScript> scripts = new MySplitAnalysisSpi(new MyDslProvider(config)).splitScriptStream(new StringReader(script), List.of(), 3, 0)) {
+            statements = scripts.toList();
+        }
+        Assertions.assertEquals(8, statements.size());
+        for (SplitScript statement : statements) {
+            int line = statement.getBodyStartCodeLine();
+            int column = statement.getBodyStartCodeColumn();
+            try (var expected = spi.analysisBehaviorWithContextStream(new StringReader(statement.getScript()), context, line, column);
+                    var actual = spi.analysisStatementWithContextStream(new StringReader(statement.getScript()), context, line, column)) {
+                Assertions.assertEquals(json.writeValueAsString(expected.toList()), json.writeValueAsString(actual.toList()), statement.getScript());
+            }
+        }
+
+        AntlerSyntaxException expected = Assertions
+            .assertThrows(AntlerSyntaxException.class, () -> spi.analysisBehaviorWithContextStream(new StringReader("SELECT FROM WHERE"), context, 7, 0).toList());
+        AntlerSyntaxException actual = Assertions
+            .assertThrows(AntlerSyntaxException.class, () -> spi.analysisStatementWithContextStream(new StringReader("SELECT FROM WHERE"), context, 7, 0).toList());
+        Assertions.assertEquals(expected.getMessage(), actual.getMessage());
     }
 
     private static void collectSets(SplitScript script, List<Set<SplitQueryType>> types) {
