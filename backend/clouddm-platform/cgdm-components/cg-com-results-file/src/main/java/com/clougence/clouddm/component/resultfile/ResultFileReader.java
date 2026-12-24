@@ -43,24 +43,34 @@ public class ResultFileReader implements ResultReader {
     public ResultFileReader(File resultFile) throws IOException{
         this.resultInput = new FileResultSetInputStream(resultFile);
 
-        this.resultInput.nextRow();
-        this.queryRequest = JsonUtils.toObj(this.resultInput.readString(), QueryRequest.class);
+        try {
+            if (resultInput.getRowCount() < 2 || !resultInput.nextRow()) {
+                throw new IOException("Missing result query header");
+            }
 
-        this.resultInput.nextRow();
-        this.colMetaData = new ColMetaData[Math.toIntExact(this.resultInput.getDataCount())];
-        for (int i = 0; i < this.resultInput.getDataCount(); i++) {
-            this.colMetaData[i] = JsonUtils.toObj(this.resultInput.readString(), ColMetaData.class);
+            this.queryRequest = JsonUtils.toObj(this.resultInput.readString(), QueryRequest.class);
+
+            if (!resultInput.nextRow()) {
+                throw new IOException("Missing result column metadata");
+            }
+            this.colMetaData = new ColMetaData[Math.toIntExact(this.resultInput.getDataCount())];
+            for (int i = 0; i < this.resultInput.getDataCount(); i++) {
+                this.colMetaData[i] = JsonUtils.toObj(this.resultInput.readString(), ColMetaData.class);
+            }
+
+            this.options = new ReaderOptions();
+            this.options.setColumnBytesLimit(this.queryRequest.getResultConf().getFetchColumnBytesLimit());
+            this.options.setElementBytesLimit(this.queryRequest.getResultConf().getFetchElementBytesLimit());
+            this.options.setTempPath(System.getProperty("java.io.tmpdir"));
+            this.options.setDataFormat(this.queryRequest.getResultConf().getDataFormat());
+            this.options.setTimeFormat(this.queryRequest.getResultConf().getTimeFormat());
+            this.options.setDataTimeFormat(this.queryRequest.getResultConf().getDataTimeFormat());
+            this.options.setTimeWithZoneFormat(this.queryRequest.getResultConf().getTimeWithZoneFormat());
+            this.options.setDataTimeWithZoneFormat(this.queryRequest.getResultConf().getDataTimeWithZoneFormat());
+        } catch (IOException | RuntimeException e) {
+            this.resultInput.close();
+            throw e;
         }
-
-        this.options = new ReaderOptions();
-        this.options.setColumnBytesLimit(this.queryRequest.getResultConf().getFetchColumnBytesLimit());
-        this.options.setElementBytesLimit(this.queryRequest.getResultConf().getFetchElementBytesLimit());
-        this.options.setTempPath(System.getProperty("java.io.tmpdir"));
-        this.options.setDataFormat(this.queryRequest.getResultConf().getDataFormat());
-        this.options.setTimeFormat(this.queryRequest.getResultConf().getTimeFormat());
-        this.options.setDataTimeFormat(this.queryRequest.getResultConf().getDataTimeFormat());
-        this.options.setTimeWithZoneFormat(this.queryRequest.getResultConf().getTimeWithZoneFormat());
-        this.options.setDataTimeWithZoneFormat(this.queryRequest.getResultConf().getDataTimeWithZoneFormat());
     }
 
     @Override

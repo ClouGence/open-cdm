@@ -33,6 +33,7 @@ public class AutoExecMessageDTO {
     private Long                jobId;
 
     // task
+    private AutoExecExportFile  exportFile;
     private long                affectLine = 0;
     private int                 execCount;
 

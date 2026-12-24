@@ -18,6 +18,11 @@
         <result column="gmt_last_end" property="gmtLastEnd"/>
     </resultMap>
 
+    <resultMap id="taskStatusCountDO" type="com.clougence.clouddm.platform.dal.model.execution.AutoExecTaskStatusCountDO">
+        <result column="status" property="status"/>
+        <result column="task_count" property="taskCount"/>
+    </resultMap>
+
     <sql id="sqlTask">
         id,
         gmt_create,
@@ -237,6 +242,34 @@
             auto_exec_job_id = #{jobId}
             AND
             status           = #{status}
+    </select>
+
+    <select id="queryFirstExecutingByJobId" resultMap="taskDO">
+        SELECT
+            id,
+            auto_exec_job_id,
+            exec_order,
+            query_id,
+            status
+        FROM
+            dm_exec_auto_task
+        WHERE
+            auto_exec_job_id = #{jobId}
+            AND
+            status           = 'EXECUTING'
+        ORDER BY exec_order
+        LIMIT 1
+    </select>
+
+    <select id="countByStatus" resultMap="taskStatusCountDO">
+        SELECT
+            status,
+            COUNT(1) AS task_count
+        FROM
+            dm_exec_auto_task
+        WHERE
+            auto_exec_job_id = #{jobId}
+        GROUP BY status
     </select>
 
     <select id="queryNeedExecTaskCount" resultType="java.lang.Integer">

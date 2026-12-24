@@ -86,10 +86,10 @@ public class WhiteListServiceForBasic implements WhiteListService, DsFeatureIDs,
             this.addMenu(MENU_BROWSE_TABLE_RENAME, false, true, true);
             this.addMenu(MENU_BROWSE_TABLE_TRUNCATE, false, true, true);
             this.addMenu(MENU_BROWSE_TABLE_DATA, true, true, true);
+            this.addMenu(MENU_BROWSE_TABLE_EXPORT, true, true, true);
             //this.addMenu(MENU_BROWSE_TABLE_FAKER, false, false, false);
             //this.addMenu(MENU_BROWSE_TABLE_FAKER_INCREMENT, false, false, false);
             //this.addMenu(MENU_BROWSE_TABLE_IMPORT, false, false, false);
-            //this.addMenu(MENU_BROWSE_TABLE_EXPORT, false, false, false);
             this.addMenu(MENU_BROWSE_TABLE_REQUEST, true, true, true);
             this.addMenu(MENU_BROWSE_TABLE_GENERATE, true, true, true);
             this.addMenu(MENU_BROWSE_TABLE_GET_DDL, true, true, true);

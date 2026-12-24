@@ -30,6 +30,8 @@ public class QueryResultConf extends ResultLimit implements Cloneable {
     // result fetch
     private boolean        fetchMoreResult   = false;
     private boolean        cacheResult       = false;
+    // A background consumer reads the completed result file, never a page of display values.
+    private boolean        fileOnly;
     private boolean        refreshStatus     = false;
     private boolean        returnAutoIncrKey = false;
     private ReceiveMode    receiveMode       = ReceiveMode.PAGINATED;
@@ -42,6 +44,17 @@ public class QueryResultConf extends ResultLimit implements Cloneable {
     private WellKnowFormat dataTimeFormat;
     private WellKnowFormat timeWithZoneFormat;
     private WellKnowFormat dataTimeWithZoneFormat;
+
+    public boolean isCacheResult() { return cacheResult || fileOnly; }
+
+    /** Finite sources must deliver row N+1 so the receiver can tell overflow from an exact match. */
+    public long sourceRowLimit() {
+        long limit = getFetchRecordCountLimit();
+        if (fileOnly && limit >= 0 && limit < Long.MAX_VALUE) {
+            return limit + 1;
+        }
+        return limit;
+    }
 
     @Override
     public QueryResultConf clone() {
@@ -56,6 +69,7 @@ public class QueryResultConf extends ResultLimit implements Cloneable {
         conf.setQueryTimeoutSec(this.getQueryTimeoutSec());
         conf.fetchMoreResult = this.fetchMoreResult;
         conf.cacheResult = this.cacheResult;
+        conf.fileOnly = this.fileOnly;
         conf.refreshStatus = this.refreshStatus;
         conf.returnAutoIncrKey = this.returnAutoIncrKey;
         conf.receiveMode = this.receiveMode;

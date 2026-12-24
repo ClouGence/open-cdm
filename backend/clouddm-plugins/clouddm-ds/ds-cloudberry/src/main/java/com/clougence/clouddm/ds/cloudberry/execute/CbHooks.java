@@ -35,6 +35,11 @@ import com.clougence.utils.jdbc.mapper.SingleValueRowMapper;
 public class CbHooks implements SessionHook {
 
     @Override
+    public boolean requiresTransactionForCursor() {
+        return true;
+    }
+
+    @Override
     public ColReader createColReader() {
         return new PgColReader();
     }

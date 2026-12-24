@@ -15,6 +15,7 @@
  */
 package com.clougence.clouddm.console.web.controller.cluster;
 
+import java.io.IOException;
 import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.ArrayBlockingQueue;
@@ -28,14 +29,19 @@ import org.springframework.context.i18n.LocaleContext;
 import org.springframework.context.i18n.LocaleContextHolder;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.context.request.async.WebAsyncTask;
 import org.springframework.web.server.ResponseStatusException;
 
 import com.clougence.clouddm.api.common.boot.UnifiedPostConstruct;
 import com.clougence.clouddm.comm.component.server.RSocketServerSender;
 import com.clougence.clouddm.comm.model.RSocketRespDTO;
+import com.clougence.clouddm.console.web.component.cluster.BulkFileStream;
+import com.clougence.clouddm.console.web.component.cluster.ConsoleBulkFileRouter;
 import com.clougence.clouddm.console.web.component.cluster.ConsoleClusterService;
 import com.clougence.clouddm.console.web.component.cluster.ConsoleInternalClient;
+import com.clougence.clouddm.console.web.component.cluster.model.BulkFileForwardRequest;
 import com.clougence.clouddm.console.web.component.cluster.model.ConsoleForwardRequest;
 import com.clougence.clouddm.console.web.component.cluster.model.ConsoleInternalAction;
 import com.clougence.clouddm.console.web.component.cluster.model.ConsoleNotification;
@@ -47,6 +53,7 @@ import com.clougence.clouddm.console.web.constants.ConsoleInternalPaths;
 import com.clougence.clouddm.console.web.global.rsocket.DmServerSender;
 import com.clougence.clouddm.console.web.global.ws.WsChannel;
 import com.clougence.clouddm.console.web.global.ws.WsType;
+import com.clougence.clouddm.console.web.util.NamedThreadFactory;
 import com.clougence.clouddm.platform.dal.access.ExecutionDal;
 import com.clougence.clouddm.platform.dal.model.execution.DmExecAsyncTaskDO;
 import com.clougence.utils.JsonUtils;
@@ -57,11 +64,16 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.annotation.PreDestroy;
 import jakarta.annotation.Resource;
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+import lombok.extern.slf4j.Slf4j;
 
 @RestController
+@Slf4j
 public class ConsoleInternalController implements UnifiedPostConstruct {
     @Resource
     private ConsoleInternalClient    internalClient;
+    @Resource
+    private ConsoleBulkFileRouter    bulkFiles;
     @Resource
     private ConsoleClusterService    cluster;
     @Resource
@@ -75,6 +87,7 @@ public class ConsoleInternalController implements UnifiedPostConstruct {
     @Resource
     private ConsolePluginSyncService consolePluginSyncService;
     private ThreadPoolExecutor       calls;
+    private ThreadPoolTaskExecutor   bulkWrites;
 
     @Override
     public void init() {
@@ -83,6 +96,50 @@ public class ConsoleInternalController implements UnifiedPostConstruct {
             thread.setDaemon(true);
             return thread;
         }, new ThreadPoolExecutor.AbortPolicy());
+
+        bulkWrites = new ThreadPoolTaskExecutor();
+        bulkWrites.setThreadFactory(new NamedThreadFactory("console-bulk-write", true));
+        bulkWrites.setCorePoolSize(0);
+        bulkWrites.setMaxPoolSize(8);
+        bulkWrites.setQueueCapacity(0);
+        bulkWrites.initialize();
+    }
+
+    @PostMapping(ConsoleInternalPaths.FORWARD_BULK_FILE)
+    public WebAsyncTask<Void> forwardBulkFile(@RequestBody String body, HttpServletRequest request, HttpServletResponse response) {
+        authenticate(request, body);
+        BulkFileForwardRequest forward;
+
+        try {
+            forward = JsonUtils.defaultObjectMapper().readValue(body, BulkFileForwardRequest.class);
+        } catch (JsonProcessingException e) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "invalid bulk request", e);
+        }
+
+        if (forward == null || forward.workerSeqNumber() == null || forward.workerSeqNumber().isBlank() || forward.generation() <= 0 || forward.request() == null) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "invalid bulk request");
+        }
+
+        long deadline = Long.parseLong(request.getHeader(ConsoleInternalClient.HEADER_DEADLINE));
+        return new WebAsyncTask<>(0L, bulkWrites, () -> {
+            if (System.currentTimeMillis() >= deadline) {
+                throw new ResponseStatusException(HttpStatus.GATEWAY_TIMEOUT, "cluster request deadline exceeded");
+            }
+
+            response.setContentType(BulkFileStream.CONTENT_TYPE);
+
+            try {
+                BulkFileStream.write(bulkFiles.readForwarded(forward), response.getOutputStream());
+            } catch (IOException | RuntimeException e) {
+                log.warn("Bulk forward failed: wsn={}, generation={}", forward.workerSeqNumber(), forward.generation(), e);
+                if (!response.isCommitted()) {
+                    response.resetBuffer();
+                    response.setStatus(HttpServletResponse.SC_BAD_GATEWAY);
+                }
+            }
+
+            return null;
+        });
     }
 
     @RequestMapping(value = ConsoleInternalPaths.FORWARD_WORKER_RPC, method = RequestMethod.POST)
@@ -222,6 +279,9 @@ public class ConsoleInternalController implements UnifiedPostConstruct {
     @PreDestroy
     @Override
     public void stop() {
+        if (bulkWrites != null) {
+            bulkWrites.shutdown();
+        }
         if (this.calls != null) {
             this.calls.shutdownNow();
         }

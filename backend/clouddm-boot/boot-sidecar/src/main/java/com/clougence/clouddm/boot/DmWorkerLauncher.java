@@ -83,12 +83,14 @@ public class DmWorkerLauncher {
         // start context
         spring.getBean(DmWorkerPluginLoader.class).loadPlugin(classLoader);
         UnifiedPostConstructUtils.doPostConstruct(spring);
-        spring.getBean(RSocketClientServiceImpl.class).init();
+        RSocketClientServiceImpl clientService = spring.getBean(RSocketClientServiceImpl.class);
+        clientService.init();
 
         // the following code, Don't change easily, team install.sh rely on it
         log.info("DmWorkerStarter start successfully.");
 
         ShutdownHook.joinShutdown();
+        clientService.stop();
         UnifiedPostConstructUtils.doDestroyConstruct(spring);
     }
 

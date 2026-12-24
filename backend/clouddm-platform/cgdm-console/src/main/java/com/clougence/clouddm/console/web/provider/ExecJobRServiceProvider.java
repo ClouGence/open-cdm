@@ -18,12 +18,16 @@ package com.clougence.clouddm.console.web.provider;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.clougence.clouddm.api.console.autoexec.ExecJobRService;
+import com.clougence.clouddm.api.console.autoexec.ExpiredExportFile;
+import com.clougence.clouddm.api.sidecar.autoexec.AutoExecExportFile;
 import com.clougence.clouddm.api.sidecar.autoexec.AutoExecMessageDTO;
 import com.clougence.clouddm.comm.RSocketApiClass;
 import com.clougence.clouddm.comm.model.auth.WorkerIdentity;
@@ -33,10 +37,7 @@ import com.clougence.clouddm.console.web.global.i18n.DmI18nUtils;
 import com.clougence.clouddm.console.web.global.i18n.I18nDmMsgKeys;
 import com.clougence.clouddm.platform.dal.access.ExecutionDal;
 import com.clougence.clouddm.platform.dal.access.MonitorDal;
-import com.clougence.clouddm.platform.dal.model.execution.AutoExecJobStatus;
-import com.clougence.clouddm.platform.dal.model.execution.AutoExecTaskStatus;
-import com.clougence.clouddm.platform.dal.model.execution.DmExecAutoJobDO;
-import com.clougence.clouddm.platform.dal.model.execution.DmExecAutoTaskDO;
+import com.clougence.clouddm.platform.dal.model.execution.*;
 import com.clougence.clouddm.platform.dal.model.monitor.DmMonBizLogDO;
 import com.clougence.clouddm.platform.dal.model.monitor.LogDependBizType;
 import com.clougence.clouddm.platform.dal.model.monitor.Loglevel;
@@ -50,6 +51,8 @@ import lombok.extern.slf4j.Slf4j;
 @Service
 @RSocketApiClass
 public class ExecJobRServiceProvider extends AbstractBasicProvider implements ExecJobRService {
+    private static final Pattern EXPORT_TIMEOUT_PATTERN = Pattern.compile("^Ticket export timed out \\(phase=([A-Z_]+), elapsed=(\\d+)s, timeout=(\\d+)s, processedRows=(\\d+)\\).*");
+
     @Resource
     private MonitorDal           monitorDal;
     @Resource
@@ -87,6 +90,35 @@ public class ExecJobRServiceProvider extends AbstractBasicProvider implements Ex
     }
 
     @Override
+    @Transactional(rollbackFor = Throwable.class)
+    public List<ExpiredExportFile> listExpiredExports(WorkerIdentity identity, long afterId) {
+        if (!checkAccessKey(identity)) {
+            throw new IllegalStateException("Worker authentication failed.");
+        }
+
+        String worker = identity.getWorkerSeqNumber();
+        long nowMs = System.currentTimeMillis();
+        var mapper = execDal.autoTaskFileMapper();
+        List<DmExecAutoTaskFileDO> files = mapper.queryExpired(worker, afterId, nowMs);
+        if (files.isEmpty()) {
+            return List.of();
+        }
+
+        mapper.markExpired(worker, files.stream().map(DmExecAutoTaskFileDO::getId).toList(), nowMs);
+        return files.stream().map(file -> new ExpiredExportFile(file.getId(), file.getFileKey())).toList();
+    }
+
+    @Override
+    public void reportDeletedExports(WorkerIdentity identity, List<Long> fileIds) {
+        if (!checkAccessKey(identity)) {
+            throw new IllegalStateException("Worker authentication failed.");
+        }
+        if (CollectionUtils.isNotEmpty(fileIds)) {
+            execDal.autoTaskFileMapper().markDeleted(identity.getWorkerSeqNumber(), fileIds);
+        }
+    }
+
+    @Override
     public void reportActiveJobs(WorkerIdentity identity, List<Long> jobIdList) {
         if (!checkAccessKey(identity) || CollectionUtils.isEmpty(jobIdList)) {
             return;
@@ -112,7 +144,7 @@ public class ExecJobRServiceProvider extends AbstractBasicProvider implements Ex
                     break;
                 }
                 case TASK_FINISH: {
-                    taskFinish(message);
+                    taskFinish(identity, message);
                     break;
                 }
                 case TASK_WAIT_CONFIRM: {
@@ -264,11 +296,38 @@ public class ExecJobRServiceProvider extends AbstractBasicProvider implements Ex
         execDal.autoTaskMapper().updateById(taskDO);
     }
 
-    private void taskFinish(AutoExecMessageDTO dto) {
+    private void taskFinish(WorkerIdentity identity, AutoExecMessageDTO dto) {
         DmExecAutoTaskDO taskDO = execDal.autoTaskMapper().queryByQueryId(dto.getQueryId());
         if (taskDO == null || taskDO.getStatus() == AutoExecTaskStatus.FINISH) {
             return;
         }
+
+        AutoExecExportFile file = dto.getExportFile();
+        if (file != null) {
+            DmExecAutoJobDO job = execDal.autoJobMapper().queryByIdForUpdate(taskDO.getAutoExecJobId());
+            if (job == null || !job.getId().equals(dto.getJobId()) || !Objects.equals(job.getWorkerSeqNumber(), identity.getWorkerSeqNumber())
+                || (job.getStatus() != AutoExecJobStatus.EXECUTING && job.getStatus() != AutoExecJobStatus.PAUSING) || taskDO.getStatus() != AutoExecTaskStatus.EXECUTING
+                || job.getConfig().getExportFormat() == null) {
+                log.warn("Ignoring stale export report for query {} and batch {}", dto.getQueryId(), file.batchId());
+                return;
+            }
+
+            String format = job.getConfig().getExportFormat().name();
+            DmExecAutoTaskFileDO record = new DmExecAutoTaskFileDO();
+            record.setAutoExecTaskId(taskDO.getId());
+            record.setBatchId(file.batchId());
+            record.setWorkerSeqNumber(identity.getWorkerSeqNumber());
+            record.setStorageType(file.storageType());
+            record.setFileKey(file.fileKey());
+            record.setFileName("result-" + taskDO.getExecOrder() + "." + format.toLowerCase(Locale.ROOT));
+            record.setFileFormat(format);
+            record.setFileSize(file.fileSize());
+            record.setRowCount(dto.getAffectLine());
+            record.setFileSha256(file.fileSha256());
+            record.setExpireTimeMs(file.expireTimeMs());
+            execDal.autoTaskFileMapper().insertIfAbsent(record);
+        }
+
         taskDO.setStatus(AutoExecTaskStatus.FINISH);
         taskDO.setExecCount(taskDO.getExecCount() + dto.getExecCount());
         taskDO.setAffectRow(dto.getAffectLine());
@@ -288,10 +347,45 @@ public class ExecJobRServiceProvider extends AbstractBasicProvider implements Ex
         execDal.autoTaskMapper().updateById(taskDO);
 
         DmMonBizLogDO logDO = new DmMonBizLogDO(Loglevel.ERROR,
-            message.getMessage(),
+            formatTaskFailureMessage(taskDO, message.getMessage()),
             LogDependBizType.AUTO_EXEC_TASK, //
             taskDO.getBizId());
         monitorDal.bizLogMapper().insert(logDO);
+    }
+
+    private String formatTaskFailureMessage(DmExecAutoTaskDO taskDO, String rawMessage) {
+        if (StringUtils.isBlank(rawMessage)) {
+            return rawMessage;
+        }
+        Matcher matcher = EXPORT_TIMEOUT_PATTERN.matcher(rawMessage);
+        if (!matcher.matches()) {
+            return rawMessage;
+        }
+
+        DmExecAutoJobDO job = execDal.autoJobMapper().queryById(taskDO.getAutoExecJobId());
+        Locale locale = resolveJobLocale(job);
+        String phase = formatExportPhase(matcher.group(1), locale);
+        return DmI18nUtils.getMessage(I18nDmMsgKeys.AUTO_EXEC_EXPORT_TIMEOUT_MESSAGE.name(), locale, phase, matcher.group(2), matcher.group(3), matcher.group(4));
+    }
+
+    private String formatExportPhase(String phase, Locale locale) {
+        if ("QUERYING".equals(phase)) {
+            return DmI18nUtils.getMessage(I18nDmMsgKeys.AUTO_EXEC_EXPORT_PHASE_QUERYING.name(), locale);
+        }
+        if ("CONVERTING".equals(phase)) {
+            return DmI18nUtils.getMessage(I18nDmMsgKeys.AUTO_EXEC_EXPORT_PHASE_CONVERTING.name(), locale);
+        }
+        if ("PUBLISHING".equals(phase)) {
+            return DmI18nUtils.getMessage(I18nDmMsgKeys.AUTO_EXEC_EXPORT_PHASE_PUBLISHING.name(), locale);
+        }
+        return phase;
+    }
+
+    private Locale resolveJobLocale(DmExecAutoJobDO job) {
+        if (job != null && job.getConfig() != null && StringUtils.isNotBlank(job.getConfig().getLanguageTag())) {
+            return Locale.forLanguageTag(job.getConfig().getLanguageTag());
+        }
+        return DmI18nUtils.getLocale();
     }
 
     private void taskStart(AutoExecMessageDTO message) {
@@ -321,10 +415,7 @@ public class ExecJobRServiceProvider extends AbstractBasicProvider implements Ex
 
     private void jobLog(Loglevel logLevel, I18nDmMsgKeys messageKey, Long jobId, Object... args) {
         DmExecAutoJobDO job = execDal.autoJobMapper().queryById(jobId);
-        Locale locale = DmI18nUtils.getLocale();
-        if (job.getConfig() != null && StringUtils.isNotBlank(job.getConfig().getLanguageTag())) {
-            locale = Locale.forLanguageTag(job.getConfig().getLanguageTag());
-        }
+        Locale locale = resolveJobLocale(job);
         String message = DmI18nUtils.getMessage(messageKey.name(), locale, args);
         DmMonBizLogDO logDO = new DmMonBizLogDO(logLevel, message, LogDependBizType.AUTO_EXEC_JOB, job.getBizId());
         monitorDal.bizLogMapper().insert(logDO);

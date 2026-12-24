@@ -1,4 +1,4 @@
-/*
+ /*
  * Copyright 2026 杭州开云集致科技有限公司
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
@@ -13,27 +13,23 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package com.clougence.clouddm.file.convert.config.json;
+package com.clougence.clouddm.console.web.model.vo.ticket;
 
-import java.util.List;
+import com.clougence.clouddm.api.sidecar.autoexec.AutoExecPhase;
+import com.clougence.clouddm.api.sidecar.autoexec.AutoExecProgressUnit;
 
 import lombok.Getter;
 import lombok.Setter;
 
 @Getter
 @Setter
-public class JsonOption {
+public class DmAutoExecStatementProgressVO {
 
-    private long               offset;
-    private long               limit;
-    private List<ColumnOption> columns;
-
-    @Getter
-    @Setter
-    public static class ColumnOption {
-
-        private String  columnName;
-        private boolean export;
-    }
-
+    private Long                 taskId;
+    private Integer              executeOrder;
+    private AutoExecPhase        phase;
+    private AutoExecProgressUnit unit;
+    private Long                 processedCount;
+    private Long                 totalCount;
+    private boolean              estimated;
 }

@@ -17,6 +17,7 @@ package com.clougence.clouddm.api.sidecar.autoexec;
 
 import com.clougence.clouddm.api.console.autoexec.AutoExecTaskPackageInfo;
 import com.clougence.clouddm.api.console.autoexec.ErrorStrategy;
+import com.clougence.clouddm.api.console.autoexec.ExportFormat;
 import com.clougence.clouddm.sdk.execute.session.SessionContextDTO;
 
 import lombok.Getter;
@@ -34,5 +35,5 @@ public class AutoExecJobDTO {
     private ErrorStrategy           errorStrategy;
     private Long                    retryWaitTime;
     private Long                    retryCount;
-
+    private ExportFormat            exportFormat;
 }

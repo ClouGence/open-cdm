@@ -134,6 +134,7 @@ public class StringAsClobFetcher extends AbstractValueFetcher {
                 try {
                     fcd = fetchStringData(clob, ctx);
                 } catch (Exception e) {
+                    ctx.setErrObject(e);
                     StringWriter sw = new StringWriter();
                     sw.write("ReadException: " + e.getMessage() + "\n");
                     e.printStackTrace(new PrintWriter(sw));
@@ -163,6 +164,9 @@ public class StringAsClobFetcher extends AbstractValueFetcher {
 
                 String dataString = sw.toString();
                 byte[] dataBytes = dataString.getBytes();
+                if (dataString.length() != charFullSize) {
+                    ctx.setErrObject(new EOFException("Incomplete CLOB"));
+                }
                 return StringValueFCD.ofInMemory(true, dataString.length(), dataString.length(), dataString, dataBytes);
             }
         } else {
@@ -175,6 +179,7 @@ public class StringAsClobFetcher extends AbstractValueFetcher {
                 int charRead;
 
                 while ((charRead = in.read(buffer)) != -1) {
+                    ctx.getOptions().checkCanceled();
                     out.write(buffer, 0, charRead);
                     out.flush();
                     charReadSize += charRead;

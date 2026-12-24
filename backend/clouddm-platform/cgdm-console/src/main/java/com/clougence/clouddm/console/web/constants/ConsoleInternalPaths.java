@@ -18,5 +18,6 @@ package com.clougence.clouddm.console.web.constants;
 public interface ConsoleInternalPaths {
 
     String FORWARD_WORKER_RPC = "/internal/cluster/forwardWorkerRpc";
+    String FORWARD_BULK_FILE  = "/internal/cluster/forwardBulkFile";
     String DISPATCH           = "/internal/cluster/dispatch";
 }

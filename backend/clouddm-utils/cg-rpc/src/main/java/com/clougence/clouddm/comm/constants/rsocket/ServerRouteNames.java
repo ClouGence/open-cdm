@@ -20,5 +20,7 @@ package com.clougence.clouddm.comm.constants.rsocket;
  **/
 public class ServerRouteNames {
 
-    public static final String CONN_SETUP = "conn-setup";
+    public static final String CONN_SETUP     = "conn-setup";
+    public static final String BULK_SETUP     = "bulk-setup";
+    public static final String BULK_HEARTBEAT = "bulk-heartbeat";
 }

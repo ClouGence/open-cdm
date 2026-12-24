@@ -15,29 +15,24 @@
  */
 package com.clougence.clouddm.file.convert.sql.ds;
 
-import com.clougence.clouddm.file.convert.sql.SqlRowData;
-import com.clougence.utils.io.result.EntityType;
+import com.clougence.clouddm.base.metadata.ds.DataSourceType;
+import com.clougence.clouddm.sdk.execute.resultset.file.ResultType;
 
 public class SqlServerValueHandler extends DefaultValueHandler {
 
-    public static SqlServerValueHandler HANDLER = new SqlServerValueHandler();
+    public static final SqlServerValueHandler HANDLER = new SqlServerValueHandler();
+
+    private SqlServerValueHandler(){
+        super(DataSourceType.SQLServer);
+    }
 
     @Override
-    public void handle(SqlRowData row, String data, int i) {
-        Byte b = row.getEntityTypes().get(i);
-        switch (b) {
-            case EntityType.Date:
-            case EntityType.Time:
-            case EntityType.TimeZ:
-            case EntityType.DateTimeZ:
-            case EntityType.DateTime:
-            case EntityType.String: {
-                row.getRowData().set(i, "N" + addQuotation(data));
-                break;
-            }
-            default: {
-                super.handle(row, data, i);
-            }
-        }
+    public String literal(byte type, String data) {
+        return switch (type) {
+            case ResultType.Date, ResultType.Time, ResultType.TimeZ, ResultType.DateTimeZ, ResultType.DateTime, ResultType.String -> "N" + addQuotation(data);
+            case ResultType.Bytes -> "0x" + data;
+            case ResultType.Boolean -> Boolean.parseBoolean(data) ? "1" : "0";
+            default -> super.literal(type, data);
+        };
     }
 }

@@ -126,6 +126,7 @@ public class RdbUiMenuDef extends UiMenuDef {
             MENU_BROWSE_TABLE_RENAME,           // Rename
             MENU_BROWSE_TABLE_ALTER,            // Alter Table
             MENU_BROWSE_TABLE_DATA,             // Editor Data
+            MENU_BROWSE_TABLE_EXPORT,           // Export Data
             MENU_BROWSE_COPY_NAME,              // Copy
             MENU_BROWSE_REFRESH,                // Refresh
             MENU_BROWSE_PERMISSIONS,            // Permissions
@@ -137,7 +138,6 @@ public class RdbUiMenuDef extends UiMenuDef {
             MENU_SEPARATOR,                     // --- separator ---
             MENU_BROWSE_TABLE_GET_DDL,          // request or generate DDL
             // MENU_BROWSE_TABLE_IMPORT,        // import data
-            // MENU_BROWSE_TABLE_EXPORT,        // export data
             MENU_BROWSE_TABLE_FAKER,            // generate table data
             MENU_BROWSE_TABLE_FAKER_INCREMENT   // generate table data
     );

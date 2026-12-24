@@ -15,15 +15,20 @@
  */
 package com.clougence.clouddm.worker.component.session.result;
 
+import java.io.File;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.BiConsumer;
+import java.util.function.BooleanSupplier;
 
 import com.clougence.clouddm.sdk.execute.session.QueryFailure;
 import com.clougence.clouddm.sdk.execute.session.QueryRequest;
 import com.clougence.clouddm.sdk.execute.session.ResultBuilder;
 import com.clougence.clouddm.worker.component.session.SessionSupport;
+import com.clougence.clouddm.worker.component.session.storage.ResultStorage;
 
 import lombok.extern.slf4j.Slf4j;
 
@@ -37,6 +42,8 @@ public class DefaultResultBuilder implements ResultBuilder {
     private final SessionSupport                         ss;
     private final BiConsumer<QueryRequest, QueryFailure> failureListener;
     private volatile AtomicLong                          queryCount = new AtomicLong();
+    private final List<ResultStorage>                    queryFiles = new ArrayList<>();
+    private BooleanSupplier                              canceled;
 
     public DefaultResultBuilder(String sessionId, SessionSupport ss, ResultListenerContainer listeners, BiConsumer<QueryRequest, QueryFailure> failureListener){
         this.sessionId = sessionId;
@@ -49,8 +56,45 @@ public class DefaultResultBuilder implements ResultBuilder {
 
     public ResultListenerContainer getListenerContainer() { return listeners; }
 
-    public void resetQueryCount() {
+    // A file-only consumer must finish reading before submitting the next statement on this session.
+    public synchronized void beginQuery(BooleanSupplier canceled) {
+        releaseQueryFiles();
+        this.canceled = canceled;
         this.queryCount = new AtomicLong();
+    }
+
+    @Override
+    public boolean isCanceled() {
+        return canceled != null && (finished.get() || canceled.getAsBoolean());
+    }
+
+    void trackQueryFile(ResultStorage storage) {
+        queryFiles.add(storage);
+    }
+
+    public synchronized void endQuery(boolean success) {
+        canceled = null;
+        if (!success || finished.get()) {
+            releaseQueryFiles();
+        }
+    }
+
+    public synchronized File completedQueryFile(String resultId) {
+        if (canceled != null || queryFiles.size() != 1) {
+            throw new IllegalStateException("Expected one completed query result file");
+        }
+
+        return queryFiles.get(0).resultFile(resultId);
+    }
+
+    public synchronized void releaseQueryFiles() {
+        if (canceled != null) {
+            // An active file writer owns cleanup until endQuery.
+            return;
+        }
+
+        queryFiles.forEach(ResultStorage::free);
+        queryFiles.clear();
     }
 
     public long getQueryCount() { return this.queryCount.get(); }
@@ -62,8 +106,11 @@ public class DefaultResultBuilder implements ResultBuilder {
     }
 
     @Override
-    public void finished() {
+    public synchronized void finished() {
         this.finished.set(true);
+        if (canceled == null) {
+            releaseQueryFiles();
+        }
     }
 
     @Override
@@ -92,7 +139,7 @@ public class DefaultResultBuilder implements ResultBuilder {
         this.checkStatus();
 
         AtomicLong executionQueryCount = this.queryCount;
-        ImplResultSetMetaBuild build = new ImplResultSetMetaBuild(resultId, this.sessionId, query, this.listeners, this.ss, executionQueryCount::addAndGet);
+        ImplResultSetMetaBuild build = new ImplResultSetMetaBuild(resultId, this.sessionId, query, this.listeners, this.ss, executionQueryCount::addAndGet, this);
         build.initBuild();
         return build;
     }

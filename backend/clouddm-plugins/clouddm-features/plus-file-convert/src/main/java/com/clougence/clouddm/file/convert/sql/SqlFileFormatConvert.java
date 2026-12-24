@@ -15,55 +15,33 @@
  */
 package com.clougence.clouddm.file.convert.sql;
 
-import java.io.File;
-import java.io.FileOutputStream;
-import java.io.IOException;
-import java.io.InterruptedIOException;
+import java.io.*;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
 import java.util.*;
-import java.util.concurrent.ConcurrentHashMap;
-import java.util.stream.Collectors;
 
-import org.slf4j.Logger;
-
-import com.clougence.clouddm.base.metadata.ds.ColMetaData;
 import com.clougence.clouddm.base.metadata.ds.DataSourceType;
-import com.clougence.clouddm.file.convert.config.sql.SqlOption;
+import com.clougence.clouddm.file.convert.AbstractResultFileFormatConvert;
+import com.clougence.clouddm.file.convert.ResultExportRows;
+import com.clougence.clouddm.file.convert.config.ExportColumn;
+import com.clougence.clouddm.file.convert.config.ExportOption;
 import com.clougence.clouddm.file.convert.i18n.ConvertI18nKeys;
 import com.clougence.clouddm.file.convert.sql.ds.*;
-import com.clougence.clouddm.sdk.execute.resultset.echo.ResultSetValue;
-import com.clougence.clouddm.sdk.execute.resultset.file.*;
+import com.clougence.clouddm.sdk.execute.resultset.file.ResultType;
 import com.clougence.clouddm.sdk.execute.session.QueryRequest;
-import com.clougence.clouddm.sdk.execute.session.QueryResultConf;
-import com.clougence.clouddm.sdk.execute.session.result.ValueProcessService;
 import com.clougence.clouddm.sdk.service.config.ConfigService;
 import com.clougence.clouddm.sdk.service.execute.SessionService;
 import com.clougence.schema.dialect.Dialect;
-import com.clougence.utils.CollectionUtils;
-import com.clougence.utils.JsonUtils;
-import com.clougence.utils.StringUtils;
 import com.clougence.utils.format.WellKnowFormat;
-import com.clougence.utils.io.FileUtils;
-import com.fasterxml.jackson.core.type.TypeReference;
 
-public class SqlFileFormatConvert implements FileFormatConvert {
+public class SqlFileFormatConvert extends AbstractResultFileFormatConvert {
 
-    private final SessionService                       service;
-    private final ConfigService                        configService;
+    private static final List<DataSourceType> SINGLE_INSERT = List.of(DataSourceType.Oracle, DataSourceType.ObForOracle, DataSourceType.Hana);
 
-    private final Map<DataSourceType, SqlValueHandler> map            = new HashMap<>();
-    private final SqlValueHandler                      defaultHandler = new DefaultValueHandler();
+    private final ConfigService               configService;
 
     public SqlFileFormatConvert(SessionService service, ConfigService configService){
-        this.service = service;
+        super(service);
         this.configService = configService;
-
-        map.put(DataSourceType.Hana, HanaValueHandler.HANDLER);
-        map.put(DataSourceType.Oracle, OracleValueHandler.HANDLER);
-        map.put(DataSourceType.ObForOracle, OracleValueHandler.HANDLER);
-        map.put(DataSourceType.SQLServer, SqlServerValueHandler.HANDLER);
-        map.put(DataSourceType.MaxCompute, McValueHandler.HANDLER);
     }
 
     @Override
@@ -88,246 +66,113 @@ public class SqlFileFormatConvert implements FileFormatConvert {
 
     @Override
     public Map<String, Object> getOption() {
-        HashMap<String, Object> option = new HashMap<>();
-        option.put("unsupportedDataSource", Arrays.asList(DataSourceType.Redis, DataSourceType.MongoDB));
-        option.put("unsupportedMergeInsert", Arrays.asList(DataSourceType.Oracle, DataSourceType.ObForOracle, DataSourceType.Hana));
-        return option;
+        return Map.of("unsupportedDataSource", List.of(DataSourceType.Redis, DataSourceType.MongoDB), "unsupportedMergeInsert", SINGLE_INSERT);
     }
 
     @Override
-    public long convert(String exportId, DmFileType srcType, File srcFile, File dstFile, Logger logger, FileFormatConvertReport report, String optionStr) throws IOException {
-        logger.info("convert the " + srcFile + " file as " + dstFile + " using INSERT format.");
-
-        if (srcType != DmFileType.ResultSet) {
-            throw new IOException("Unsupported source file type: " + srcType);
-        }
-
-        try (ResultReader rr = service.getResultService().openReader(srcFile.getAbsoluteFile())) {
-            QueryRequest query = rr.getQueryInfo();
-            ColMetaData[] metaData = rr.getMetadataInfo();
-            Map<String, ColMetaData> rowMeta = readResultColumns(metaData);
-
-            SqlOption option = readSqlOption(optionStr, metaData);
-            if (option.getColumns().stream().noneMatch(SqlOption.ColumnOption::isExport)) {
-                return 0;
-            }
-
-            long writeCnt = 0;
-            long batchSize = readSqlValueBatchSize(option);
-            File dstSqlFile = dstFile.getAbsoluteFile();
-            FileUtils.mkdirs(dstSqlFile.getParentFile());
-            try (FileOutputStream fos = new FileOutputStream(dstSqlFile)) {
-                writeCnt += this.doExportToSql(exportId, query, rowMeta, rr, fos, report, option, batchSize);
-            } catch (IOException | RuntimeException e) {
-                try {
-                    Files.deleteIfExists(dstSqlFile.toPath());
-                } catch (IOException cleanupError) {
-                    e.addSuppressed(cleanupError);
-                }
-                throw e;
-            }
-
-            logger.info("convert done.");
-            return writeCnt;
-        }
-    }
-
-    private long doExportToSql(String trackId, QueryRequest query, Map<String, ColMetaData> meta, ResultReader rr, FileOutputStream fos,//
-                               FileFormatConvertReport report, SqlOption option, long batchSize) throws IOException {
-        long rowCnt = rr.getRowCount();
-        long lastReport = 0;
+    protected void writeRows(OutputStream output, ResultExportRows rows, ExportOption option) throws IOException {
+        Writer writer = new BufferedWriter(new OutputStreamWriter(output, StandardCharsets.UTF_8));
+        QueryRequest query = rows.getQuery();
         DataSourceType dsType = option.getDataSourceType();
-        Dialect dialect = this.configService.findDialectByDsType(dsType == null ? DataSourceType.MySQL : dsType);
-
-        QueryResultConf readConf = query.getResultConf().clone();
-        readConf.setDisplayChars(Integer.MAX_VALUE);
-
-        // reading data.
-        List<String> header = meta.values().stream().map(ColMetaData::getColumn).collect(Collectors.toList());
-        StringBuilder sqlHeader = new StringBuilder();
-        boolean hasAnyHeader = false;
-        for (int i = 0; i < header.size(); i++) {
-            SqlOption.ColumnOption columnOption = option.getColumns().get(i);
-            if (!columnOption.isExport()) {
-                continue;
-            }
-
-            if (hasAnyHeader) {
-                sqlHeader.append(',');
-            }
-
-            sqlHeader.append(dialect.fmtName(true, columnOption.getColumnName()));
-            hasAnyHeader = true;
+        if (dsType == null) {
+            dsType = Objects.requireNonNullElse(query.getDsType(), DataSourceType.MySQL);
         }
 
-        // sql file header
-        fos.write("/*".getBytes(StandardCharsets.UTF_8));
-        fos.write(("\n  Execute Time : " + WellKnowFormat.WKF_DATE_TIME24_S3.format(query.getRequestTime())).getBytes(StandardCharsets.UTF_8));
-        fos.write(("\n  Current Time : " + WellKnowFormat.WKF_DATE_TIME24_S3.format(new Date())).getBytes(StandardCharsets.UTF_8));
-        fos.write(("\n  SQL Command  : " + query.getQueryBody().replace("*/", "* / ")).getBytes(StandardCharsets.UTF_8));
-        fos.write("\n*/\n".getBytes(StandardCharsets.UTF_8));
+        Dialect dialect = configService.findDialectByDsType(dsType);
+        SqlValueHandler handler = switch (dsType) {
+            case Hana -> HanaValueHandler.HANDLER;
+            case Oracle, ObForOracle -> OracleValueHandler.HANDLER;
+            case SQLServer -> SqlServerValueHandler.HANDLER;
+            case MaxCompute -> McValueHandler.HANDLER;
+            default -> new DefaultValueHandler(dsType);
+        };
 
-        List<SqlRowData> rows = new ArrayList<>();
-        long offset = option.getOffset();
-        long limit = option.getLimit() < 0 ? rowCnt : Math.max(1, option.getLimit());
-        long writeLength = 0;
-        long writeCnt = 0;
-        for (long r = 0; r < rowCnt; r++) {
-            if (Thread.currentThread().isInterrupted()) {
-                throw new InterruptedIOException("SQL export cancelled");
-            }
-            rr.nextRow();
-            if (r < offset) {
-                continue;
-            }
-
-            // read row data
-            SqlRowData rowData = new SqlRowData();
-            for (int c = 0; c < meta.size(); c++) {
-                ColMetaData dataMeta = meta.get(header.get(c));
-                byte dataType = rr.nextDataType();
-                ResultSetValue value = rr.readAsString(dataMeta, readConf);
-                if (option.getColumns().get(c).isExport() && (value.isError() || !value.isComplete() || value.getMoreSize() > 0)) {
-                    throw new IOException("Cannot export incomplete or unreadable SQL value at row " + (r + 1) + ", column " + dataMeta.getColumn());
-                }
-                String valueStr = value.getValue();
-                if (value.isError()) {
-                    valueStr = null;
-                }
-
-                writeLength += (valueStr == null ? 4 : valueStr.length());
-                if (dataType == ResultType.JsonDoc) {
-                    dataType = ResultType.String;
-                }
-                rowData.addData(valueStr, dataType);
-            }
-            rows.add(rowData);
-            writeCnt++;
-
-            // flash data to file
-            if (writeLength >= batchSize) {
-                this.doWriteSql(query, meta, fos, rows, sqlHeader.toString(), option);
-                writeLength = 0;
-                rows.clear();
-            }
-
-            // check limit
-            if (writeCnt >= limit) {
-                break;
-            }
-
-            // monitoring report
-            if ((System.currentTimeMillis() - lastReport) > 1000) {
-                lastReport = System.currentTimeMillis();
-                report.reportProcess("Processing[" + trackId + "] " + writeCnt + " rows", 0, limit, writeCnt);
+        StringJoiner header = new StringJoiner(",");
+        for (ExportColumn column : option.getColumns()) {
+            if (column.isExport()) {
+                header.add(formatIdentifier(dialect, column.getColumnName(), false));
             }
         }
 
-        // flash last data to file
-        if (!rows.isEmpty()) {
-            this.doWriteSql(query, meta, fos, rows, sqlHeader.toString(), option);
-            rows.clear();
+        String table = formatIdentifier(dialect, option.getTableName(), true);
+        String insert = "INSERT INTO " + table + " (" + header + ") VALUES ";
+
+        writer.write("/*");
+        if (query.getRequestTime() != null) {
+            writer.write("\n  Execute Time : " + WellKnowFormat.WKF_DATE_TIME24_S3.format(query.getRequestTime()));
         }
 
-        report.reportProcess("Processing[" + trackId + "] " + writeCnt + " rows", 0, writeCnt, writeCnt);
-        fos.flush();
-        return writeCnt;
+        writer.write("\n  Current Time : " + WellKnowFormat.WKF_DATE_TIME24_S3.format(new Date()));
+        if (!query.isUsingValueProcess() && query.getQueryBody() != null) {
+            writer.write("\n  SQL Command  : " + query.getQueryBody().replace("/*", "/ *").replace("*/", "* /"));
+        }
+
+        writer.write("\n*/\n");
+
+        long batchSize = 0;
+        if (option.isMergeInsert() && !SINGLE_INSERT.contains(dsType) && option.getValueSize() != null && option.getValueSize() > 0) {
+            batchSize = Math.multiplyExact(option.getValueSize(), 1024L * 1024);
+        }
+
+        writeInserts(writer, rows, option.getColumns(), handler, insert, batchSize);
+        writer.flush();
     }
 
-    private void doWriteSql(QueryRequest query, Map<String, ColMetaData> meta, //
-                            FileOutputStream writer, List<SqlRowData> rows, String sqlHeader, SqlOption option) throws IOException {
-        doMask(query, meta, rows);
+    private String formatIdentifier(Dialect dialect, String name, boolean table) {
+        // Some double-quote dialects delimit identifiers without escaping embedded quotes.
+        if ("\"".equals(dialect.rightQualifier()) && name.contains("\"")) {
+            return "\"" + name.replace("\"", "\"\"") + "\"";
+        }
 
-        SqlValueHandler handler = getValueHandler(option.getDataSourceType());
-        for (SqlRowData row : rows) {
-            for (int i = 0; i < row.getRowData().size(); i++) {
-                if (!option.getColumns().get(i).isExport()) {
+        if (table) {
+            return dialect.fmtTableName(false, null, null, name);
+        }
+
+        return dialect.fmtName(true, name);
+    }
+
+    private void writeInserts(Writer writer, ResultExportRows rows, List<ExportColumn> columns, SqlValueHandler handler, String insert, long batchSize) throws IOException {
+        // Stream tuples even for merged INSERTs so the batch size never determines memory usage.
+        long batchLength = 0;
+        while (rows.next()) {
+            if (batchLength == 0) {
+                writer.write(insert);
+            } else {
+                writer.write(',');
+            }
+
+            writer.write('(');
+            boolean first = true;
+            for (int i = 0; i < columns.size(); i++) {
+                if (!columns.get(i).isExport()) {
                     continue;
                 }
-                String data = row.getRowData().get(i);
-                if (data == null) {
-                    row.getRowData().set(i, "NULL");
-                } else {
-                    handler.handle(row, data, i);
+
+                if (!first) {
+                    writer.write(',');
                 }
+
+                first = false;
+                String data = rows.getValues().get(i);
+                byte type = rows.getTypes()[i];
+                if (type == ResultType.JsonDoc) {
+                    type = ResultType.String;
+                }
+
+                String literal = data == null ? "NULL" : handler.literal(type, data);
+                writer.write(literal);
+                batchLength += literal.length();
+            }
+
+            writer.write(')');
+            if (batchLength >= batchSize) {
+                writer.write(";\n");
+                batchLength = 0;
             }
         }
 
-        Dialect dialect = this.configService.findDialectByDsType(option.getDataSourceType());
-        writer.write(("INSERT INTO " + dialect.fmtTableName(false, null, null, option.getTableName())).getBytes(StandardCharsets.UTF_8));
-        writer.write((" (" + sqlHeader + ") VALUES ").getBytes(StandardCharsets.UTF_8));
-        for (int i = 0; i < rows.size(); i++) {
-            if (i > 0) {
-                writer.write(",".getBytes(StandardCharsets.UTF_8));
-            }
-            writer.write(rows.get(i).toString(option.getColumns()).getBytes(StandardCharsets.UTF_8));
-        }
-        writer.write(";\n".getBytes(StandardCharsets.UTF_8));
-    }
-
-    private SqlOption readSqlOption(String optionStr, ColMetaData[] metaData) {
-        SqlOption option = StringUtils.isBlank(optionStr) ? new SqlOption() : JsonUtils.toList(optionStr, new TypeReference<SqlOption>() {});
-
-        if (CollectionUtils.isEmpty(option.getColumns())) {
-            option.setColumns(new ArrayList<>());
-            for (ColMetaData m : metaData) {
-                SqlOption.ColumnOption co = new SqlOption.ColumnOption();
-                co.setColumnName(m.getColumn());
-                co.setExport(true);
-                option.getColumns().add(co);
-            }
-        }
-
-        return option;
-    }
-
-    private long readSqlValueBatchSize(SqlOption option) {
-        if (!option.isMergeInsert() || option.getValueSize() == null || option.getValueSize() <= 0 || option.getDataSourceType() == DataSourceType.Oracle
-            || option.getDataSourceType() == DataSourceType.ObForOracle || option.getDataSourceType() == DataSourceType.Hana) {
-            return 0;
-        } else {
-            return option.getValueSize() * 1024 * 1024; // MB to Bytes
-        }
-    }
-
-    private Map<String, ColMetaData> readResultColumns(ColMetaData[] col) {
-        Map<String, ColMetaData> columnMap = new LinkedHashMap<>();
-        for (ColMetaData m : col) {
-            columnMap.put(m.getColumn(), m);
-        }
-        return columnMap;
-    }
-
-    private SqlValueHandler getValueHandler(DataSourceType type) {
-        return map.getOrDefault(type, defaultHandler);
-    }
-
-    private void doMask(QueryRequest query, Map<String, ColMetaData> meta, List<SqlRowData> dataBatch) {
-        ValueProcessService processSpi = this.service.getProcessSpi();
-        Map<String, Object> flash = new ConcurrentHashMap<>();
-
-        if (query.isUsingValueProcess()) {
-            if (processSpi == null) {
-                throw new UnsupportedOperationException("plugin 'plus-sec-rules' is not exist.");
-            }
-
-            processSpi.begin(query, meta, flash);
-            try {
-                dataBatch.parallelStream().forEach(row -> {
-                    List<String> rowData = processSpi.processRow(query, meta, row.getRowData(), flash);
-                    for (int i = 0; i < rowData.size(); i++) {
-                        String beforeData = row.getRowData().get(i);
-                        String afterData = rowData.get(i);
-
-                        row.getRowData().set(i, rowData.get(i));
-                        if (!StringUtils.equals(beforeData, afterData)) {
-                            row.getEntityTypes().set(i, ResultType.String); // masked data as string
-                        }
-                    }
-                });
-            } finally {
-                processSpi.finish(query, flash);
-            }
+        if (batchLength > 0) {
+            writer.write(";\n");
         }
     }
 }

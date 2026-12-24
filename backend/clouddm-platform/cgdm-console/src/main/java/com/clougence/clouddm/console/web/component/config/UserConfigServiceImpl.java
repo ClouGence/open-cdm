@@ -29,6 +29,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 import com.clougence.clouddm.api.common.crypt.CryptService;
 import com.clougence.clouddm.api.common.exception.ErrorMessageException;
+import com.clougence.clouddm.api.console.autoexec.ExportSettings;
 import com.clougence.clouddm.console.web.global.i18n.DmI18nUtils;
 import com.clougence.clouddm.console.web.global.i18n.I18nDmMsgKeys;
 import com.clougence.clouddm.console.web.model.fo.UpsertUserConfigFO;
@@ -161,7 +162,7 @@ public class UserConfigServiceImpl implements UserConfigService {
         List<UpsertUserConfigLO> configLOs = new TransactionTemplate(this.txManager).execute(status -> {
             // Serialize saves and their derived updates for this account across Console instances.
             DmAuthUserDO owner = this.authDal.userMapper().lockByUid(ownerUid);
-            this.validateAiAnalysisConfig(config);
+            this.validateConfig(config);
             List<UserConfigKvDef> writableConfigs = new ArrayList<>();
             for (UserConfigKvDef definition : buildDefaultConfigs(ownerUid, owner)) {
                 if (!definition.isReadOnly()) {
@@ -374,7 +375,7 @@ public class UserConfigServiceImpl implements UserConfigService {
         return Boolean.TRUE.equals(enabled);
     }
 
-    private void validateAiAnalysisConfig(UpsertUserConfigFO config) {
+    private void validateConfig(UpsertUserConfigFO config) {
         Map<String, String> merged = new HashMap<>();
         if (CollectionUtils.isNotEmpty(config.getUpdateConfigs())) {
             merged.putAll(config.getUpdateConfigs());
@@ -382,6 +383,12 @@ public class UserConfigServiceImpl implements UserConfigService {
 
         if (CollectionUtils.isNotEmpty(config.getNeedCreateConfigs())) {
             merged.putAll(config.getNeedCreateConfigs());
+        }
+
+        try {
+            ExportSettings.from(merged);
+        } catch (IllegalArgumentException e) {
+            throw new ErrorMessageException(DmI18nUtils.getMessage(I18nDmMsgKeys.EXPORT_SETTINGS_INVALID));
         }
 
         if (!merged.containsKey(RootUserConfig.Fields.approvalAiAnalysisEnabled) && !merged.containsKey(RootUserConfig.Fields.approvalAiAnalysisEngineId)) {

@@ -209,8 +209,9 @@ final class EsResultWriter {
         silent = false;
         QueryResultConf limits = query.getResultConf();
         int count = data.size();
-        if (limits.getFetchRecordCountLimit() > 0) {
-            count = (int) Math.min(count, limits.getFetchRecordCountLimit());
+        long maximum = limits.sourceRowLimit();
+        if (maximum > 0) {
+            count = (int) Math.min(count, maximum);
         }
         List<JsonNode> selected = data.subList(0, count);
         Map<String, ResultColMeta> columns = columns(selected, emptyColumn);
@@ -308,7 +309,9 @@ final class EsResultWriter {
                     } else {
                         value = node.toString();
                     }
-                    bytes += value.toString().getBytes(StandardCharsets.UTF_8).length;
+                    if (!limits.isFileOnly()) {
+                        bytes += value.toString().getBytes(StandardCharsets.UTF_8).length;
+                    }
                 }
                 row.put(entry.getKey(), value);
             }
@@ -319,6 +322,9 @@ final class EsResultWriter {
             count++;
             pageCount++;
             rows.collectMetric(count);
+            if (limits.isFileOnly()) {
+                continue;
+            }
             if (limits.getFetchResultSetBytesLimit() > 0 && rows.dataSize() > limits.getFetchResultSetBytesLimit()) {
                 throw ThirdPartyApiException.as().with(EsDsI18nKeys.ES_RESULT_SIZE_LIMIT, limits.getFetchResultSetBytesLimit());
             }
@@ -412,6 +418,9 @@ final class EsResultWriter {
                         page.add(hit);
                     }
                     appendRows(rows, columns, prepareDocuments(page));
+                    if (query.getResultConf().isFileOnly()) {
+                        continue;
+                    }
                     rows.flushData();
                     var progress = rows.newRowCountUpdate();
                     progress.collectMetric(count);
