@@ -176,7 +176,6 @@ public class WechatApprovalProviderSpi implements ApprovalProviderSpi {
                     TextValue.from(safeLength(queryForm.getTargetDs(), 400, true)),      //
                     TextValue.from(safeLength(queryForm.getTicketDesc(), 4000, false)),  //
                     TextValue.from(safeLength(queryForm.getExecuteSql(), 4000, false)),  //
-                    TextValue.from(safeLength(queryForm.getRollBackSql(), 4000, false)), //
                     queryForm.getAffectCount() == null ? TextValue.nullValue() : TextValue.from(queryForm.getAffectCount().toString())//
             );
         } else if (form instanceof AuthForm) {

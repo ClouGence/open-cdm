@@ -50,9 +50,6 @@ public class DingApiUtils {
         params.add(new StartProcessInstanceRequestFormComponentValues().setName(DingConstant.FORM_SQL_TARGET).setValue(safeLength(form.getTargetDs(), 400, true)));
         params.add(new StartProcessInstanceRequestFormComponentValues().setName(DingConstant.FORM_DESCRIPTION).setValue(safeLength(form.getTicketDesc(), 4000, false)));
         params.add(new StartProcessInstanceRequestFormComponentValues().setName(DingConstant.FORM_SQL_EXECUTE_SQL).setValue(safeLength(form.getExecuteSql(), 4000, false)));
-        if (form.getRollBackSql() != null) {
-            params.add(new StartProcessInstanceRequestFormComponentValues().setName(DingConstant.FORM_SQL_ROLLBACK_SQL).setValue(safeLength(form.getRollBackSql(), 4000, false)));
-        }
         if (form.getAffectCount() != null) {
             params.add(new StartProcessInstanceRequestFormComponentValues().setName(DingConstant.FORM_SQL_AFFECT_LINE).setValue(String.valueOf(form.getAffectCount())));
         }
@@ -92,9 +89,6 @@ public class DingApiUtils {
         params.add(new ProcessForecastRequestFormComponentValues().setName(DingConstant.FORM_SQL_TARGET).setValue(safeLength(form.getTargetDs(), 400, true)));
         params.add(new ProcessForecastRequestFormComponentValues().setName(DingConstant.FORM_DESCRIPTION).setValue(safeLength(form.getTicketDesc(), 4000, false)));
         params.add(new ProcessForecastRequestFormComponentValues().setName(DingConstant.FORM_SQL_EXECUTE_SQL).setValue(safeLength(form.getExecuteSql(), 4000, false)));
-        if (form.getRollBackSql() != null) {
-            params.add(new ProcessForecastRequestFormComponentValues().setName(DingConstant.FORM_SQL_ROLLBACK_SQL).setValue(safeLength(form.getRollBackSql(), 4000, false)));
-        }
         if (form.getAffectCount() != null) {
             params.add(new ProcessForecastRequestFormComponentValues().setName(DingConstant.FORM_SQL_AFFECT_LINE).setValue(String.valueOf(form.getAffectCount())));
         }
