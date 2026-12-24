@@ -617,7 +617,7 @@ export default {
     async submit(config = {}) {
       if (!this.validate()) return null;
       const confirmed = await new Promise((resolve) => {
-        this.$Modal.confirm({
+        this.$confirmAction({
           title: this.$t('cicd-batch-confirm-title'),
           content: this.$t('cicd-batch-confirm-description', {
             count: this.nodes.length,

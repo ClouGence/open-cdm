@@ -48,18 +48,9 @@
                 <Button @click="handleViewRule(row, 'edit')" type="text" size="small" v-if="!row.inner && hasRuleManage">
                   {{ $t('bian-ji') }}
                 </Button>
-                <Poptip
-                  confirm
-                  transfer
-                  :title="$t('que-ding-yao-shan-chu-gai-gui-ze-ma')"
-                  :ok-text="$t('que-ding')"
-                  :cancel-text="$t('qu-xiao')"
-                  @on-ok="handleDeleteRule(row)"
-                >
-                  <Button type="text" size="small" v-if="!row.inner && hasRuleManage">
-                    {{ $t('shan-chu') }}
-                  </Button>
-                </Poptip>
+                <Button v-if="!row.inner && hasRuleManage" type="text" size="small" @click="confirmDeleteRule(row)">
+                  {{ $t('shan-chu') }}
+                </Button>
               </template>
               <template #dsRange="{ row }">
                 <DataSourceRangeTags :ds-range="row.dsRange" />
@@ -110,18 +101,9 @@
                 <Button @click="handleViewRule(row, 'edit')" type="text" size="small" v-if="!row.inner && hasRuleManage">
                   {{ $t('bian-ji') }}
                 </Button>
-                <Poptip
-                  confirm
-                  transfer
-                  :title="$t('que-ding-yao-shan-chu-gai-gui-ze-ma')"
-                  :ok-text="$t('que-ding')"
-                  :cancel-text="$t('qu-xiao')"
-                  @on-ok="handleDeleteRule(row)"
-                >
-                  <Button type="text" size="small" v-if="!row.inner && hasRuleManage">
-                    {{ $t('shan-chu') }}
-                  </Button>
-                </Poptip>
+                <Button v-if="!row.inner && hasRuleManage" type="text" size="small" @click="confirmDeleteRule(row)">
+                  {{ $t('shan-chu') }}
+                </Button>
               </template>
             </Table>
           </div>
@@ -152,16 +134,14 @@
         />
       </div>
     </div>
-    <Modal
-      v-model="showForceRuleModal"
-      :title="forceRuleModalTitle"
-      @on-cancel="handleCloseModal"
-      @on-ok="forceEvent(selectedRule, true)"
-      :ok-text="forceRuleModalTitle"
-    >
+    <CCModal v-model="showForceRuleModal" :title="forceRuleModalTitle" @on-cancel="handleCloseModal">
       <div class="title" v-html="forceRuleModalText" style="margin-bottom: 10px"></div>
       <Table :columns="forceRuleRefererColumns" :data="forceRuleRefererList" size="small" />
-    </Modal>
+      <template #footer>
+        <Button @click="handleCloseModal">{{ $t('qu-xiao') }}</Button>
+        <Button type="error" @click="forceEvent(selectedRule, true)">{{ forceRuleModalTitle }}</Button>
+      </template>
+    </CCModal>
     <CCModal v-model="showApplyTemplateModal" :title="$t('ying-yong-dao-an-quan-gui-ze')" :width="620" @on-cancel="handleCloseApplyTemplateModal">
       <div class="apply-template-modal-content">
         <Form class="apply-template-form" :label-width="96">
@@ -404,6 +384,13 @@ export default {
         query: { type, ruleKind: row.ruleKind }
       });
     },
+    confirmDeleteRule(row) {
+      this.$confirmDelete({
+        target: row.ruleName,
+        content: this.$t('que-ding-yao-shan-chu-gai-gui-ze-ma'),
+        onOk: () => this.handleDeleteRule(row)
+      });
+    },
     async handleDeleteRule(rule, force = false) {
       this.selectedRule = rule;
       const data = {
@@ -436,6 +423,7 @@ export default {
       this[this.activeTab].showRuleList = this[this.activeTab].ruleList.slice((pageNum - 1) * pageSize, pageNum * pageSize);
     },
     handleCloseModal() {
+      this.showForceRuleModal = false;
       this.showViewRuleModal = false;
       this.showEditRuleModal = false;
     },

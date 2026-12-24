@@ -123,10 +123,9 @@ export default {
       this.$router.push(`/integrations/git/${row.scmId}/edit`);
     },
     handleDeleteScm(row) {
-      this.$Modal.confirm({
-        title: this.$t('que-ren'),
+      this.$confirmDelete({
+        target: row.display || row.scmId,
         content: this.$t('shi-fou-yao-shan-chu'),
-        className: 'dm-modal-destructive',
         onOk: async () => {
           const res = await this.$services.dmDevopsScmDelete({
             data: {

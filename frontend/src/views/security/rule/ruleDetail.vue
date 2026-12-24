@@ -169,8 +169,8 @@ export default {
     async handleEditRule(force = false) {
       this.$refs.ruleForm.validate(async (valid) => {
         if (valid) {
-          const data = this.forceRuleModal.show
-            ? this.forceRuleModal.data
+          const data = force
+            ? { ...this.forceRuleModal.data, force }
             : {
                 ...this.ruleForm,
                 force,
@@ -193,7 +193,6 @@ export default {
                 });
               } else {
                 this.forceRuleModal.show = true;
-                this.forceRuleModal.event = this.handleEditRule;
                 this.forceRuleModal.data = data;
                 this.forceRuleModal.text = res.data.message;
                 this.forceRuleModal.title = this.$t('qiang-zhi-xiu-gai');
@@ -282,16 +281,14 @@ export default {
         </div>
       </div>
     </div>
-    <Modal
-      v-model="forceRuleModal.show"
-      :title="forceRuleModal.title"
-      @on-cancel="handleCloseModal"
-      @on-ok="forceRuleModal.event(true)"
-      :ok-text="forceRuleModal.title"
-    >
+    <CCModal v-model="forceRuleModal.show" :title="forceRuleModal.title" @on-cancel="handleCloseModal">
       <div class="title" v-html="forceRuleModal.text" style="margin-bottom: 10px"></div>
       <Table :columns="forceRuleModal.refererColumns" :data="forceRuleModal.refererList" size="small" />
-    </Modal>
+      <template #footer>
+        <Button @click="handleCloseModal">{{ $t('qu-xiao') }}</Button>
+        <Button type="error" @click="handleEditRule(true)">{{ forceRuleModal.title }}</Button>
+      </template>
+    </CCModal>
   </div>
 </template>
 

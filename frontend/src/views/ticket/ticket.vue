@@ -619,7 +619,7 @@ export default {
             await this.$router.push({ path: `/ticket/${res.data.ticketId}` });
           }
         } else if (res.code === '20001') {
-          this.$Modal.confirm({
+          this.$confirmAction({
             title: this.$t('gong-dan-yi-chang-ti-shi'),
             content: res.msg,
             okText: this.$t('qiang-zhi-ti-jiao'),

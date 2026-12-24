@@ -442,18 +442,22 @@
         <Button @click="selectionDetailsOpen = false">{{ $t('ai.close') }}</Button>
       </template>
     </CCModal>
-    <CCModal class="dm-modal-footer-center" v-model="deleteOpen" :title="$t('ai.deleteConversation')" :width="480" :closable="!busy">
-      <p>{{ $t('ai.deleteConversationHint') }}</p>
+    <ActionConfirmModal
+      v-if="deleteOpen"
+      deletion
+      :title="$t('ai.deleteConversation')"
+      :content="$t('ai.deleteConversationHint')"
+      :loading="busy"
+      @cancel="deleteOpen = false"
+      @confirm="deleteConversation"
+    >
       <p v-if="historyError" role="alert" class="ai-panel-error">{{ historyError }}</p>
-      <template #footer>
-        <Button :disabled="busy" @click="deleteOpen = false">{{ $t('ai.cancel') }}</Button>
-        <Button type="error" :loading="busy" @click="deleteConversation">{{ $t('ai.delete') }}</Button>
-      </template>
-    </CCModal>
+    </ActionConfirmModal>
   </aside>
 </template>
 
 <script>
+import ActionConfirmModal from '@/components/modal/ActionConfirmModal';
 import { markRaw } from 'vue';
 import { createUuid } from '@/utils/uuid';
 import AiActivityLog from './AiActivityLog.vue';
@@ -489,6 +493,7 @@ export default {
   name: 'AiSqlPanel',
   mixins: [copyMixin],
   components: {
+    ActionConfirmModal,
     AiActivityLog,
     AiUserInputCard,
     AppBrandLogo,

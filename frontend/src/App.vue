@@ -18,12 +18,14 @@
           />
         </svg>
       </div>
+      <AppConfirm />
       <SonnerToast />
     </div>
   </a-config-provider>
 </template>
 
 <script>
+import AppConfirm from '@/components/modal/AppConfirm.vue';
 import SonnerToast from '@/components/SonnerToast.vue';
 import enUS from 'ant-design-vue/es/locale/en_US';
 import zhCN from 'ant-design-vue/es/locale/zh_CN';
@@ -37,6 +39,7 @@ const SYSTEM_READY_POLL_INTERVAL_MS = 2000;
 export default {
   name: 'App',
   components: {
+    AppConfirm,
     SonnerToast
   },
   data() {

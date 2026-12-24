@@ -1,4 +1,5 @@
 <script lang="jsx">
+import ActionConfirmModal from '@/components/modal/ActionConfirmModal';
 import appLogger from '@/utils/logger';
 import { DisconnectOutlined, DoubleLeftOutlined, LinkOutlined, ReloadOutlined, SearchOutlined } from '@ant-design/icons-vue';
 import ContextMenu from '@imengyu/vue3-context-menu';
@@ -25,6 +26,7 @@ export default {
   emits: ['sidebar-state-change'],
   mixins: [copyMixin, datasourceMixin, browseMixin, utilMixin],
   components: {
+    ActionConfirmModal,
     AddDataSource,
     DoubleLeftOutlined,
     SearchOutlined,
@@ -1562,22 +1564,14 @@ export default {
         <a-button @click="handleCloseModal">{{ $t('guan-bi') }}</a-button>
       </template>
     </CCModal>
-    <CCModal
-      v-model="showDeleteInstanceModal"
-      :mask-closable="false"
-      :closable="false"
-      :keyboard="false"
-      :title="$t('shan-chu-shi-li')"
+    <ActionConfirmModal
       v-if="showDeleteInstanceModal"
-    >
-      <div style="margin-bottom: 5px; font-weight: bold">{{ $t('que-ding-yao-shan-chu-selectednodepoptip-ma', [selectedNode.popTip]) }}?</div>
-      <template #footer>
-        <a-button @click="handleDeleteInstance(actionType)" type="danger">
-          {{ $t('shan-chu') }}
-        </a-button>
-        <a-button @click="handleCloseModal">{{ $t('guan-bi') }}</a-button>
-      </template>
-    </CCModal>
+      deletion
+      :title="$t('shan-chu-shi-li')"
+      :content="$t('que-ding-yao-shan-chu-selectednodepoptip-ma', [selectedNode.popTip])"
+      @cancel="handleCloseModal"
+      @confirm="handleDeleteInstance"
+    />
     <CCModal v-model="showAddDsModal" :width="1000" :title="$t('xin-zeng-shu-ju-yuan')">
       <div style="height: 500px; overflow: auto">
         <add-data-source

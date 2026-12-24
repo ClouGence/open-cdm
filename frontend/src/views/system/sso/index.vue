@@ -157,10 +157,8 @@ export default {
       if (!def) {
         return;
       }
-      this.$Modal.confirm({
-        title: this.$t('que-ren'),
+      this.$confirmDelete({
         content: this.$t('sso-confirm-delete-x', [this.$t(def.labelKey)]),
-        className: 'dm-modal-destructive',
         onOk: async () => {
           const updateConfigs = {};
           const needCreateConfigs = {};
