@@ -20,11 +20,10 @@ import java.lang.reflect.Type;
 import java.util.List;
 import java.util.Map;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.core.type.TypeReference;
-import com.fasterxml.jackson.databind.DeserializationFeature;
-import com.fasterxml.jackson.databind.JavaType;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.databind.SerializationFeature;
+import com.fasterxml.jackson.databind.*;
+import com.fasterxml.jackson.databind.json.JsonMapper;
 import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
 
 import lombok.SneakyThrows;
@@ -34,25 +33,32 @@ import lombok.SneakyThrows;
  **/
 public class JsonUtils {
 
-    private static final ObjectMapper            objectMapper;
-    private static final Map<Class<?>, JavaType> listTypeCache = new java.util.concurrent.ConcurrentHashMap<>();
-    private static final Map<Class<?>, JavaType> objTypeCache  = new java.util.concurrent.ConcurrentHashMap<>();
+    private static final ObjectMapper            OBJECT_MAPPER;
+    private static final ObjectMapper            STRICT_OBJECT_MAPPER = JsonMapper.builder() //
+        .addModule(new JavaTimeModule()) //
+        .disable(MapperFeature.ALLOW_COERCION_OF_SCALARS) //
+        .disable(DeserializationFeature.ACCEPT_FLOAT_AS_INT) //
+        .enable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES) //
+        .enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS) //
+        .build();
+    private static final Map<Class<?>, JavaType> LIST_TYPE_CACHE      = new java.util.concurrent.ConcurrentHashMap<>();
+    private static final Map<Class<?>, JavaType> OBJ_TYPE_CACHE       = new java.util.concurrent.ConcurrentHashMap<>();
 
     static {
-        objectMapper = new ObjectMapper();
-        objectMapper.configure(SerializationFeature.FAIL_ON_EMPTY_BEANS, false);
-        objectMapper.configure(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES, false);
+        OBJECT_MAPPER = new ObjectMapper();
+        OBJECT_MAPPER.configure(SerializationFeature.FAIL_ON_EMPTY_BEANS, false);
+        OBJECT_MAPPER.configure(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES, false);
         // refer to:https://stackoverflow.com/questions/69811740/how-do-i-enable-the-jsr310-support-for-localdate-using-jackson
-        objectMapper.registerModule(new JavaTimeModule());
+        OBJECT_MAPPER.registerModule(new JavaTimeModule());
     }
 
     public static ObjectMapper defaultObjectMapper() {
-        return objectMapper;
+        return OBJECT_MAPPER;
     }
 
     @SneakyThrows
     public static String toJson(Object obj) {
-        return objectMapper.writeValueAsString(obj);
+        return OBJECT_MAPPER.writeValueAsString(obj);
     }
 
     @SneakyThrows
@@ -60,7 +66,20 @@ public class JsonUtils {
         if (StringUtils.isBlank(jsonStr)) {
             return null;
         }
-        return objectMapper.readValue(jsonStr, clz);
+        return OBJECT_MAPPER.readValue(jsonStr, clz);
+    }
+
+    /** Reject unknown properties, trailing tokens and implicit conversions such as strings or fractions to integers. */
+    public static <T> T toObjStrict(String jsonStr, Class<T> clz) {
+        if (StringUtils.isBlank(jsonStr)) {
+            return null;
+        }
+
+        try {
+            return STRICT_OBJECT_MAPPER.readValue(jsonStr, clz);
+        } catch (JsonProcessingException e) {
+            throw new IllegalArgumentException("Invalid JSON for " + clz.getSimpleName(), e);
+        }
     }
 
     @SneakyThrows
@@ -68,12 +87,12 @@ public class JsonUtils {
         if (StringUtils.isBlank(jsonStr)) {
             return null;
         }
-        return objectMapper.readValue(jsonStr, clz);
+        return OBJECT_MAPPER.readValue(jsonStr, clz);
     }
 
     @SneakyThrows
     public static <T> T toList(String jsonStr, TypeReference<T> clz) {
-        return objectMapper.readValue(jsonStr, clz);
+        return OBJECT_MAPPER.readValue(jsonStr, clz);
     }
 
     @SneakyThrows
@@ -83,48 +102,44 @@ public class JsonUtils {
         }
 
         JavaType javaType;
-        if (!listTypeCache.containsKey(clz)) {
-            javaType = objectMapper.getTypeFactory().constructCollectionType(List.class, clz);
-            listTypeCache.put(clz, javaType);
+        if (!LIST_TYPE_CACHE.containsKey(clz)) {
+            javaType = OBJECT_MAPPER.getTypeFactory().constructCollectionType(List.class, clz);
+            LIST_TYPE_CACHE.put(clz, javaType);
         } else {
-            javaType = listTypeCache.get(clz);
+            javaType = LIST_TYPE_CACHE.get(clz);
         }
-
-        return objectMapper.readValue(jsonStr, javaType);
+        return OBJECT_MAPPER.readValue(jsonStr, javaType);
     }
 
     @SneakyThrows
     public static <T> T toObjUseType(String jsonStr, Class<T> clz) {
         JavaType javaType;
-        if (!objTypeCache.containsKey(clz)) {
-            javaType = objectMapper.getTypeFactory().constructType(clz);
-            objTypeCache.put(clz, javaType);
+        if (!OBJ_TYPE_CACHE.containsKey(clz)) {
+            javaType = OBJECT_MAPPER.getTypeFactory().constructType(clz);
+            OBJ_TYPE_CACHE.put(clz, javaType);
         } else {
-            javaType = objTypeCache.get(clz);
+            javaType = OBJ_TYPE_CACHE.get(clz);
         }
-
-        return objectMapper.readValue(jsonStr, javaType);
+        return OBJECT_MAPPER.readValue(jsonStr, javaType);
     }
 
     @SneakyThrows
     public static List<Map<String, Object>> toMapList(String jsonStr) {
-        return objectMapper.readValue(jsonStr, new TypeReference<List<Map<String, Object>>>() {
-        });
+        return OBJECT_MAPPER.readValue(jsonStr, new TypeReference<List<Map<String, Object>>>() {});
     }
 
     @SneakyThrows
     public static Map<String, String> toMap(String jsonStr) {
-        return objectMapper.readValue(jsonStr, new TypeReference<Map<String, String>>() {
-        });
+        return OBJECT_MAPPER.readValue(jsonStr, new TypeReference<Map<String, String>>() {});
     }
 
     @SneakyThrows
     public static JavaType toJavaType(Parameter parameter) {
-        return objectMapper.getTypeFactory().constructType(parameter.getParameterizedType());
+        return OBJECT_MAPPER.getTypeFactory().constructType(parameter.getParameterizedType());
     }
 
     @SneakyThrows
     public static JavaType toJavaType(Type parameter) {
-        return objectMapper.getTypeFactory().constructType(parameter);
+        return OBJECT_MAPPER.getTypeFactory().constructType(parameter);
     }
 }
