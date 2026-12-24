@@ -310,8 +310,16 @@ public class ConfigRServiceDispatchTest {
                 mvc.perform(post(ConsoleInternalPaths.DISPATCH).contentType(MediaType.APPLICATION_JSON).content(body)).andExpect(status().isBadRequest());
             }
 
-            for (String invalid : List
-                .of("{}", "[]", "{", "{\"action\":\"UNKNOWN\",\"payload\":{}}", "{\"action\":0,\"payload\":{}}", "{\"action\":\"CONTROL_TASK\",\"payload\":[]}")) {
+            List<String> invalidBodies = List.of( //
+                    "{}", //
+                    "[]", //
+                    "{", //
+                    "{\"action\":\"UNKNOWN\",\"payload\":{}}", //
+                    "{\"action\":0,\"payload\":{}}", //
+                    "{\"action\":\"CONTROL_TASK\",\"payload\":[]}" //
+            );
+
+            for (String invalid : invalidBodies) {
                 mvc.perform(post(ConsoleInternalPaths.DISPATCH).contentType(MediaType.APPLICATION_JSON).content(invalid)).andExpect(status().isBadRequest());
             }
 
@@ -359,12 +367,14 @@ public class ConfigRServiceDispatchTest {
                 ConsoleInternalRequest request = invocation.getArgument(2);
                 String body = JsonUtils.toJson(request);
                 transmitted.add(((ConsoleTaskControlRequest) request.getPayload()).getAction());
-                MvcResult pending = mvc
-                    .perform(post(ConsoleInternalPaths.DISPATCH).contentType(MediaType.APPLICATION_JSON)
-                        .content(body)
-                        .header(ConsoleInternalClient.HEADER_DEADLINE, String.valueOf((long) invocation.getArgument(3))))
-                    .andExpect(request().asyncStarted())
+                String deadline = String.valueOf((long) invocation.getArgument(3));
+                MvcResult pending = mvc.perform(post(ConsoleInternalPaths.DISPATCH) //
+                    .contentType(MediaType.APPLICATION_JSON) //
+                    .content(body) //
+                    .header(ConsoleInternalClient.HEADER_DEADLINE, deadline)) //
+                    .andExpect(request().asyncStarted()) //
                     .andReturn();
+
                 mvc.perform(asyncDispatch(pending)).andExpect(status().isOk()).andExpect(content().string("null"));
                 return "null";
             });
@@ -413,8 +423,11 @@ public class ConfigRServiceDispatchTest {
         when(dsConfigService.fetchDsConfigFromExists(42L)).thenReturn(new PluginDsConfig());
         ConfigRServiceProvider provider = new ConfigRServiceProvider();
         ReflectionTestUtils.setField(provider, "dsConfigService", dsConfigService);
-        RSocketApiManager
-            .scanAllApiAndRegister(getClass().getClassLoader(), "com.clougence.clouddm.console.web.provider", type -> type == ConfigRServiceProvider.class ? provider : null);
+        RSocketApiManager.scanAllApiAndRegister( //
+                getClass().getClassLoader(), //
+                "com.clougence.clouddm.console.web.provider", //
+                type -> type == ConfigRServiceProvider.class ? provider : null //
+        );
 
         List<String> encodeProviders = new ArrayList<>();
         RSocketSerialization serialization = new RSocketSerialization() {
@@ -634,8 +647,13 @@ public class ConfigRServiceDispatchTest {
         assertEquals("127.0.0.1", registered.getAllValues().get(0).getWorkerIp());
         verify(registry, never()).unRegister(any());
         verify(socket, never()).dispose();
-        for (String json : List
-            .of("{", "{\"ak\":\"ak\",\"sk\":\"sk\",\"wsn\":\"worker\",\"ip\":\"127.0.0.1\",\"unknown\":true}", "{\"ak\":\"ak\",\"sk\":\" \",\"wsn\":\"worker\",\"ip\":\"127.0.0.1\"}")) {
+        List<String> invalidSetups = List.of( //
+                "{", //
+                "{\"ak\":\"ak\",\"sk\":\"sk\",\"wsn\":\"worker\",\"ip\":\"127.0.0.1\",\"unknown\":true}", //
+                "{\"ak\":\"ak\",\"sk\":\" \",\"wsn\":\"worker\",\"ip\":\"127.0.0.1\"}" //
+        );
+
+        for (String json : invalidSetups) {
             Mono<Void> connected = ReflectionTestUtils.invokeMethod(processor, "channelConnect", requester, json);
             assertNotNull(connected);
             try {
@@ -773,14 +791,16 @@ public class ConfigRServiceDispatchTest {
             client.set(null);
             return null;
         }).when(oidc).stop(eq(owner), any(LifeSpiRequest.class));
+
         doAnswer(invocation -> {
             if (rejectStart.get()) {
-                throw new IllegalStateException("provider client initialization failed");
+                throw new IllegalStateException("Provider client initialization failed");
             }
 
             client.compareAndSet(null, valueConfig.getConfigValue());
             return null;
         }).when(oidc).start(eq(owner), any(LifeSpiRequest.class));
+
         doAnswer(invocation -> {
             removedClientRunning.set(false);
             return null;
@@ -903,9 +923,9 @@ public class ConfigRServiceDispatchTest {
                 order.verify(configs).updateUserConfig("owner", configName, "after");
                 order.verify(validator).notifyUserConfig(eq("owner"), anyList());
                 order.verify(transactions).commit(transaction);
-                order.verify(refresh)
-                    .notifyUserConfig(eq("owner"), argThat(changes -> changes.size() == 1 && configName.equals(changes.get(0).getConfig())
-                                                                      && changes.get(0).getTagType() == UserConfigTagType.OIDC));
+                order.verify(refresh).notifyUserConfig(eq("owner"), //
+                        argThat(changes -> changes.size() == 1 && configName.equals(changes.get(0).getConfig()) //
+                                           && changes.get(0).getTagType() == UserConfigTagType.OIDC));
             } catch (IllegalStateException error) {
                 assertSame(expected, error);
                 verifyNoInteractions(refresh);
@@ -1000,10 +1020,11 @@ public class ConfigRServiceDispatchTest {
         doAnswer(call -> {
             ProviderConfigChange change = call.getArgument(0);
             if ("first".equals(change.getOwnerUid()) && firstAttempt.getAndSet(false)) {
-                throw new IllegalStateException("temporary provider failure");
+                throw new IllegalStateException("Temporary provider failure");
             }
             return null;
         }).when(refresh).apply(any(ProviderConfigChange.class));
+
         ReflectionTestUtils.invokeMethod(refresh, "reconcile");
         ReflectionTestUtils.invokeMethod(refresh, "reconcile");
         verify(refresh, times(2)).apply(argThat(change -> "first".equals(change.getOwnerUid()) && change.isLogin() && change.isApproval()));
@@ -1093,9 +1114,10 @@ public class ConfigRServiceDispatchTest {
             assertTrue(service.updateUserEmailWithPwd(external.getUid(), email).isSuccess());
 
             InOrder order = inOrder(refresh, provider, users);
-            order.verify(provider)
-                .authLogin(eq(primary.getUid()), argThat(request -> external.getUsername().equals(request.getLoginAccount())
-                                                                    && phone.getPassword().equals(request.getLoginPassword()) && request.getLoginVerifyCode() == null));
+            order.verify(provider).authLogin(eq(primary.getUid()), //
+                    argThat(request -> external.getUsername().equals(request.getLoginAccount()) //
+                                       && phone.getPassword().equals(request.getLoginPassword()) && request.getLoginVerifyCode() == null));
+
             order.verify(users).updateUserContactInfo(external.getUid(), phone.getPhone(), null);
             order.verify(provider).authLogin(eq(primary.getUid()), any(LoginRequest.class));
             order.verify(users).updateUserContactInfo(external.getUid(), null, email.getEmail());
@@ -2092,7 +2114,7 @@ public class ConfigRServiceDispatchTest {
             assertEquals("caller-trace", MDC.get("trace"));
             transmitted.add(JsonUtils.toJson(invocation.getArgument(2)));
             if (!explicitlyNotDispatched) {
-                throw new SocketTimeoutException("response lost");
+                throw new SocketTimeoutException("Response lost");
             }
 
             if (transmitted.size() == 1) {
@@ -2312,8 +2334,14 @@ public class ConfigRServiceDispatchTest {
         interrupted.setWsn("worker");
         interrupted.setActiveBatchId(DmExecSessionDO.INTERRUPTED_BATCH_ID);
         when(sessions.queryBySessionId("uid", "sid")).thenReturn(interrupted);
-        for (Runnable operation : List.<Runnable> of(() -> queries.findActiveSession("uid", "sid"), () -> queries.isExecuting("uid", "sid"), () -> queries
-            .commitSession("uid", "sid"), () -> queries.rollbackSession("uid", "sid"))) {
+        List<Runnable> operations = List.of( //
+                () -> queries.findActiveSession("uid", "sid"), //
+                () -> queries.isExecuting("uid", "sid"), //
+                () -> queries.commitSession("uid", "sid"), //
+                () -> queries.rollbackSession("uid", "sid") //
+        );
+
+        for (Runnable operation : operations) {
             try {
                 operation.run();
                 fail("a reconnected Worker cannot resume its previous SQL session");
@@ -2596,9 +2624,10 @@ public class ConfigRServiceDispatchTest {
             clientConfig.set(null);
             return null;
         }).when(provider).stop(eq(owner), any(LifeSpiRequest.class));
+
         doAnswer(invocation -> {
             if (rejectStart.get()) {
-                throw new IllegalStateException("approval client initialization failed");
+                throw new IllegalStateException("Approval client initialization failed");
             }
 
             clientConfig.compareAndSet(null, savedConfig.getConfigValue());

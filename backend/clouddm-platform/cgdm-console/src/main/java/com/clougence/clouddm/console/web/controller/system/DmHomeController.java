@@ -155,17 +155,33 @@ public class DmHomeController {
 
             if (loginMO.getSessionToken() != null) {
                 this.sessionCookieService.write(response, loginMO.getSessionToken());
-                auditService.logAndAddOperationAudit(loginMO.getPuid(), loginMO.getUid(), request.getRequestURI(), request.getRemoteAddr(), loginMO
-                    .getUid(), "", SecurityLevel.NORMAL, AuditType.LOGIN_SUCCESS, ResourceType.ACCOUNT);
+                auditService.logAndAddOperationAudit( //
+                        loginMO.getPuid(), //
+                        loginMO.getUid(), //
+                        request.getRequestURI(), //
+                        request.getRemoteAddr(), //
+                        loginMO.getUid(), //
+                        "", //
+                        SecurityLevel.NORMAL, //
+                        AuditType.LOGIN_SUCCESS, //
+                        ResourceType.ACCOUNT //
+                );
             }
-
             return ResWebDataUtils.buildSuccess(loginMO);
         } else {
             if (StringUtils.isNotBlank(loginMO.getPuid()) && StringUtils.isNotBlank(loginMO.getUid())) {
-                auditService.logAndAddOperationAudit(loginMO.getPuid(), loginMO.getUid(), request.getRequestURI(), request.getRemoteAddr(), loginMO.getUid(), loginMO
-                    .getErrMsg(), SecurityLevel.NORMAL, AuditType.LOGIN_FAIL, ResourceType.ACCOUNT);
+                auditService.logAndAddOperationAudit( //
+                        loginMO.getPuid(), //
+                        loginMO.getUid(), //
+                        request.getRequestURI(), //
+                        request.getRemoteAddr(), //
+                        loginMO.getUid(), //
+                        loginMO.getErrMsg(), //
+                        SecurityLevel.NORMAL, //
+                        AuditType.LOGIN_FAIL, //
+                        ResourceType.ACCOUNT //
+                );
             }
-
             return ResWebDataUtils.buildError(loginMO.getErrMsg());
         }
     }
@@ -178,6 +194,7 @@ public class DmHomeController {
         if (StringUtils.isBlank(redirectUrl)) {
             redirectUrl = "/";
         }
+
         this.sessionService.revokeCurrentSession(request);
         this.sessionCookieService.clear(response);
 
@@ -191,6 +208,7 @@ public class DmHomeController {
                         puid = primaryUser.getUid();
                     }
                 }
+
                 auditService.logAndAddOperationAudit(//
                         puid, user.getUid(), request.getRequestURI(), request.getRemoteAddr(), user.getUid(), "", SecurityLevel.NORMAL, AuditType.LOGOUT, ResourceType.ACCOUNT);
                 if (principal.getLoginType() == LoginAuthType.OIDC && user.getBindType() == AccountBindType.OIDC && StringUtils.equalsIgnoreCase(request.getMethod(), "get")) {
@@ -198,7 +216,6 @@ public class DmHomeController {
                 }
             }
         }
-
         return this.redirectOrDone(request, response, redirectUrl);
     }
 
@@ -209,6 +226,7 @@ public class DmHomeController {
                 log.warn("OIDC logout provider unavailable for user {}", user.getUid());
                 return homeUrl;
             }
+
             String state = this.csrfTokenService.randomTokenWithoutSave();
             String callbackUrl = RdpWebUtils.getContextPath() + "callback/logout";
             String jumpUrl = provider.logoutJumpUrl(puid, state, callbackUrl, user.getAccessToken());
@@ -373,6 +391,7 @@ public class DmHomeController {
             def.setOption(fmtConvert.getOption());
             settings.getFmtConvertDef().add(def);
         }
+
         settings.getFmtConvertDef().sort(Comparator.comparing(FormatConvertDef::getName));
 
         ArrayList<DataSourceType> dsList = settings.getDsSettingDef()//
@@ -398,6 +417,7 @@ public class DmHomeController {
         for (DataSourceType dsType : dsTypes) {
             result.computeIfAbsent(dsType.getDisplayGroup(), key -> new ArrayList<>()).add(dsType);
         }
+
         result.values().forEach(group -> {
             group.sort(Comparator.comparingInt(DataSourceType::getOrder).thenComparingInt(Enum::ordinal).thenComparing(DataSourceType::getTypeName));
         });
