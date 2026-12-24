@@ -19,7 +19,9 @@ import java.io.StringReader;
 import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
+import java.util.stream.Stream;
 
 import org.antlr.v4.runtime.CharStreams;
 import org.antlr.v4.runtime.Lexer;
@@ -30,8 +32,12 @@ import org.antlr.v4.runtime.tree.AbstractParseTreeVisitor;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 
+import com.clougence.clouddm.sdk.sql.parser.SplitQueryType;
+import com.clougence.clouddm.sdk.sql.parser.SplitScript;
 import com.clougence.dslpaser.antlr.DslHelper;
+import com.clougence.sql.mysql.analysis.behavior.MyBehaviorAnalysisSpi;
 import com.clougence.sql.mysql.parser.MyDslProvider;
+import com.clougence.sql.mysql.parser.MySplitAnalysisSpi;
 import com.clougence.sql.mysql.parser.MySqlParserConfig;
 import com.clougence.sql.mysql.parser.MySqlParserConfig.Feature;
 import com.clougence.sql.mysql.parser.antlr.MySqlLexer;
@@ -72,6 +78,40 @@ public class MySqlParserPerformanceTest {
     @Test
     public void statementAnalysisReusesThePredictionCache() {
         Assertions.assertSame(parseAndGetInterpreter("SELECT a FROM t1").decisionToDFA, parseAndGetInterpreter("SELECT b FROM t2").decisionToDFA);
+    }
+
+    @Test
+    public void everyRoutineSeesOnlyItsOwnLocalNames() {
+        String script = """
+                CREATE PROCEDURE p1(IN a INT) BEGIN DECLARE x INT; SET x = 1; SET a = 2; SET autocommit = 0; END;
+                CREATE PROCEDURE p2() BEGIN DECLARE y INT; SET y = 1; SET x = 2; END;
+                """;
+        MySqlParserConfig config = MySqlParserConfig.unknownSqlMode(null);
+        List<List<Set<SplitQueryType>>> setTypes = new ArrayList<>();
+        try (Stream<SplitScript> scripts = new MySplitAnalysisSpi(new MyDslProvider(config)).splitScriptStream(new StringReader(script), List.of(), 1, 0)) {
+            scripts.forEach(statement -> {
+                List<Set<SplitQueryType>> types = new ArrayList<>();
+                collectSets(statement, types);
+                setTypes.add(types);
+            });
+        }
+        // The splitter lists each type once, so a SET of a local name hides behind its DECLARE.
+        List<Set<SplitQueryType>> setting = List.of(Set.of(SplitQueryType.SESSION_SETTING_WRITE));
+        Assertions.assertEquals(List.of(setting, setting), setTypes);
+
+        try (var behaviors = new MyBehaviorAnalysisSpi(config).analysisBehaviorStream(new StringReader(script), Map.of(), 1, 0)) {
+            List<Integer> relations = behaviors.map(behavior -> behavior.getRelations().size()).toList();
+            Assertions.assertEquals(List.of(2, 2), relations, "one relation for the procedure and one for the setting");
+        }
+    }
+
+    private static void collectSets(SplitScript script, List<Set<SplitQueryType>> types) {
+        if (script.getScript().startsWith("SET ")) {
+            types.add(script.getType());
+        }
+        if (script.getChildren() != null) {
+            script.getChildren().forEach(child -> collectSets(child, types));
+        }
     }
 
     private static ParserATNSimulator parseAndGetInterpreter(String sql) {
