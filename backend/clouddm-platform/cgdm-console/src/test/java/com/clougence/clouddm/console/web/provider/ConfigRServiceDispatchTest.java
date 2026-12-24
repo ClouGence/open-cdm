@@ -3457,6 +3457,7 @@ public class ConfigRServiceDispatchTest {
             when(router.read("worker-1", new BulkFileReadRequest("ticket-export/secret-busy", 0L, 10L)))
                 .thenReturn(Flux.error(new ApplicationErrorException("Export download concurrency limit reached")));
             assertJsonErrorResponse(http, baseUrl + "?ticketId=11&fileId=63", 503, I18nDmMsgKeys.TICKET_EXPORT_DOWNLOAD_BUSY.name(), "ticket-export/secret-busy");
+            verifyDownloadAudit(opAudit, "63", "result-5.csv", "FAILED", 0L);
             reset(opAudit);
 
             AuthorizedExportFile offlineWorkerFile = new AuthorizedExportFile(11L, "TKT-11", 20L, 35L, 6, 64L, "worker-1", ExportStorageType.LOCAL,
@@ -3465,6 +3466,7 @@ public class ConfigRServiceDispatchTest {
             when(router.read("worker-1", new BulkFileReadRequest("ticket-export/secret-offline", 0L, 10L)))
                 .thenReturn(Flux.error(new IllegalStateException("Bulk connection unavailable for worker worker-1")));
             assertJsonErrorResponse(http, baseUrl + "?ticketId=11&fileId=64", 502, I18nDmMsgKeys.TICKET_EXPORT_DOWNLOAD_UNAVAILABLE.name(), "worker-1");
+            verifyDownloadAudit(opAudit, "64", "result-6.csv", "FAILED", 0L);
             reset(opAudit);
 
             // 4. Mid-stream error on JSON format aborts transfer after commit without appending JSON error text
@@ -3521,11 +3523,12 @@ public class ConfigRServiceDispatchTest {
                 disconnectCall.cancel();
             }
             assertTrue("Upstream Bulk stream must cancel when browser disconnects", upstreamCancelled.await(5, TimeUnit.SECONDS));
-            await().atMost(5, TimeUnit.SECONDS).untilAsserted(() -> verifyDownloadAudit(opAudit, "66", "result-8.csv", "CLIENT_DISCONNECTED", -1L));
+            verifyDownloadAudit(opAudit, "66", "result-8.csv", "CLIENT_DISCONNECTED", -1L);
             reset(opAudit);
 
             // 6. Download concurrency semaphore saturation rejects with 503 and audits REJECTED_BUSY
             Semaphore permits = (Semaphore) ReflectionTestUtils.getField(downloadService, "downloadPermits");
+            await().atMost(5, TimeUnit.SECONDS).until(() -> permits.availablePermits() == 16);
             permits.drainPermits();
             try {
                 assertJsonErrorResponse(http, baseUrl + "?ticketId=11&fileId=50", 503, I18nDmMsgKeys.TICKET_EXPORT_DOWNLOAD_BUSY.name(), "ticket-export/");
@@ -3687,7 +3690,7 @@ public class ConfigRServiceDispatchTest {
                 call.cancel();
             }
             assertTrue("Worker BulkFileReader must cancel when Entry Console client disconnects", workerCancelled.await(5, TimeUnit.SECONDS));
-            await().atMost(5, TimeUnit.SECONDS).untilAsserted(() -> verifyDownloadAudit(opAudit, "71", "result-2.csv", "CLIENT_DISCONNECTED", -1L));
+            verifyDownloadAudit(opAudit, "71", "result-2.csv", "CLIENT_DISCONNECTED", -1L);
         } finally {
             downloadService.stop();
             bulk.stop();
@@ -3722,7 +3725,8 @@ public class ConfigRServiceDispatchTest {
     @SuppressWarnings("unchecked")
     private void verifyDownloadAudit(RdpOpAuditService opAudit, String fileId, String fileName, String expectedResult, long expectedWrittenBytes) {
         ArgumentCaptor<Object> detailCaptor = ArgumentCaptor.forClass(Object.class);
-        verify(opAudit, atLeastOnce()).logAndAddOperationAudit(eq("primary"), eq("applicant"), eq("/api/entry/approval/downloadAutoExecExportFile"), anyString(),
+        // Transfer audits are recorded in WebAsyncTask's finally block after response bytes are flushed.
+        verify(opAudit, timeout(5000).atLeastOnce()).logAndAddOperationAudit(eq("primary"), eq("applicant"), eq("/api/entry/approval/downloadAutoExecExportFile"), anyString(),
             eq(fileId), detailCaptor.capture(), eq(SecurityLevel.HIGH), eq(AuditType.DOWNLOAD_QUERY_RESULT), eq(ResourceType.DATA_EXPORT), eq(fileName));
         Map<String, Object> detail = (Map<String, Object>) detailCaptor.getValue();
         assertEquals("TICKET_EXPORT", detail.get("source"));
