@@ -136,7 +136,7 @@ public class WechatApprovalProviderSpi implements ApprovalProviderSpi {
         if (this.clientMap.containsKey(primaryUid)) {
             return this.clientMap.get(primaryUid).getBindApi();
         } else {
-            throw new UnsupportedOperationException("wechatApprovalService is was closed");
+            throw new UnsupportedOperationException("The wechatApprovalService is closed");
         }
     }
 
@@ -305,7 +305,6 @@ public class WechatApprovalProviderSpi implements ApprovalProviderSpi {
         if (!tasks.isEmpty()) {
             map.put(WechatConstant.DEFAULT_ACTIVITY_ID, tasks);
         }
-
         return info;
     }
 

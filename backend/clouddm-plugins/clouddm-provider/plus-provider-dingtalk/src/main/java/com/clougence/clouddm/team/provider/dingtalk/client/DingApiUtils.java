@@ -28,7 +28,7 @@ import com.clougence.clouddm.team.provider.dingtalk.domain.field.AuthApprovalTab
 import com.clougence.utils.JsonUtils;
 import com.clougence.utils.StringUtils;
 
-class DingApiUtils {
+public class DingApiUtils {
 
     private static String safeLength(String str, int length, boolean inline) {
         if (StringUtils.isBlank(str)) {
@@ -154,6 +154,7 @@ class DingApiUtils {
         } else {
             time.setValue(safeLength("从审批通过到 " + applyAuth.getEndTime() + " 结束", 400, true));
         }
+
         result.add(time);
 
         AuthApprovalTableField auth = new AuthApprovalTableField();

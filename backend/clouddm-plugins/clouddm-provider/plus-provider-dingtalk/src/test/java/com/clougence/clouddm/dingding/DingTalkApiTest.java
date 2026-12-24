@@ -15,10 +15,10 @@
  */
 package com.clougence.clouddm.dingding;
 
-import com.clougence.clouddm.team.provider.dingtalk.approval.DingApprovalProviderSpi;
 import org.junit.Ignore;
 import org.junit.Test;
 
+import com.clougence.clouddm.team.provider.dingtalk.approval.DingApprovalProviderSpi;
 import com.clougence.clouddm.team.provider.dingtalk.client.DingApi;
 import com.clougence.clouddm.team.provider.dingtalk.client.DingClient;
 import com.dingtalk.open.app.api.OpenDingTalkClient;
@@ -58,20 +58,20 @@ public class DingTalkApiTest {
     public void test2() throws Exception {
         try {
             Thread.currentThread().setContextClassLoader(this.getClass().getClassLoader());
-            OpenDingTalkClient build = OpenDingTalkStreamClientBuilder.custom()
-                .credential(new AuthClientCredential("dingfur8gzrfvyr2vc5eo", "PE5WKu9WwygPCVUBC6Sd0WoMTyizsy6cuS4TVc7NienkiyAb6qVNEIy-eeh9-nzl"))
-                //Recorded event listening
-                .registerAllEventListener(event -> {
-                    try {
-                        System.out.println(event);
-                        //success
-                        return EventAckStatus.SUCCESS;
-                    } catch (Exception e) {
-                        //fail
-                        return EventAckStatus.LATER;
-                    }
-                })
-                .build();
+            AuthClientCredential credential = new AuthClientCredential("dingfur8gzrfvyr2vc5eo", "PE5WKu9WwygPCVUBC6Sd0WoMTyizsy6cuS4TVc7NienkiyAb6qVNEIy-eeh9-nzl");
+            OpenDingTalkStreamClientBuilder builder = OpenDingTalkStreamClientBuilder.custom().credential(credential);
+            // Register the event listener.
+            OpenDingTalkClient build = builder.registerAllEventListener(event -> {
+                try {
+                    System.out.println(event);
+                    //success
+                    return EventAckStatus.SUCCESS;
+                } catch (Exception e) {
+                    //fail
+                    return EventAckStatus.LATER;
+                }
+            }).build();
+
             build.start();
             build.stop();
         } finally {

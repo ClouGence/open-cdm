@@ -1447,7 +1447,7 @@ public class ApprovalControlServiceImpl implements ApprovalControlService {
             logDOS = this.monitorDal.bizLogMapper().queryListByBizId(jobDO.getBizId());
         } else {
             if (fo.getTaskId() == null) {
-                throw new ErrorMessageException("taskId must not null");
+                throw new ErrorMessageException("Parameter taskId must not be null");
             }
 
             DmExecAutoTaskDO execTaskDO = executionDal.autoTaskMapper().selectById(fo.getTaskId());
