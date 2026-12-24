@@ -15,6 +15,7 @@
  */
 package com.clougence.clouddm.platform.dal.mapper.execution;
 
+import java.time.LocalDate;
 import java.util.Date;
 import java.util.List;
 
@@ -50,4 +51,10 @@ public interface DmExecSqlAuditMapper extends BaseMapper<DmExecSqlAuditDO> {
     List<DmExecSqlAuditDO> queryByCondition(String uid, Long dsId, Requester requester, SqlStatus status, Date dateStart, Date dateEnd, long startId, int pageSize);
 
     int deleteAuditBeforeDate(@Param("puid") String puid, @Param("date") Date date);
+
+    List<DmExecSqlAuditDO> listForStat(@Param("puid") String puid, @Param("startTime") Date startTime, @Param("endTime") Date endTime, @Param("cursorTime") Date cursorTime,
+                                       @Param("cursorId") long cursorId, @Param("limit") int limit);
+
+    List<LocalDate> listStatChangedDates(@Param("puid") String puid, @Param("since") Date since, @Param("createTimeEnd") Date createTimeEnd);
+    List<LocalDate> listStatDetailDates(@Param("puid") String puid, @Param("startTime") Date startTime, @Param("endTime") Date endTime);
 }

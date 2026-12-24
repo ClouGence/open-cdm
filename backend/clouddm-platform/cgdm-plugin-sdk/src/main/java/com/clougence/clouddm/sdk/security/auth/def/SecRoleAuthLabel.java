@@ -206,4 +206,9 @@ public interface SecRoleAuthLabel {
 
     @AuthLabel(order = 1, category = SecAuthCategory.CAT_DM_SQL_AUDIT, i18nKey = SecAuthI18nKeys.AUTH_KEY_DM_SQL_AUDIT_READ, tag = SecSysRole.DBA_ROLE_NAME)
     String DM_SQL_AUDIT                    = "DM_SQL_AUDIT";
+
+    // ================================ CAT_DM_AUDIT_REPORT ============================================
+
+    @AuthLabel(order = 0, category = SecAuthCategory.CAT_DM_AUDIT_REPORT, i18nKey = SecAuthI18nKeys.AUTH_KEY_DM_AUDIT_REPORT_READ, tag = { SecSysRole.DBA_ROLE_NAME })
+    String DM_AUDIT_REPORT_READ            = "DM_AUDIT_REPORT_READ";
 }

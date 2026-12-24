@@ -42,6 +42,8 @@ public class ExecutionDalImpl implements ExecutionDal {
     @Resource
     private DmExecSqlAuditOutboxMapper sqlAuditOutboxMapper;
     @Resource
+    private DmExecSqlAuditStatMapper   sqlAuditStatMapper;
+    @Resource
     private DmExecSqlScriptMapper      sqlScriptMapper;
 
     @Override
@@ -77,6 +79,11 @@ public class ExecutionDalImpl implements ExecutionDal {
     @Override
     public DmExecSqlAuditOutboxMapper sqlAuditOutboxMapper() {
         return sqlAuditOutboxMapper;
+    }
+
+    @Override
+    public DmExecSqlAuditStatMapper sqlAuditStatMapper() {
+        return sqlAuditStatMapper;
     }
 
     @Override

@@ -1,0 +1,79 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.clougence.clouddm.platform.dal.mapper.execution.DmExecSqlAuditStatMapper">
+
+    <resultMap id="statDO" type="com.clougence.clouddm.platform.dal.model.execution.DmExecSqlAuditStatDO">
+        <id column="id" property="id"/>
+        <result column="puid" property="puid"/>
+        <result column="stat_time" property="statTime"/>
+        <result column="uid" property="uid"/>
+        <result column="ds_id" property="dsId"/>
+        <result column="ds_desc" property="dsDesc"/>
+        <result column="sql_count" property="sqlCount"/>
+        <result column="change_count" property="changeCount"/>
+        <result column="query_rows" property="queryRows"/>
+        <result column="affect_rows" property="affectRows"/>
+    </resultMap>
+
+    <sql id="statColumns">
+        id,
+        puid,
+        stat_time,
+        uid,
+        ds_id,
+        ds_desc,
+        sql_count,
+        change_count,
+        query_rows,
+        affect_rows
+    </sql>
+
+    <insert id="insertBatch">
+        INSERT INTO
+            dm_exec_sql_audit_stat (puid, stat_time, uid, ds_id, ds_desc, sql_count, change_count, query_rows, affect_rows)
+        VALUES
+        <foreach collection="stats" item="stat" separator=",">
+            (#{stat.puid}, #{stat.statTime}, #{stat.uid}, #{stat.dsId}, #{stat.dsDesc}, #{stat.sqlCount}, #{stat.changeCount}, #{stat.queryRows}, #{stat.affectRows})
+        </foreach>
+    </insert>
+
+    <!-- Replaces the statistics of the days in [startTime, endTime). -->
+    <delete id="deleteStatByTimeRange">
+        DELETE FROM
+            dm_exec_sql_audit_stat
+        WHERE
+            puid = #{puid}
+            AND
+            <![CDATA[ stat_time >= ]]> #{startTime}
+            AND
+            <![CDATA[ stat_time < ]]> #{endTime}
+    </delete>
+
+    <select id="listStatByTimeRange" resultMap="statDO">
+        SELECT
+            <include refid="statColumns"/>
+        FROM
+            dm_exec_sql_audit_stat
+        WHERE
+            puid = #{puid}
+            AND
+            <![CDATA[ stat_time >= ]]> #{startTime}
+            AND
+            <![CDATA[ stat_time < ]]> #{endTime}
+    </select>
+
+    <!--
+        The start of the latest hour that has statistics, or null when the account has none.
+        Days are archived from old to new and a failed day stops the days after it, so the day of this value is the archive progress.
+    -->
+    <select id="queryLastStatTime" resultType="java.util.Date">
+        SELECT
+            MAX(stat_time)
+        FROM
+            dm_exec_sql_audit_stat
+        WHERE
+            puid = #{puid}
+    </select>
+
+</mapper>
