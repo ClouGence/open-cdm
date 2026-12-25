@@ -66,4 +66,10 @@ public interface DmResAuthService {
     /** A level below the data source: shows everything when the current path is already covered by a selection, otherwise only the names that lead to the selected nodes. */
     ResourceAccessInfo getRoleResBrowseInfo(RoleResScope scope, DsLevels levels);
 
+    /** Data source level for a flat data source list of all environments: keeps the data sources kept by {@link #filterInstanceByRoleRes(RoleResScope, long, List)}. A null scope means no restriction. */
+    List<BrowseLevelsVO> filterDsByRoleRes(RoleResScope scope, List<BrowseLevelsVO> dsList);
+
+    /** A level below the data source, applied to browse levels: keeps the children allowed by {@link #getRoleResBrowseInfo(RoleResScope, DsLevels)}. A null scope means no restriction. */
+    List<BrowseLevelsVO> filterLevelsByRoleRes(RoleResScope scope, DsLevels levels, List<BrowseLevelsVO> vos);
+
 }

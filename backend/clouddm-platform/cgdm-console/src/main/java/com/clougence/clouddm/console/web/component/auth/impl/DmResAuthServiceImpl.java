@@ -15,7 +15,8 @@
  */
 package com.clougence.clouddm.console.web.component.auth.impl;
 
-import static com.clougence.clouddm.sdk.security.auth.def.SecDataAuthLabel.DM_DAUTH_QUERY;
+import static com.clougence.clouddm.sdk.security.auth.def.SecDataAuthLabel.*;
+import static java.util.Arrays.asList;
 
 import java.util.*;
 import java.util.function.Predicate;
@@ -30,18 +31,14 @@ import com.clougence.clouddm.console.web.component.auth.DmResAuthService;
 import com.clougence.clouddm.console.web.component.auth.model.ResourceAccessInfo;
 import com.clougence.clouddm.console.web.component.auth.model.RoleResScope;
 import com.clougence.clouddm.console.web.component.dsconfig.mode.DsLevels;
-import com.clougence.clouddm.console.web.util.DsResPath;
 import com.clougence.clouddm.console.web.model.vo.RdpAuthObjectVO;
 import com.clougence.clouddm.console.web.model.vo.browse.BrowseLevelsVO;
 import com.clougence.clouddm.console.web.util.DmConvertUtils;
+import com.clougence.clouddm.console.web.util.DsResPath;
 import com.clougence.clouddm.platform.dal.access.AuthDal;
 import com.clougence.clouddm.platform.dal.access.DataSourceDal;
 import com.clougence.clouddm.platform.dal.access.ObjectQueryDao;
-import com.clougence.clouddm.platform.dal.model.auth.AccountType;
-import com.clougence.clouddm.platform.dal.model.auth.DmAuthResDO;
-import com.clougence.clouddm.platform.dal.model.auth.DmAuthUserDO;
-import com.clougence.clouddm.platform.dal.model.auth.DmAuthRoleDO;
-import com.clougence.clouddm.platform.dal.model.auth.RsRoleResPathObj;
+import com.clougence.clouddm.platform.dal.model.auth.*;
 import com.clougence.clouddm.platform.dal.model.datasource.DmDsDO;
 import com.clougence.clouddm.platform.dal.model.system.DmSysEnvDO;
 import com.clougence.clouddm.sdk.security.auth.AuthInfo;
@@ -70,8 +67,7 @@ public class DmResAuthServiceImpl implements DmResAuthService {
     @Resource
     private DmAuthServiceForManage    authServiceForManage;
 
-    private static final List<String> DM_DS_ANY_AUTH = Arrays
-        .asList(DM_DAUTH_QUERY, SecDataAuthLabel.DM_DAUTH_DML, SecDataAuthLabel.DM_DAUTH_DDL, SecDataAuthLabel.DM_DAUTH_CALL, SecDataAuthLabel.DM_DAUTH_PROGRAM, SecDataAuthLabel.DM_DAUTH_MANAGE, SecDataAuthLabel.DM_DAUTH_MAINTAIN);
+    private static final List<String> DM_DS_ANY_AUTH = asList(DM_DAUTH_QUERY, DM_DAUTH_DML, DM_DAUTH_DDL, DM_DAUTH_CALL, DM_DAUTH_PROGRAM, DM_DAUTH_MANAGE, DM_DAUTH_MAINTAIN);
 
     @Override
     public boolean checkResAuth(String puid, String uid, long dsId, DsResPath dsObj, String resAuth) {
@@ -314,6 +310,37 @@ public class DmResAuthServiceImpl implements DmResAuthService {
             }
         }
         return new ResourceAccessInfo(allowList);
+    }
+
+    @Override
+    public List<BrowseLevelsVO> filterDsByRoleRes(RoleResScope scope, List<BrowseLevelsVO> dsList) {
+        if (scope == null) {
+            return dsList;
+        }
+
+        return dsList.stream().filter(ds -> {
+            long dsId = Long.parseLong(ds.getObjId());
+            if (scope.getVisibleDsIds().contains(dsId)) {
+                return true;
+            }
+
+            Object envId = ds.getObjAttr().get("dsEnvId");
+            return scope.getEnvIds().contains(envId);
+        }).toList();
+    }
+
+    @Override
+    public List<BrowseLevelsVO> filterLevelsByRoleRes(RoleResScope scope, DsLevels levels, List<BrowseLevelsVO> vos) {
+        if (scope == null) {
+            return vos;
+        }
+
+        ResourceAccessInfo accessInfo = this.getRoleResBrowseInfo(scope, levels);
+        if (accessInfo.isAllAllow()) {
+            return vos;
+        }
+
+        return vos.stream().filter(vo -> accessInfo.getAllowQueryList().contains(vo.getObjName())).toList();
     }
 
     @Override

@@ -33,6 +33,7 @@ import com.clougence.clouddm.api.common.rpc.ResWebDataUtils;
 import com.clougence.clouddm.console.web.component.approval.ApprovalFlowService;
 import com.clougence.clouddm.console.web.component.approval.CustomApprovalService;
 import com.clougence.clouddm.console.web.component.approval.model.ApprovalProviderOptionVO;
+import com.clougence.clouddm.console.web.component.auth.DmResAuthService;
 import com.clougence.clouddm.console.web.component.dsconfig.DmDsConfigService;
 import com.clougence.clouddm.console.web.component.dsconfig.mode.DsConfig;
 import com.clougence.clouddm.console.web.component.dsconfig.mode.DsLevels;
@@ -90,6 +91,10 @@ public class ApprovalController {
     private BrowseService          browseService;
     @Resource
     private DmDsConfigService      dmDsConfigService;
+
+    @Resource
+    private DmResAuthService       dmDsAuthService;
+
     @Resource
     private ObjectQueryDao         objectQueryDao;
     @Resource
@@ -284,8 +289,9 @@ public class ApprovalController {
         String puid = (String) request.getAttribute(RdpUserService.PUID);
         String uid = (String) request.getAttribute(RdpUserService.UID);
 
-        // ds list
+        // ds list, filtered by the resource scope of the role; a sub-account sees the data sources of its role only
         List<BrowseLevelsVO> levels = this.browseService.listDsIncludeAllEnv(puid, uid);
+        levels = this.dmDsAuthService.filterDsByRoleRes(this.dmDsAuthService.getRoleResScope(uid), levels);
         return ResWebDataUtils.buildSuccess(levels);
     }
 
@@ -299,6 +305,7 @@ public class ApprovalController {
         DsLevels levels = this.dmDsConfigService.parseLevels(fo.getLevels());
         this.objectQueryDao.ownDataSource(puid, levels.dsDO().getId());
         List<BrowseLevelsVO> vos = this.browseService.listLevels(puid, uid, levels, fo.isRefreshCache());
+        vos = this.dmDsAuthService.filterLevelsByRoleRes(this.dmDsAuthService.getRoleResScope(uid), levels, vos);
         List<BrowseLevelsVO> databases = new ArrayList<>();
         for (BrowseLevelsVO vo : vos) {
             if (!UmiTypes.ExternalCatalog.getTypeName().equals(vo.getObjType())) {
