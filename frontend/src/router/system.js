@@ -296,6 +296,12 @@ export default [
     })
   },
   {
+    path: '/data-access/backups',
+    name: 'RollbackBackups',
+    meta: { requiredAuth: 'RDP_WORKER_ORDER_READ' },
+    component: () => import(/* webpackChunkName: "rollback-backups" */ '@/views/ticket/RollbackBackups')
+  },
+  {
     path: '/data-access/rules',
     name: 'DMRuleList',
     component: () => import(/* webpackChunkName: "system-datasource" */ '@/views/security/index')
