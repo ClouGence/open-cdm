@@ -91,8 +91,10 @@ public class ApprovalController {
     private BrowseService          browseService;
     @Resource
     private DmDsConfigService      dmDsConfigService;
+
     @Resource
     private DmResAuthService       dmDsAuthService;
+
     @Resource
     private ObjectQueryDao         objectQueryDao;
     @Resource
