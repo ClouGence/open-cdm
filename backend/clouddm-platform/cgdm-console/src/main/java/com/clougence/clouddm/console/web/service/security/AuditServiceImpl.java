@@ -23,6 +23,8 @@ import java.util.concurrent.ScheduledThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 
+import jakarta.annotation.Resource;
+
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
@@ -37,6 +39,7 @@ import com.clougence.clouddm.console.web.component.analysis.BehaviorRelations;
 import com.clougence.clouddm.console.web.component.config.RootUserConfig;
 import com.clougence.clouddm.console.web.component.config.SqlAuditExportPluginConfigService;
 import com.clougence.clouddm.console.web.global.notify.DmWorkerRegisterNotify;
+import com.clougence.clouddm.console.web.service.audit.SqlAuditReportService;
 import com.clougence.clouddm.console.web.service.auth.RdpUserService;
 import com.clougence.clouddm.console.web.service.sdk.SqlAuditOutboxStore;
 import com.clougence.clouddm.console.web.util.DmDsUtils;
@@ -60,7 +63,6 @@ import com.clougence.clouddm.sdk.sql.analysis.behavior.TargetType;
 import com.clougence.utils.StringUtils;
 import com.clougence.utils.ThreadUtils;
 
-import jakarta.annotation.Resource;
 import lombok.Setter;
 
 /**
@@ -88,6 +90,9 @@ public class AuditServiceImpl implements AuditService, DmWorkerRegisterNotify, U
     private SqlAuditExportPluginConfigService sqlAuditExportPluginConfigService;
     @Resource
     private SqlAuditOutboxStore               sqlAuditOutboxStore;
+
+    @Resource
+    private SqlAuditReportService             sqlAuditReportService;
 
     @Override
     @Transactional(rollbackFor = Throwable.class, propagation = Propagation.REQUIRED)
@@ -220,8 +225,11 @@ public class AuditServiceImpl implements AuditService, DmWorkerRegisterNotify, U
         if (StringUtils.isBlank(dto.getQueryId())) {
             return null;
         }
-        int updated = auditMapper
-            .completeByQueryId(dto.getQueryId(), dto.getSessionId(), dto.getStatus().name(), dto.getAffectLine(), dto.getQueryCount(), message, dto.getTime(), wsn);
+
+        String queryId = dto.getQueryId();
+        String sessionId = dto.getSessionId();
+        String status = dto.getStatus().name();
+        int updated = auditMapper.completeByQueryId(queryId, sessionId, status, dto.getAffectLine(), dto.getQueryCount(), message, dto.getTime(), wsn);
         if (updated == 0) {
             return null;
         }
@@ -366,12 +374,18 @@ public class AuditServiceImpl implements AuditService, DmWorkerRegisterNotify, U
                 }
             }
 
-            Date date = new Date(now.getTime() - (long) day * 24 * 60 * 60 * 1000);
+            Date archivedUntil = this.sqlAuditReportService.queryArchivedUntil(rdpUserDO.getUid());
+            if (archivedUntil == null) {
+                continue;
+            }
+
+            long retentionMillis = TimeUnit.DAYS.toMillis(day);
+            Date date = new Date(now.getTime() - retentionMillis);
 
             int deleteCount;
 
             do {
-                deleteCount = execDal.sqlAuditMapper().deleteAuditBeforeDate(rdpUserDO.getUid(), date);
+                deleteCount = execDal.sqlAuditMapper().deleteAuditBeforeDate(rdpUserDO.getUid(), date, archivedUntil);
             } while (deleteCount > 0);
         }
     }
@@ -456,11 +470,11 @@ public class AuditServiceImpl implements AuditService, DmWorkerRegisterNotify, U
             String result = "";
             String formatTime = new SimpleDateFormat("yyyy-MM-dd HH:mm:ss.SSS").format(this.time);
             if (type == Type.SQL_START) {
-                result = String
-                    .format("%s sessionId: %s, [START] uid: %s, username:%s, clientIp: %s, wsn: %s, requester: %s, dsId: %3s, sql: %s", formatTime, this.sessionId, this.uid, this.username, this.clientIp, this.wsn, this.requester, this.dsId, this.sql);
+                String pattern = "%s sessionId: %s, [START] uid: %s, username:%s, clientIp: %s, wsn: %s, requester: %s, dsId: %3s, sql: %s";
+                result = String.format(pattern, formatTime, this.sessionId, this.uid, this.username, this.clientIp, this.wsn, this.requester, this.dsId, this.sql);
             } else if (type == Type.SQL_END) {
-                result = String
-                    .format("%s sessionId: %s, [%s] affectLine: %d, sql: %s, message: %s", formatTime, this.sessionId, this.sqlStatus, this.affectLine, this.sql, this.message);
+                String pattern = "%s sessionId: %s, [%s] affectLine: %d, sql: %s, message: %s";
+                result = String.format(pattern, formatTime, this.sessionId, this.sqlStatus, this.affectLine, this.sql, this.message);
             } else if (type == Type.COMMIT) {
                 result = String.format("%s sessionId: %s, [COMMIT]", formatTime, this.sessionId);
             } else if (type == Type.ROLLBACK) {

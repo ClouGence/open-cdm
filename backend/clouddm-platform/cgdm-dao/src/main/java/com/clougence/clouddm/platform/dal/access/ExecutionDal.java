@@ -33,6 +33,9 @@ public interface ExecutionDal {
 
     DmExecSqlAuditOutboxMapper sqlAuditOutboxMapper();
 
+    /** Returns the mapper for hourly SQL audit aggregates and the latest archived hour. */
+    DmExecSqlAuditStatMapper sqlAuditStatMapper();
+
     DmExecSqlScriptMapper sqlScriptMapper();
 
     // ---------- dal service methods ----------

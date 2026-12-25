@@ -49,5 +49,10 @@ public interface DmExecSqlAuditMapper extends BaseMapper<DmExecSqlAuditDO> {
 
     List<DmExecSqlAuditDO> queryByCondition(String uid, Long dsId, Requester requester, SqlStatus status, Date dateStart, Date dateEnd, long startId, int pageSize);
 
-    int deleteAuditBeforeDate(@Param("puid") String puid, @Param("date") Date date);
+    int deleteAuditBeforeDate(@Param("puid") String puid, @Param("date") Date date, @Param("archivedUntil") Date archivedUntil);
+
+    List<DmExecSqlAuditDO> listForStat(@Param("puid") String puid, @Param("startTime") Date startTime, @Param("endTime") Date endTime, @Param("cursorTime") Date cursorTime,
+                                       @Param("cursorId") long cursorId, @Param("limit") int limit);
+
+    Date queryNextStatTime(@Param("puid") String puid, @Param("startTime") Date startTime, @Param("endTime") Date endTime, @Param("changedSince") Date changedSince);
 }

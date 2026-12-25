@@ -18,6 +18,8 @@ package com.clougence.clouddm.platform.dal.mapper.monitor;
 import java.util.Date;
 import java.util.List;
 
+import org.apache.ibatis.annotations.Param;
+
 import com.baomidou.mybatisplus.core.mapper.BaseMapper;
 import com.clougence.clouddm.platform.dal.model.monitor.DmMonOpAuditDO;
 import com.clougence.clouddm.platform.dal.model.monitor.SecurityLevel;
@@ -67,4 +69,7 @@ public interface DmMonOpAuditMapper extends BaseMapper<DmMonOpAuditDO> {
     long countByCondition(String puid, String uid, SecurityLevel securityLevel, String auditType, String resourceType, String userNameLike, Date dateStart, Date dateEnd);
 
     List<DmMonOpAuditDO> querySection(long startId, int pageSize);
+
+    List<DmMonOpAuditDO> listActiveUsers(@Param("ownerUid") String ownerUid, @Param("dateStart") Date dateStart, @Param("dateEnd") Date dateEnd, @Param("cursorId") long cursorId,
+                                         @Param("limit") int limit);
 }

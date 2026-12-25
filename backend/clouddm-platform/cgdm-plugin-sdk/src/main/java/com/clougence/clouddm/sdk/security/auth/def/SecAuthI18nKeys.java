@@ -38,6 +38,9 @@ public interface SecAuthI18nKeys {
     String CAT_KEY_DM_IM                            = "CAT_KEY_DM_IM";
     String CAT_KEY_DM_GIT_OPS                       = "CAT_KEY_DM_GIT_OPS";
     String CAT_DM_SQL_AUDIT                         = "CAT_DM_SQL_AUDIT";
+
+    String CAT_DM_AUDIT_REPORT                      = "CAT_DM_AUDIT_REPORT";
+
     String CAT_KEY_RDP                              = "CAT_KEY_RDP";
     String CAT_KEY_RDP_SYS                          = "CAT_KEY_RDP_SYS";
     String CAT_KEY_RDP_ENV                          = "CAT_KEY_RDP_ENV";
@@ -75,6 +78,9 @@ public interface SecAuthI18nKeys {
     String AUTH_KEY_DM_GIT_OPS_READ                 = "AUTH_KEY_DM_GIT_OPS_READ";
     String AUTH_KEY_DM_GIT_OPS_MANAGE               = "AUTH_KEY_DM_GIT_OPS_MANAGE";
     String AUTH_KEY_DM_SQL_AUDIT_READ               = "AUTH_KEY_DM_SQL_AUDIT_READ";
+
+    String AUTH_KEY_DM_AUDIT_REPORT_READ            = "AUTH_KEY_DM_AUDIT_REPORT_READ";
+
     String AUTH_KEY_RDP_SYS_READ                    = "AUTH_KEY_RDP_SYS_READ";
     String AUTH_KEY_RDP_SYS_MANAGE                  = "AUTH_KEY_RDP_SYS_MANAGE";
     String AUTH_KEY_RDP_DS_READ                     = "AUTH_KEY_RDP_DS_READ";

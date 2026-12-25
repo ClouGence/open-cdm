@@ -42,6 +42,7 @@
     "dayjs": "1.10.7",
     "dexie": "4.0.11",
     "dompurify": "3.2.6",
+    "echarts": "^6.1.0",
     "fecha": "2.3.3",
     "jquery": "3.7.1",
     "lodash": "4.17.11",
