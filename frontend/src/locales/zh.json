@@ -3444,6 +3444,7 @@
   "mcp-copy-token": "复制 Token",
   "mcp-copy-client-config": "复制客户端配置",
   "mcp-auth-hint": "支持在请求头中通过 Authorization: Bearer <token> 或 X-API-Key: <token> 鉴权，兼容主流 MCP 客户端与 Kong MCP Gateway。请妥善保管 MCP Token。",
+  "subaccount-api-mcp-disabled-tip": "需在 设置 > 偏好设置 > API 与 MCP 打开相应能力",
   "an-quan": "安全",
   "duo-yin-zi-ren-zheng": "MFA",
   "chong-zhi": "重置",

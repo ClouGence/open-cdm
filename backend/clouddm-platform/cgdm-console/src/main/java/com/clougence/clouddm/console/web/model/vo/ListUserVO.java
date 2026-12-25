@@ -65,4 +65,8 @@ public class ListUserVO {
     private boolean         canManageOpenApiCredentials;
 
     private boolean         canManageMcpCredentials;
+
+    private boolean         showOpenApiCredentials;
+
+    private boolean         showMcpCredentials;
 }

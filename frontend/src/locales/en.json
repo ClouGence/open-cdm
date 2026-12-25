@@ -3496,6 +3496,7 @@
   "mcp-copy-token": "Copy Token",
   "mcp-copy-client-config": "Copy Client Config",
   "mcp-auth-hint": "Authenticate with Authorization: Bearer <token> or X-API-Key: <token> headers. Compatible with standard MCP clients and Kong MCP Gateway. Keep this MCP Token secure.",
+  "subaccount-api-mcp-disabled-tip": "Enable this capability in Settings > Preferences > API & MCP.",
   "an-quan": "Security",
   "duo-yin-zi-ren-zheng": "Multi-factor Authentication",
   "kai-qi-duo-yin-zi-ren-zheng": "Set Up Multi-factor Authentication",
