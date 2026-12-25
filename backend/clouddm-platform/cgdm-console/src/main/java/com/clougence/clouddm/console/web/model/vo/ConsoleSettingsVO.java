@@ -41,4 +41,6 @@ public class ConsoleSettingsVO {
     private Integer                       languageMaxRequestKiloByte;
     private Integer                       approvalExplainMaxSize;
 
+    private Map<String, Boolean>          pluginAvailability;
+
 }

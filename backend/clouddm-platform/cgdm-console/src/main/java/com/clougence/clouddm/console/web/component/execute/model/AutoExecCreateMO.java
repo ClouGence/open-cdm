@@ -26,6 +26,8 @@ import lombok.Getter;
 @Builder
 public class AutoExecCreateMO {
 
+    private final Long          rollbackBackupId;
+
     private final DsLevels      dsLevels;
     private final String        jobBizId;
     private final String        bizId;
@@ -36,4 +38,8 @@ public class AutoExecCreateMO {
     private final Long          retryCount;
     private final Long          execTime;
     private final String        languageTag;
+
+    private final Boolean       enableRollbackBackup;
+
+    private final String        primaryUid;
 }

@@ -19,4 +19,5 @@ public enum SysAttachmentType {
     SQL_FILE,
     SQL_FILE_TASK,
     CERTIFICATE_FILE,
+    ROLLBACK_BACKUP,
 }

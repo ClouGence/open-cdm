@@ -72,7 +72,7 @@ public class DmApprovalDO {
     // ticket execution
     @TableField("`expected_affected_rows`")
     private Long                  expectedAffectedRows;
-    private String                rollBackSql;
+
     private String                ticketInfo;
 
     public boolean hasFeature(ApprovalFeature feature) {
@@ -83,6 +83,7 @@ public class DmApprovalDO {
         if (CollectionUtils.isEmpty(this.levels)) {
             return "/";
         }
+
         StringBuilder sb = new StringBuilder("/");
         for (String level : this.levels) {
             sb.append(level);

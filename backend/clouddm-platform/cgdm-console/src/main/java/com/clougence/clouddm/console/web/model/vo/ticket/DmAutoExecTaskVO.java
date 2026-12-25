@@ -31,6 +31,9 @@ public class DmAutoExecTaskVO {
     private String             execSql;
     private Integer            execCount;
     private Integer            executeOrder;
+
+    private Integer            sourceLine;
+
     private String             actualStartTime;
     private String             actualEndTime;
 

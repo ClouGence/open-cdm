@@ -18,6 +18,7 @@ package com.clougence.clouddm.api.sidecar.autoexec;
 import com.clougence.clouddm.api.console.autoexec.AutoExecTaskPackageInfo;
 import com.clougence.clouddm.api.console.autoexec.ErrorStrategy;
 import com.clougence.clouddm.sdk.execute.session.SessionContextDTO;
+import com.clougence.clouddm.sdk.rollback.RollbackPolicyConfig;
 
 import lombok.Getter;
 import lombok.Setter;
@@ -35,4 +36,9 @@ public class AutoExecJobDTO {
     private Long                    retryWaitTime;
     private Long                    retryCount;
 
+    private Boolean                 enableRollbackBackup;
+
+    private RollbackPolicyConfig    rollbackPolicy;
+
+    private Boolean                 rollbackReplay;
 }

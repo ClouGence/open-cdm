@@ -37,6 +37,9 @@ public class DmExecAutoTaskDO {
     private String             bizId;
     private String             queryId;
     private Integer            execOrder;
+
+    private Integer            sourceLine;
+
     private String             execSql;
     private AutoExecTaskStatus status;
     private Long               affectRow;
