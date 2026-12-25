@@ -1,0 +1,83 @@
+#!/usr/bin/env node
+'use strict';
+
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const types = new Map([...require('./catalog')()].filter(([, spec]) => spec.type).map(([id, spec]) => [id, spec.type]));
+const latest = new Map();
+const read = file => fs.readFileSync(file, 'utf8').trim();
+const dirs = process.argv.slice(2);
+assert(dirs.length, 'operations-report <evidence directory> ...');
+
+for (const dir of dirs.map(d => path.resolve(d))) {
+  const events = read(path.join(dir, 'steps.jsonl')).split('\n').map(line => JSON.parse(line));
+  const start = events[0];
+  const end = events.at(-1);
+  assert(start.action === 'begin' && start.operations === true && Number.isFinite(Date.parse(start.time)), dir);
+  assert(events.some(e => e.action === 'doctor' && e.ready === true), dir);
+  assert(events.at(-2).action === 'cleanup' && events.at(-2).homeRemoved === true, dir);
+  const results = JSON.parse(read(path.join(dir, 'results.json')));
+  assert.deepEqual(events.filter(e => e.action === 'result').map(({action, time, ...row}) => row), results, dir);
+  const count = status => results.filter(r => r.status === status).length;
+  assert.equal(end.action, count('FAIL') ? 'FAIL' : count('BLOCKED') ? 'BLOCKED' : 'PASS', dir);
+  assert.equal(end.feature, start.feature, dir);
+  const expected = start.feature === 'datasources' ? [...types.keys()] : [...new Set(start.feature.split(','))];
+  assert.deepEqual(results.filter(r => r.group !== 'setup').map(r => r.id).sort(), expected.sort(), dir);
+  for (const {id, status} of results) {
+    if (id === 'mysql-setup') continue;
+    assert(types.has(id) && ['PASS','FAIL','BLOCKED'].includes(status), id);
+    if (latest.get(id)?.time >= start.time) continue;
+    const steps = events.filter(e => e.id === id);
+    const connected = id === 'ds-mysql' ? results.some(r => r.id === 'mysql-setup' && r.status === 'PASS')
+      : steps.some(e => e.action === 'connect-result' && e.success === true);
+    const ops = steps.filter(e => e.action === 'operation');
+    const fixture = ops[0]?.table;
+    assert(!ops.length || (/^cdm_probe_[a-f0-9]{16}$/.test(fixture) && ops.every(e => e.table === fixture)), id);
+    let pos = -1;
+    function next(action, fields) {
+      const found = steps.findIndex((e, i) => i > pos && e.action === action &&
+        Object.entries(fields).every(([key, value]) => e[key] === value));
+      pos = found < 0 ? steps.length : found;
+      return found >= 0;
+    }
+    const op = name => next('operation', {name});
+    const readback = expected => op('read') && next('readback', {expected, matched:true});
+    const kafka = id === 'ds-kafka';
+    const initialized = ['ds-redis','ds-valkey','ds-etcd'].includes(id) ? readback(0) : op('create');
+    const added = connected && initialized && op('insert') && readback(101);
+    const changed = !kafka && added && op('update') && readback(202);
+    const deleted = changed && op('remove') && readback(0);
+    const ticketId = steps.find(e => e.phase === 'created')?.ticketId;
+    const phase = (name, fields = {}) => next('live-ticket', {phase:name, ticketId, ...fields});
+    const ticket = (kafka ? added : deleted) && Number.isSafeInteger(ticketId) && ticketId > 0 &&
+      phase('created') && phase('approved') && phase('confirmed', {mode:'IMMEDIATE'}) &&
+      phase('executed', {job:'FINISH', status:'FINISHED'}) && steps[pos].statements > 0 &&
+      phase('done', {status:'FINISHED'}) && readback(303) &&
+      ['.png','.aria.txt'].every(ext => fs.statSync(path.join(dir, id + '-ticket-finished' + ext)).size > 0);
+    if (status === 'PASS') {
+      assert(ticket && op('drop') && !steps.some(e => e.action === 'cleanup-failed'), id + ' incomplete evidence');
+    }
+    const mark = ok => ok ? '通过' : '—';
+    const cells = [mark(connected),mark(added),kafka ? '不适用' : mark(changed),kafka ? '不适用' : mark(deleted),
+      ticket ? '通过 #' + ticketId : steps.some(e => e.phase === 'failed') ? '失败' : '—'];
+    const result = status === 'PASS' && kafka ? 'PARTIAL' : status;
+    latest.set(id, {dir, time:start.time, result, cells});
+  }
+}
+
+console.log('# CloudDM 实库增删改查与工单\n');
+console.log('按每种数据源最后一次运行的开始时间汇总。增、改、删均须独立会话回读。工单号仅在各自的临时环境内有效。');
+console.log('“—”表示未获得通过证据。Kafka 只能追加和消费消息，删除临时主题不算删除单条记录。\n');
+const counts = {};
+const lines = [];
+for (const [id,type] of types) {
+  const {result = '未运行', cells = Array(5).fill('—'), dir} = latest.get(id) || {};
+  counts[result] = (counts[result] || 0) + 1;
+  const link = dir ? '[' + path.basename(dir) + '](<' + path.join(dir,'steps.jsonl') + '>)' : '—';
+  lines.push('| ' + [type,...cells,result,link].join(' | ') + ' |');
+}
+console.log(Object.entries(counts).map(([k,v]) => k + ' ' + v).join('，') + '\n');
+console.log('| 数据源 | 连接 | 增与查 | 改与查 | 删与查 | 工单与回读 | 结论 | 证据 |');
+console.log('| --- | --- | --- | --- | --- | --- | --- | --- |');
+console.log(lines.join('\n'));
