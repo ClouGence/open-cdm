@@ -15,6 +15,7 @@
  */
 package com.clougence.clouddm.worker.component.autoexec;
 
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Map;
 import java.util.Set;
@@ -25,11 +26,17 @@ import org.slf4j.MDC;
 import org.springframework.context.ApplicationContext;
 import org.springframework.stereotype.Service;
 
+import com.clougence.clouddm.api.common.GlobalConfUtils;
 import com.clougence.clouddm.api.common.boot.UnifiedPostConstruct;
 import com.clougence.clouddm.api.console.autoexec.ExecJobRService;
+import com.clougence.clouddm.api.console.rollback.DataRollbackRService;
 import com.clougence.clouddm.api.sidecar.autoexec.AutoExecJobDTO;
 import com.clougence.clouddm.comm.model.auth.WorkerIdentity;
+import com.clougence.clouddm.platform.plugin.PluginManager;
+import com.clougence.clouddm.sdk.rollback.DataRollbackSpi;
 import com.clougence.clouddm.worker.component.report.ReportUtils;
+import com.clougence.clouddm.worker.component.resource.TaskDsResourceManager;
+import com.clougence.utils.ExceptionUtils;
 import com.clougence.utils.ThreadUtils;
 
 import jakarta.annotation.Resource;
@@ -42,12 +49,24 @@ public class AutoExecJobManagerImpl implements AutoExecJobManager, UnifiedPostCo
 
     @Resource
     private ApplicationContext           applicationContext;
+
     @Resource
     private ExecJobRService              execJobRService;
+
+    @Resource
+    private DataRollbackRService         dataRollbackRService;
+
+    @Resource
+    private TaskDsResourceManager        backgroundRM;
+
     private ThreadPoolExecutor           threadPoolExecutor;
+
     private ScheduledThreadPoolExecutor  scheduledThreadPoolExecutor;
+
     private final Map<Long, AutoExecJob> map    = new ConcurrentHashMap<>();
+
     private final AtomicBoolean          inited = new AtomicBoolean();
+
     private WorkerIdentity               workerIdentity;
 
     @SneakyThrows
@@ -58,10 +77,24 @@ public class AutoExecJobManagerImpl implements AutoExecJobManager, UnifiedPostCo
         ThreadFactory tf = ThreadUtils.daemonThreadFactory(this.getClass().getClassLoader(), "AutoExecWorker-%s");
         // if jobIdQueue is full, ignore the latest additions
         this.threadPoolExecutor = new ThreadPoolExecutor(2, 20, 1, TimeUnit.MINUTES, new LinkedBlockingQueue<>(200), tf, new ThreadPoolExecutor.AbortPolicy());
-        this.scheduledThreadPoolExecutor = new ScheduledThreadPoolExecutor(1, tf);
+        // Recovery can outlast a heartbeat. Keep one thread available for active job reports.
+        this.scheduledThreadPoolExecutor = new ScheduledThreadPoolExecutor(2, tf);
         this.scheduledThreadPoolExecutor.scheduleWithFixedDelay(this::activeJobReport, 10, 10, TimeUnit.SECONDS);
 
-        log.info("autoExecWorkers started");
+        RollbackCaptureWorker worker = new RollbackCaptureWorker(dataRollbackRService, backgroundRM, Path.of(GlobalConfUtils.getTempDataHome(), "exec"));
+        this.scheduledThreadPoolExecutor.scheduleWithFixedDelay(() -> pollRollbackCapture(worker), 10, 10, TimeUnit.SECONDS);
+        log.info("AutoExecWorkers started");
+    }
+
+    private void pollRollbackCapture(RollbackCaptureWorker worker) {
+        try {
+            DataRollbackSpi plugin = PluginManager.findSpi(DataRollbackSpi.class, DataRollbackSpi.NAME);
+            if (plugin != null) {
+                worker.poll(identity(), plugin, new ArrayList<>(map.keySet()));
+            }
+        } catch (Exception | LinkageError e) {
+            log.error("Failed to poll for rollback capture.msg:{}", ExceptionUtils.getRootCauseMessage(e), e);
+        }
     }
 
     private void activeJobReport() {
@@ -69,10 +102,11 @@ public class AutoExecJobManagerImpl implements AutoExecJobManager, UnifiedPostCo
         if (ids.isEmpty()) {
             return;
         }
+
         try {
             this.execJobRService.reportActiveJobs(identity(), new ArrayList<>(ids));
         } catch (Exception e) {
-            log.error("[ACTIVE JOB REPORT] error " + e.getMessage(), e);
+            log.error("[ACTIVE JOB REPORT] Error reporting jobs.msg:{}", ExceptionUtils.getRootCauseMessage(e), e);
         }
     }
 
@@ -99,6 +133,7 @@ public class AutoExecJobManagerImpl implements AutoExecJobManager, UnifiedPostCo
         if (map.putIfAbsent(jobId, task) != null) {
             return;
         }
+
         try {
             threadPoolExecutor.execute(() -> {
                 try {
@@ -107,9 +142,10 @@ public class AutoExecJobManagerImpl implements AutoExecJobManager, UnifiedPostCo
                         log.warn("Job was not accepted, jobId: {}", jobId);
                         return;
                     }
+
                     task.run();
                 } catch (Exception e) {
-                    log.error("start auto exec job failed, jobId: " + jobId, e);
+                    log.error("Failed to start auto exec job, jobId: {}.msg:{}", jobId, ExceptionUtils.getRootCauseMessage(e), e);
                 } finally {
                     map.remove(jobId);
                     MDC.remove("jobId");
