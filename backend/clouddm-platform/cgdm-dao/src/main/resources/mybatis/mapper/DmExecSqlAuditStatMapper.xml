@@ -69,11 +69,14 @@
     -->
     <select id="queryLastStatTime" resultType="java.util.Date">
         SELECT
-            MAX(stat_time)
+            stat_time
         FROM
             dm_exec_sql_audit_stat
         WHERE
             puid = #{puid}
+        ORDER BY
+            stat_time DESC
+        LIMIT 1
     </select>
 
 </mapper>

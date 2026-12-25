@@ -15,12 +15,13 @@
  */
 package com.clougence.clouddm.platform.dal.access.impl;
 
+import jakarta.annotation.Resource;
+
 import org.springframework.stereotype.Service;
 
 import com.clougence.clouddm.platform.dal.access.ExecutionDal;
 import com.clougence.clouddm.platform.dal.mapper.execution.*;
 
-import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
 
 @Slf4j
@@ -41,8 +42,10 @@ public class ExecutionDalImpl implements ExecutionDal {
     private DmExecSqlAuditMapper       sqlAuditMapper;
     @Resource
     private DmExecSqlAuditOutboxMapper sqlAuditOutboxMapper;
+
     @Resource
     private DmExecSqlAuditStatMapper   sqlAuditStatMapper;
+
     @Resource
     private DmExecSqlScriptMapper      sqlScriptMapper;
 

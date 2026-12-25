@@ -214,14 +214,11 @@
         OFFSET #{offset}
     </select>
 
-    <!-- Accounts of the team that used the system in [dateStart, dateEnd). A failed login is an attempt, not usage. -->
-<!--
-        One row for each account that is in the operation audit within one hour of [dateStart, dateEnd).
-        operate_date is the earliest operation of the account in that hour, so it tells the hour. A failed login is not usage.
-    -->
-    <select id="listActiveUidsByHour" resultMap="rdpOperationAuditDO">
+    <!-- Only fetch the account and time for each operation. Failed logins do not count as usage. -->
+    <select id="listActiveUsers" resultMap="rdpOperationAuditDO">
         SELECT
-            MIN(operate_date) AS operate_date,
+            id,
+            operate_date,
             uid
         FROM
             dm_mon_op_audit
@@ -232,11 +229,16 @@
             AND
             <![CDATA[ operate_date < ]]> #{dateEnd}
             AND
-            IFNULL(audit_type, '') != 'LOGIN_FAIL'
-        GROUP BY
-            DATE(operate_date),
-            HOUR(operate_date),
-            uid
+            (
+                audit_type IS NULL
+                OR
+                audit_type != 'LOGIN_FAIL'
+            )
+            AND
+            <![CDATA[ id > ]]> #{cursorId}
+        ORDER BY
+            id
+        LIMIT #{limit}
     </select>
 
     <select id="countByCondition" resultType="long">

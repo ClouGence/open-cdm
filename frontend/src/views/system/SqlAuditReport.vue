@@ -124,8 +124,8 @@ const EMPTY_REPORT = {
   changeCount: 0,
   affectRows: 0,
   queryRows: 0,
-  hours: [],
-  days: [],
+  daily: false,
+  trends: [],
   topDataSources: []
 };
 
@@ -194,13 +194,10 @@ export default {
     },
     // One day is shown by hour, a longer range by day.
     isByDay() {
-      return (this.report.days || []).length > 0;
+      return this.report.daily;
     },
     chartPoints() {
-      if (this.isByDay) {
-        return this.report.days;
-      }
-      return this.report.hours || [];
+      return this.report.trends || [];
     },
     chartTitleKey() {
       if (this.isByDay) {
@@ -273,9 +270,9 @@ export default {
     // The label of one point of the chart: a day of a longer range, or an hour of a single day.
     pointLabel(point) {
       if (this.isByDay) {
-        return dayjs(point.date).format(DAY_LABEL_FORMAT);
+        return dayjs(point.statTime).format(DAY_LABEL_FORMAT);
       }
-      return this.$t('audit-report-hour-label', [point.hour]);
+      return this.$t('audit-report-hour-label', [dayjs(point.statTime).hour()]);
     },
 
     // The tip only shows what the row itself does not show: the remark, or the full name of a cut name.
@@ -319,7 +316,10 @@ export default {
       this.loadFailed = false;
       try {
         const res = await this.$services.dmAuditSqlAuditReportQuery({
-          data: { startDate: this.dateRange[0], endDate: this.dateRange[1] }
+          data: {
+            startDate: dayjs(this.dateRange[0]).startOf('day').valueOf(),
+            endDate: dayjs(this.dateRange[1]).startOf('day').valueOf()
+          }
         });
         // A response that arrives after a newer request must not overwrite the newer result.
         if (seq !== this.requestSeq) {
@@ -439,9 +439,9 @@ export default {
           boundaryGap: false,
           data: this.chartPoints.map((point) => {
             if (byDay) {
-              return point.date;
+              return dayjs(point.statTime).format(DATE_FORMAT);
             }
-            return point.hour;
+            return dayjs(point.statTime).hour();
           }),
           axisTick: { show: false },
           axisLine: { show: false },

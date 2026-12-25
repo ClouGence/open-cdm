@@ -18,10 +18,11 @@ package com.clougence.clouddm.platform.dal.mapper.monitor;
 import java.util.Date;
 import java.util.List;
 
+import org.apache.ibatis.annotations.Param;
+
 import com.baomidou.mybatisplus.core.mapper.BaseMapper;
 import com.clougence.clouddm.platform.dal.model.monitor.DmMonOpAuditDO;
 import com.clougence.clouddm.platform.dal.model.monitor.SecurityLevel;
-import org.apache.ibatis.annotations.Param;
 
 /**
  * @author bucketli 2020/2/29 12:00
@@ -69,9 +70,6 @@ public interface DmMonOpAuditMapper extends BaseMapper<DmMonOpAuditDO> {
 
     List<DmMonOpAuditDO> querySection(long startId, int pageSize);
 
-    /**
-     * One row for each account of the team that is in the operation audit within one hour of [dateStart, dateEnd).
-     * operate_date is the earliest operation of the account in that hour. A failed login is not usage.
-     */
-    List<DmMonOpAuditDO> listActiveUidsByHour(@Param("ownerUid") String ownerUid, @Param("dateStart") Date dateStart, @Param("dateEnd") Date dateEnd);
+    List<DmMonOpAuditDO> listActiveUsers(@Param("ownerUid") String ownerUid, @Param("dateStart") Date dateStart, @Param("dateEnd") Date dateEnd, @Param("cursorId") long cursorId,
+                                         @Param("limit") int limit);
 }

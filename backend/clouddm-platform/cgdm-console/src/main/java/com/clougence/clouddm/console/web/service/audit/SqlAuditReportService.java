@@ -15,9 +15,15 @@
  */
 package com.clougence.clouddm.console.web.service.audit;
 
+import java.util.Date;
+
 import com.clougence.clouddm.console.web.model.vo.audit.SqlAuditReportVO;
 
 public interface SqlAuditReportService {
 
-    SqlAuditReportVO queryReport(String puid, String startDate, String endDate);
+    /** Exclusive boundary shared by archiving and cleanup. Null means no day can be cleaned. */
+    Date queryArchivedUntil(String puid);
+
+    /** Returns the team report for inclusive local dates given in epoch milliseconds, excluding today. */
+    SqlAuditReportVO queryReport(String puid, Long startDate, Long endDate);
 }

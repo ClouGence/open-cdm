@@ -234,14 +234,7 @@
                 otherwise a day that is not archived yet would be summarized from incomplete details.
             -->
             AND
-            gmt_create <![CDATA[ < ]]> (
-            SELECT
-                DATE_ADD(DATE(MAX(stat.stat_time)), INTERVAL 1 DAY)
-            FROM
-                dm_exec_sql_audit_stat stat
-            WHERE
-                stat.puid = #{puid}
-            )
+            <![CDATA[ gmt_create < ]]> #{archivedUntil}
         LIMIT 500
     </delete>
 
@@ -401,37 +394,25 @@
         LIMIT #{limit}
     </select>
 
-    <select id="listStatChangedDates" resultType="java.time.LocalDate">
-        SELECT DISTINCT
-            DATE(gmt_create)
+    <!-- Seek the next nonempty day. Java advances startTime to the next midnight. -->
+    <select id="queryNextStatTime" resultType="java.util.Date">
+        SELECT
+            gmt_create
         FROM
             dm_exec_sql_audit
         WHERE
-            <![CDATA[ gmt_modified >= #{since} ]]>
-            AND
-            <![CDATA[ gmt_create < #{createTimeEnd} ]]>
-            <include refid="statTeamScope"/>
-    </select>
-
-    <!--
-        The days that have details in [startTime, endTime), from old to new.
-        startTime is null when nothing is archived yet, then the details are read from the beginning.
-    -->
-    <select id="listStatDetailDates" resultType="java.time.LocalDate">
-        SELECT DISTINCT
-            DATE(gmt_create)
-        FROM
-            dm_exec_sql_audit
-        WHERE
-            1 = 1
+            <![CDATA[ gmt_create < ]]> #{endTime}
             <if test="startTime != null">
                 AND
                 <![CDATA[ gmt_create >= ]]> #{startTime}
             </if>
-            AND
-            <![CDATA[ gmt_create < ]]> #{endTime}
+            <if test="changedSince != null">
+                AND
+                <![CDATA[ gmt_modified >= ]]> #{changedSince}
+            </if>
             <include refid="statTeamScope"/>
         ORDER BY
-            DATE(gmt_create)
+            gmt_create
+        LIMIT 1
     </select>
 </mapper>

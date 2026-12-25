@@ -16,7 +16,7 @@
 package com.clougence.clouddm.console.web.model.fo.audit;
 
 import jakarta.validation.constraints.NotNull;
-import jakarta.validation.constraints.Pattern;
+
 import lombok.Getter;
 import lombok.Setter;
 
@@ -25,10 +25,8 @@ import lombok.Setter;
 public class SqlAuditReportFO {
 
     @NotNull
-    @Pattern(regexp = "\\d{4}-\\d{2}-\\d{2}")
-    private String startDate;
+    private Long startDate;
 
     @NotNull
-    @Pattern(regexp = "\\d{4}-\\d{2}-\\d{2}")
-    private String endDate;
+    private Long endDate;
 }

@@ -17,6 +17,10 @@ package com.clougence.clouddm.platform.dal.model.execution;
 
 import java.util.Date;
 
+import com.baomidou.mybatisplus.annotation.IdType;
+import com.baomidou.mybatisplus.annotation.TableId;
+import com.baomidou.mybatisplus.annotation.TableName;
+
 import lombok.Getter;
 import lombok.Setter;
 
@@ -25,17 +29,28 @@ import lombok.Setter;
  */
 @Getter
 @Setter
+@TableName(value = "dm_exec_sql_audit_stat", autoResultMap = true)
 public class DmExecSqlAuditStatDO {
 
-    private Long     id;
-    private String   puid;
+    @TableId(type = IdType.AUTO)
+    private Long   id;
+
+    private String puid;
+
     /** The start of the hour, so the value tells the day and the hour of the statistics. */
-    private Date     statTime;
-    private String   uid;
-    private Long     dsId;
-    private String   dsDesc;
-    private int      sqlCount;
-    private int      changeCount;
-    private long     queryRows;
-    private long     affectRows;
+    private Date   statTime;
+
+    private String uid;
+
+    private Long   dsId;
+
+    private String dsDesc;
+
+    private int    sqlCount;
+
+    private int    changeCount;
+
+    private long   queryRows;
+
+    private long   affectRows;
 }

@@ -20,17 +20,21 @@ import lombok.Setter;
 
 @Getter
 @Setter
-public class SqlAuditReportDayVO {
+public class SqlAuditReportTrendVO {
 
-    /** The day, formatted as yyyy-MM-dd. */
-    private String date;
-    /** Accounts of the day, in the SQL audit or in the operation audit. */
-    private long   userCount;
-    private long   sqlCount;
-    private long   changeCount;
-    private long   queryRows;
+    /** Start of the hour or day in epoch milliseconds. */
+    private Long statTime;
 
-    public SqlAuditReportDayVO(String date){
-        this.date = date;
+    /** Accounts of the time period, in the SQL audit or in the operation audit. */
+    private long userCount;
+
+    private long sqlCount;
+
+    private long changeCount;
+
+    private long queryRows;
+
+    public SqlAuditReportTrendVO(Long statTime){
+        this.statTime = statTime;
     }
 }

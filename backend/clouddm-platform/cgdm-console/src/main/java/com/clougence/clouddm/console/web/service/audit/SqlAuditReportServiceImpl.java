@@ -15,18 +15,14 @@
  */
 package com.clougence.clouddm.console.web.service.audit;
 
-import java.time.Duration;
-import java.time.LocalDate;
-import java.time.LocalDateTime;
-import java.time.LocalTime;
-import java.time.ZoneId;
-import java.time.ZonedDateTime;
-import java.time.format.DateTimeParseException;
+import java.time.*;
 import java.time.temporal.ChronoUnit;
 import java.util.*;
 import java.util.concurrent.ScheduledThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+
+import jakarta.annotation.Resource;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -39,9 +35,8 @@ import com.clougence.clouddm.console.web.component.cluster.ConsoleClusterService
 import com.clougence.clouddm.console.web.component.config.RootUserConfig;
 import com.clougence.clouddm.console.web.global.i18n.DmI18nUtils;
 import com.clougence.clouddm.console.web.global.i18n.I18nDmMsgKeys;
-import com.clougence.clouddm.console.web.model.vo.audit.SqlAuditReportDayVO;
 import com.clougence.clouddm.console.web.model.vo.audit.SqlAuditReportDsVO;
-import com.clougence.clouddm.console.web.model.vo.audit.SqlAuditReportHourVO;
+import com.clougence.clouddm.console.web.model.vo.audit.SqlAuditReportTrendVO;
 import com.clougence.clouddm.console.web.model.vo.audit.SqlAuditReportVO;
 import com.clougence.clouddm.console.web.service.auth.RdpUserService;
 import com.clougence.clouddm.platform.dal.access.DataSourceDal;
@@ -57,10 +52,10 @@ import com.clougence.clouddm.platform.dal.model.monitor.DmMonOpAuditDO;
 import com.clougence.clouddm.platform.dal.model.system.DmSysUserConfDO;
 import com.clougence.clouddm.sdk.sql.analysis.behavior.BehaviorAction;
 import com.clougence.clouddm.sdk.sql.analysis.behavior.BehaviorRelation;
+import com.clougence.utils.ExceptionUtils;
 import com.clougence.utils.NumberUtils;
 import com.clougence.utils.ThreadUtils;
 
-import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
 
 /**
@@ -72,45 +67,75 @@ import lombok.extern.slf4j.Slf4j;
 @Service
 public class SqlAuditReportServiceImpl implements SqlAuditReportService, UnifiedPostConstruct {
 
-    private static final LocalTime        ARCHIVE_TIME            = LocalTime.of(1, 0);
-    private static final int             AUDIT_BATCH_SIZE        = 2000;
-    private static final int             STAT_INSERT_BATCH_SIZE  = 500;
-    private static final int             MAX_REPORT_DAYS         = 366;
-    private static final int             HOUR_COUNT              = 24;
-    private static final int             TOP_DATA_SOURCE_COUNT   = 10;
-    private static final int             DEFAULT_RETENTION_DAYS  = 30;
-    private static final int             MIN_RETENTION_DAYS      = 1;
-    private static final int             MAX_RETENTION_DAYS      = 60;
+    private static final LocalTime      ARCHIVE_TIME            = LocalTime.of(1, 0);
+
+    private static final int            AUDIT_BATCH_SIZE        = 2000;
+
+    private static final int            STAT_INSERT_BATCH_SIZE  = 500;
+
+    private static final int            MAX_REPORT_DAYS         = 366;
+
+    private static final int            HOUR_COUNT              = 24;
+
+    private static final int            TOP_DATA_SOURCE_COUNT   = 10;
+
+    private static final int            DEFAULT_RETENTION_DAYS  = 30;
+
+    private static final int            MIN_RETENTION_DAYS      = 1;
+
+    private static final int            MAX_RETENTION_DAYS      = 60;
+
     // A day is archived again when one of its details changed after the last run without failures.
     // The first scan has to reach back further than one day: the application may be restarted between two daily runs.
-    private static final long            CHANGED_SCAN_OVERLAP_MS = Duration.ofMinutes(5).toMillis();
-    private static final long            FIRST_CHANGED_SCAN_MS   = Duration.ofHours(48).toMillis();
-    private static final long            MAX_CHANGED_LOOKBACK_MS = Duration.ofDays(7).toMillis();
-    private static final Set<SqlStatus>  EXECUTED_STATUSES       = EnumSet.of(SqlStatus.SUCCESS, SqlStatus.FAILURE, SqlStatus.ERROR, SqlStatus.ROLLBACK);
+    private static final long           CHANGED_SCAN_OVERLAP_MS = Duration.ofMinutes(5).toMillis();
+
+    private static final long           FIRST_CHANGED_SCAN_MS   = Duration.ofHours(48).toMillis();
+
+    private static final long           MAX_CHANGED_LOOKBACK_MS = Duration.ofDays(7).toMillis();
+
+    private static final Set<SqlStatus> EXECUTED_STATUSES       = EnumSet.of(SqlStatus.SUCCESS, SqlStatus.FAILURE, SqlStatus.ERROR, SqlStatus.ROLLBACK);
 
     @Resource
     private DataSourceDal               dsDal;
+
     @Resource
     private ExecutionDal                execDal;
+
     @Resource
     private MonitorDal                  monitorDal;
+
     @Resource
     private SystemDal                   systemDal;
+
     @Resource
     private RdpUserService              userService;
+
     @Resource
     private ConsoleClusterService       cluster;
+
     @Resource
     private PlatformTransactionManager  txManager;
 
     private final AtomicBoolean         inited                  = new AtomicBoolean();
+
     private ScheduledThreadPoolExecutor scheduledThreadPoolExecutor;
+
     private long                        lastCleanRunTime;
 
     @Override
-    public SqlAuditReportVO queryReport(String puid, String startDate, String endDate) {
-        LocalDate start = parseDate(startDate);
-        LocalDate end = parseDate(endDate);
+    public Date queryArchivedUntil(String puid) {
+        Date latest = this.execDal.sqlAuditStatMapper().queryLastStatTime(puid);
+        if (latest == null) {
+            return null;
+        }
+
+        return toDayStart(toLocalDate(latest).plusDays(1));
+    }
+
+    @Override
+    public SqlAuditReportVO queryReport(String puid, Long startDate, Long endDate) {
+        LocalDate start = toLocalDate(new Date(startDate));
+        LocalDate end = toLocalDate(new Date(endDate));
         checkDateRange(start, end);
 
         // Today is archived the next night, so the report ends yesterday.
@@ -121,38 +146,28 @@ public class SqlAuditReportServiceImpl implements SqlAuditReportService, Unified
 
         // The statistics and the operation audit are read up to the same day, so the user count matches the other numbers.
         List<DmExecSqlAuditStatDO> stats = new ArrayList<>();
-        // The users of the report are the accounts in the SQL audit together with the accounts in the operation audit.
-        List<DmMonOpAuditDO> operationAudit = new ArrayList<>();
         if (!reportEnd.isBefore(start)) {
-            stats = this.execDal.sqlAuditStatMapper().listStatByTimeRange(puid, toDayStart(start), toDayStart(reportEnd.plusDays(1)));
-            operationAudit = this.monitorDal.opAuditMapper().listActiveUidsByHour(puid, toDayStart(start), toDayStart(reportEnd.plusDays(1)));
+            Date from = toDayStart(start);
+            Date until = toDayStart(reportEnd.plusDays(1));
+            stats = this.execDal.sqlAuditStatMapper().listStatByTimeRange(puid, from, until);
         }
 
-        return buildReport(stats, operationAudit, start, reportEnd);
-    }
-
-    private LocalDate parseDate(String date) {
-        try {
-            return LocalDate.parse(date);
-        } catch (DateTimeParseException e) {
-            String msg = "Parse SQL audit report date failed, date: " + date;
-            log.error(msg, e);
-            throw new ErrorMessageException(DmI18nUtils.getMessage(I18nDmMsgKeys.SQL_AUDIT_REPORT_DATE_INVALID.name()));
-        }
+        return buildReport(puid, stats, start, reportEnd);
     }
 
     private void checkDateRange(LocalDate start, LocalDate end) {
         if (start.isAfter(end) || end.isAfter(LocalDate.now())) {
             throw new ErrorMessageException(DmI18nUtils.getMessage(I18nDmMsgKeys.SQL_AUDIT_REPORT_DATE_INVALID.name()));
         }
+
         if (ChronoUnit.DAYS.between(start, end) >= MAX_REPORT_DAYS) {
             throw new ErrorMessageException(DmI18nUtils.getMessage(I18nDmMsgKeys.SQL_AUDIT_REPORT_RANGE_TOO_LONG.name()));
         }
     }
 
-    private SqlAuditReportVO buildReport(List<DmExecSqlAuditStatDO> stats, List<DmMonOpAuditDO> operationAudit, LocalDate start, LocalDate reportEnd) {
+    private SqlAuditReportVO buildReport(String puid, List<DmExecSqlAuditStatDO> stats, LocalDate start, LocalDate reportEnd) {
         SqlAuditReportVO report = new SqlAuditReportVO();
-        buildTrend(stats, operationAudit, start, reportEnd, report);
+        buildTrend(puid, stats, start, reportEnd, report);
 
         Map<Long, SqlAuditReportDsVO> dataSources = new HashMap<>();
         long sqlCount = 0;
@@ -175,6 +190,7 @@ public class SqlAuditReportServiceImpl implements SqlAuditReportService, Unified
                 dataSource.setSqlCount(0);
                 dataSources.put(stat.getDsId(), dataSource);
             }
+
             dataSource.setSqlCount(dataSource.getSqlCount() + stat.getSqlCount());
         }
 
@@ -210,53 +226,39 @@ public class SqlAuditReportServiceImpl implements SqlAuditReportService, Unified
      * The users of a point are the accounts in the SQL audit of that hour or day together with the accounts in the operation
      * audit of it. They are counted per point, so the points do not add up to the user count of the whole range.
      */
-    private void buildTrend(List<DmExecSqlAuditStatDO> stats, List<DmMonOpAuditDO> operationAudit, LocalDate start, LocalDate reportEnd, SqlAuditReportVO report) {
+    private void buildTrend(String puid, List<DmExecSqlAuditStatDO> stats, LocalDate start, LocalDate reportEnd, SqlAuditReportVO report) {
         boolean byDay = !reportEnd.isBefore(start) && !start.equals(reportEnd);
         int pointCount = HOUR_COUNT;
         if (byDay) {
             pointCount = (int) ChronoUnit.DAYS.between(start, reportEnd) + 1;
         }
 
-        long[] sqlCounts = new long[pointCount];
-        long[] changeCounts = new long[pointCount];
-        long[] queryRowCounts = new long[pointCount];
+        List<SqlAuditReportTrendVO> trends = new ArrayList<>(pointCount);
         List<Set<String>> pointUsers = new ArrayList<>(pointCount);
         for (int point = 0; point < pointCount; point++) {
+            LocalDateTime time = byDay ? start.plusDays(point).atStartOfDay() : start.atTime(point, 0);
+            trends.add(new SqlAuditReportTrendVO(time.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()));
             pointUsers.add(new HashSet<>());
         }
 
         Set<String> sqlUsers = new HashSet<>();
         for (DmExecSqlAuditStatDO stat : stats) {
             sqlUsers.add(stat.getUid());
-            int point = pointOf(toLocalDateTime(stat.getStatTime()), byDay, start);
-            sqlCounts[point] += stat.getSqlCount();
-            changeCounts[point] += stat.getChangeCount();
-            queryRowCounts[point] += stat.getQueryRows();
+            LocalDateTime time = toLocalDateTime(stat.getStatTime());
+            int point = pointOf(time, byDay, start);
+            SqlAuditReportTrendVO trend = trends.get(point);
+            trend.setSqlCount(trend.getSqlCount() + stat.getSqlCount());
+            trend.setChangeCount(trend.getChangeCount() + stat.getChangeCount());
+            trend.setQueryRows(trend.getQueryRows() + stat.getQueryRows());
             pointUsers.get(point).add(stat.getUid());
         }
-        // A row of the operation audit stands for the hour of the earliest operation of that account.
-        for (DmMonOpAuditDO audit : operationAudit) {
-            pointUsers.get(pointOf(toLocalDateTime(audit.getOperateDate()), byDay, start)).add(audit.getUid());
+
+        if (!reportEnd.isBefore(start)) {
+            addOperationUsers(puid, start, reportEnd, byDay, pointUsers);
         }
 
-        List<SqlAuditReportHourVO> hours = new ArrayList<>();
-        List<SqlAuditReportDayVO> days = new ArrayList<>();
         for (int point = 0; point < pointCount; point++) {
-            if (byDay) {
-                SqlAuditReportDayVO day = new SqlAuditReportDayVO(start.plusDays(point).toString());
-                day.setUserCount(pointUsers.get(point).size());
-                day.setSqlCount(sqlCounts[point]);
-                day.setChangeCount(changeCounts[point]);
-                day.setQueryRows(queryRowCounts[point]);
-                days.add(day);
-            } else {
-                SqlAuditReportHourVO hour = new SqlAuditReportHourVO(point);
-                hour.setUserCount(pointUsers.get(point).size());
-                hour.setSqlCount(sqlCounts[point]);
-                hour.setChangeCount(changeCounts[point]);
-                hour.setQueryRows(queryRowCounts[point]);
-                hours.add(hour);
-            }
+            trends.get(point).setUserCount(pointUsers.get(point).size());
         }
 
         // The users of the whole range, the same accounts as the ones of the points.
@@ -267,8 +269,28 @@ public class SqlAuditReportServiceImpl implements SqlAuditReportService, Unified
 
         report.setUserCount(users.size());
         report.setSqlUserCount(sqlUsers.size());
-        report.setHours(hours);
-        report.setDays(days);
+        report.setDaily(byDay);
+        report.setTrends(trends);
+    }
+
+    private void addOperationUsers(String puid, LocalDate start, LocalDate end, boolean byDay, List<Set<String>> pointUsers) {
+        Date from = toDayStart(start);
+        Date until = toDayStart(end.plusDays(1));
+        long cursorId = 0;
+        while (true) {
+            List<DmMonOpAuditDO> page = this.monitorDal.opAuditMapper().listActiveUsers(puid, from, until, cursorId, AUDIT_BATCH_SIZE);
+            for (DmMonOpAuditDO audit : page) {
+                LocalDateTime time = toLocalDateTime(audit.getOperateDate());
+                int point = pointOf(time, byDay, start);
+                pointUsers.get(point).add(audit.getUid());
+            }
+
+            if (page.size() < AUDIT_BATCH_SIZE) {
+                return;
+            }
+
+            cursorId = page.get(page.size() - 1).getId();
+        }
     }
 
     /** The index of the point of a time: the day counted from the start of the range, or the hour of the day. */
@@ -276,6 +298,7 @@ public class SqlAuditReportServiceImpl implements SqlAuditReportService, Unified
         if (byDay) {
             return (int) ChronoUnit.DAYS.between(start, time.toLocalDate());
         }
+
         return time.getHour();
     }
 
@@ -338,11 +361,13 @@ public class SqlAuditReportServiceImpl implements SqlAuditReportService, Unified
         if (behaviors == null) {
             return false;
         }
+
         for (BehaviorRelation behavior : behaviors) {
             if (behavior.getAction() != null && behavior.getAction() != BehaviorAction.READ) {
                 return true;
             }
         }
+
         return false;
     }
 
@@ -351,6 +376,7 @@ public class SqlAuditReportServiceImpl implements SqlAuditReportService, Unified
         if (!this.inited.compareAndSet(false, true)) {
             return;
         }
+
         this.scheduledThreadPoolExecutor = new ScheduledThreadPoolExecutor(1, ThreadUtils.daemonThreadFactory(this.getClass().getClassLoader(), "Sql-audit-report-%s"));
         // The run after the start covers the daily run that was missed while the application was down.
         this.scheduledThreadPoolExecutor.schedule(this::archiveAndScheduleNext, 1, TimeUnit.MINUTES);
@@ -375,6 +401,7 @@ public class SqlAuditReportServiceImpl implements SqlAuditReportService, Unified
         if (!next.isAfter(now)) {
             next = next.plusDays(1);
         }
+
         return Duration.between(now, next).toMillis();
     }
 
@@ -399,6 +426,7 @@ public class SqlAuditReportServiceImpl implements SqlAuditReportService, Unified
         if (this.lastCleanRunTime > 0) {
             changedSince = this.lastCleanRunTime - CHANGED_SCAN_OVERLAP_MS;
         }
+
         changedSince = Math.max(changedSince, now - MAX_CHANGED_LOOKBACK_MS);
 
         boolean succeeded;
@@ -406,9 +434,10 @@ public class SqlAuditReportServiceImpl implements SqlAuditReportService, Unified
             succeeded = archiveTeams(new Date(changedSince));
         } catch (Exception e) {
             // An exception that escapes would stop every later run.
-            log.error("Archive SQL audit report stat failed.", e);
+            log.error("Archive SQL audit report stat failed. msg:{}", ExceptionUtils.getRootCauseMessage(e), e);
             succeeded = false;
         }
+
         if (succeeded) {
             this.lastCleanRunTime = now;
         }
@@ -428,27 +457,18 @@ public class SqlAuditReportServiceImpl implements SqlAuditReportService, Unified
                 succeeded = false;
             }
         }
+
         return succeeded;
     }
 
     /** @return false when a day failed and has to be archived by a later run. */
     private boolean archiveTeam(String puid, Date todayStart, Date changedSince) {
-        DmExecSqlAuditStatMapper statMapper = this.execDal.sqlAuditStatMapper();
-        Date lastStatTime = statMapper.queryLastStatTime(puid);
-
-        // The latest day that has statistics is the archive progress: days are archived from old to new and a failed
-        // day stops the days after it. Details created before this instant are archived, null means none of them is.
-        Date archivedUntil = null;
-        if (lastStatTime != null) {
-            archivedUntil = toDayStart(toLocalDate(lastStatTime).plusDays(1));
+        Date archivedUntil = queryArchivedUntil(puid);
+        boolean archived = archivePendingDays(puid, archivedUntil, todayStart);
+        if (!archived || archivedUntil == null) {
+            return archived;
         }
 
-        if (!archivePendingDays(puid, archivedUntil, todayStart)) {
-            return false;
-        }
-        if (archivedUntil == null) {
-            return true;
-        }
         return rearchiveChangedDays(puid, changedSince, archivedUntil);
     }
 
@@ -457,7 +477,14 @@ public class SqlAuditReportServiceImpl implements SqlAuditReportService, Unified
      * @return false when a day failed; the days after it wait for a later run.
      */
     private boolean archivePendingDays(String puid, Date archivedUntil, Date todayStart) {
-        for (LocalDate date : this.execDal.sqlAuditMapper().listStatDetailDates(puid, archivedUntil, todayStart)) {
+        Date cursor = archivedUntil;
+        while (true) {
+            Date next = this.execDal.sqlAuditMapper().queryNextStatTime(puid, cursor, todayStart, null);
+            if (next == null) {
+                return true;
+            }
+
+            LocalDate date = toLocalDate(next);
             try {
                 writeDay(puid, date, summarizeDay(puid, date));
             } catch (RuntimeException e) {
@@ -465,37 +492,54 @@ public class SqlAuditReportServiceImpl implements SqlAuditReportService, Unified
                 log.error("Archive SQL audit report stat failed, puid: {}, date: {}", puid, date, e);
                 return false;
             }
+
+            cursor = toDayStart(date.plusDays(1));
         }
-        return true;
     }
 
     /** @return false when a day failed; the next run looks back to the last run without failures. */
     private boolean rearchiveChangedDays(String puid, Date changedSince, Date archivedUntil) {
         boolean succeeded = true;
         long retentionMillis = TimeUnit.DAYS.toMillis(retentionDays(puid));
-        for (LocalDate changedDate : this.execDal.sqlAuditMapper().listStatChangedDates(puid, changedSince, archivedUntil)) {
+        Date cursor = new Date(System.currentTimeMillis() - retentionMillis);
+        while (cursor.before(archivedUntil)) {
+            Date next = this.execDal.sqlAuditMapper().queryNextStatTime(puid, cursor, archivedUntil, changedSince);
+            if (next == null) {
+                break;
+            }
+
+            LocalDate changedDate = toLocalDate(next);
+            cursor = toDayStart(changedDate.plusDays(1));
             try {
-                List<DmExecSqlAuditStatDO> stats = summarizeDay(puid, changedDate);
-                // Checked after the details were read. The cleanup deletes a detail once its end time is retention days ago,
-                // and that instant only moves forward, so a day still before it now was complete during the whole read.
-                long detailsCompleteUntil = System.currentTimeMillis() - retentionMillis;
-                if (toDayStart(changedDate).getTime() > detailsCompleteUntil) {
-                    writeDay(puid, changedDate, stats);
-                }
+                rearchiveDay(puid, changedDate, retentionMillis);
             } catch (RuntimeException e) {
                 log.error("Re-archive SQL audit report failed, puid: {}, date: {}", puid, changedDate, e);
                 succeeded = false;
             }
         }
+
         return succeeded;
+    }
+
+    private void rearchiveDay(String puid, LocalDate changedDate, long retentionMillis) {
+        List<DmExecSqlAuditStatDO> stats = summarizeDay(puid, changedDate);
+        // Checked after the details were read. The cleanup deletes a detail once its end time is retention days ago,
+        // and that instant only moves forward, so a day still before it now was complete during the whole read.
+        long detailsCompleteUntil = System.currentTimeMillis() - retentionMillis;
+        if (toDayStart(changedDate).getTime() > detailsCompleteUntil) {
+            writeDay(puid, changedDate, stats);
+        }
     }
 
     /** Summarizes one day from the details. */
     private List<DmExecSqlAuditStatDO> summarizeDay(String puid, LocalDate date) {
-        List<DmExecSqlAuditStatDO> stats = summarize(puid, toDayStart(date), toDayStart(date.plusDays(1)));
+        Date from = toDayStart(date);
+        Date until = toDayStart(date.plusDays(1));
+        List<DmExecSqlAuditStatDO> stats = summarize(puid, from, until);
         for (DmExecSqlAuditStatDO stat : stats) {
             stat.setPuid(puid);
         }
+
         return stats;
     }
 
@@ -507,11 +551,14 @@ public class SqlAuditReportServiceImpl implements SqlAuditReportService, Unified
         DmExecSqlAuditStatMapper statMapper = this.execDal.sqlAuditStatMapper();
         TransactionTemplate transaction = new TransactionTemplate(this.txManager);
         transaction.execute(status -> {
-            statMapper.deleteStatByTimeRange(puid, toDayStart(date), toDayStart(date.plusDays(1)));
+            Date startTime = toDayStart(date);
+            Date endTime = toDayStart(date.plusDays(1));
+            statMapper.deleteStatByTimeRange(puid, startTime, endTime);
             for (int from = 0; from < stats.size(); from += STAT_INSERT_BATCH_SIZE) {
                 int to = Math.min(from + STAT_INSERT_BATCH_SIZE, stats.size());
                 statMapper.insertBatch(stats.subList(from, to));
             }
+
             return null;
         });
     }
@@ -522,6 +569,7 @@ public class SqlAuditReportServiceImpl implements SqlAuditReportService, Unified
         if (config == null) {
             return DEFAULT_RETENTION_DAYS;
         }
+
         int retentionDays = NumberUtils.stringToInt(config.getConfigValue(), DEFAULT_RETENTION_DAYS);
         return NumberUtils.between(retentionDays, MIN_RETENTION_DAYS, MAX_RETENTION_DAYS);
     }
