@@ -102,6 +102,7 @@ public class UserConfigServiceImpl implements UserConfigService {
             if (userConfigBlack.contains(configDO.getConfigName())) {
                 continue;
             }
+
             resultConfigs.add(toUserConfigVO(configDO, configMap.get(configDO.getConfigName())));
         }
 
@@ -162,13 +163,22 @@ public class UserConfigServiceImpl implements UserConfigService {
             // Serialize saves and their derived updates for this account across Console instances.
             DmAuthUserDO owner = this.authDal.userMapper().lockByUid(ownerUid);
             this.validateAiAnalysisConfig(config);
-            List<UserConfigKvDef> writableConfigs = new ArrayList<>();
-            for (UserConfigKvDef definition : buildDefaultConfigs(ownerUid, owner)) {
-                if (!definition.isReadOnly()) {
-                    writableConfigs.add(definition);
+
+            Set<String> unavailableConfigs = new HashSet<>();
+            for (PluginConfigService<?> plugin : this.pluginConfigServices) {
+                if (!plugin.isPluginAvailable()) {
+                    unavailableConfigs.addAll(plugin.configNames());
                 }
             }
 
+            List<UserConfigKvDef> writableConfigs = new ArrayList<>();
+            for (UserConfigKvDef definition : buildDefaultConfigs(ownerUid, owner)) {
+                if (definition.isReadOnly() || unavailableConfigs.contains(definition.getConfigName())) {
+                    continue;
+                }
+
+                writableConfigs.add(definition);
+            }
             return saveConfigValues(ownerUid, writableConfigs, config.getUpdateConfigs(), config.getNeedCreateConfigs(), configList);
         });
 

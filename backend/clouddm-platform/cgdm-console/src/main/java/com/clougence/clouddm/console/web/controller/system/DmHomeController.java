@@ -33,6 +33,7 @@ import com.clougence.clouddm.base.metadata.ds.DataSourceType;
 import com.clougence.clouddm.base.metadata.ui.menus.UiMenuDef;
 import com.clougence.clouddm.console.web.component.auth.DmAuthServiceForBiz;
 import com.clougence.clouddm.console.web.component.config.ConsoleConfig;
+import com.clougence.clouddm.console.web.component.config.PluginConfigService;
 import com.clougence.clouddm.console.web.component.config.UserConfigService;
 import com.clougence.clouddm.console.web.component.dsconfig.DmDsConfigService;
 import com.clougence.clouddm.console.web.component.dsconfig.impl.DsMenuUtils;
@@ -93,31 +94,46 @@ import lombok.extern.slf4j.Slf4j;
 public class DmHomeController {
 
     @Resource
-    private DmAuthServiceForBiz  authServiceForBiz;
+    private DmAuthServiceForBiz          authServiceForBiz;
+
     @Resource
-    private WhiteListService     whiteListService;
+    private WhiteListService             whiteListService;
+
     @Resource
-    private LoginDefService      loginDefService;
+    private LoginDefService              loginDefService;
+
     @Resource
-    private ConsoleConfig        config;
+    private ConsoleConfig                config;
+
     @Resource
-    private RdpUserService       userService;
+    private RdpUserService               userService;
+
     @Resource
-    private LoginService         loginService;
+    private LoginService                 loginService;
+
     @Resource
-    private AuthDal              authDal;
+    private AuthDal                      authDal;
+
     @Resource
-    private CsrfTokenService     csrfTokenService;
+    private CsrfTokenService             csrfTokenService;
+
     @Resource
-    private RdpOpAuditService    auditService;
+    private RdpOpAuditService            auditService;
+
     @Resource
-    private DmDsConfigService    dmDsConfigService;
+    private DmDsConfigService            dmDsConfigService;
+
     @Resource
-    private UserConfigService    userConfigService;
+    private UserConfigService            userConfigService;
+
     @Resource
-    private SessionService       sessionService;
+    private SessionService               sessionService;
+
     @Resource
-    private SessionCookieService sessionCookieService;
+    private SessionCookieService         sessionCookieService;
+
+    @Resource
+    private List<PluginConfigService<?>> pluginConfigServices;
 
     @RequestAuth(strategy = AuthStrategy.Ignore)
     @RequestMapping(value = "/login", method = { RequestMethod.POST })
@@ -378,6 +394,13 @@ public class DmHomeController {
             settings.getMenus().put(DsMenuType.Env.getTypeName(), envMenus);
             settings.setDsSettingDef(filterMenuBy(m -> whiteListService.checkMenuQuery(m.getMenuId()), isSubAccount));
         }
+
+        Map<String, Boolean> pluginAvailability = new HashMap<>();
+        for (PluginConfigService<?> plugin : this.pluginConfigServices) {
+            pluginAvailability.put(plugin.pluginName(), plugin.isPluginAvailable());
+        }
+
+        settings.setPluginAvailability(pluginAvailability);
 
         settings.setFmtConvertDef(new ArrayList<>());
         List<String> convert = PluginManager.getSpiNamesByType(FileFormatConvert.class);

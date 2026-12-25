@@ -45,10 +45,24 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor
 public class SqlAuditExportPluginConfigService implements PluginConfigService<SqlAuditExportConfig>, RdpNotifyService {
 
-    private static final List<String> KAFKA_CONFIG_NAMES = List
-        .of(Fields.sqlAuditKafkaEnabled, Fields.sqlAuditKafkaAddr, Fields.sqlAuditKafkaTopic, Fields.sqlAuditKafkaSecurityProtocol, Fields.sqlAuditKafkaSaslMechanism, Fields.sqlAuditKafkaUsername, Fields.sqlAuditKafkaPassword, Fields.sqlAuditKafkaTrustStoreMode, Fields.sqlAuditKafkaTrustCertificatesPem);
-    private static final List<String> TRUST_CONFIG_NAMES = List
-        .of(Fields.sqlAuditKafkaSecurityProtocol, Fields.sqlAuditKafkaTrustStoreMode, Fields.sqlAuditKafkaTrustCertificatesPem);
+    private static final List<String> KAFKA_CONFIG_NAMES = List.of( //
+            Fields.sqlAuditKafkaEnabled, //
+            Fields.sqlAuditKafkaAddr, //
+            Fields.sqlAuditKafkaTopic, //
+            Fields.sqlAuditKafkaSecurityProtocol, //
+            Fields.sqlAuditKafkaSaslMechanism, //
+            Fields.sqlAuditKafkaUsername, //
+            Fields.sqlAuditKafkaPassword, //
+            Fields.sqlAuditKafkaTrustStoreMode, //
+            Fields.sqlAuditKafkaTrustCertificatesPem //
+    );
+
+    private static final List<String> TRUST_CONFIG_NAMES = List.of( //
+            Fields.sqlAuditKafkaSecurityProtocol, //
+            Fields.sqlAuditKafkaTrustStoreMode, //
+            Fields.sqlAuditKafkaTrustCertificatesPem //
+    );
+
     private static final Set<String>  SASL_MECHANISMS    = Set.of("PLAIN", "SCRAM-SHA-256", "SCRAM-SHA-512");
     private static final String       JVM_DEFAULT        = "JVM_DEFAULT";
     private static final String       PKCS12             = "PKCS12";
@@ -74,7 +88,17 @@ public class SqlAuditExportPluginConfigService implements PluginConfigService<Sq
     }
 
     @Override
-    public boolean isPluginAvailable() { return PluginManager.isReady() && PluginManager.findSpi(SqlAuditExporterSpi.class, SqlAuditExporterSpi.KAFKA_NAME) != null; }
+    public String pluginName() {
+        return SqlAuditExporterSpi.KAFKA_NAME;
+    }
+
+    @Override
+    public List<String> configNames() {
+        return KAFKA_CONFIG_NAMES;
+    }
+
+    @Override
+    public boolean isPluginAvailable() { return PluginManager.isReady() && PluginManager.findSpi(SqlAuditExporterSpi.class, pluginName()) != null; }
 
     public void requireAvailable() {
         if (!isPluginAvailable()) {
