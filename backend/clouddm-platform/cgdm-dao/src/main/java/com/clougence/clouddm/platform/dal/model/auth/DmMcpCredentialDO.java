@@ -24,6 +24,7 @@ import lombok.Setter;
 @Setter
 public class DmMcpCredentialDO {
 
+    private Long   id;
     private String userUid;
     private String tokenHash;
     private String tokenCiphertext;

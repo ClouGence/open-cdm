@@ -26,12 +26,14 @@ public class V202612160001__dm_mcp extends AbstractUpgradeJavaMigration {
         return List.of("""
                 CREATE TABLE IF NOT EXISTS dm_mcp_credential
                 (
+                    id               BIGINT NOT NULL AUTO_INCREMENT,
                     user_uid         VARCHAR(127) COLLATE utf8mb4_bin NOT NULL,
                     token_hash       CHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
                     token_ciphertext VARCHAR(512) NOT NULL,
                     gmt_create       DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
                     gmt_modified     DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
-                    PRIMARY KEY (user_uid),
+                    PRIMARY KEY (id),
+                    UNIQUE KEY uk_mcp_credential_user_uid (user_uid),
                     UNIQUE KEY uk_mcp_credential_token_hash (token_hash)
                 ) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4
                 """);
