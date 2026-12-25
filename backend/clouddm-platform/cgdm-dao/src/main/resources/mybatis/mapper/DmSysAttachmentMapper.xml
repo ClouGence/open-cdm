@@ -47,6 +47,22 @@
             id = #{id}
     </sql>
 
+    <select id="queryRollbackFilesByIds" resultMap="attachment">
+        SELECT
+            id,
+            file_size,
+            file_hash
+        FROM
+            dm_sys_attachment
+        WHERE
+            attachment_type = 'ROLLBACK_BACKUP'
+            AND
+            id IN
+            <foreach collection="ids" item="id" separator="," open="(" close=")">
+                #{id}
+            </foreach>
+    </select>
+
     <select id="selectByIdWithExpiry" resultMap="attachment">
         <include refid="attachment_with_expiry"/>
     </select>
@@ -94,6 +110,15 @@
         ORDER BY gmt_modified
         LIMIT #{limit}
     </select>
+
+    <delete id="deleteRollbackBackup">
+        DELETE FROM
+            dm_sys_attachment
+        WHERE
+            id              = #{id}
+            AND
+            attachment_type = 'ROLLBACK_BACKUP'
+    </delete>
 
     <delete id="deleteExpiredEditing">
         DELETE FROM

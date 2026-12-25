@@ -19,6 +19,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.io.UncheckedIOException;
+import java.sql.PreparedStatement;
 import java.util.Locale;
 
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -125,29 +126,35 @@ public class SystemDalImpl implements SystemDal {
 
     @Override
     public void writeAttachment(long attachmentId, InputStream input, long contentLength) {
-        this.jdbcTemplate.update(connection -> {
-            var statement = connection.prepareStatement("update dm_sys_attachment set blob_content = ? where id = ?");
+        int updated = this.jdbcTemplate.update(connection -> {
+            PreparedStatement statement = connection.prepareStatement("UPDATE dm_sys_attachment SET blob_content = ? WHERE id = ?");
             statement.setBinaryStream(1, input, contentLength);
             statement.setLong(2, attachmentId);
             return statement;
         });
+
+        if (updated != 1) {
+            throw new IllegalStateException("Missing attachment " + attachmentId);
+        }
     }
 
     @Override
     public boolean readAttachment(long attachmentId, OutputStream output) {
-        Boolean found = this.jdbcTemplate.query("select blob_content from dm_sys_attachment where id = ?", ps -> {
+        Boolean found = this.jdbcTemplate.query("SELECT file_size, blob_content FROM dm_sys_attachment WHERE id = ?", ps -> {
             ps.setLong(1, attachmentId);
         }, rs -> {
             if (!rs.next()) {
                 return false;
             }
-            try (InputStream input = rs.getBinaryStream(1)) {
-                input.transferTo(output);
+
+            long fileSize = rs.getLong(1);
+            try (InputStream input = rs.getBinaryStream(2)) {
+                return input != null && input.transferTo(output) == fileSize;
             } catch (IOException e) {
                 throw new UncheckedIOException(e);
             }
-            return true;
         });
+
         return Boolean.TRUE.equals(found);
     }
 

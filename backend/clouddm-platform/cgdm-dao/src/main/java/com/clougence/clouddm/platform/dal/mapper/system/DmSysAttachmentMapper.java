@@ -15,6 +15,7 @@
  */
 package com.clougence.clouddm.platform.dal.mapper.system;
 
+import java.util.Collection;
 import java.util.List;
 
 import org.apache.ibatis.annotations.Param;
@@ -25,6 +26,8 @@ import com.clougence.clouddm.platform.dal.model.system.SysAttachmentType;
 
 public interface DmSysAttachmentMapper extends BaseMapper<DmSysAttachmentDO> {
 
+    List<DmSysAttachmentDO> queryRollbackFilesByIds(@Param("ids") Collection<Long> ids);
+
     DmSysAttachmentDO selectByIdWithExpiry(@Param("id") long id);
 
     DmSysAttachmentDO selectByIdForUpdate(@Param("id") long id);
@@ -34,6 +37,8 @@ public interface DmSysAttachmentMapper extends BaseMapper<DmSysAttachmentDO> {
     List<DmSysAttachmentDO> listEditingByTypeAndFileName(@Param("attachmentType") SysAttachmentType attachmentType, @Param("fileName") String fileName);
 
     List<DmSysAttachmentDO> listExpiredEditing(@Param("limit") int limit);
+
+    int deleteRollbackBackup(@Param("id") long id);
 
     int deleteExpiredEditing(@Param("id") long id);
 
