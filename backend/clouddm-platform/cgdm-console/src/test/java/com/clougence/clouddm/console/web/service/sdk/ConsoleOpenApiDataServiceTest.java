@@ -32,6 +32,7 @@ import com.clougence.clouddm.base.metadata.ds.DataSourceConfig;
 import com.clougence.clouddm.base.metadata.ds.DataSourceType;
 import com.clougence.clouddm.console.web.component.auth.DmAuthServiceForBiz;
 import com.clougence.clouddm.console.web.component.auth.DmResAuthService;
+import com.clougence.clouddm.console.web.component.config.OpenApiPluginConfigService;
 import com.clougence.clouddm.console.web.component.dsconfig.DmDsConfigService;
 import com.clougence.clouddm.console.web.component.dsconfig.mode.DsCategories;
 import com.clougence.clouddm.console.web.component.dsconfig.mode.DsConfig;
@@ -49,6 +50,7 @@ import com.clougence.clouddm.sdk.execute.session.SessionContextDTO;
 import com.clougence.clouddm.sdk.openapi.OpenApiCaller;
 import com.clougence.clouddm.sdk.openapi.OpenApiException;
 import com.clougence.clouddm.sdk.security.auth.AuthKind;
+import com.clougence.clouddm.sdk.service.secrules.Requester;
 import com.clougence.clouddm.sdk.sql.SqlParserParameters;
 import com.clougence.schema.umi.struts.UmiTypes;
 import com.clougence.utils.JsonUtils;
@@ -64,6 +66,9 @@ public class ConsoleOpenApiDataServiceTest {
         ConsoleQueryService consoleQueryService = mock(ConsoleQueryService.class);
         QueryService queryService = mock(QueryService.class);
         AuditService auditService = mock(AuditService.class);
+        OpenApiPluginConfigService openApiPluginConfigService = mock(OpenApiPluginConfigService.class);
+        when(openApiPluginConfigService.resolveOnlineMaxRecordCount("puid-1")).thenReturn(5000);
+        when(openApiPluginConfigService.resolveApiMaxResponseBytes("puid-1")).thenReturn(8 * 1024 * 1024);
 
         ReflectionTestUtils.setField(service, "configService", configService);
         ReflectionTestUtils.setField(service, "authorization", authorization);
@@ -71,6 +76,7 @@ public class ConsoleOpenApiDataServiceTest {
         ReflectionTestUtils.setField(service, "consoleQueryService", consoleQueryService);
         ReflectionTestUtils.setField(service, "queryService", queryService);
         ReflectionTestUtils.setField(service, "auditService", auditService);
+        ReflectionTestUtils.setField(service, "openApiPluginConfigService", openApiPluginConfigService);
 
         DmDsDO dsDO = new DmDsDO();
         dsDO.setId(10L);
@@ -112,7 +118,7 @@ public class ConsoleOpenApiDataServiceTest {
         QueryRequest queryRequest = new QueryRequest();
         queryRequest.setQueryId("q-1");
         queryRequest.setResultConf(new QueryResultConf());
-        when(consoleQueryService.prepareOpenApiQuery(any(), eq(queryCtx), any())).thenReturn(queryRequest);
+        when(consoleQueryService.prepareOpenApiQuery(any(), eq(queryCtx), any(), eq(Requester.MCP))).thenReturn(queryRequest);
 
         when(queryService.getSessionInfo(eq("uid-1"), anyString())).thenAnswer(invocation -> {
             DmExecSessionDO sessionDO = new DmExecSessionDO();
@@ -125,7 +131,7 @@ public class ConsoleOpenApiDataServiceTest {
         doThrow(new RuntimeException("uncertain dispatch")).when(queryService).asyncExecuteQuery(any(), anyString(), anyList(), any(Runnable.class));
 
         try {
-            service.executeOperation(new OpenApiCaller("uid-1", "puid-1"), 10L, List.of("app_db"), "SELECT 1", 100).toCompletableFuture().join();
+            service.executeOperation(new OpenApiCaller("uid-1", "puid-1", Requester.MCP), 10L, List.of("app_db"), "SELECT 1", 2500).toCompletableFuture().join();
             fail("Expected OpenApiException");
         } catch (CompletionException e) {
             assertTrue(e.getCause() instanceof OpenApiException);
@@ -135,6 +141,9 @@ public class ConsoleOpenApiDataServiceTest {
         }
 
         assertTrue(queryRequest.getResultConf().getQueryTimeoutSec() > 0);
+        assertEquals(2501L, queryRequest.getResultConf().getFetchRecordCountLimit());
+        assertEquals(8L * 1024 * 1024, queryRequest.getResultConf().getFetchEchoBytesLimit());
+        verify(consoleQueryService).prepareOpenApiQuery(any(), eq(queryCtx), any(), eq(Requester.MCP));
         verify(auditService).prepareAudit(10L, "uid-1", queryRequest);
         verify(auditService, never()).recordAudit(any(), any());
         verify(queryService).cancelQuery(eq("uid-1"), anyString());

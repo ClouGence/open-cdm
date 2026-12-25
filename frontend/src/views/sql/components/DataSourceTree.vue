@@ -1079,6 +1079,25 @@ export default {
       this.selectedNode = node;
       this.$refs.tree.setSelected(node.key, true);
     },
+    buildDataSourceCopyInfo(node) {
+      const instance = node.INSTANCE || {};
+      const attr = instance.attr || {};
+      const rawId = instance.id;
+      const numericId = Number(rawId);
+      let id = rawId;
+      if (rawId !== undefined && rawId !== null && rawId !== '' && Number.isFinite(numericId)) {
+        id = numericId;
+      }
+      return JSON.stringify(
+        {
+          id,
+          description: node.title || instance.name || '',
+          address: attr.dsHost || ''
+        },
+        null,
+        2
+      );
+    },
     onContextmenu(event) {
       if (!this.selectedNode) {
         return;
@@ -1116,6 +1135,10 @@ export default {
         }
         (menuList || []).forEach((menu, menuIndex) => {
           if (menu.menuId !== 'MENU_SEPARATOR') {
+            let svgIcon = `#icon-svg-${menu.menuId}`;
+            if (menu.menuId === DS_RIGHT_CLICK_MENU_ITEM.MENU_BROWSE_COPY_DS_INFO) {
+              svgIcon = '#icon-svg-MENU_BROWSE_COPY_NAME';
+            }
             items.push({
               label: resolveBrowserMenuLabel(menu),
               disabled:
@@ -1124,7 +1147,7 @@ export default {
               svgProps: {
                 class: 'svg-icon'
               },
-              svgIcon: `#icon-svg-${menu.menuId}`,
+              svgIcon,
               divided: menuList[menuIndex + 1] && menuList[menuIndex + 1].menuId === 'MENU_SEPARATOR',
               onClick: () => this.handleRightClickMenu(menu.menuId)
             });
@@ -1138,7 +1161,7 @@ export default {
             theme: 'flat',
             items,
             customClass: 'sql-context-menu',
-            zIndex: 3,
+            zIndex: 1050,
             minWidth: 176
           });
         }
@@ -1165,8 +1188,8 @@ export default {
         case DS_RIGHT_CLICK_MENU_ITEM.MENU_BROWSE_COPY_NAME:
           this.copyText(this.selectedNode.title);
           break;
-        case DS_RIGHT_CLICK_MENU_ITEM.MENU_BROWSE_COPY_JDBC:
-          this.copyText(this.selectedNode.INSTANCE.attr.dsHost);
+        case DS_RIGHT_CLICK_MENU_ITEM.MENU_BROWSE_COPY_DS_INFO:
+          this.copyText(this.buildDataSourceCopyInfo(this.selectedNode));
           break;
         case DS_RIGHT_CLICK_MENU_ITEM.MENU_BROWSE_PERMISSIONS:
           this.browseApplyPermissions(this.selectedNode);

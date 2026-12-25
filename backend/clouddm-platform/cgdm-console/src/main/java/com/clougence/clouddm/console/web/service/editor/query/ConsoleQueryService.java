@@ -622,7 +622,7 @@ public class ConsoleQueryService implements UnifiedPostConstruct, ConsoleQueryAp
         String rulesMsg = DmI18nUtils.getMessage(I18nDmMsgKeys.CONSOLE_QUERY_STAGE_RULES_MESSAGE.name());
         consumer.accept(BuildResMsgUtils.buildHintMsg(queryDTO, rulesMsg, MessageLevel.Info));
         try {
-            SecRulesCheckResult checkResult = rulesCheck(queryDTO, ctx, parameters);
+            SecRulesCheckResult checkResult = rulesCheck(queryDTO, ctx, parameters, Requester.CONSOLE);
             RuleLevel[] failedLevels = queryDTO.isForce() ? CHECK_LEVELS_FORCE : CHECK_LEVELS_NORMAL;
             if (checkResult.hasAnyTarget(failedLevels)) {
                 ctx.resetStatus();
@@ -939,7 +939,11 @@ public class ConsoleQueryService implements UnifiedPostConstruct, ConsoleQueryAp
         }
     }
 
-    public QueryRequest prepareOpenApiQuery(WsQueryFO query, QueryCtx ctx, SqlParserParameters parameters) {
+    public QueryRequest prepareOpenApiQuery(WsQueryFO query, QueryCtx ctx, SqlParserParameters parameters, Requester requester) {
+        Requester effectiveRequester = requester;
+        if (effectiveRequester == null) {
+            effectiveRequester = Requester.OPENAPI;
+        }
         QueryRequest request;
         List<QueryRequest> requests;
         try {
@@ -954,7 +958,7 @@ public class ConsoleQueryService implements UnifiedPostConstruct, ConsoleQueryAp
 
             SessionSpi sessionSpi = ctx.getSessionSpi();
             QueryRequest template = sessionSpi.createQueryRequest(ctx.getDsConfig());
-            template.setRequester(Requester.CONSOLE);
+            template.setRequester(effectiveRequester);
             template.setUseExplain(false);
             template.getResultConf().setCacheResult(false);
             template.getResultConf().setReceiveMode(query.getReceiveMode() == null ? ReceiveMode.PAGE_FULL : query.getReceiveMode());
@@ -990,14 +994,14 @@ public class ConsoleQueryService implements UnifiedPostConstruct, ConsoleQueryAp
             throw new OpenApiException(FORBIDDEN);
         }
 
-        if (this.rulesCheck(query, ctx, parameters).hasAnyTarget(CHECK_LEVELS_NORMAL)) {
+        if (this.rulesCheck(query, ctx, parameters, effectiveRequester).hasAnyTarget(CHECK_LEVELS_NORMAL)) {
             throw new OpenApiException(SQL_RULE_BLOCKED);
         }
 
         return request;
     }
 
-    private SecRulesCheckResult rulesCheck(WsQueryFO fo, QueryCtx ctx, SqlParserParameters parameters) {
+    private SecRulesCheckResult rulesCheck(WsQueryFO fo, QueryCtx ctx, SqlParserParameters parameters, Requester requester) {
         try {
             DmDsDO dsDO = ctx.getLevels().dsDO();
 
@@ -1009,7 +1013,7 @@ public class ConsoleQueryService implements UnifiedPostConstruct, ConsoleQueryAp
                 .currentCatalog(ctx.getCtxDTO().getRdbCatalog())
                 .currentSchema(ctx.getCtxDTO().getRdbSchema())
                 .sqlParameters(parameters)
-                .requester(Requester.CONSOLE)
+                .requester(requester)
                 .unsupportedLevel(WarnLevel.PASS)
                 .build();
             SecRulesCheckSession session = this.ruleCheckService.openQueryCheck(fo.getCurrentUserId(), ctx.getDsConfig(), ruleCtx);

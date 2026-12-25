@@ -442,6 +442,60 @@ export const PREFERENCE_TABS = [
         ].map((field) => ({ ...field, requiresPlugin: true }))
       }
     ]
+  },
+  {
+    name: 'api-mcp',
+    labelKey: 'preference-tab-api-mcp',
+    sections: [
+      {
+        name: 'openapi',
+        titleKey: 'preference-section-openapi',
+        pluginStatusField: 'openApiEnabled',
+        fields: [
+          {
+            key: 'openApiEnabled',
+            labelKey: 'preference-openapi-enabled',
+            helpKey: 'preference-openapi-enabled-help',
+            widget: 'switch',
+            defaultValue: false,
+            requiresPlugin: true
+          }
+        ]
+      },
+      {
+        name: 'mcp',
+        titleKey: 'preference-section-mcp',
+        pluginStatusField: 'mcpEnabled',
+        fields: [
+          {
+            key: 'mcpEnabled',
+            labelKey: 'preference-mcp-enabled',
+            helpKey: 'preference-mcp-enabled-help',
+            widget: 'switch',
+            defaultValue: false,
+            requiresPlugin: true
+          }
+        ]
+      },
+      {
+        name: 'api-limits',
+        titleKey: 'preference-section-api-limits',
+        fields: [
+          {
+            key: 'apiMaxResponseMegaByte',
+            labelKey: 'preference-api-max-response-mb',
+            tooltipKey: 'preference-api-max-response-mb-tooltip',
+            helpKey: 'preference-api-max-response-mb-help',
+            widget: 'number',
+            defaultValue: 4,
+            min: 1,
+            max: 16,
+            unitKey: 'preference-unit-mb',
+            requiresPlugin: true
+          }
+        ]
+      }
+    ]
   }
 ];
 

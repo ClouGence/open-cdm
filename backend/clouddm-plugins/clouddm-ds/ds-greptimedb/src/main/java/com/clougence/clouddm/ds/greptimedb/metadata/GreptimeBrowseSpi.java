@@ -38,7 +38,8 @@ public class GreptimeBrowseSpi extends MyDsBrowseSpi {
     @Override
     public List<String> getMenus(DsMenuType targetType) {
         return switch (targetType) {
-            case Instance, RdbSchema -> List.of(MENU_BROWSE_CONSOLE, MENU_BROWSE_REFRESH, MENU_BROWSE_COPY_NAME, MENU_BROWSE_PERMISSIONS);
+            case Instance -> List.of(MENU_BROWSE_CONSOLE, MENU_BROWSE_REFRESH, MENU_BROWSE_COPY_DS_INFO, MENU_BROWSE_PERMISSIONS);
+            case RdbSchema -> List.of(MENU_BROWSE_CONSOLE, MENU_BROWSE_REFRESH, MENU_BROWSE_COPY_NAME, MENU_BROWSE_PERMISSIONS);
             case RdbTable -> List.of(MENU_BROWSE_TABLE_REQUEST, MENU_BROWSE_REFRESH, MENU_BROWSE_COPY_NAME, MENU_BROWSE_PERMISSIONS);
             case RdbView -> List.of(MENU_BROWSE_VIEW_REQUEST, MENU_BROWSE_REFRESH, MENU_BROWSE_COPY_NAME);
             case RdbColumn, RdbPrimary, RdbIndex -> List.of(MENU_BROWSE_COPY_NAME);

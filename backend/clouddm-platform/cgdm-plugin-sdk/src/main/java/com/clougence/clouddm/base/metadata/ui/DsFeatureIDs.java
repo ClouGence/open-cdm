@@ -30,7 +30,7 @@ public interface DsFeatureIDs {
     String MENU_BROWSE_CONSOLE               = "MENU_BROWSE_CONSOLE";
     String MENU_BROWSE_REFRESH               = "MENU_BROWSE_REFRESH";
     String MENU_BROWSE_COPY_NAME             = "MENU_BROWSE_COPY_NAME";
-    String MENU_BROWSE_COPY_JDBC             = "MENU_BROWSE_COPY_JDBC";
+    String MENU_BROWSE_COPY_DS_INFO          = "MENU_BROWSE_COPY_DS_INFO";
     String MENU_BROWSE_PROPERTY              = "MENU_BROWSE_PROPERTY";
     String MENU_BROWSE_PERMISSIONS           = "MENU_BROWSE_PERMISSIONS";
     //

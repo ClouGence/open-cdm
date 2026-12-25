@@ -29,7 +29,6 @@ import com.clougence.clouddm.sdk.execute.session.SessionHook;
 import com.clougence.clouddm.sdk.execute.session.rdb.RdbIsolation;
 import com.clougence.clouddm.sdk.execute.session.result.ColReader;
 import com.clougence.clouddm.sdk.model.exception.ThirdPartyApiException;
-import com.clougence.clouddm.sdk.service.secrules.Requester;
 import com.clougence.clouddm.sdk.sql.analysis.behavior.TargetType;
 import com.clougence.schema.umi.special.rdb.RdbTable;
 import com.clougence.schema.umi.struts.UmiTypes;
@@ -133,9 +132,11 @@ final class IotdbSessionHook implements SessionHook {
         if (query.isUseCallable() || (query.getQueryArgs() != null && !query.getQueryArgs().isEmpty())) {
             throw unsupported("statement arguments");
         }
-        if (query.getRequester() == Requester.CONSOLE) {
+
+        if (query.getRequester() != null && query.getRequester().isOnline()) {
             verifyQueryScope(conn, query);
         }
+
         Statement statement = conn.createStatement();
         long pageSize = query.getResultConf().getFetchPageSize();
         if (pageSize > 0) {
@@ -150,6 +151,7 @@ final class IotdbSessionHook implements SessionHook {
                 throw e;
             }
         }
+
         return statement;
     }
 
