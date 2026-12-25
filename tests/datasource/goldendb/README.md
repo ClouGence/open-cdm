@@ -43,7 +43,7 @@ GoldenDB acceptance must run through the CloudDM product path:
 2. Add or edit the GoldenDB MySQL/Oracle datasource in CloudDM and pass the connection test.
 3. Execute only the SQL recorded as passed in [`goldendb-test-matrix.md`](goldendb-test-matrix.md) from the CloudDM
    query console.
-4. Follow [`../../frontend/datasource/goldendb_datasource.md`](../../frontend/datasource/goldendb_datasource.md) for
+4. Follow [`../../../skills/verify-clouddm/features/query/ds-goldendbmysql.md`](../../../skills/verify-clouddm/features/query/ds-goldendbmysql.md) and [`../../../skills/verify-clouddm/features/query/ds-goldendboracle.md`](../../../skills/verify-clouddm/features/query/ds-goldendboracle.md) for
    datasource forms, metadata, transactions, failure paths and cleanup.
 
 Historical direct-JDBC reports may be retained as database/driver evidence, but they are not a CloudDM acceptance

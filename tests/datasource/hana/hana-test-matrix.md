@@ -82,7 +82,7 @@
 
 ## 证据记录模板
 
-目前没有 E1/E2 产品执行记录；本地检查记录见下节。后续在本文件持续记录简短证据，生成日志放临时目录或约定存储，不入库；长期页面流程维护在 `tests/frontend/datasource/hana_datasource.md`。
+目前没有 E1/E2 产品执行记录；本地检查记录见下节。后续在本文件持续记录简短证据，生成日志放临时目录或约定存储，不入库；长期页面验证维护在 [ds-hana.md](../../../skills/verify-clouddm/features/query/ds-hana.md)。
 
 ```text
 用例 ID / 子用例：
@@ -218,7 +218,7 @@ cgdm-plugin-sdk-4.3.0.jar    c54b88071ae7365410b9496485b3055779f3d22593811a26b43
 - 临时探针标记 `HANA_STEP9_LINEAGE_PASS`、`HANA_STEP9_MASKING_ENGINE_PASS`、`HANA_STEP9_MASKING_PLAN_PASS`、`HANA_STEP9_METADATA_PASS`、`HANA_STEP9_PROGRAM_EXEMPTION_PASS`：解析器真实执行，元数据/授权配置用合成替身；实际调用共享解析器、平台来源豁免方法和脱敏执行器。列元数据 JDBC 代理验证表/视图路由、绑定、不存在对象、catalog 不匹配以及借用连接/statement 释放，共 9 项断言。
 - 程序调用无血缘时保留值处理器的回归探针通过；只读对象原有整句豁免仍通过。公共 console 修复后再次执行 `:cgdm-console:test` 成功。
 - 第 7 步补全/校验/改写及第 8 步行为边界、样本、安全规则与物理表规则范围探针回归通过；不代表真实数据库权限或完整产品查询链通过。
-- 临时日志 `/private/tmp/hana-step9*.log`、`/private/tmp/hana-step8-*-step9.log` 可被清理。长期 SQL 为 `sql/09-lineage.sql`；复测流程见 [HANA 血缘与脱敏](../../frontend/security/hana_lineage_masking.md)。
+- 临时日志 `/private/tmp/hana-step9*.log`、`/private/tmp/hana-step8-*-step9.log` 可被清理。长期 SQL 为 `sql/09-lineage.sql`；复测见 [规则范围与 HANA 脱敏](../../../skills/verify-clouddm/features/management/rule-scope.md)。
 - @Browser 访问 `http://localhost:8222` 返回 `ERR_CONNECTION_REFUSED`。HANA-021/022 的 E1/E2 仍为 NOT RUN；真实 JDBC 标签、视图规则、导出文件及表数据读取均未验收。程序内部来源和视图底层定义未实现，不得把这些缺口归为仅缺环境。
 
 ## 第 10 步本地证据（2026-10-02，不等同于产品用例 PASS）
@@ -227,12 +227,12 @@ cgdm-plugin-sdk-4.3.0.jar    c54b88071ae7365410b9496485b3055779f3d22593811a26b43
 - DROP/RENAME INDEX 通过实时元数据定位所属表后进行行为/审核分析；公共 SPI 默认方法兼容原入口，Index 详情走已有本地/远程元数据协议。没有公共会话或解析缓存改动。
 - 后端构建、HANA 插件打包和现有测试 1308 项零失败（sql-mysql 1238、dsc-common 16、console 52、规则 2）；未变化任务复用有效结果。前端修改文件 lint、check-i18n 和 `package/all_build.sh web` 成功。未新增测试类，HANA 模块 NO-SOURCE 不算 HANA 单测。
 - 临时探针通过：真实编辑器无修改往返/索引重建、SQL 边界、源对象不变、六目标转换拒绝边界、原生脚本 JDBC 资源释放、索引元数据绑定/缺失、行为/审核真实表关系、RPC Value 序列化。第 8/9 步相关探针回归通过，新样本 17 条语句通过严格解析。日志 `/private/tmp/hana-step10*.log` 可被清理。
-- 长期样本 [10-structure.sql](sql/10-structure.sql)，页面流程 [HANA 结构编辑与对象脚本](../../frontend/sql/hana_structure_editor.md)。@Browser 访问 `http://127.0.0.1:8222/#/sql` 连接拒绝；页面、真实 HANA 回读、七类原生脚本等价重建及异构目标执行均未验收，HANA-023/024/025 保持 NOT RUN。
+- 长期样本 [10-structure.sql](sql/10-structure.sql)，页面验证 [表结构设计与对象脚本](../../../skills/verify-clouddm/features/query/sql-design.md)。@Browser 访问 `http://127.0.0.1:8222/#/sql` 连接拒绝；页面、真实 HANA 回读、七类原生脚本等价重建及异构目标执行均未验收，HANA-023/024/025 保持 NOT RUN。
 - HANA 默认隐藏和 HANA-017/a 格式化开放门禁不变；未将高级生成列、全文/空间索引图形重建或任意厂商 DDL 解析的缺口归为仅缺环境。
 
 ## 第 11 步补充验收约束
 
-- 长期样本 [11-data-edit.sql](sql/11-data-edit.sql)，页面流程 [HANA 数据编辑与 SQL 导出回放](../../frontend/sql/hana_data_editor.md)。实现范围和公共改动见 README 第 16 节。
+- 长期样本 [11-data-edit.sql](sql/11-data-edit.sql)，页面验证 [数据编辑与 HANA 回放](../../../skills/verify-clouddm/features/query/sql-data.md)。实现范围和公共改动见 README 第 16 节。
 - HANA-026：包含复合键漏列拒绝、两组 UNIQUE 不混用、缺少可靠键只读、显示长度过短/脱敏键只读、0 行影响失败、identity 回读/刷新。
 - HANA-027：NULL/默认值/空值区别，DECIMAL(38,8)、7 位小数秒；批量第二行失败后第三行未执行。ARRAY/空间/BINTEXT 未声明编辑能力，长 LOB/非常规时间仍需实库核对，不据离线样本关闭 HANA-036。
 - HANA-028：SQL 导出通过真实缓存文件检查，但真实引擎回放未执行。CSV/XLSX 不是无损回放格式；现无导入向导和独立转换取消 API，不把关闭页签计作取消。工单 SQL 文件执行归第 12 步，转换器中断/失败清理与数据库查询取消分别检查。
@@ -245,7 +245,7 @@ cgdm-plugin-sdk-4.3.0.jar    c54b88071ae7365410b9496485b3055779f3d22593811a26b43
 
 ## 第 13 步实现与待验收边界
 
-实现和离线证据见 [README 第 18 节](README.md#18-第-13-步页面能力与国际化)，页面流程统一维护在 [HANA 页面能力与国际化](../../frontend/datasource/hana_datasource.md)。HANA-017/a 的代码缺口已处理，但 @Browser 的实际格式化、撤销、跨数据源 tab 和窄屏验收尚未完成，因此门禁继续开放，HANA-017/017a/031 的 E1/E2 均保留 NOT RUN。第 12 步事务/重试和其他实库待验项不会因本步构建成功而关闭。
+实现和离线证据见 [README 第 18 节](README.md#18-第-13-步页面能力与国际化)，页面验证统一维护在 [SAP HANA 实例配置](../../../skills/verify-clouddm/features/query/ds-hana.md)。HANA-017/a 的代码缺口已处理，但 @Browser 的实际格式化、撤销、跨数据源 tab 和窄屏验收尚未完成，因此门禁继续开放，HANA-017/017a/031 的 E1/E2 均保留 NOT RUN。第 12 步事务/重试和其他实库待验项不会因本步构建成功而关闭。
 
 
 ## 第 15 步本地证据与验收交接
@@ -253,4 +253,4 @@ cgdm-plugin-sdk-4.3.0.jar    c54b88071ae7365410b9496485b3055779f3d22593811a26b43
 - `HanaDsPlugin.display=true`；核对 `HanaConfigSpi`、`HanaSupportSpi`、`HanaLanguageSpi`、SQL 引擎、规则/血缘与菜单声明，本轮不扩大能力集合。
 - `:ds-hana:build :ds-hana:customFatJar` 离线构建成功；`ds-hana:test` 为 NO-SOURCE，不记为测试通过。实际插件包中的注解为 `display=true`，含 sql-hana JAR，不含 ngdbc。
 - 变更 Java 文件已按根 `codeformat.xml` 格式化，并用 JDT 语法/引用分析整理 imports；格式化前后非 import token 一致。文档本地链接与 `git diff --check` 通过。
-- 本轮未修改前端源码、驱动清单或公共执行逻辑，未运行页面、实库及发布包安装测试。用户按 [HANA 页面流程](../../frontend/datasource/hana_datasource.md) 手动验证后回填；HANA-017/a、031、032、033 及其他未执行项保持 NOT RUN。
+- 本轮未修改前端源码、驱动清单或公共执行逻辑，未运行页面、实库及发布包安装测试。用户按 [SAP HANA 实例配置](../../../skills/verify-clouddm/features/query/ds-hana.md) 手动验证后回填；HANA-017/a、031、032、033 及其他未执行项保持 NOT RUN。

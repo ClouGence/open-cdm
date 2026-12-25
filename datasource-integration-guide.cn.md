@@ -1,6 +1,6 @@
 # open-cdm 数据源接入指南
 
-用于新增数据源或补齐已有实现。本文只维护通用步骤与注意事项；具体数据库的版本、差异、开发进度和验收结果放在 `tests/datasource/<name>/`，页面流程放在 `tests/frontend/`。本文尚未转为 skill。
+用于新增数据源或补齐已有实现。本文只维护通用步骤与注意事项；具体数据库的版本、差异、开发进度和验收结果放在 `tests/datasource/<name>/`，页面验证与用例统一维护在 `skills/verify-clouddm/`。本文尚未转为 skill。
 
 以下按关系型数据源组织。非关系型数据源沿用范围、插件、连接、权限、页面和交付步骤，按实际协议替换 SQL、schema、事务与编辑部分，不强行套用 JDBC 模型。未纳入的能力需写明原因。
 
@@ -104,7 +104,7 @@
 
 - 专项矩阵记录 PASS、PARTIAL、FAIL、NOT RUN 或 BLOCKED 及依据；`NO-SOURCE` 不是测试通过。明确不支持的能力写出实现/产品边界，不把漏实现归为“不适用”。
 - 复用并扩展现有样本和测试；未获用户明确要求不新增测试类。公共模块变更按调用方扩大回归，而非只测新数据源。
-- 长期页面流程只维护操作、断言和清理步骤，结果放专项矩阵；代理按 `frontend/AGENTS.md` 使用 @Browser，用户安排手动验收时记录交接。
+- 长期页面验证步骤、断言与清理统一维护在 `skills/verify-clouddm/`，结果放专项矩阵；代理按 `frontend/AGENTS.md` 使用 `verify-clouddm` 与 `$maintain-verification-skill`，用户安排手动验收时记录交接。
 - 交付支持范围、部署/驱动准备说明、能力矩阵和复测入口；不提交凭据、厂商二进制、运行数据或生成日志。不因接入自动新增业务表或修改历史 migration。
 
 常用命令如下，替换 `<name>`；每条从仓库根目录独立执行，其他要求以仓库规则为准：
@@ -126,4 +126,4 @@ cd package && ./package.sh --build       # 发布包阶段；打包不替代测�
 | 类型与结构转换 | [cg-schema](../../backend/clouddm-utils/cg-schema/) |
 | 页面列表与编辑器能力 | [DmHomeController](../../backend/clouddm-platform/cgdm-console/src/main/java/com/clougence/clouddm/console/web/controller/system/DmHomeController.java)、[QueryEditorController](../../backend/clouddm-platform/cgdm-console/src/main/java/com/clougence/clouddm/console/web/controller/editor/query/QueryEditorController.java) |
 | 打包与驱动内置 | [插件构建约定](../../backend/buildSrc/src/main/groovy/com.clougence.plugin-conventions.gradle)、[package/pkg](../../package/pkg/)、[built-in-drivers.xml](../../package/pkg/builtin-drivers/built-in-drivers.xml) |
-| 测试与工程规范 | [数据源专项约定](../../tests/datasource/README.md)、[前端流程索引](../../tests/frontend/README.md)、[AGENTS.md](../../AGENTS.md)、[frontend/AGENTS.md](../../frontend/AGENTS.md) |
+| 测试与工程规范 | [数据源专项约定](../../tests/datasource/README.md)、[Web 验证地图](../../skills/verify-clouddm/features/README.md)、[AGENTS.md](../../AGENTS.md)、[frontend/AGENTS.md](../../frontend/AGENTS.md) |
