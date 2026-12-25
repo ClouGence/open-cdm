@@ -109,7 +109,6 @@ public class DingTalkApiTest {
     //            .build();
     //        approvalInstanceDTO.setTemplateIdentity("PROC-9540BF08-9848-4F6E-8C28-8AD2F0286D84");
     //        approvalInstanceDTO.setTarget("PROC-9540BF08-9848-4F6E-8C28-8AD2F0286D84");
-    //        approvalInstanceDTO.setRollbackSql("PROC-9540BF08-9848-4F6E-8C28-8AD2F0286D84");
     //        approvalInstanceDTO.setAffectCount(2L);
     //        approvalInstanceDTO.setDescription("PROC-9540BF08-9848-4F6E-8C28-8AD2F0286D84");
     //        approvalInstanceDTO.setTicketTitle("PROC-9540BF08-9848-4F6E-8C28-8AD2F0286D84");

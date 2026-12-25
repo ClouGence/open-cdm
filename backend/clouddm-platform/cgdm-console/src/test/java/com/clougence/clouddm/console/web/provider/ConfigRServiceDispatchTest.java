@@ -879,6 +879,59 @@ public class ConfigRServiceDispatchTest {
     }
 
     @Test
+    public void generalSaveSkipsReadOnlyAndUnavailablePluginSettingsWithoutLoadingDisplayStatus() {
+        PlatformTransactionManager transactions = mock(PlatformTransactionManager.class);
+        when(transactions.getTransaction(any())).thenReturn(new SimpleTransactionStatus());
+        AuthDal auth = mock(AuthDal.class, RETURNS_DEEP_STUBS);
+        when(auth.userMapper().lockByUid("owner")).thenReturn(new DmAuthUserDO());
+        SystemDal system = mock(SystemDal.class);
+        DmSysUserConfMapper configs = mock(DmSysUserConfMapper.class);
+        when(system.userConfMapper()).thenReturn(configs);
+        DataRollbackPluginConfigService rollback = spy(new DataRollbackPluginConfigService());
+        SqlAuditExportPluginConfigService kafka = spy(new SqlAuditExportPluginConfigService(auth, system));
+        UserConfigServiceImpl service = new UserConfigServiceImpl();
+        ReflectionTestUtils.setField(service, "txManager", transactions);
+        ReflectionTestUtils.setField(service, "authDal", auth);
+        ReflectionTestUtils.setField(service, "systemDal", system);
+        ReflectionTestUtils.setField(service, "providerConfig", mock(ProviderConfigRefresh.class));
+        ReflectionTestUtils.setField(service, "notifyServices", List.of());
+        ReflectionTestUtils.setField(service, "pluginConfigServices", List.of(rollback, kafka));
+        ReflectionTestUtils.setField(service, "sqlAuditExportPluginConfigService", kafka);
+
+        String ordinary = RootUserConfig.Fields.oidcLoginClientId;
+        String rollbackEnabled = RootUserConfig.Fields.dataRollbackEnabled;
+        String kafkaEnabled = RootUserConfig.Fields.sqlAuditKafkaEnabled;
+        String trustMode = RootUserConfig.Fields.sqlAuditKafkaTrustStoreMode;
+        when(configs.queryByUidAndConfigName("owner", ordinary)).thenReturn(new DmSysUserConfDO());
+        UpsertUserConfigFO request = new UpsertUserConfigFO();
+        request.setUpdateConfigs(Map.of(ordinary, "client", kafkaEnabled, "true"));
+        request.setNeedCreateConfigs(Map.of(rollbackEnabled, "true", trustMode, "JVM_DEFAULT"));
+
+        doReturn(false).when(kafka).isPluginAvailable();
+        doReturn(true).when(rollback).isPluginAvailable();
+        List<UpsertUserConfigLO> saved = service.upsertConfigValue("owner", request);
+        assertEquals(2, saved.size());
+        verify(configs).updateUserConfig("owner", ordinary, "client");
+        verify(configs, never()).queryByUidAndConfigName("owner", kafkaEnabled);
+        assertEquals(rollbackEnabled, saved.get(1).getConfigName());
+
+        doReturn(true).when(kafka).isPluginAvailable();
+        doReturn(false).when(rollback).isPluginAvailable();
+        request.setUpdateConfigs(Map.of(kafkaEnabled, "true"));
+        saved = service.upsertConfigValue("owner", request);
+        assertEquals(1, saved.size());
+        assertEquals(kafkaEnabled, saved.get(0).getConfigName());
+        verify(configs, never()).queryByUidAndConfigName("owner", trustMode);
+        verify(rollback, never()).applyStatus(any(), any());
+        verify(kafka, never()).applyStatus(any(), any());
+
+        UpsertUserConfigFO trust = new UpsertUserConfigFO();
+        trust.setUpdateConfigs(Map.of(trustMode, "JVM_DEFAULT"));
+        saved = service.upsertSqlAuditExportConfig("owner", trust, null);
+        assertEquals(trustMode, saved.get(0).getConfigName());
+    }
+
+    @Test
     public void providerNotificationsRunOnlyAfterConfigurationCommit() {
         String configName = RootUserConfig.Fields.oidcLoginClientId;
         for (String failure : List.of("none", "validation", "write", "commit")) {
@@ -903,6 +956,7 @@ public class ConfigRServiceDispatchTest {
             ReflectionTestUtils.setField(service, "authDal", authDal);
             ReflectionTestUtils.setField(service, "providerConfig", refresh);
             ReflectionTestUtils.setField(service, "notifyServices", List.of(validator));
+            ReflectionTestUtils.setField(service, "pluginConfigServices", List.of());
             IllegalStateException expected = new IllegalStateException(failure);
             if ("validation".equals(failure)) {
                 doThrow(expected).when(validator).notifyUserConfig(eq("owner"), anyList());
