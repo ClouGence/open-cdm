@@ -217,10 +217,9 @@ public class ChangeActionForApproval extends AbstractChangeAction {
         ticketInfo.setChangeId(change.getId());
         ticket.setTicketInfo(JsonUtils.toJson(ticketInfo));
         ticket.setLevels(dsLevels.dbLevels());
-        ticket.setRollBackSql("");
 
         this.approvalDal.approvalMapper().insert(ticket);
-        this.localFileService.addAsLocked(change.getOwnerUid(), sqlFile, "cicd-" + change.getId() + ".sql", SysAttachmentType.SQL_FILE, ticket.getId());
+        this.localFileService.addAsConfirmed(change.getOwnerUid(), sqlFile, "cicd-" + change.getId() + ".sql", SysAttachmentType.SQL_FILE, ticket.getId());
         this.approvalFlowService.createProcess(ticket.getId(), ApprovalBiz.DM_CHANGE, true);
         return ticket;
     }

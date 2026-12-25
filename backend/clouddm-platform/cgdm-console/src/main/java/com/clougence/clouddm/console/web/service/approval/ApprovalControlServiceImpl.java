@@ -51,6 +51,8 @@ import com.clougence.clouddm.console.web.component.dsconfig.DmDsConfigService;
 import com.clougence.clouddm.console.web.component.dsconfig.mode.DsLevels;
 import com.clougence.clouddm.console.web.component.execute.AutoExecService;
 import com.clougence.clouddm.console.web.component.execute.model.AutoExecCreateMO;
+import com.clougence.clouddm.console.web.component.execute.model.RollbackTicketFileMO;
+import com.clougence.clouddm.console.web.component.file.LocalFileService;
 import com.clougence.clouddm.console.web.constants.DmConfirmActionType;
 import com.clougence.clouddm.console.web.global.i18n.DmI18nUtils;
 import com.clougence.clouddm.console.web.global.i18n.I18nDmMsgKeys;
@@ -82,6 +84,7 @@ import com.clougence.clouddm.platform.dal.model.secrule.WarnLevel;
 import com.clougence.clouddm.platform.dal.model.system.DmSysAttachmentDO;
 import com.clougence.clouddm.platform.dal.model.system.DmSysEnvDO;
 import com.clougence.clouddm.platform.dal.model.system.DmSysEnvParamDO;
+import com.clougence.clouddm.platform.dal.model.system.SysAttachmentType;
 import com.clougence.clouddm.platform.dal.util.PageUtils;
 import com.clougence.clouddm.sdk.approval.ApprovalUrl;
 import com.clougence.clouddm.sdk.model.env.EnvParamKeys;
@@ -115,44 +118,67 @@ public class ApprovalControlServiceImpl implements ApprovalControlService {
 
     @Resource
     private CustomApprovalService       customApprovalService;
+
     @Resource
     private SystemDal                   systemDal;
+
+    @Resource
+    private LocalFileService            localFileService;
+
     @Resource
     private MonitorDal                  monitorDal;
+
     @Resource
     private ExecutionDal                executionDal;
+
     @Resource
     private DataSourceDal               datasourceDal;
+
     @Resource
     private AuthDal                     authDal;
+
     @Resource
     private ApprovalDal                 approvalDal;
+
     @Resource
     private ObjectQueryDao              objectQueryDao;
+
     @Resource
     private QueryAnalysisService        queryAnalysisService;
+
     @Resource
     private DmDsConfigService           dmDsConfigService;
+
     @Resource
     private NamingDao                   namingDao;
+
     @Resource
     private DmAuthServiceForManage      authServiceForManage;
+
     @Resource
     private DmEnvParamService           dmEnvParamService;
+
     @Resource
     private AutoExecService             autoExecService;
+
     @Resource
     private AsyncTaskWithResultService  asyncTaskWithResultService;
+
     @Resource
     private ApprovalFlowService         approvalFlowService;
+
     @Resource
     private ApprovalService             approvalService;
+
     @Resource
     private ApprovalStateService        approvalStateService;
+
     @Resource
     private ApprovalProviderServiceImpl approvalProviderService;
+
     @Resource
     private ApprovalTaskScheduler       approvalTaskScheduler;
+
     @Resource
     private PlatformTransactionManager  txManager;
 
@@ -349,7 +375,7 @@ public class ApprovalControlServiceImpl implements ApprovalControlService {
             try {
                 cgFuture.get(2, TimeUnit.SECONDS);
             } catch (Exception e) {
-                log.error("call " + cachedTicketDO.getApproType() + " api failed", e);
+                log.error("Call " + cachedTicketDO.getApproType() + " api failed", e);
             }
         }
 
@@ -611,7 +637,6 @@ public class ApprovalControlServiceImpl implements ApprovalControlService {
             }
         }
 
-        vo.setRollBackSql(approvalDO.getRollBackSql());
         vo.setExpectedAffectedRows(approvalDO.getExpectedAffectedRows());
         this.fillAnalysisDetail(vo, approvalDO.getId());
 
@@ -818,21 +843,66 @@ public class ApprovalControlServiceImpl implements ApprovalControlService {
     //
 
     @Override
-    public DmTicketResultVO createSqlTicket(String puid, String uid, DmAddTicketFO fo) {
+    public DmTicketResultVO createSqlTicket(String puid, String uid, DmAddTicketFO fo, RollbackTicketFileMO rollbackFile) {
         TransactionTemplate transaction = new TransactionTemplate(this.txManager);
-        DmTicketResultVO result = transaction.execute(status -> this.createSqlTicketInTransaction(puid, uid, fo));
+        DmTicketResultVO result = transaction.execute(status -> this.createSqlTicketInTransaction(puid, uid, fo, rollbackFile));
         if (result != null && result.getTicketId() != null) {
             this.approvalTaskScheduler.trySchedule(result.getTicketId());
         }
         return result;
     }
 
-    private DmTicketResultVO createSqlTicketInTransaction(String puid, String uid, DmAddTicketFO fo) {
+    private DmTicketResultVO createSqlTicketInTransaction(String puid, String uid, DmAddTicketFO fo, RollbackTicketFileMO rollbackFile) {
         DsLevels dsLevels = this.dmDsConfigService.parseLevels(fo.getDbLevels());
         DmDsDO dsDO = dsLevels.dsDO();
         DmSysEnvDO envDO = this.systemDal.envMapper().queryByEnvID(puid, dsDO.getDsEnvId());
+        DmEnvParamTicketDesVO ticketConfig = requireSqlApproval(puid, dsDO);
+        SqlContentType contentType = rollbackFile == null ? fo.getContentType() : SqlContentType.ATTACHMENT;
+        DmTicketResultVO result = switch (contentType) {
+            case INLINE -> checkInlineSql(uid, fo.getRawSql(), dsLevels);
+            case ATTACHMENT -> {
+                if (rollbackFile == null && fo.getAttachmentId() == null) {
+                    throw new ErrorMessageException(DmI18nUtils.getMessage(I18nDmMsgKeys.TICKET_SQL_FILE_NOT_FOUND_ERROR.name()));
+                }
 
-        // check approval
+                yield new DmTicketResultVO();
+            }
+        };
+
+        if (fo.isForce()) {
+            result = new DmTicketResultVO();
+        } else if (result.isFailure() || result.isConfirm()) {
+            return result;
+        }
+
+        ApprovalMO mo = new ApprovalMO();
+        if (rollbackFile != null) {
+            mo.setRollbackBackupId(rollbackFile.getBackupId());
+        }
+
+        DmApprovalDO ticket = buildSqlTicket(puid, uid, fo, dsLevels, ticketConfig, contentType);
+        ticket.setEnvName(envDO.getEnvName());
+        String ticketInfo = JsonUtils.toJson(mo);
+        ticket.setTicketInfo(ticketInfo);
+        this.approvalDal.approvalMapper().insert(ticket);
+        if (rollbackFile != null) {
+            this.localFileService.addAsConfirmed(uid, rollbackFile.getPath(), rollbackFile.getFileName(), SysAttachmentType.SQL_FILE, ticket.getId());
+            int bound = this.executionDal.rollbackBackupMapper().updateRollbackTicket(rollbackFile.getBackupId(), ticket.getId(), DmTime.now());
+            if (bound != 1) {
+                throw new ErrorMessageException(DmI18nUtils.getMessage(I18nDmMsgKeys.DATA_ROLLBACK_BACKUP_UNAVAILABLE));
+            }
+        } else if (contentType == SqlContentType.ATTACHMENT) {
+            this.approvalService.checkSqlFile(fo.getAttachmentId(), uid);
+            this.approvalService.confirmSqlFile(ticket.getId(), fo.getAttachmentId(), uid);
+        }
+
+        this.approvalFlowService.createProcess(ticket.getId(), ApprovalBiz.DM_QUERY, mo.getMessage() == null);
+
+        result.setTicketId(ticket.getId());
+        return result;
+    }
+
+    private DmEnvParamTicketDesVO requireSqlApproval(String puid, DmDsDO dsDO) {
         DmEnvParamTicketDesVO ticketConfig = this.dmEnvParamService.querySqlTicketInfoParam(puid, dsDO.getDsEnvId());
         if (ticketConfig == null || !ticketConfig.isOpenTicket() || StringUtils.isBlank(ticketConfig.getType())) {
             String title = DmI18nUtils.getMessage(I18nRdpMsgKeys.TICKET_TYPE_SQL_TITLE.name());
@@ -848,52 +918,35 @@ public class ApprovalControlServiceImpl implements ApprovalControlService {
             DmApprovalTemplateDO templateDO = this.approvalProviderService.checkApprovalAndReturnTemplate(puid, approvalType, ticketConfig.getTemplateId(), null);
             ticketConfig.setTemplateName(templateDO.getTemplateName());// update form cache.
         }
+        return ticketConfig;
+    }
 
-        Map<UmiTypes, Object> levelsParam = dsLevels.levelsParam();
-        SqlContentType contentType = fo.getContentType();
-        DmTicketResultVO result = switch (contentType) {
-            case INLINE -> {
-                if (StringUtils.isBlank(fo.getRawSql())) {
-                    throw new ErrorMessageException(DmI18nUtils.getMessage(I18nDmMsgKeys.TICKET_SQL_REQUIRED_ERROR.name()));
-                }
-
-                AnalysisRuleOptions options = AnalysisRuleOptions.builder()
-                    .currentUid(uid)
-                    .dsId(dsDO.getId())
-                    .levels(levelsParam)
-                    .requester(Requester.TICKET)
-                    .unsupportedLevel(WarnLevel.FAILURE)
-                    .build();
-                DataSourceConfig dsConfig = this.dmDsConfigService.fetchDsConfigFromExists(dsDO.getId());
-                SecRulesCheckResult checkResult = new SecRulesCheckResult();
-                try (StringReader reader = new StringReader(fo.getRawSql()); Stream<SecRulesCheckResult> results = this.queryAnalysisService.analysisRulesStream(//
-                        dsConfig, reader, Collections.emptyList(), 1, 0, options)) {
-                    results.forEachOrdered(checkResult::merge);
-                }
-
-                yield DmConvertUtils.convertToRuleCheckResult(checkResult);
-            }
-
-            case ATTACHMENT -> {
-                if (fo.getAttachmentId() == null) {
-                    throw new ErrorMessageException(DmI18nUtils.getMessage(I18nDmMsgKeys.TICKET_SQL_FILE_NOT_FOUND_ERROR.name()));
-                }
-
-                yield new DmTicketResultVO();
-            }
-        };
-
-        // check force
-        ApprovalMO mo = new ApprovalMO();
-        if (!fo.isForce()) {
-            if (result.isFailure() || result.isConfirm()) {
-                return result;
-            }
-        } else {
-            result = new DmTicketResultVO();
+    private DmTicketResultVO checkInlineSql(String uid, String sql, DsLevels dsLevels) {
+        if (StringUtils.isBlank(sql)) {
+            throw new ErrorMessageException(DmI18nUtils.getMessage(I18nDmMsgKeys.TICKET_SQL_REQUIRED_ERROR.name()));
         }
 
-        // query env bind param
+        DmDsDO dsDO = dsLevels.dsDO();
+        Map<UmiTypes, Object> levelsParam = dsLevels.levelsParam();
+        AnalysisRuleOptions options = AnalysisRuleOptions.builder()
+            .currentUid(uid)
+            .dsId(dsDO.getId())
+            .levels(levelsParam)
+            .requester(Requester.TICKET)
+            .unsupportedLevel(WarnLevel.FAILURE)
+            .build();
+
+        DataSourceConfig dsConfig = this.dmDsConfigService.fetchDsConfigFromExists(dsDO.getId());
+        SecRulesCheckResult checkResult = new SecRulesCheckResult();
+        try (StringReader reader = new StringReader(sql);
+                Stream<SecRulesCheckResult> results = this.queryAnalysisService.analysisRulesStream(dsConfig, reader, Collections.emptyList(), 1, 0, options)) {
+            results.forEachOrdered(checkResult::merge);
+        }
+        return DmConvertUtils.convertToRuleCheckResult(checkResult);
+    }
+
+    private DmApprovalDO buildSqlTicket(String puid, String uid, DmAddTicketFO fo, DsLevels dsLevels, DmEnvParamTicketDesVO ticketConfig, SqlContentType contentType) {
+        Map<UmiTypes, Object> levelsParam = dsLevels.levelsParam();
         String targetInfo = "/" + dsLevels.dsDO().getInstanceId();
         if (dsLevels.levelsDef().contains(UmiTypes.Catalog)) {
             targetInfo += String.format("/%s/%s", levelsParam.get(UmiTypes.Catalog), levelsParam.get(UmiTypes.Schema));
@@ -901,13 +954,12 @@ public class ApprovalControlServiceImpl implements ApprovalControlService {
             targetInfo += String.format("/%s", levelsParam.get(UmiTypes.Schema));
         }
 
-        // RDP ticket ins
         String bizId = this.namingDao.genApprovalBizId();
         DmApprovalDO ticket = new DmApprovalDO();
         ticket.setBizId(bizId);
         ticket.setOwnerUid(uid);
         ticket.setPrimaryUid(puid);
-        ticket.setBindDsId(dsDO.getId());
+        ticket.setBindDsId(dsLevels.dsDO().getId());
         ticket.setTargetInfo(targetInfo);
         ticket.setDescription(fo.getDescription());
         ticket.setTicketTitle(fo.getTicketTitle());
@@ -917,8 +969,6 @@ public class ApprovalControlServiceImpl implements ApprovalControlService {
         ticket.setApproType(ApprovalType.valueOf(ticketConfig.getType()));
         ticket.setApproTemplateIdentity(ticketConfig.getTemplateId());
         ticket.setApproTemplateName(ticketConfig.getTemplateName());
-        ticket.setEnvName(envDO.getEnvName());
-
         ticket.setContentType(contentType);
         ticket.setFeatures(List.of(ApprovalFeature.values()));
         switch (contentType) {
@@ -926,22 +976,8 @@ public class ApprovalControlServiceImpl implements ApprovalControlService {
             case ATTACHMENT -> ticket.setRawSql(null);
         }
 
-        ticket.setTicketInfo(JsonUtils.toJson(mo));
         ticket.setLevels(dsLevels.dbLevels());
-        if (StringUtils.isNotBlank(fo.getRollBackSql())) {
-            ticket.setRollBackSql(fo.getRollBackSql());
-        }
-
-        this.approvalDal.approvalMapper().insert(ticket);
-        if (contentType == SqlContentType.ATTACHMENT) {
-            this.approvalService.checkSqlFile(fo.getAttachmentId(), uid);
-            this.approvalService.confirmSqlFile(ticket.getId(), fo.getAttachmentId(), uid);
-        }
-
-        this.approvalFlowService.createProcess(ticket.getId(), ApprovalBiz.DM_QUERY, mo.getMessage() == null);
-
-        result.setTicketId(ticket.getId());
-        return result;
+        return ticket;
     }
 
     @Override
@@ -1329,18 +1365,24 @@ public class ApprovalControlServiceImpl implements ApprovalControlService {
         DsLevels dsLevels = dmDsConfigService.parseLevels(levels);
         DataSourceConfig dsConfig = dmDsConfigService.fetchDsConfigFromExists(ticket.getBindDsId());
         DmAutoExecConfigFO config = fo.getAutoExecConfig();
+        boolean enableRollback = Boolean.TRUE.equals(config.getEnableRollbackBackup());
+        ApprovalMO ticketInfo = StringUtils.isBlank(ticket.getTicketInfo()) ? null : JsonUtils.toObj(ticket.getTicketInfo(), ApprovalMO.class);
         AutoExecCreateMO request = AutoExecCreateMO.builder()//
             .dsLevels(dsLevels)
             .jobBizId(jobBizId)
             .bizId(ticket.getBizId())
-            .execType(config.getAutoExecType())
-            .transactional(config.isEnableTransactional())
+            .execType(config.getAutoExecType()) //
+            .transactional(config.isEnableTransactional() || enableRollback) //
             .errorStrategy(config.getErrorStrategy())
             .retryWaitTime(config.getRetryWaitTime())
             .retryCount(config.getRetryCount())
             .execTime(config.getExecTime())
-            .languageTag(locale.toLanguageTag())
+            .languageTag(locale.toLanguageTag()) //
+            .enableRollbackBackup(enableRollback) //
+            .rollbackBackupId(ticketInfo == null ? null : ticketInfo.getRollbackBackupId()) //
+            .primaryUid(ticket.getPrimaryUid()) //
             .build();
+
         this.approvalService.consumeSqlFile(ticket.getId(), sqlFile -> {
             try (Reader reader = Files.newBufferedReader(sqlFile, StandardCharsets.UTF_8);
                     Stream<SplitScript> scripts = this.queryAnalysisService.analysisSplitStream(dsConfig, reader, null, 1, 0)) {
@@ -1485,7 +1527,6 @@ public class ApprovalControlServiceImpl implements ApprovalControlService {
             }
             return false;
         }
-
         return true;
     }
 
@@ -1539,8 +1580,13 @@ public class ApprovalControlServiceImpl implements ApprovalControlService {
             return true;
         }
 
-        List<RsAuthPersonObj> rdpTicketApproPersonDOS = this.authDal.userMapper()
-            .queryApproPerson(AccountType.SUB_ACCOUNT, rdpUserDO.getParentId(), ticketDO.getBindDsId(), ticketDO.getTargetInfo());
+        List<RsAuthPersonObj> rdpTicketApproPersonDOS = this.authDal.userMapper().queryApproPerson( //
+                AccountType.SUB_ACCOUNT, //
+                rdpUserDO.getParentId(), //
+                ticketDO.getBindDsId(), //
+                ticketDO.getTargetInfo() //
+        );
+
         for (RsAuthPersonObj rdpTicketApproPersonDO : rdpTicketApproPersonDOS) {
             if (rdpTicketApproPersonDO.getUid().equals(uid)) {
                 return true;
@@ -1592,7 +1638,6 @@ public class ApprovalControlServiceImpl implements ApprovalControlService {
         if (ticketDO == null) {
             throw new ErrorMessageException(DmI18nUtils.getMessage(I18nRdpMsgKeys.TICKET_NOT_EXIST_ERROR.name()));
         }
-
         return ticketDO;
     }
 

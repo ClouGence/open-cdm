@@ -15,6 +15,7 @@
  */
 package com.clougence.clouddm.platform.dal.mapper.approval;
 
+import java.util.Collection;
 import java.util.List;
 
 import org.apache.ibatis.annotations.Param;
@@ -44,6 +45,10 @@ public interface DmApprovalMapper extends BaseMapper<DmApprovalDO> {
     DmApprovalDO queryByBizId(@Param("bizId") String bizId);
 
     DmApprovalDO queryByBizIdWithoutRawSql(@Param("bizId") String bizId);
+
+    List<DmApprovalDO> listBackupTickets(@Param("primaryUid") String primaryUid, @Param("ownerUid") String ownerUid, @Param("keyword") String keyword);
+
+    List<DmApprovalDO> queryTicketInfoByIds(@Param("ids") Collection<Long> ids);
 
     DmApprovalDO queryById(@Param("id") Long id);
 
