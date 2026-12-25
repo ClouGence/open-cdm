@@ -29,7 +29,7 @@ public class HaloSessionFactory extends RdbSessionFactory<HaloConfig> {
 
     @Override
     protected Session newSession(HaloConfig dsConfig, SessionContextDTO contextDTO, DsObject<Connection> dsObject, DsResourceManager ownerRM) throws Exception {
-        PgSession session = new PgSession(contextDTO.getSessionId(), dsConfig, dsObject);
+        PgSession session = new PgSession(contextDTO.getSessionId(), dsConfig, dsObject, new HaloHooks());
         session.initSession(ownerRM, contextDTO);
         return session;
     }

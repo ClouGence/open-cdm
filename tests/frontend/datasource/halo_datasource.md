@@ -2,7 +2,7 @@
 
 ## Purpose
 
-验证 Halo 作为独立数据源类型出现在类型选择器中，显示名和图标正确，新增页默认端口为 1921、驱动为 Halo JDBC Driver 1.8，并展示 SSL、SSH 与事务选项。
+验证 Halo 作为独立数据源类型出现在类型选择器中，显示名和图标正确，新增页默认端口为 1921、驱动为 Halo JDBC Driver 1.0.16.1，并展示 SSL、SSH 与事务选项。
 
 ## Scope
 
@@ -17,7 +17,7 @@
 - 本地 Alone 可通过 `http://localhost:8222` 访问，或前端 `npm run serve:dm` 代理到该后端。
 - 使用已登录且拥有实例查看、新增权限的测试账号。
 - 后端已加载 `ds-halo` 插件（`~/clouddm/plugins/ds-halo-lib.jar`）。
-- Halo JDBC 驱动包 `Halojdbc-1.8.jar` 已手动放置到后端运行目录的 `data/alone/drivers/Halo JDBC Driver/1.8/` 下（该驱动未发布到 Maven 仓库，无法自动下载）。
+- Halo JDBC 驱动可通过 Maven 坐标 `com.halodbtech:halo:1.0.16.1` 在线下载；离线环境需将 `halo-1.0.16.1.jar` 放置到后端运行目录的 `data/alone/drivers/Halo JDBC Driver/1.0.16.1/` 下。
 - 本流程默认不提交新增数据源。若执行了连接测试或保存，必须在 Cleanup 中删除。
 
 ## Test Data
@@ -55,7 +55,7 @@
     3. 展开安全类型与 SSL 模式选项。
 - 预期结果：
     1. 端口默认为 `1921`。
-    2. JDBC 驱动为 Halo JDBC Driver，版本 `1.8`。
+    2. JDBC 驱动为 Halo JDBC Driver，版本 `1.0.16.1`。
     3. “默认数据库”输入框预填 `halo0root`，不是必填项。
     4. 安全类型可选 无 / 仅用户名 / 用户名密码；SSL 模式可选 TRUST / CA / CLIENT_CERT。
     5. 页面无 Console 报错，表单无遮挡或溢出（1440×900 与 1024×768）。
