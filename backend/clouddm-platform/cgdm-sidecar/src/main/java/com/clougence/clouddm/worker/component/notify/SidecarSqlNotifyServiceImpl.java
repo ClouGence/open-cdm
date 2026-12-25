@@ -20,8 +20,8 @@ import java.nio.ByteBuffer;
 import java.nio.channels.FileChannel;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.*;
+import java.util.ArrayList;
 import java.util.Collections;
-import java.util.LinkedList;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicBoolean;
 
@@ -194,18 +194,15 @@ public class SidecarSqlNotifyServiceImpl implements SidecarSqlNotifyService, Uni
 
     private void cache(SqlExecNotifyDTO dto) {
         byte[] data = JsonUtils.toJson(dto).getBytes(StandardCharsets.UTF_8);
+        ByteBuffer content = ByteBuffer.allocate(Integer.BYTES + data.length);
+        content.putInt(data.length).put(data).flip();
         synchronized (this.cacheLock) {
             try {
                 this.cacheChannel.position(this.cacheChannel.size());
-                ByteBuffer length = ByteBuffer.allocate(Integer.BYTES);
-                length.putInt(data.length).flip();
-                while (length.hasRemaining()) {
-                    this.cacheChannel.write(length);
-                }
-                ByteBuffer content = ByteBuffer.wrap(data);
                 while (content.hasRemaining()) {
                     this.cacheChannel.write(content);
                 }
+
                 this.cacheChannel.force(false);
             } catch (IOException e) {
                 throw new IllegalStateException("Cache SQL audit event failed", e);
@@ -217,25 +214,29 @@ public class SidecarSqlNotifyServiceImpl implements SidecarSqlNotifyService, Uni
         synchronized (this.cacheLock) {
             long position = this.confirmedOffset;
             long fileSize = this.cacheChannel.size();
-            List<SqlExecNotifyDTO> batch = new LinkedList<>();
+            List<SqlExecNotifyDTO> batch = new ArrayList<>(REPORT_BATCH_SIZE);
             while (batch.size() < REPORT_BATCH_SIZE && position + Integer.BYTES <= fileSize) {
                 ByteBuffer length = ByteBuffer.allocate(Integer.BYTES);
-                if (!readFully(this.cacheChannel, length, position)) {
+                if (readIncomplete(this.cacheChannel, length, position)) {
                     break;
                 }
+
                 length.flip();
                 int dataLength = length.getInt();
                 long nextPosition = position + Integer.BYTES + dataLength;
                 if (dataLength < 0 || nextPosition > fileSize) {
                     break;
                 }
+
                 ByteBuffer content = ByteBuffer.allocate(dataLength);
-                if (!readFully(this.cacheChannel, content, position + Integer.BYTES)) {
+                if (readIncomplete(this.cacheChannel, content, position + Integer.BYTES)) {
                     break;
                 }
+
                 batch.add(JsonUtils.toObj(new String(content.array(), StandardCharsets.UTF_8), SqlExecNotifyDTO.class));
                 position = nextPosition;
             }
+
             this.pendingReport = batch;
             this.pendingReportEndOffset = position;
         }
@@ -262,17 +263,20 @@ public class SidecarSqlNotifyServiceImpl implements SidecarSqlNotifyService, Uni
         long validLength = 0;
         while (validLength + Integer.BYTES <= fileSize) {
             ByteBuffer length = ByteBuffer.allocate(Integer.BYTES);
-            if (!readFully(this.cacheChannel, length, validLength)) {
+            if (readIncomplete(this.cacheChannel, length, validLength)) {
                 break;
             }
+
             length.flip();
             int dataLength = length.getInt();
             long nextPosition = validLength + Integer.BYTES + dataLength;
             if (dataLength < 0 || nextPosition > fileSize) {
                 break;
             }
+
             validLength = nextPosition;
         }
+
         if (validLength != fileSize) {
             this.cacheChannel.truncate(validLength);
             fileSize = validLength;
@@ -286,9 +290,11 @@ public class SidecarSqlNotifyServiceImpl implements SidecarSqlNotifyService, Uni
                 log.warn("Read SQL audit cache offset failed, report from beginning", e);
             }
         }
+
         if (this.confirmedOffset < 0 || this.confirmedOffset > fileSize) {
             this.confirmedOffset = 0;
         }
+
         this.writeConfirmedOffset();
     }
 
@@ -300,8 +306,10 @@ public class SidecarSqlNotifyServiceImpl implements SidecarSqlNotifyService, Uni
             while (content.hasRemaining()) {
                 channel.write(content);
             }
+
             channel.force(false);
         }
+
         try {
             Files.move(writingFile, this.offsetFile, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
         } catch (AtomicMoveNotSupportedException e) {
@@ -309,17 +317,19 @@ public class SidecarSqlNotifyServiceImpl implements SidecarSqlNotifyService, Uni
         }
     }
 
-    private static boolean readFully(FileChannel channel, ByteBuffer buffer, long position) throws IOException {
+    private static boolean readIncomplete(FileChannel channel, ByteBuffer buffer, long position) throws IOException {
         while (buffer.hasRemaining()) {
             int read = channel.read(buffer, position);
             if (read < 0) {
-                return false;
+                return true;
             }
+
             if (read == 0) {
                 continue;
             }
+
             position += read;
         }
-        return true;
+        return false;
     }
 }
