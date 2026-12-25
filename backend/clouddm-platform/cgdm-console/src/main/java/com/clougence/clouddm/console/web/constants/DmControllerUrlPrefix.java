@@ -23,4 +23,6 @@ public interface DmControllerUrlPrefix {
     String CONSOLE_PREFIX     = "/api/entry";
     String OPEN_API_PREFIX    = "/api/open";
     String OPEN_API_V1_PREFIX = OPEN_API_PREFIX + "/v1";
+    String MCP_PREFIX         = "/api/mcp";
+    String MCP_V1_PREFIX      = MCP_PREFIX + "/v1";
 }

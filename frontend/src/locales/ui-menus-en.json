@@ -4,7 +4,7 @@
   "ui-menu-title-menu-browse-refresh": "Refresh",
   "ui-menu-title-menu-browse-permissions": "Permissions",
   "ui-menu-title-menu-browse-copy-name": "Copy",
-  "ui-menu-title-menu-browse-copy-jdbc": "Copy JDBC URL",
+  "ui-menu-title-menu-browse-copy-ds-info": "Copy DataSource Info",
   "ui-menu-title-menu-browse-instance-create": "Create DataSource",
   "ui-menu-title-menu-browse-instance-drop": "Delete",
   "ui-menu-title-menu-browse-instance-rename": "Remarks",

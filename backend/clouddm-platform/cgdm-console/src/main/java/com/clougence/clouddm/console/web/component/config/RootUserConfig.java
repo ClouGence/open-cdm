@@ -251,6 +251,12 @@ public class RootUserConfig {
     private String        sqlAuditKafkaTrustStoreMode;
     @UserConfigDef(name = "sqlAuditKafkaTrustCertificatesPem", descKey = I18nUserConfigMsgKeys.SQL_AUDIT_KAFKA_TRUST_CERTIFICATES, readOnly = true, isSecret = true, confBelong = ConfBelong.CloudDM)
     private String        sqlAuditKafkaTrustCertificatesPem;
+    @UserConfigDef(name = "openApiEnabled", defaultValue = "false", descKey = I18nUserConfigMsgKeys.OPENAPI_ENABLED, kvConfWebOp = ConfigValType.BOOLEAN, confBelong = ConfBelong.CloudDM)
+    private Boolean       openApiEnabled;
+    @UserConfigDef(name = "mcpEnabled", defaultValue = "false", descKey = I18nUserConfigMsgKeys.MCP_ENABLED, kvConfWebOp = ConfigValType.BOOLEAN, confBelong = ConfBelong.CloudDM)
+    private Boolean       mcpEnabled;
+    @UserConfigDef(name = "apiMaxResponseMegaByte", defaultValue = "4", descKey = I18nUserConfigMsgKeys.API_MAX_RESPONSE_MB, valueRange = "1 ~ 16 MB", configTagType = UserConfigTagType.COMMON, confBelong = ConfBelong.CloudDM)
+    private Integer       apiMaxResponseMegaByte;
     @UserConfigDef(name = "approvalSqlFileMaxMegaByte", defaultValue = "20", descKey = I18nUserConfigMsgKeys.APPROVAL_SQL_FILE_MAX_MB, valueRange = "1 ~ 20 MB", configTagType = UserConfigTagType.COMMON, confBelong = ConfBelong.CloudDM)
     private Integer       approvalSqlFileMaxMegaByte;
     @UserConfigDef(name = "approvalDmlExplainMaxStatements", defaultValue = "100", descKey = I18nUserConfigMsgKeys.APPROVAL_DML_EXPLAIN_MAX_STATEMENTS, valueRange = "1 ~ 10000", configTagType = UserConfigTagType.COMMON, confBelong = ConfBelong.CloudDM)

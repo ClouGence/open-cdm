@@ -50,11 +50,22 @@
             role_name = #{roleName}
     </select>
 
+    <select id="lockById" resultMap="rdpRoleDO">
+        SELECT
+            <include refid="rdpRole"/>
+        FROM
+            dm_auth_role
+        WHERE
+            id = #{roleId}
+        FOR UPDATE
+    </select>
+
     <update id="updateRole">
         UPDATE
             dm_auth_role
         SET
             role_name        = #{roleName},
+            alias_name       = #{roleName},
             role_auth_labels = #{newLabels},
             role_res_paths   = #{newResPaths}
         WHERE

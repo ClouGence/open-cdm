@@ -136,17 +136,17 @@ with urlopen(request, timeout=30) as response:
 | `msg` | 字符串 | 可读的结果说明 |
 | `data` | 对象、数组或 `null` | 各接口的结果数据 |
 
-客户端使用 HTTP 状态和 `code` 处理结果。数据源和账号管理的写操作成功后，幂等记录保留 24 小时。重试会重新校验子账号的身份和权限。同一子账号在同一接口使用原幂等键、原查询字符串和原请求体重试，返回首次成功的 HTTP 状态和响应。查询字符串或请求体发生变化时返回 HTTP 409 和 `STATE_CONFLICT`。
+客户端使用 HTTP 状态和 `code` 处理结果。数据源、子账号和角色管理的写操作成功后，幂等记录保留 24 小时。重试会重新校验子账号的身份和权限。同一子账号在同一接口使用原幂等键、原查询字符串和原请求体重试，返回首次成功的 HTTP 状态和响应。查询字符串或请求体发生变化时返回 HTTP 409 和 `STATE_CONFLICT`。
 
 | HTTP 状态 | 业务码 | 含义 |
 | --- | --- | --- |
 | 200 | `OK` | 同步操作成功 |
-| 201 | `OK` | 已创建数据源或子账号，返回其 ID |
+| 201 | `OK` | 已创建数据源、子账号或自定义角色，返回其 ID |
 | 400 | `INVALID_ARGUMENT` | 参数格式或必填项不符合接口约定 |
 | 401 | `UNAUTHENTICATED` | 子账号已停用、凭据或签名无效、请求已过期或随机数重复 |
 | 403 | `FORBIDDEN` | 子账号缺少所需的功能权限或资源权限 |
 | 404 | `NOT_FOUND` | 目标不存在或对调用方不可见 |
-| 409 | `STATE_CONFLICT` | 账号重复、数据源仍有业务依赖，或幂等键已用于不同请求 |
+| 409 | `STATE_CONFLICT` | 账号或角色名重复、角色仍被子账号使用、数据源仍有业务依赖，或幂等键已用于不同请求 |
 | 422 | `SQL_RULE_BLOCKED` | SQL 被 CloudDM 的规则阻止 |
 | 422 | `SQL_EXECUTION_FAILED` | 目标数据库执行 SQL 失败 |
 | 429 | `RATE_LIMITED` | 达到调用频率或并发限制 |
@@ -222,6 +222,25 @@ CloudDM 在执行前校验子账号的功能权限，以及该 SQL 实际操作�
 | `/account/setSubAccountEnabled` | `uid`、布尔值 `enabled` | 写操作。启用或停用子账号，返回 `uid` 和 `enabled` |
 
 本组接口适用于与调用方同属一个主账号的普通本地子账号。写入目标的角色和可分配角色的功能权限须在调用方的角色权限范围内。通过 `listAssignableRoles` 获取可用的 `roleId`。角色绑定和启停适用于调用方管理的其他子账号。
+
+### 角色管理
+
+| 接口 | 请求参数 | 响应和用途 |
+| --- | --- | --- |
+| `/role/listRoles` | `pageNumber`、`pageSize`，可选 `roleNamePrefix`、`innerTag` | 查询主账号下的全部角色（含内置角色与自定义角色），返回 `roleId`、`roleName`、`innerTag` 和有效 `authLabelList` |
+| `/role/getRole` | `roleId` | 获取单个角色的功能权限标签 `authLabelList` 和权限申请资源范围 `roleResPaths` |
+| `/role/listRoleAuthLabels` | `{}` | 返回当前部署支持的角色功能权限标签（`key`、`category`、`include`、`mustSelectAndReadOnly`） |
+| `/role/createRole` | `roleName`、`authLabelList`，可选 `roleResPaths` | 写操作。创建自定义角色，返回 `roleId`、`roleName` 和 `innerTag` |
+| `/role/updateRole` | `roleId`，以及要修改的 `roleName`、`authLabelList` 或 `roleResPaths` | 写操作。更新传入的字段，返回 `roleId`。省略 `roleResPaths` 保留原范围，传 `[]` 清空为不限制 |
+| `/role/deleteRole` | `roleId` | 写操作。删除未被任何子账号使用的自定义角色，返回 `roleId` |
+
+本组接口读取操作需要 `RDP_ROLE_READ`（角色查看）权限，写操作需要 `RDP_ROLE_MANAGE`（角色管理）权限。内置角色（`innerTag` 为 `true`）仅支持查询，不可修改或删除；调用方也不可修改或删除自身当前绑定的角色。创建或修改角色时，请求的功能权限标签（归一化后）以及目标角色原有权限均须在调用方自身角色权限范围内。
+
+`roleResPaths` 用于限制该自定义角色下的子账号在控制台「申请权限」时可见的资源树范围，不直接授予或拦截 SQL 查询的数据访问权限。省略或传空数组 `[]` 表示不限制；每条记录采用以下三种形态之一：
+
+- 全部资源：`{"all": true}`（不可与其他条目混用）
+- 整个环境：`{"envId": 3}`
+- 整个数据源或数据源下指定路径：`{"dsId": 42, "path": []}` 或 `{"dsId": 42, "path": ["sales", "orders"]}`
 
 ## 接口样例
 
@@ -453,6 +472,38 @@ CloudDM 在执行前校验子账号的功能权限，以及该 SQL 实际操作�
     "account": "employee-1042",
     "roleId": 7,
     "enabled": true
+  }
+}
+```
+
+### 创建角色
+
+**接口地址** `POST /api/open/v1/role/createRole`
+
+`authLabelList` 中的标签键值可通过 `listRoleAuthLabels` 获取；`roleResPaths` 可省略或传空数组表示不限制权限申请时的资源树范围。
+
+```json
+{
+  "roleName": "sales-analyst",
+  "authLabelList": ["DM_QUERY_CONSOLE", "DM_DS_READ"],
+  "roleResPaths": [
+    {"envId": 3},
+    {"dsId": 42, "path": ["sales", "orders"]}
+  ]
+}
+```
+
+响应示例（HTTP 201）
+
+```json
+{
+  "requestId": "req-008",
+  "code": "OK",
+  "msg": "Request succeeded.",
+  "data": {
+    "roleId": 10,
+    "roleName": "sales-analyst",
+    "innerTag": false
   }
 }
 ```
