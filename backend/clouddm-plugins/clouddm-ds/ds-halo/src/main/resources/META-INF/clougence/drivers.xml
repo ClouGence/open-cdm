@@ -1,0 +1,6 @@
+<drivers>
+    <driver driverFamily="Halo JDBC Driver" version="1.0.16.1" default="true">
+        <driverName>com.clougence.clouddm.ds.halo.execute.dsfactory.HaloDsFactory</driverName>
+        <resource type="maven">com.halodbtech:halo:1.0.16.1</resource>
+    </driver>
+</drivers>
