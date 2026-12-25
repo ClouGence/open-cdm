@@ -8,6 +8,7 @@
         <result column="gmt_modified" property="gmtModified"/>
         <result column="auto_exec_job_id" property="autoExecJobId"/>
         <result column="exec_order" property="execOrder"/>
+        <result column="source_line" property="sourceLine"/>
         <result column="exec_sql" property="execSql"/>
         <result column="biz_id" property="bizId"/>
         <result column="query_id" property="queryId"/>
@@ -24,6 +25,7 @@
         gmt_modified,
         auto_exec_job_id,
         exec_order,
+        source_line,
         exec_sql,
         status,
         affect_row,
@@ -37,18 +39,20 @@
     <insert id="batchInsert">
         INSERT INTO
             dm_exec_auto_task (
-            auto_exec_job_id,
-            exec_order,
-            exec_sql,
-            status,
-            biz_id,
-            query_id
+                auto_exec_job_id,
+                exec_order,
+                source_line,
+                exec_sql,
+                status,
+                biz_id,
+                query_id
             )
         VALUES
             <foreach collection="tasks" item="task" separator=",">
                 (
                     #{task.autoExecJobId},
                     #{task.execOrder},
+                    #{task.sourceLine},
                     #{task.execSql},
                     #{task.status},
                     #{task.bizId},
@@ -73,26 +77,39 @@
             id = #{taskId}
     </update>
 
-    <update id="transactionCommit">
-        UPDATE
+    <select id="maxTaskOrder" resultType="int">
+        SELECT
+            COALESCE(MAX(exec_order), 0)
+        FROM
             dm_exec_auto_task
-        SET
-            status = 'FINISH'
         WHERE
             auto_exec_job_id = #{jobId}
-            AND
-            status           = 'WAIT_CONFIRM'
-    </update>
+    </select>
 
-    <update id="transactionRollback">
+    <update id="finishTransactionRange">
         UPDATE
             dm_exec_auto_task
         SET
-            status = 'ROLLBACK'
+            status =
+            <choose>
+                <when test="commit">
+                    'FINISH'
+                </when>
+                <otherwise>
+                    'ROLLBACK'
+                </otherwise>
+            </choose>
         WHERE
             auto_exec_job_id = #{jobId}
             AND
-            status           IN ('WAIT_CONFIRM', 'EXECUTING')
+            exec_order BETWEEN #{first} AND #{last}
+            AND
+            status IN (
+                'WAIT_CONFIRM'
+                <if test="!commit">
+                    , 'EXECUTING'
+                </if>
+            )
     </update>
 
     <update id="updateStatusAndAffectLineByTaskId">
@@ -136,36 +153,25 @@
             status           IN ('WAIT_EXEC', 'EXECUTING')
     </delete>
 
-    <select id="queryNeedExecTaskIdsBatch" resultType="java.lang.Long">
+    <select id="queryPackageTasks" resultMap="taskDO">
         SELECT
-            id
+            id,
+            gmt_create,
+            auto_exec_job_id,
+            exec_order,
+            source_line,
+            exec_sql,
+            query_id
         FROM
             dm_exec_auto_task
         WHERE
             auto_exec_job_id = #{jobId}
             AND
-            status           IN ('WAIT_EXEC', 'FAILED', 'ROLLBACK')
+            status IN ('WAIT_EXEC', 'FAILED', 'ROLLBACK')
             AND
-            exec_order       <![CDATA[ > ]]> #{afterExecOrder}
+            <![CDATA[ exec_order > #{afterExecOrder} ]]>
         ORDER BY exec_order
         LIMIT #{batchSize}
-    </select>
-
-    <select id="queryNeedExecTasksByIds" resultMap="taskDO">
-        SELECT
-            <include refid="sqlTask"/>
-        FROM
-            dm_exec_auto_task
-        WHERE
-            auto_exec_job_id = #{jobId}
-            AND
-            status           IN ('WAIT_EXEC', 'FAILED', 'ROLLBACK')
-            AND
-            id               IN
-            <foreach collection="taskIds" item="taskId" separator="," open="(" close=")">
-                #{taskId}
-            </foreach>
-        ORDER BY exec_order
     </select>
 
     <select id="queryByBizId"  resultMap="taskDO">
@@ -206,6 +212,7 @@
             gmt_modified,
             auto_exec_job_id,
             exec_order,
+            source_line,
             CASE
             WHEN CHAR_LENGTH(exec_sql) <![CDATA[ > ]]> #{sqlSummaryLength}
             THEN CONCAT(SUBSTRING(exec_sql, 1, #{sqlSummaryLength}), '...')
@@ -237,6 +244,17 @@
             auto_exec_job_id = #{jobId}
             AND
             status           = #{status}
+    </select>
+
+    <select id="countUnsafeReplayTasks" resultType="int">
+        SELECT
+            COUNT(1)
+        FROM
+            dm_exec_auto_task
+        WHERE
+            auto_exec_job_id = #{jobId}
+            AND
+            status NOT IN ('WAIT_EXEC', 'FAILED', 'ROLLBACK')
     </select>
 
     <select id="queryNeedExecTaskCount" resultType="java.lang.Integer">

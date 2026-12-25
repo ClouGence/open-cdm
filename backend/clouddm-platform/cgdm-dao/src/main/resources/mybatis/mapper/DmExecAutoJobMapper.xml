@@ -45,6 +45,39 @@
         normal
     </sql>
 
+    <select id="listIdsByTicketBizIds" resultType="long">
+        SELECT
+            id
+        FROM
+            dm_exec_auto_job
+        WHERE
+            depend_on_biz_id IN
+            <foreach collection="bizIds" item="bizId" separator="," open="(" close=")">
+                #{bizId}
+            </foreach>
+        <if test="!dsIds.isEmpty()">
+            AND
+            data_source_id IN
+            <foreach collection="dsIds" item="id" separator="," open="(" close=")">
+                #{id}
+            </foreach>
+        </if>
+    </select>
+
+    <select id="queryJobInfoByIds" resultMap="autoExecJobDO">
+        SELECT
+            id,
+            biz_id,
+            data_source_id
+        FROM
+            dm_exec_auto_job
+        WHERE
+            id IN
+            <foreach collection="ids" item="id" separator="," open="(" close=")">
+                #{id}
+            </foreach>
+    </select>
+
     <select id="queryById" resultMap="autoExecJobDO">
         SELECT
             <include refid="sqlJob"/>
@@ -52,6 +85,30 @@
             dm_exec_auto_job
         WHERE
             id = #{jobId}
+    </select>
+
+    <select id="listCaptureCandidates" resultMap="autoExecJobDO">
+        SELECT
+            id,
+            data_source_id,
+            config
+        FROM
+            dm_exec_auto_job
+        WHERE
+            worker_seq_number = #{worker}
+            AND
+            id IN
+            <foreach collection="jobIds" item="id" separator="," open="(" close=")">
+                #{id}
+            </foreach>
+            AND
+            (
+                status = 'FINISH'
+                OR
+                last_report_time <![CDATA[ < ]]> #{staleBefore}
+            )
+        ORDER BY
+            id
     </select>
 
     <update id="updateJobStatus">

@@ -15,6 +15,7 @@
  */
 package com.clougence.clouddm.platform.dal.mapper.execution;
 
+import java.util.Collection;
 import java.util.Date;
 import java.util.List;
 
@@ -26,6 +27,10 @@ import com.clougence.clouddm.platform.dal.model.execution.DmExecAutoJobDO;
 
 public interface DmExecAutoJobMapper extends BaseMapper<DmExecAutoJobDO> {
 
+    List<Long> listIdsByTicketBizIds(@Param("bizIds") List<String> bizIds, @Param("dsIds") List<Long> dsIds);
+
+    List<DmExecAutoJobDO> queryJobInfoByIds(@Param("ids") Collection<Long> ids);
+
     DmExecAutoJobDO queryById(long jobId);
 
     DmExecAutoJobDO queryByDependOnBizId(@Param("bizId") String bizId);
@@ -35,6 +40,8 @@ public interface DmExecAutoJobMapper extends BaseMapper<DmExecAutoJobDO> {
     DmExecAutoJobDO queryByBizIdForUpdate(@Param("bizId") String bizId);
 
     DmExecAutoJobDO queryByIdForUpdate(@Param("id") Long id);
+
+    List<DmExecAutoJobDO> listCaptureCandidates(@Param("worker") String worker, @Param("staleBefore") Date staleBefore, @Param("jobIds") List<Long> jobIds);
 
     int startJob(@Param("jobId") Long jobId, @Param("wsn") String wsn);
 
