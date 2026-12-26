@@ -24,7 +24,8 @@ public enum DeployTypes {
     MICROSOFT_AZURE_CLOUD_HOSTED,
     GOOGLE_CLOUD_HOSTED,
     TENCENT_CLOUD_HOSTED,
-    HUAWEI_CLOUD_HOSTED;
+    HUAWEI_CLOUD_HOSTED,
+    INDEPENDENT_CLOUD_PLATFORM;
 
     public static Set<DeployTypes> mysql() {
         return Set.of(SELF_MAINTENANCE, AWS_CLOUD_HOSTED, ALIBABA_CLOUD_HOSTED, MICROSOFT_AZURE_CLOUD_HOSTED, GOOGLE_CLOUD_HOSTED, TENCENT_CLOUD_HOSTED, HUAWEI_CLOUD_HOSTED);
@@ -108,5 +109,9 @@ public enum DeployTypes {
 
     public static Set<DeployTypes> maxCompute() {
         return Set.of(ALIBABA_CLOUD_HOSTED);
+    }
+
+    public static Set<DeployTypes> snowflake() {
+        return Set.of(INDEPENDENT_CLOUD_PLATFORM);
     }
 }

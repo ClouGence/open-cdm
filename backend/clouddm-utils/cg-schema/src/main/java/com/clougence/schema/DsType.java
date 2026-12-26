@@ -91,7 +91,8 @@ public enum DsType {
     Hologres("hg", "Hologres"),
     TdsqlCMySQL("tdcmy", "TdsqlCMySQL"),
     TdsqlMySQL("tdmy", "TdsqlMySQL"),
-    KingbaseES("kes", "KingbaseES"),;
+    KingbaseES("kes", "KingbaseES"),
+    Snowflake("sf", "Snowflake"),;
 
     private final String typeName;
     private final String shortName;

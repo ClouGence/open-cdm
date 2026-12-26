@@ -1,0 +1,58 @@
+# Snowflake 能力与验收矩阵
+
+基线说明、环境组合（`E1`/`E2`）与 `F1`–`F6` 样本定义见 [README.md](README.md)。
+
+**产品验收总体状态：NOT RUN（Step 1 基础注册建档阶段，插件与实库验收尚未执行）。**
+
+## 状态定义
+
+| 状态 | 使用条件 |
+| --- | --- |
+| `PASS` | 已在明确组合、代码与制品版本上执行，约定断言全部满足；产品能力须具备产品链路证据 |
+| `PARTIAL` | 已执行且仅部分路径通过，逐项写明未覆盖或失败场景 |
+| `FAIL` | 已执行并观察到不符合预期的结果 |
+| `NOT RUN` | 尚未执行；类存在或仅编译通过不能代替 |
+| `BLOCKED` | 缺少环境、账号、权限或前置条件，并写明解除条件 |
+| `UNSUPPORTED` | 已确认目标数据库/驱动不提供该能力并给出依据 |
+
+## 核心验收矩阵（首期目标：Phase 1 + Phase 2 + 保守数据编辑/导出）
+
+| ID | 能力 / 产品入口 | 实现位置 | 样本、角色与可观察断言 | 计划步骤 | E1 / E2 |
+| --- | --- | --- | --- | --- | --- |
+| SF-001 | 产品/云平台标识与 Schema 类型 | `DeployTypes`、`DataSourceType`、`DsType`、`adapter/snowflake`、`datasourceDeploy.js` | `INDEPENDENT_CLOUD_PLATFORM` 与 AWS/Azure/GCP 并列展示，Snowflake 仅出现在独立云平台且不影响存量数据源；Snowflake 类型完整无伪映射 | Step 1 | NOT RUN / NOT RUN |
+| SF-002 | 驱动发现、下载与隔离加载 | `ds-snowflake/drivers.xml`、`SfDsFactory` | `Snowflake JDBC`（3.24+/4.x）在线下载与离线包 `files.idx` 加载成功，无 ClassLoader 冲突 | Step 2、10 | NOT RUN / NOT RUN |
+| SF-003 | 新增/编辑/测试连接与多认证 | `SfConfig`、`SfConfigSpi`、`SfSerializationSpi`、`SfDsFactory` | PAT、Key-Pair（内存私钥不落盘）、账号密码往返一致；错误凭据/未授权角色/无网络策略报错清晰；日志与 URL 无凭据泄露 | Step 2 | NOT RUN / NOT RUN |
+| SF-004 | JDK 17+ Arrow/JSON 与超时/TLS/SSH | `setenv.sh`、`SfDsFactory` | 发行包 `--add-opens` 下 Arrow 正常，未开启时 `AUTO`/`JSON` 自动兼容；`loginTimeout`/`networkTimeout`/`STATEMENT_TIMEOUT_IN_SECONDS` 单位正确；失败释放连接 | Step 1、2 | NOT RUN / NOT RUN |
+| SF-005 | 多级上下文（Database/Schema/Warehouse/Role） | `SfHooks`、`SfSupportSpi`、`SfMetaService` | 连接内切换 `USE DATABASE` / `USE SCHEMA` 生效并回读一致；无 Warehouse 时 `SELECT 1`/元数据可用、普通表查询报错清晰 | Step 3 | NOT RUN / NOT RUN |
+| SF-006 | 事务边界、隔离级别与只读声明 | `SfSession`、`SfHooks`、`SfSupportSpi` | 仅声明 `READ COMMITTED`；`autoCommit` 提交/回滚生效；DDL 隐式提交后事务状态复位；`supportChangeReadOnly=No` 与 UI 一致 | Step 3 | NOT RUN / NOT RUN |
+| SF-007 | 精确取消、断网防计费与资源释放 | `SfSession`、`SfHooks` | F6 双会话取消 `SYSTEM$WAIT(30)` 仅中止目标查询；重复/迟到取消收敛；`ABORT_DETACHED_QUERY=TRUE` 生效；断网/中止释放连接与 Statement | Step 3 | NOT RUN / NOT RUN |
+| SF-008 | 全数据类型查询与精度往返 | `SfColReader`、`SfTypes` | F3 全类型读取无精度/时区截断（`NUMBER(38,0)`、`TIMESTAMP_TZ/LTZ/NTZ(9)`、`VARIANT`/`OBJECT`/`ARRAY`/`BINARY`/`GEOGRAPHY`/`GEOMETRY`/`VECTOR`/`NULL`） | Step 3 | NOT RUN / NOT RUN |
+| SF-009 | 手写 DDL 自动刷新对象树 | `SfSession` (`ResultPhaseType.MetadataChanged`) | 在工作台执行已支持 `CREATE`/`ALTER`/`DROP`/`UNDROP`，确认生效后自动刷新对象树与详情；失败/未知结果不误刷 | Step 3、10 | NOT RUN / NOT RUN |
+| SF-010 | Cloud Services 零 Credit 对象树与权限过滤 | `SfMetaProviderDm`、`SfUmiServiceDm`、`SfDsBrowseSpi` | F2/F4；全 `SHOW` 采集且支持 10,000 行翻页；挂起 Warehouse 仍可浏览 6 类对象；跨库/跨 Schema 同名与引号名不串；RO 受限可见性准确 | Step 4 | NOT RUN / NOT RUN |
+| SF-011 | 列、约束元数据与原生 `GET_DDL` | `SfMetaProviderDm`、`SfMetaService` | F1/F2/F4；`SHOW COLUMNS` JSON 精度/自增/虚拟列准确；复合 PK/UK/FK 顺序与三段式归属正确；重载函数/过程签名与 `GET_DDL` 回放等价 | Step 4 | NOT RUN / NOT RUN |
+| SF-012 | SQL 拆句与语言服务（补全/校验/格式化） | `sql-snowflake`、`SfLanguageSpi`、`sqlFormat.js` | F5；`$$...$$`、`BEGIN...END`、`//` 与嵌套 `/* */` 不误切；Unicode/UTF-16 位置准确；3 级授权补全；`sql-formatter` 保留语义可撤销 | Step 5 | NOT RUN / NOT RUN |
+| SF-013 | 查询限制与 Explain 改写 | `SfRewriteSpi` | F5；保留已有更小 `TOP`/`LIMIT`/`FETCH FIRST`；兼容 CTE/集合/`QUALIFY`；不改写 `SHOW`/`COPY`/`CALL`/`SELECT INTO`；正确改写 `EXPLAIN USING JSON` | Step 5 | NOT RUN / NOT RUN |
+| SF-014 | 内置函数与高危管理函数管控 | `SnowflakeVersion`、`SfResourceRegistry`、`SfSysObjectRegistrySpi` | 覆盖版本边界、未知版本、普通内置函数豁免、UDF/限定名/引号名鉴权、`SYSTEM$*` 管理函数不豁免 | Step 6 | NOT RUN / NOT RUN |
+| SF-015 | SQL 行为分析与权限防绕过 | `SfBehaviorAnalysisSpi` | F5；普通只读账号不能经别名、子查询、`db..tbl`、跨库、`MERGE`、`CLONE` 源表、`COPY INTO` 双向、`PUT/GET/REMOVE`、`CALL` 绕过；动态 SQL `EXECUTE IMMEDIATE` 不放行 | Step 6 | NOT RUN / NOT RUN |
+| SF-016 | SQL 审核规则与安全域 | `SfSecDomainResolveSpi`、`SfSecRulesSupportSpi` | F5；`Catalog`/`Schema`/`Table`/`View`/`Materialized` 范围匹配与内置规则命中/阻断生效；不可解析语句不自动通过 | Step 6 | NOT RUN / NOT RUN |
+| SF-017 | 列血缘与敏感脱敏防绕过 | `SfLineageAnalysisSpi` | F5；别名、JOIN、CTE、`SELECT *`、`EXCLUDE/RENAME`、视图边界、`col:path`、`LATERAL FLATTEN` 正确溯源；`RESULT_SCAN` 等未知来源不解除脱敏 | Step 7 | NOT RUN / NOT RUN |
+| SF-018 | 原生 `EXPLAIN USING JSON` 执行计划 | `SfExplainPlanSpi`、`SfSession` | 正确解析 `GlobalStats` 与 `Operations` 算子树；不执行原写入；并发不串；无权限或不可解释明确区分 `STATEMENT` 降级与未知估算 | Step 7 | NOT RUN / NOT RUN |
+| SF-019 | 工单与 CI/CD 变更流 | 公共工单链路 + `sql-snowflake` | F1/F5；提交 → 审核 → 执行计划 → 执行 → 结果闭环；DDL 隐式提交边界清晰 | Step 7、10 | NOT RUN / NOT RUN |
+| SF-020 | 表数据浏览与保守编辑（Standard 表仅 INSERT） | `DataEditorSpi.isDeleteAllowed`、`SfDataEditorSpi`、`TableDataView.vue` | F1/F3；Standard 表允许新增行（含 `PARSE_JSON` `INSERT...SELECT`），禁改已有行且无可用删除按钮；服务端拦截 `UPDATE`/`DELETE`；Hybrid 表支持完整 CRUD；视图/外部表只读 | Step 8 | NOT RUN / NOT RUN |
+| SF-021 | 数据导出与 SQL 回放 | `SnowflakeValueHandler`、`SqlFileFormatConvert` | F1/F3；流式导出不绕过脱敏、不截断冒充全量；导出 SQL（含半结构化与二进制）可在隔离表等价回放 | Step 8 | NOT RUN / NOT RUN |
+| SF-022 | 前端图标、表单、国际化与 Web 构建 | `snowflake.svg`、`CustomIcon`、`locales/` | 中英文无缺失、桌面与窄屏正常、`npm run lint` / `check-i18n` / `all_build.sh web` 全绿，无假按钮 | Step 1、9、10 | NOT RUN / NOT RUN |
+| SF-023 | 端到端 `@Browser` 复测与发布包/离线驱动 | `tests/frontend/datasource/snowflake_datasource.md`、`package/` | 完整用户流程通过；`build-offline-drivers.sh` 与 `package.sh --build` 校验通过；安装重启配置可恢复 | Step 10 | NOT RUN / NOT RUN |
+
+## 明确暂不纳入首期的边界项目
+
+| ID | 项目 | 边界说明与后续计划 | 状态 |
+| --- | --- | --- | --- |
+| SF-024 | 可视化建表/改表弹窗（`TableEditorUiPanelFactory` / `ConvertTableDDLSpi`） | 首期通过 SQL 工作台手写 DDL（含自动刷新对象树）与建表模板支持；图形化结构编辑器纳入 Phase 3 | Phase 3 |
+| SF-025 | Standard Table 行级 `UPDATE`/`DELETE` | Snowflake 普通表 PK/UK 默认 `NOT ENFORCED`，首期采用保守策略仅开放 `INSERT`，仅 Hybrid Table 开放完整行级修改与删除 | 产品设计边界 |
+| SF-026 | Snowflake 专属扩展对象进入对象树（`Stage`、`Stream`、`Task`、`Pipe`、`Dynamic Table`、`File Format`、`Warehouse`） | 首期在 SQL 工作台执行、行为分析与审核链路支持；进入对象树涉及扩展 `UmiTypes`，纳入 Phase 3 评估 | Phase 3 |
+| SF-027 | `externalbrowser` / OAuth SSO 交互式认证 | 服务端/Sidecar 无本地交互式浏览器回调，不纳入首期 | UNSUPPORTED（首期） |
+| SF-028 | 存量数据源归入 `INDEPENDENT_CLOUD_PLATFORM`（如 MongoDB / ClickHouse / TiDB） | 本次按决策仅新增该部署分类并挂接 Snowflake，不动存量数据源 | 本次不涉及 |
+
+## 执行证据记录
+
+待后续步骤执行时按“用例 ID / 环境组合 / 版本与 SHA-256 / 断言与实际结果 / 清理结果”逐条回填。

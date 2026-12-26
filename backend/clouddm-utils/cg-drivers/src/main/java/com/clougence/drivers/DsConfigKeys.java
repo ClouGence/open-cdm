@@ -117,7 +117,18 @@ public enum DsConfigKeys {
     JEDIS_MAX_TOTAL("jedis_max_total"),
     JEDIS_MAX_IDLE("jedis_max_idle"),
     JEDIS_MIN_IDLE("jedis_min_idle"),
-    JEDIS_TEST_WHILE_IDLE("jedis_test_while_idle"),;
+    JEDIS_TEST_WHILE_IDLE("jedis_test_while_idle"),
+
+    ///////////////////////////////
+    //    Only for Snowflake     //
+    ///////////////////////////////
+    SF_WAREHOUSE("sf_warehouse"),
+    SF_ROLE("sf_role"),
+    SF_AUTH_TYPE("sf_auth_type"),
+    SF_PRIVATE_KEY("sf_private_key", true),
+    SF_PRIVATE_KEY_PASSPHRASE("sf_private_key_passphrase", true),
+    SF_RESULT_FORMAT("sf_result_format"),
+    SF_STATEMENT_TIMEOUT_SEC("sf_statement_timeout_sec"),;
 
     private final String  configKey;
     private final boolean sensitive;

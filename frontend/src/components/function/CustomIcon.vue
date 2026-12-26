@@ -24,6 +24,7 @@
 import azureCloudIcon from '@/assets/cloud/azure.svg';
 import googleCloudIcon from '@/assets/cloud/google-cloud.svg';
 import huaweiCloudIcon from '@/assets/cloud/huawei-cloud.svg';
+import independentCloudIcon from '@/assets/cloud/independent-cloud.svg';
 import tencentCloudIcon from '@/assets/cloud/tencent-cloud.svg';
 import cloudberryIcon from '@/assets/datasource/cloudberry.svg';
 import cloudDmMark from '@/assets/logo-clouddm-mark.svg';
@@ -41,6 +42,7 @@ const bundledIcons = {
   AzureCloud: azureCloudIcon,
   GoogleCloud: googleCloudIcon,
   HuaweiCloud: huaweiCloudIcon,
+  IndependentCloud: independentCloudIcon,
   TencentCloud: tencentCloudIcon,
   Cloudberry: cloudberryIcon,
   CockroachDB: cockroachdbIcon,

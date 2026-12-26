@@ -83,7 +83,8 @@ public enum DataSourceType {
     AdbForMySQL("amy", "AdbForMySQL", DsClassify.RDB, 3, 10, DeployTypes.adbForMysql()),
     Redshift("rs", "Redshift", DsClassify.RDB, 3, 20, DeployTypes.redshift()),
     Hologres("hg", "Hologres", DsClassify.RDB, 3, 30, DeployTypes.hologres()),
-    MaxCompute("mc", "MaxCompute", DsClassify.RDB, 3, 40, DeployTypes.maxCompute()),;
+    MaxCompute("mc", "MaxCompute", DsClassify.RDB, 3, 40, DeployTypes.maxCompute()),
+    Snowflake("sf", "Snowflake", DsClassify.RDB, 3, 50, DeployTypes.snowflake()),;
 
     private final String           typeName;
     private final String           shortName;
