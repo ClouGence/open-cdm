@@ -134,6 +134,24 @@ public class DataRollbackController {
     }
 
     @RequestAuth(level = HIGH, value = RDP_WORKER_ORDER_REQUEST)
+    @RequestMapping(value = "/retryCapture", method = RequestMethod.POST)
+    public ResWebData<?> retryRollbackCapture(@Valid @RequestBody DmQueryTicketDetailFO fo, HttpServletRequest request) {
+        String puid = (String) request.getAttribute(RdpUserService.PUID);
+        String uid = (String) request.getAttribute(RdpUserService.UID);
+        if (fo.getTicketId() == null || fo.getBackupId() == null || StringUtils.isBlank(uid)) {
+            throw new ErrorMessageException(DmI18nUtils.getMessage(I18nRdpMsgKeys.COMM_BAD_ARG_ERROR));
+        }
+
+        DmApprovalDO ticket = requireTicket(puid, fo.getTicketId());
+        if (!uid.equals(puid) && !uid.equals(ticket.getOwnerUid())) {
+            throw new ErrorMessageException(DmI18nUtils.getMessage(I18nDmMsgKeys.CUSTOM_APPROVAL_NO_PERMISSION));
+        }
+
+        dataRollbackConsoleService.retryCapture(fo.getTicketId(), fo.getBackupId(), uid);
+        return ResWebDataUtils.buildSuccess();
+    }
+
+    @RequestAuth(level = HIGH, value = RDP_WORKER_ORDER_REQUEST)
     @RequestMapping(value = "/createTicket", method = RequestMethod.POST)
     public ResWebData<DmTicketResultVO> createRollbackTicket(@Valid @RequestBody DmQueryTicketDetailFO fo, HttpServletRequest request) {
         String puid = (String) request.getAttribute(RdpUserService.PUID);

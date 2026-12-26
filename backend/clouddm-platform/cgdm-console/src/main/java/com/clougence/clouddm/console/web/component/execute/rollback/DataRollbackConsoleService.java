@@ -70,5 +70,8 @@ public interface DataRollbackConsoleService {
 
     void deleteBackup(long ticketId, long backupId, String uid);
 
+    /** Requeues a non-expired failed capture for the matching ticket and backup under the job lock. */
+    void retryCapture(long ticketId, long backupId, String uid);
+
     DmExecRollbackBackupDO requireReadyBackup(long ticketId, Long backupId);
 }

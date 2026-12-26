@@ -61,6 +61,7 @@ import com.clougence.clouddm.platform.dal.model.execution.BackupStatus;
 import com.clougence.clouddm.platform.dal.model.execution.DmExecAutoJobDO;
 import com.clougence.clouddm.platform.dal.model.execution.DmExecRollbackBackupDO;
 import com.clougence.clouddm.platform.dal.model.execution.RollbackCaptureState;
+import com.clougence.clouddm.platform.dal.model.execution.RsExecAutoJobConfigObj;
 import com.clougence.clouddm.platform.dal.model.monitor.DmMonBizLogDO;
 import com.clougence.clouddm.platform.dal.model.monitor.LogDependBizType;
 import com.clougence.clouddm.platform.dal.model.monitor.Loglevel;
@@ -445,9 +446,22 @@ public class DataRollbackConsoleServiceImpl implements DataRollbackConsoleServic
                 backup.setFileSha256(file.getFileHash());
             }
 
+            applyPendingCaptureState(backup, job);
             rows.add(backup);
         }
         return rows;
+    }
+
+    private void applyPendingCaptureState(DmExecRollbackBackupDO backup, DmExecAutoJobDO job) {
+        if (!backup.hasPendingCheckpoint() || job.getConfig() == null || job.getConfig().getCapture() == null) {
+            return;
+        }
+
+        RollbackCaptureState capture = job.getConfig().getCapture();
+        backup.setErrorMessage(capture.getErrorMessage());
+        if (capture.getStatus() == BackupStatus.CAPTURE_FAILED) {
+            backup.setStatus(BackupStatus.CAPTURE_FAILED);
+        }
     }
 
     @Override
@@ -544,6 +558,11 @@ public class DataRollbackConsoleServiceImpl implements DataRollbackConsoleServic
 
         if (published) {
             return detail;
+        }
+
+        if (latest != null) {
+            detail.setId(latest.getId());
+            detail.setTicketBizId(ticket.getBizId());
         }
 
         DmExecAutoJobDO job;
@@ -701,6 +720,57 @@ public class DataRollbackConsoleServiceImpl implements DataRollbackConsoleServic
         consoleFiles.deleteBackup(backup.getAttachmentId());
         String message = DmI18nUtils.getMessage(I18nDmMsgKeys.DATA_ROLLBACK_BACKUP_DELETED, uid, String.valueOf(backupId));
         monitorDal.bizLogMapper().insert(new DmMonBizLogDO(Loglevel.INFO, message, LogDependBizType.AUTO_EXEC_JOB, backup.getJobBizId()));
+    }
+
+    @Override
+    @Transactional(rollbackFor = Throwable.class, propagation = Propagation.REQUIRED)
+    public void retryCapture(long ticketId, long backupId, String uid) {
+        requirePlugin();
+        DmExecRollbackBackupDO initial = executionDal.rollbackBackupMapper().queryById(backupId);
+        if (initial == null || !Objects.equals(initial.getTicketId(), ticketId)) {
+            throw new ErrorMessageException(DmI18nUtils.getMessage(I18nDmMsgKeys.DATA_ROLLBACK_RETRY_UNAVAILABLE));
+        }
+
+        DmExecAutoJobDO job = executionDal.autoJobMapper().queryByIdForUpdate(initial.getJobId());
+        DmExecRollbackBackupDO backup = executionDal.rollbackBackupMapper().queryByJobIdForUpdate(initial.getJobId());
+        Date now = DmTime.now();
+        requireRetryableBackup(backup, ticketId, backupId, now);
+        RollbackCaptureState capture = requireFailedCapture(job, now);
+        if (executionDal.rollbackBackupMapper().reopenForCapture(backupId) != 1) {
+            throw new ErrorMessageException(DmI18nUtils.getMessage(I18nDmMsgKeys.DATA_ROLLBACK_RETRY_UNAVAILABLE));
+        }
+
+        capture.scheduleManualRetry(now.getTime());
+        saveCaptureState(job);
+        String message = DmI18nUtils.getMessage(I18nDmMsgKeys.DATA_ROLLBACK_CAPTURE_RETRIED, uid, String.valueOf(backupId));
+        monitorDal.bizLogMapper().insert(new DmMonBizLogDO(Loglevel.INFO, message, LogDependBizType.AUTO_EXEC_JOB, job.getBizId()));
+    }
+
+    private void requireRetryableBackup(DmExecRollbackBackupDO backup, long ticketId, long backupId, Date now) {
+        if (backup == null || !Objects.equals(backup.getId(), backupId) || !Objects.equals(backup.getTicketId(), ticketId)) {
+            throw new ErrorMessageException(DmI18nUtils.getMessage(I18nDmMsgKeys.DATA_ROLLBACK_RETRY_UNAVAILABLE));
+        }
+
+        if (!backup.hasPendingCheckpoint() || backup.getAttachmentId() != null) {
+            throw new ErrorMessageException(DmI18nUtils.getMessage(I18nDmMsgKeys.DATA_ROLLBACK_RETRY_UNAVAILABLE));
+        }
+
+        if (StringUtils.isBlank(backup.getCheckpoint()) || backup.isExpired(now)) {
+            throw new ErrorMessageException(DmI18nUtils.getMessage(I18nDmMsgKeys.DATA_ROLLBACK_RETRY_UNAVAILABLE));
+        }
+    }
+
+    private RollbackCaptureState requireFailedCapture(DmExecAutoJobDO job, Date now) {
+        if (job == null || job.getConfig() == null) {
+            throw new ErrorMessageException(DmI18nUtils.getMessage(I18nDmMsgKeys.DATA_ROLLBACK_RETRY_UNAVAILABLE));
+        }
+
+        RsExecAutoJobConfigObj config = job.getConfig();
+        RollbackCaptureState capture = Boolean.TRUE.equals(config.getEnableRollbackBackup()) ? config.getCapture() : null;
+        if (capture == null || capture.getStatus() != BackupStatus.CAPTURE_FAILED || !capture.canCapture(now)) {
+            throw new ErrorMessageException(DmI18nUtils.getMessage(I18nDmMsgKeys.DATA_ROLLBACK_RETRY_UNAVAILABLE));
+        }
+        return capture;
     }
 
     @Override

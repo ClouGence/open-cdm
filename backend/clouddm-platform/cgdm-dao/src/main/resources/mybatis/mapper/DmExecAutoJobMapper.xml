@@ -68,7 +68,8 @@
         SELECT
             id,
             biz_id,
-            data_source_id
+            data_source_id,
+            config
         FROM
             dm_exec_auto_job
         WHERE

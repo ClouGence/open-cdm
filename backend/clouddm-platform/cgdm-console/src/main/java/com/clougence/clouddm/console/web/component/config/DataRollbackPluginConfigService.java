@@ -19,7 +19,11 @@ import java.util.*;
 
 import org.springframework.stereotype.Service;
 
+import com.clougence.clouddm.api.common.exception.ErrorMessageException;
 import com.clougence.clouddm.console.web.component.config.RootUserConfig.Fields;
+import com.clougence.clouddm.console.web.global.i18n.DmI18nUtils;
+import com.clougence.clouddm.console.web.global.i18n.I18nDmMsgKeys;
+import com.clougence.clouddm.console.web.global.i18n.I18nUserConfigMsgKeys;
 import com.clougence.clouddm.console.web.model.vo.RdpUserConfigVO;
 import com.clougence.clouddm.platform.dal.access.SystemDal;
 import com.clougence.clouddm.platform.dal.model.auth.DmAuthUserDO;
@@ -27,14 +31,24 @@ import com.clougence.clouddm.platform.dal.model.system.DmSysUserConfDO;
 import com.clougence.clouddm.platform.plugin.PluginManager;
 import com.clougence.clouddm.sdk.rollback.DataRollbackSpi;
 import com.clougence.clouddm.sdk.rollback.RollbackPolicyConfig;
+import com.clougence.rdp.service.RdpNotifyService;
+import com.clougence.rdp.service.model.UserConfigMO;
 import com.clougence.utils.StringUtils;
 
 import jakarta.annotation.Resource;
 
 @Service
-public class DataRollbackPluginConfigService implements PluginConfigService<RollbackPolicyConfig> {
+public class DataRollbackPluginConfigService implements PluginConfigService<RollbackPolicyConfig>, RdpNotifyService {
 
-    private static final List<String> CONFIG_NAMES = List.of( //
+    public static final int           MIN_MAX_PAYLOAD_MB = 1;
+
+    public static final int           MAX_MAX_PAYLOAD_MB = 2048;
+
+    public static final int           MIN_TTL_HOURS      = 1;
+
+    public static final int           MAX_TTL_HOURS      = 8760;
+
+    private static final List<String> CONFIG_NAMES       = List.of( //
             Fields.dataRollbackEnabled, //
             Fields.dataRollbackMaxPayloadMb, //
             Fields.dataRollbackTtlHours //
@@ -84,6 +98,26 @@ public class DataRollbackPluginConfigService implements PluginConfigService<Roll
     }
 
     @Override
+    public void notifyUserConfig(String ownerUid, List<UserConfigMO> configList) {
+        if (configList == null) {
+            return;
+        }
+
+        for (UserConfigMO config : configList) {
+            if (config == null) {
+                continue;
+            }
+
+            String name = config.getConfig();
+            if (Fields.dataRollbackMaxPayloadMb.equals(name)) {
+                validateIntRange(config.getNewValue(), MIN_MAX_PAYLOAD_MB, MAX_MAX_PAYLOAD_MB, I18nUserConfigMsgKeys.DATA_ROLLBACK_MAX_PAYLOAD_MB);
+            } else if (Fields.dataRollbackTtlHours.equals(name)) {
+                validateIntRange(config.getNewValue(), MIN_TTL_HOURS, MAX_TTL_HOURS, I18nUserConfigMsgKeys.DATA_ROLLBACK_TTL_HOURS);
+            }
+        }
+    }
+
+    @Override
     public Optional<RollbackPolicyConfig> findEnabledConfig(String ownerUid) {
         if (!isPluginAvailable() || StringUtils.isBlank(ownerUid)) {
             return Optional.empty();
@@ -94,9 +128,30 @@ public class DataRollbackPluginConfigService implements PluginConfigService<Roll
             return Optional.empty();
         }
 
-        int maxPayloadMb = parsePositiveInt(values.get(Fields.dataRollbackMaxPayloadMb), RollbackPolicyConfig.DEFAULT_MAX_PAYLOAD_MB);
-        int ttlHours = parsePositiveInt(values.get(Fields.dataRollbackTtlHours), RollbackPolicyConfig.DEFAULT_TTL_HOURS);
+        int maxPayloadMb = parseIntInRange(values.get(Fields.dataRollbackMaxPayloadMb), MIN_MAX_PAYLOAD_MB, MAX_MAX_PAYLOAD_MB, RollbackPolicyConfig.DEFAULT_MAX_PAYLOAD_MB);
+        int ttlHours = parseIntInRange(values.get(Fields.dataRollbackTtlHours), MIN_TTL_HOURS, MAX_TTL_HOURS, RollbackPolicyConfig.DEFAULT_TTL_HOURS);
         return Optional.of(new RollbackPolicyConfig(maxPayloadMb, ttlHours));
+    }
+
+    private void validateIntRange(String raw, int min, int max, I18nUserConfigMsgKeys label) {
+        if (StringUtils.isBlank(raw)) {
+            throw invalidConfigValue(label);
+        }
+
+        int value;
+        try {
+            value = Integer.parseInt(raw.trim());
+        } catch (NumberFormatException ignored) {
+            throw invalidConfigValue(label);
+        }
+
+        if (value < min || value > max) {
+            throw invalidConfigValue(label);
+        }
+    }
+
+    private ErrorMessageException invalidConfigValue(I18nUserConfigMsgKeys label) {
+        return new ErrorMessageException(DmI18nUtils.getMessage(I18nDmMsgKeys.SYS_CONFIG_VERIFICATION_ERROR, DmI18nUtils.getMessage(label)));
     }
 
     private Map<String, String> loadValues(String primaryUid) {
@@ -114,14 +169,17 @@ public class DataRollbackPluginConfigService implements PluginConfigService<Roll
         return result;
     }
 
-    private int parsePositiveInt(String raw, int fallback) {
+    private int parseIntInRange(String raw, int min, int max, int fallback) {
         if (StringUtils.isBlank(raw)) {
             return fallback;
         }
 
         try {
             int val = Integer.parseInt(raw.trim());
-            return val > 0 ? val : fallback;
+            if (val < min || val > max) {
+                return fallback;
+            }
+            return val;
         } catch (NumberFormatException ignored) {
             return fallback;
         }

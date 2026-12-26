@@ -35,6 +35,7 @@ export const ticketApi = {
   dmTicketRollbackDetail: '/api/entry/approval/rollback/detail',
   dmTicketRollbackPreview: '/api/entry/approval/rollback/preview',
   dmTicketRollbackDelete: '/api/entry/approval/rollback/delete',
+  dmTicketRollbackRetry: '/api/entry/approval/rollback/retryCapture',
   dmTicketRollbackCreateTicket: '/api/entry/approval/rollback/createTicket',
 
   // rdp

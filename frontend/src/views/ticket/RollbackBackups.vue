@@ -18,7 +18,12 @@
             </div>
           </template>
           <template #status="{ row }">
-            <Tag :color="statuses[row.status]">{{ $t('backup-management.' + row.status) }}</Tag>
+            <div class="backup-status">
+              <a-tag :color="statuses[row.status]" class="backup-status__tag">{{ $t('backup-management.' + row.status) }}</a-tag>
+              <Poptip v-if="row.errorMessage" transfer trigger="hover" placement="top" word-wrap width="360" :content="row.errorMessage">
+                <Icon type="ios-alert-outline" class="backup-status__error-icon" />
+              </Poptip>
+            </div>
           </template>
           <template #size="{ row }">{{ formatSize(row.fileSize) }}</template>
           <template #created="{ row }">{{ formatTime(row.gmtCreate) }}</template>
@@ -38,6 +43,12 @@
                   {{ $t('shan-chu') }}
                 </Button>
               </span>
+            </div>
+            <div v-else-if="canRetryCapture(row) || row.errorMessage" class="table-row-actions">
+              <Button v-if="canRetryCapture(row)" type="text" size="small" :loading="retryingId === row.id" @click="retryCapture(row)">
+                {{ $t('backup-management.retry') }}
+              </Button>
+              <Button v-if="row.errorMessage" type="text" size="small" @click="openError(row)">{{ $t('backup-management.viewError') }}</Button>
             </div>
             <span v-else>{{ $t('table-editor-empty-value') }}</span>
           </template>
@@ -79,6 +90,17 @@
         <Button v-if="canCreate" type="primary" :loading="creating" @click="createTicket">{{ $t('backup-management.action') }}</Button>
       </template>
     </CCModal>
+    <CCModal :model-value="Boolean(errorTarget)" :width="'min(720px, 92vw)'" :title="$t('backup-management.errorTitle')" @on-cancel="closeError">
+      <template v-if="errorTarget">
+        <div class="preview-meta">
+          {{ $t('backup-management.backup', [errorTarget.ticketBizId, errorTarget.id]) }}
+        </div>
+        <pre class="backup-error-detail">{{ errorTarget.errorMessage }}</pre>
+      </template>
+      <template #footer>
+        <Button @click="closeError">{{ $t('guan-bi') }}</Button>
+      </template>
+    </CCModal>
   </div>
 </template>
 
@@ -90,7 +112,9 @@ import ActionConfirmModal from '@/components/modal/ActionConfirmModal';
 import ReadOnlyEditor from '@/components/editor/ReadOnlyEditor';
 import { formatSqlFileSize } from '@/components/function/sqlFileUpload';
 import dayjs from '@/utils/dayjsSetup';
-import { canCreateRollbackTicket, canDownloadRollback } from './rollbackBackup';
+import { canCreateRollbackTicket, canDownloadRollback, canRetryRollbackCapture } from './rollbackBackup';
+
+const PENDING_POLL_INTERVAL_MS = 3000;
 
 export default {
   name: 'RollbackBackups',
@@ -99,9 +123,10 @@ export default {
     return { narrow: useMediaQuery('(max-width: 720px)') };
   },
   data() {
+    const initialKeyword = typeof this?.$route?.query?.keyword === 'string' ? this.$route.query.keyword.trim() : '';
     return {
-      keyword: '',
-      appliedKeyword: '',
+      keyword: initialKeyword,
+      appliedKeyword: initialKeyword,
       pageNum: 1,
       pageSize: 20,
       total: 0,
@@ -115,6 +140,9 @@ export default {
       creating: false,
       deleteTarget: null,
       deletingId: null,
+      retryingId: null,
+      errorTarget: null,
+      pollTimer: null,
       sql: '',
       truncated: false,
       statuses: { PREPARING: 'processing', CAPTURE_FAILED: 'error', COMMITTED: 'success', EXPIRED: 'default', DELETED: 'default' }
@@ -148,6 +176,13 @@ export default {
     }
   },
   watch: {
+    '$route.query.keyword'(value) {
+      const next = typeof value === 'string' ? value.trim() : '';
+      if (next === this.appliedKeyword && next === this.keyword) return;
+      this.keyword = next;
+      this.appliedKeyword = next;
+      if (this.available) this.changePage(1);
+    },
     available: {
       immediate: true,
       handler(value) {
@@ -157,13 +192,35 @@ export default {
           this.rows = [];
           this.visible = false;
           this.deleteTarget = null;
+          this.errorTarget = null;
           this.previewId = null;
+          this.stopPolling();
         }
       }
     }
   },
+  beforeUnmount() {
+    this.stopPolling();
+  },
   methods: {
     canDownloadRollback,
+    canRetryCapture(row) {
+      return canRetryRollbackCapture(row, this.myAuth);
+    },
+    stopPolling() {
+      if (this.pollTimer) {
+        clearTimeout(this.pollTimer);
+        this.pollTimer = null;
+      }
+    },
+    schedulePendingPoll() {
+      this.stopPolling();
+      if (!this.available || !this.rows.some((row) => row.status === 'PREPARING')) return;
+      this.pollTimer = setTimeout(() => {
+        this.pollTimer = null;
+        if (this.available && !this.loading) this.load();
+      }, PENDING_POLL_INTERVAL_MS);
+    },
     formatTime(value) {
       return value ? dayjs(value).format('YYYY-MM-DD HH:mm:ss') : '—';
     },
@@ -197,11 +254,13 @@ export default {
         if (!res.success) throw new Error(res.message);
         this.rows = res.data.records;
         this.total = res.data.total;
+        this.schedulePendingPoll();
       } catch {
         if (id !== this.requestId) return;
         this.rows = [];
         this.total = 0;
         this.failed = true;
+        this.stopPolling();
       } finally {
         if (id === this.requestId) this.loading = false;
       }
@@ -233,6 +292,27 @@ export default {
     },
     closeDelete() {
       this.deleteTarget = null;
+    },
+    openError(row) {
+      if (!row?.errorMessage) return;
+      this.errorTarget = row;
+    },
+    closeError() {
+      this.errorTarget = null;
+    },
+    async retryCapture(row) {
+      if (!this.canRetryCapture(row) || this.retryingId != null || !this.available) return;
+      this.retryingId = row.id;
+      try {
+        const data = { ticketId: row.ticketId, backupId: row.id };
+        const res = await this.$services.dmTicketRollbackRetry({ data });
+        if (res.success) {
+          this.$Message.success(this.$t('backup-management.retrySubmitted'));
+          await this.load();
+        }
+      } finally {
+        this.retryingId = null;
+      }
     },
     async deleteBackup() {
       const row = this.deleteTarget;
@@ -282,6 +362,19 @@ export default {
     align-items: center;
     gap: 6px;
   }
+  .backup-status {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .backup-status__tag {
+    margin-inline-end: 0;
+  }
+  .backup-status__error-icon {
+    color: var(--error-color, #ed4014);
+    font-size: 16px;
+    cursor: pointer;
+  }
   .datasource-name {
     overflow: hidden;
     text-overflow: ellipsis;
@@ -299,5 +392,19 @@ export default {
 .preview-meta {
   margin-bottom: 12px;
   overflow-wrap: anywhere;
+}
+.backup-error-detail {
+  margin: 0;
+  padding: 12px 14px;
+  max-height: 360px;
+  overflow: auto;
+  border-radius: 6px;
+  background: var(--bg-secondary, #f8fafc);
+  color: var(--text-primary, #171717);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 13px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  word-break: break-word;
 }
 </style>

@@ -394,15 +394,73 @@ describe('Rollback backup management', () => {
     expect(page.rollbackRefreshDeadline).toBeNull();
   });
 
-  it.each(['COMMITTED', 'NO_CHANGES', 'EXPIRED', 'DELETED'])('keeps %s silent on the source ticket and blocks duplicate execution', (status) => {
-    const rollbackStatus = TicketDetail.computed.rollbackStatus.call({ rollbackBackup: { ...ready, status, rollbackTicketId: 22 } });
-    expect(rollbackStatus.notice).toBeUndefined();
-    expect(TicketDetail.computed.sqlRetryBlocked.call({ rollbackStatus })).toBe(true);
+  it.each(['COMMITTED', 'NO_CHANGES', 'EXPIRED', 'DELETED', 'CAPTURE_FAILED', 'COMMIT_PENDING', 'UNKNOWN'])(
+    'blocks duplicate execution for %s without showing alert notices on the source ticket',
+    (status) => {
+      const rollbackStatus = TicketDetail.computed.rollbackStatus.call({ rollbackBackup: { ...ready, status, rollbackTicketId: 22 } });
+      expect(rollbackStatus.notice).toBeUndefined();
+      expect(TicketDetail.computed.sqlRetryBlocked.call({ rollbackStatus })).toBe(true);
+    }
+  );
+
+  it('links to backup management from the ticket header when a backup record exists', () => {
+    const context = {
+      ticketId: 10,
+      ticketDetail: { bizId: 'ticket-10' },
+      rollbackBackup: { id: 8, status: 'CAPTURE_FAILED', ticketBizId: 'ticket-10' },
+      $t: (key, args) => (args ? `${key}:${args.join(',')}` : key)
+    };
+    expect(TicketDetail.computed.hasLinkedBackup.call(context)).toBe(true);
+    expect(TicketDetail.computed.linkedBackupText.call(context)).toBe('data-rollback.backup-file-link:8');
+    expect(TicketDetail.computed.linkedBackupRoute.call(context)).toEqual({
+      path: '/data-access/backups',
+      query: { keyword: 'ticket-10' }
+    });
+    expect(TicketDetail.computed.hasLinkedBackup.call({ ...context, rollbackBackup: { status: 'NO_CHANGES' } })).toBe(false);
+    expect(TicketDetail.computed.hasLinkedBackup.call({ ...context, rollbackBackup: {} })).toBe(false);
   });
 
-  it.each(['CAPTURE_FAILED', 'COMMIT_PENDING', 'UNKNOWN'])('keeps the %s warning on the source ticket', (status) => {
-    const rollbackStatus = TicketDetail.computed.rollbackStatus.call({ rollbackBackup: { status } });
-    expect(rollbackStatus.notice).toBeTruthy();
+  it('initializes keyword filter from route query and opens capture error details in backup management', () => {
+    const state = RollbackBackups.data.call({ $route: { query: { keyword: '  ticket-10  ' } } });
+    expect(state.keyword).toBe('ticket-10');
+    expect(state.appliedKeyword).toBe('ticket-10');
+    const page = { ...state, ...RollbackBackups.methods };
+    page.openError({ id: 8, errorMessage: '' });
+    expect(page.errorTarget).toBeNull();
+    const failedRow = { id: 8, ticketBizId: 'ticket-10', errorMessage: 'Missing generate method' };
+    page.openError(failedRow);
+    expect(page.errorTarget).toBe(failedRow);
+    page.closeError();
+    expect(page.errorTarget).toBeNull();
+  });
+
+  it('retries a failed capture only with request access and reloads the backup list', async () => {
+    const failedRow = { id: 8, ticketId: 10, ticketBizId: 'ticket-10', status: 'CAPTURE_FAILED', canRetry: true, errorMessage: 'boom' };
+    const page = {
+      ...RollbackBackups.data(),
+      available: true,
+      myAuth: [read],
+      $t: (key) => key,
+      ...RollbackBackups.methods,
+      $Message: { success: jest.fn() },
+      $services: { dmTicketRollbackRetry: jest.fn().mockResolvedValue({ success: true }) },
+      load: jest.fn().mockResolvedValue()
+    };
+    expect(page.canRetryCapture(failedRow)).toBe(false);
+    await page.retryCapture(failedRow);
+    expect(page.$services.dmTicketRollbackRetry).not.toHaveBeenCalled();
+
+    page.myAuth.push(request);
+    expect(page.canRetryCapture({ ...failedRow, canRetry: false })).toBe(false);
+    expect(page.canRetryCapture({ ...failedRow, status: 'PREPARING' })).toBe(false);
+    expect(page.canRetryCapture(failedRow)).toBe(true);
+
+    await Promise.all([page.retryCapture(failedRow), page.retryCapture(failedRow)]);
+    expect(page.$services.dmTicketRollbackRetry).toHaveBeenCalledTimes(1);
+    expect(page.$services.dmTicketRollbackRetry).toHaveBeenCalledWith({ data: { ticketId: 10, backupId: 8 } });
+    expect(page.$Message.success).toHaveBeenCalledWith('backup-management.retrySubmitted');
+    expect(page.load).toHaveBeenCalledTimes(1);
+    expect(page.retryingId).toBeNull();
   });
 
   it('offers ticket creation only for an eligible backup with request access and no linked ticket', () => {

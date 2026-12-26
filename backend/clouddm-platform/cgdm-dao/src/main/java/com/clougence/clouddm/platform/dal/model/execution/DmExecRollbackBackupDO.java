@@ -85,6 +85,9 @@ public class DmExecRollbackBackupDO {
     @TableField(exist = false)
     private DataSourceType dataSourceType;
 
+    @TableField(exist = false)
+    private String         errorMessage;
+
     private Date           expireTime;
 
     public boolean hasPublishedArtifact() {
@@ -109,6 +112,10 @@ public class DmExecRollbackBackupDO {
 
     public boolean canDelete(Date now) {
         return isAvailable(now) && (rollbackTicketId == null || ApprovalStatus.isEndStatus(rollbackTicketStatus));
+    }
+
+    public boolean canRetryCapture(Date now) {
+        return status == BackupStatus.CAPTURE_FAILED && attachmentId == null && !isExpired(now);
     }
 
     public boolean isAvailable(Date now) {

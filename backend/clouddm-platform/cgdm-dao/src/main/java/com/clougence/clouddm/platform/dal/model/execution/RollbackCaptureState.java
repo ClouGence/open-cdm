@@ -37,6 +37,8 @@ public class RollbackCaptureState {
 
     private int              attempts;
 
+    private Integer          maxAttempts;
+
     private Integer          preparationFailures;
 
     private Long             retryAt;
@@ -56,7 +58,22 @@ public class RollbackCaptureState {
     }
 
     public boolean retriesExhausted() {
-        return attempts >= MAX_RETRIES || (preparationFailures != null && preparationFailures >= MAX_RETRIES);
+        return attempts >= effectiveMaxAttempts() || (preparationFailures != null && preparationFailures >= MAX_RETRIES);
+    }
+
+    public void scheduleManualRetry(long now) {
+        status = BackupStatus.COMMITTED_PENDING;
+        errorMessage = null;
+        preparationFailures = null;
+        if (attempts >= effectiveMaxAttempts()) {
+            maxAttempts = attempts + 1;
+        }
+
+        retryAt = now;
+    }
+
+    private int effectiveMaxAttempts() {
+        return maxAttempts != null ? maxAttempts : MAX_RETRIES;
     }
 
     public void failPreparation(String message, long nextRetry) {

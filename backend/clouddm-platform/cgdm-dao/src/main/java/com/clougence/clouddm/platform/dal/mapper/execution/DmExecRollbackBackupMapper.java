@@ -46,6 +46,8 @@ public interface DmExecRollbackBackupMapper extends BaseMapper<DmExecRollbackBac
 
     int markCaptureFailed(@Param("jobId") Long jobId);
 
+    int reopenForCapture(@Param("id") Long id);
+
     int publish(@Param("item") DmExecRollbackBackupDO item);
 
     int deletePending(@Param("jobId") Long jobId);

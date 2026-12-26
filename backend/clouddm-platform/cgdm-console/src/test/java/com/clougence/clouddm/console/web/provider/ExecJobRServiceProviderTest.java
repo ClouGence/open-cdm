@@ -518,6 +518,7 @@ public class ExecJobRServiceProviderTest {
         ticket.setPrimaryUid("owner");
         ticket.setBizId("approval-biz");
         DmExecRollbackBackupDO latest = new DmExecRollbackBackupDO();
+        latest.setId(99L);
         latest.setTicketId(ticket.getId());
         latest.setJobId(job.getId());
         latest.setStatus(BackupStatus.PREPARING);
@@ -527,6 +528,7 @@ public class ExecJobRServiceProviderTest {
         RollbackCaptureState capture = job.getConfig().getCapture();
         capture.setStatus(BackupStatus.COMMITTED_PENDING);
         var pending = captureService.queryBackupDetail(ticket);
+        assertEquals(Long.valueOf(99L), pending.getId());
         assertEquals(job.getId(), pending.getJobId());
         assertEquals(BackupStatus.COMMITTED_PENDING, pending.getStatus());
         assertFalse(pending.getCanDownload());
@@ -540,11 +542,98 @@ public class ExecJobRServiceProviderTest {
         capture.setAttempts(3);
         capture.setErrorMessage("Capture failed");
         var failed = captureService.queryBackupDetail(ticket);
+        assertEquals(Long.valueOf(99L), failed.getId());
         assertEquals(BackupStatus.CAPTURE_FAILED, failed.getStatus());
         assertEquals(capture.getErrorMessage(), failed.getErrorMessage());
         assertEquals(Boolean.FALSE, failed.getCaptureRetryScheduled());
         verify(jobMapper, never()).queryByDependOnBizId(ticket.getBizId());
         verify(jobMapper, never()).queryJobInfoByIds(any());
+    }
+
+    @Test
+    public void listBackupsExposesLiveCaptureErrorForPendingRows() {
+        DmExecAutoJobDO job = captureJob(7L, Long.MAX_VALUE);
+        job.setBizId("job-7");
+        job.setDataSourceId(9L);
+        job.getConfig().getCapture().setStatus(BackupStatus.CAPTURE_FAILED);
+        job.getConfig().getCapture().setErrorMessage("Missing generate method");
+        configureCapturePoll(job);
+        doReturn(mock(DataRollbackSpi.class)).when(captureService).requirePlugin();
+        DataRollbackPluginConfigService config = mock(DataRollbackPluginConfigService.class);
+        ReflectionTestUtils.setField(captureService, "configService", config);
+        DataSourceDal sources = mock(DataSourceDal.class, RETURNS_DEEP_STUBS);
+        ReflectionTestUtils.setField(captureService, "dataSourceDal", sources);
+        DmDsDO sourceDs = new DmDsDO();
+        sourceDs.setId(9L);
+        sourceDs.setInstanceDesc("source-db");
+        when(sources.dsMapper().queryDsInfoByOwnerAndIds(eq("owner"), any())).thenReturn(List.of(sourceDs));
+
+        ticket.setBizId("T11");
+        ticket.setPrimaryUid("owner");
+        ticket.setOwnerUid("owner");
+        ticket.setTicketTitle("source");
+        when(approvalMapper.listBackupTickets("owner", null, null)).thenReturn(List.of(ticket));
+        when(approvalMapper.queryTicketInfoByIds(any())).thenReturn(List.of(ticket));
+        when(jobMapper.listIdsByTicketBizIds(List.of("T11"), List.of())).thenReturn(List.of(7L));
+        when(jobMapper.queryJobInfoByIds(any())).thenReturn(List.of(job));
+
+        DmExecRollbackBackupDO backup = new DmExecRollbackBackupDO();
+        backup.setId(42L);
+        backup.setTicketId(ticket.getId());
+        backup.setJobId(7L);
+        backup.setStatus(BackupStatus.PREPARING);
+        backup.setExpireTime(new Date(System.currentTimeMillis() + 3600_000L));
+        Page<DmExecRollbackBackupDO> page = new Page<>(1, 20, 1);
+        page.setRecords(List.of(backup));
+        when(captureBackups.listBackups(any(), eq(Set.of(ticket.getId())), eq(Set.of(7L)))).thenReturn(page);
+
+        var result = captureService.listBackups("owner", "owner", new DmListRollbackBackupFO());
+        assertEquals(1, result.getRecords().size());
+        assertEquals(BackupStatus.CAPTURE_FAILED, result.getRecords().get(0).getStatus());
+        assertEquals("Missing generate method", result.getRecords().get(0).getErrorMessage());
+        assertTrue(result.getRecords().get(0).isCanRetry());
+    }
+
+    @Test
+    public void retryCaptureReopensExhaustedFailureAndSchedulesImmediatePoll() {
+        DmExecAutoJobDO job = captureJob(7L, Long.MAX_VALUE);
+        job.setBizId("job-7");
+        RollbackCaptureState capture = job.getConfig().getCapture();
+        capture.setStatus(BackupStatus.CAPTURE_FAILED);
+        capture.setAttempts(3);
+        capture.setErrorMessage("old plugin error");
+        capture.setRetryAt(null);
+        assertTrue(capture.retriesExhausted());
+        configureCapturePoll(job);
+        doReturn(mock(DataRollbackSpi.class)).when(captureService).requirePlugin();
+        MonitorDal monitor = mock(MonitorDal.class, RETURNS_DEEP_STUBS);
+        ReflectionTestUtils.setField(captureService, "monitorDal", monitor);
+
+        DmExecRollbackBackupDO backup = new DmExecRollbackBackupDO();
+        backup.setId(42L);
+        backup.setTicketId(ticket.getId());
+        backup.setJobId(7L);
+        backup.setStatus(BackupStatus.CAPTURE_FAILED);
+        backup.setCheckpoint(CHECKPOINT);
+        backup.setExpireTime(new Date(System.currentTimeMillis() + 3600_000L));
+        when(captureBackups.queryById(42L)).thenReturn(backup);
+        when(captureBackups.queryByJobIdForUpdate(7L)).thenReturn(backup);
+        when(captureBackups.reopenForCapture(42L)).thenReturn(1);
+        when(jobMapper.queryByIdForUpdate(7L)).thenReturn(job);
+        when(jobMapper.updateById(any(DmExecAutoJobDO.class))).thenReturn(1);
+
+        try (MockedStatic<DmI18nUtils> i18n = mockStatic(DmI18nUtils.class)) {
+            i18n.when(() -> DmI18nUtils.getMessage(any(I18nDmMsgKeys.class), any(), any())).thenReturn("retried");
+            captureService.retryCapture(ticket.getId(), 42L, "owner");
+        }
+
+        verify(captureBackups).reopenForCapture(42L);
+        assertEquals(BackupStatus.COMMITTED_PENDING, capture.getStatus());
+        assertNull(capture.getErrorMessage());
+        assertEquals(3, capture.getAttempts());
+        assertEquals(Integer.valueOf(4), capture.getMaxAttempts());
+        assertFalse(capture.retriesExhausted());
+        assertTrue(capture.retryDue(new Date(System.currentTimeMillis() + 1000L)));
     }
 
     @Test
@@ -661,6 +750,22 @@ public class ExecJobRServiceProviderTest {
         } catch (ErrorMessageException expected) {
             assertTrue(expected.getMessage().contains("disabled"));
         }
+
+        enabled.setConfigValue("true");
+        DmSysUserConfDO payload = new DmSysUserConfDO();
+        payload.setConfigName(Fields.dataRollbackMaxPayloadMb);
+        payload.setConfigValue("2049");
+        ttl.setConfigValue("8761");
+        when(mapper.listByUidAndConfigNames(eq("owner"), anyList())).thenReturn(List.of(enabled, payload, ttl));
+        RollbackPolicyConfig fallback = service.requireEnabledPolicy("owner");
+        assertEquals(RollbackPolicyConfig.DEFAULT_MAX_PAYLOAD_MB, fallback.getMaxPayloadMb());
+        assertEquals(RollbackPolicyConfig.DEFAULT_TTL_HOURS, fallback.getTtlHours());
+
+        payload.setConfigValue("2048");
+        ttl.setConfigValue("8760");
+        RollbackPolicyConfig upperBound = service.requireEnabledPolicy("owner");
+        assertEquals(2048, upperBound.getMaxPayloadMb());
+        assertEquals(8760, upperBound.getTtlHours());
     }
 
     @Test

@@ -932,6 +932,63 @@ public class ConfigRServiceDispatchTest {
     }
 
     @Test
+    public void rollbackConfigValidationRejectsOutOfRangeValuesAndAcceptsBounds() {
+        PlatformTransactionManager transactions = mock(PlatformTransactionManager.class);
+        when(transactions.getTransaction(any())).thenAnswer(inv -> new SimpleTransactionStatus());
+        AuthDal auth = mock(AuthDal.class, RETURNS_DEEP_STUBS);
+        when(auth.userMapper().lockByUid("owner")).thenReturn(new DmAuthUserDO());
+        SystemDal system = mock(SystemDal.class);
+        DmSysUserConfMapper configs = mock(DmSysUserConfMapper.class);
+        when(system.userConfMapper()).thenReturn(configs);
+        DataRollbackPluginConfigService rollback = spy(new DataRollbackPluginConfigService());
+        doReturn(true).when(rollback).isPluginAvailable();
+        ProviderConfigRefresh refresh = mock(ProviderConfigRefresh.class);
+        UserConfigServiceImpl service = new UserConfigServiceImpl();
+        ReflectionTestUtils.setField(service, "txManager", transactions);
+        ReflectionTestUtils.setField(service, "authDal", auth);
+        ReflectionTestUtils.setField(service, "systemDal", system);
+        ReflectionTestUtils.setField(service, "providerConfig", refresh);
+        ReflectionTestUtils.setField(service, "notifyServices", List.of(rollback));
+        ReflectionTestUtils.setField(service, "pluginConfigServices", List.of(rollback));
+
+        String maxPayload = RootUserConfig.Fields.dataRollbackMaxPayloadMb;
+        String ttlHours = RootUserConfig.Fields.dataRollbackTtlHours;
+        List<Map<String, String>> invalidRequests = List.of( //
+                Map.of(maxPayload, "0"), //
+                Map.of(maxPayload, "-10"), //
+                Map.of(maxPayload, "2049"), //
+                Map.of(maxPayload, "abc"), //
+                Map.of(maxPayload, ""), //
+                Map.of(ttlHours, "0"), //
+                Map.of(ttlHours, "8761"), //
+                Map.of(ttlHours, "12.5") //
+        );
+
+        for (Map<String, String> invalid : invalidRequests) {
+            UpsertUserConfigFO request = new UpsertUserConfigFO();
+            request.setNeedCreateConfigs(invalid);
+            try {
+                service.upsertConfigValue("owner", request);
+                fail("Accepted invalid rollback config: " + invalid);
+            } catch (ErrorMessageException expected) {
+                assertFalse(expected.getMessage().isBlank());
+            }
+        }
+
+        verify(refresh, never()).notifyUserConfig(anyString(), anyList());
+
+        UpsertUserConfigFO minBounds = new UpsertUserConfigFO();
+        minBounds.setNeedCreateConfigs(Map.of(maxPayload, "1", ttlHours, "1"));
+        assertEquals(2, service.upsertConfigValue("owner", minBounds).size());
+
+        UpsertUserConfigFO maxBounds = new UpsertUserConfigFO();
+        maxBounds.setNeedCreateConfigs(Map.of(maxPayload, "2048", ttlHours, "8760"));
+        assertEquals(2, service.upsertConfigValue("owner", maxBounds).size());
+
+        verify(refresh, times(2)).notifyUserConfig(eq("owner"), anyList());
+    }
+
+    @Test
     public void providerNotificationsRunOnlyAfterConfigurationCommit() {
         String configName = RootUserConfig.Fields.oidcLoginClientId;
         for (String failure : List.of("none", "validation", "write", "commit")) {

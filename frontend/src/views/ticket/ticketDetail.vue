@@ -118,7 +118,10 @@
           <div
             :class="[
               'ticket-overview__secondary-grid',
-              { 'ticket-overview__secondary-grid--with-target-database': ['DM_QUERY', 'DM_CHANGE'].includes(ticketDetail.approBiz) }
+              {
+                'ticket-overview__secondary-grid--with-target-database': ['DM_QUERY', 'DM_CHANGE'].includes(ticketDetail.approBiz),
+                'ticket-overview__secondary-grid--with-backup': hasLinkedBackup
+              }
             ]"
           >
             <div class="ticket-meta-item">
@@ -150,6 +153,15 @@
               >
                 <span class="ticket-meta-item__description">{{ ticketDetail.description || '-' }}</span>
               </Poptip>
+            </div>
+            <div v-if="hasLinkedBackup" class="ticket-meta-item ticket-meta-item--backup">
+              <span class="ticket-meta-item__label ticket-meta-item__label--with-icon">
+                <Icon type="ios-filing-outline" />
+                {{ $t('data-rollback.linked-backup') }}
+              </span>
+              <span>
+                <router-link class="ticket-meta-item__link" :to="linkedBackupRoute">{{ linkedBackupText }}</router-link>
+              </span>
             </div>
           </div>
           <div
@@ -683,7 +695,7 @@
                     <span v-if="autoExecJobInfo.workerIp">{{ $t('ji-qi-ip-0') }} {{ autoExecJobInfo.workerIp }}</span>
                     <span v-if="autoExecJobInfo.workerStatus">{{ $t('ji-qi-zhuang-tai-0') }} {{ autoExecJobInfo.workerStatus }}</span>
                   </div>
-                  <div class="ticket-execution-actions" @click.stop>
+                  <div class="ticket-execution-actions table-row-actions" @click.stop>
                     <Button v-if="autoExecJobInfo.canEnd" type="text" size="small" @click="handleShowEndAutoExecJobModal">
                       {{ $t('ticket-execution-action-terminate') }}
                     </Button>
@@ -723,18 +735,20 @@
                             </span>
                           </template>
                           <template #action="{ row }">
-                            <Button type="text" size="small" @click="handleAutoExecSQL(row)">
-                              {{ $t('cha-kan') }}
-                            </Button>
-                            <Button type="text" size="small" @click="handleAutoExecLog(row)">
-                              {{ $t('ticket-execution-action-log') }}
-                            </Button>
-                            <Button v-if="row.canSkip" type="text" size="small" @click="handleShowSkipAutoExecTaskModal(row)">
-                              {{ $t('ticket-execution-action-skip') }}
-                            </Button>
-                            <Button v-if="row.canCancelSkip" type="text" size="small" @click="handleShowContinueAutoExecTaskModal(row)">
-                              {{ $t('qu-xiao-tiao-guo') }}
-                            </Button>
+                            <div class="table-row-actions">
+                              <Button type="text" size="small" @click="handleAutoExecSQL(row)">
+                                {{ $t('cha-kan') }}
+                              </Button>
+                              <Button type="text" size="small" @click="handleAutoExecLog(row)">
+                                {{ $t('ticket-execution-action-log') }}
+                              </Button>
+                              <Button v-if="row.canSkip" type="text" size="small" @click="handleShowSkipAutoExecTaskModal(row)">
+                                {{ $t('ticket-execution-action-skip') }}
+                              </Button>
+                              <Button v-if="row.canCancelSkip" type="text" size="small" @click="handleShowContinueAutoExecTaskModal(row)">
+                                {{ $t('qu-xiao-tiao-guo') }}
+                              </Button>
+                            </div>
                           </template>
                         </Table>
                       </div>
@@ -808,7 +822,7 @@
             </span>
             <span v-if="ticketDetail.ticketMessage" class="parse-error-msgContent">{{ ticketDetail.ticketMessage }}</span>
           </div>
-          <div class="ticket-sql-toolbar__actions">
+          <div class="ticket-sql-toolbar__actions table-row-actions">
             <Button type="text" @click="handleShowTicketContentModal">
               <Icon type="ios-eye-outline" />
               {{ $t('ticket-view-content') }}
@@ -823,13 +837,6 @@
             </Button>
           </div>
         </div>
-        <Alert v-if="rollbackRefreshTimedOut" type="warning" show-icon>
-          {{ $t('data-rollback.refresh-timeout') }}
-        </Alert>
-        <Alert v-else-if="rollbackStatus?.notice || rollbackBackup.errorMessage" type="warning" show-icon>
-          <span v-if="rollbackStatus?.notice">{{ $t(rollbackStatus.notice) }}</span>
-          <span v-if="rollbackBackup.errorMessage">{{ rollbackBackup.errorMessage }}</span>
-        </Alert>
         <read-only-editor
           :text="ticketSqlContent"
           key="ticket-sql-content"
@@ -1028,7 +1035,7 @@ import { TICKET_PROCESS_STATUS } from '@/const';
 import { APPROVAL_PARTICIPANT_TYPES, APPROVAL_TASK_STATUSES } from '@/views/system/approval/constant';
 import ReadOnlyEditor from '@/components/editor/ReadOnlyEditor';
 import copyMixin from '@/mixins/copyMixin';
-import { rollbackStatuses, shouldRefreshRollback } from './rollbackBackup';
+import { hasLinkedRollbackBackup, rollbackStatuses, shouldRefreshRollback } from './rollbackBackup';
 import { formatTime, isCk, isMongoDB, RULE_WARN_LEVEL } from '@/utils';
 
 const TICKET_AUTO_REFRESH_INTERVAL_MS = 5000;
@@ -1353,6 +1360,18 @@ export default {
     },
     rollbackStatus() {
       return rollbackStatuses[this.rollbackBackup.status];
+    },
+    hasLinkedBackup() {
+      return hasLinkedRollbackBackup(this.rollbackBackup);
+    },
+    linkedBackupRoute() {
+      const keyword = this.rollbackBackup.ticketBizId || this.ticketDetail.bizId || String(this.ticketId);
+      return { path: '/data-access/backups', query: { keyword } };
+    },
+    linkedBackupText() {
+      return this.rollbackBackup.id != null
+        ? this.$t('data-rollback.backup-file-link', [this.rollbackBackup.id])
+        : this.$t('data-rollback.view-backup');
     },
     sqlRetryBlocked() {
       return Boolean(this.rollbackStatus?.blockRetry);
@@ -3720,6 +3739,16 @@ export default {
   grid-template-columns: minmax(180px, 1fr) minmax(180px, 1fr) minmax(320px, 2fr);
 }
 
+.ticket-overview__secondary-grid--with-target-database.ticket-overview__secondary-grid--with-backup {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+.ticket-meta-item__link {
+  color: var(--primary-color);
+  font-size: 14px;
+  line-height: 20px;
+}
+
 .ticket-overview__secondary-grid {
   padding-bottom: 0;
 }
@@ -4241,31 +4270,12 @@ export default {
   flex: none;
   flex-wrap: nowrap;
   justify-content: flex-end;
-  gap: 4px;
+  gap: 12px;
   white-space: nowrap;
 }
 
-.ticket-execution-actions :deep(.ivu-btn) {
-  min-height: 30px;
-  padding: 0 8px;
-  border: 0;
-  border-radius: 6px;
-  color: var(--text-secondary);
-  background: transparent;
-  box-shadow: none;
-  transition:
-    color 0.2s ease,
-    background-color 0.2s ease,
-    transform 0.2s ease;
-}
-
-.ticket-execution-actions :deep(.ivu-btn:hover) {
-  color: var(--primary-color);
-  background: color-mix(in srgb, var(--primary-color) 8%, var(--bg-card));
-}
-
-.ticket-execution-actions :deep(.ivu-btn:active) {
-  transform: translateY(1px);
+.ticket-execution-actions :deep(.ivu-icon) {
+  margin-right: 4px;
 }
 
 .ticket-execution-actions :deep(.ant-btn-link:focus-visible) {
@@ -4321,16 +4331,6 @@ export default {
 .ticket-execution-table :deep(.ivu-table td:nth-child(4) .ivu-table-cell) {
   font-family: ui-monospace, Menlo, Monaco, Consolas, 'Liberation Mono', monospace;
   font-size: 13px;
-}
-
-.ticket-execution-table :deep(.ivu-btn-text) {
-  padding: 0 4px;
-  color: var(--text-secondary);
-}
-
-.ticket-execution-table :deep(.ivu-btn-text:hover) {
-  color: var(--primary-color);
-  background: transparent;
 }
 
 .ticket-execution-pagination {
@@ -4572,19 +4572,7 @@ export default {
   max-width: 100%;
   flex: none;
   justify-content: flex-end;
-}
-
-.ticket-sql-toolbar__actions :deep(.ivu-btn) {
-  height: 32px;
-  padding: 0 4px;
-  border: 0;
-  color: var(--text-secondary);
-  background: transparent;
-  box-shadow: none;
-}
-
-.ticket-sql-toolbar__actions :deep(.ivu-btn:hover) {
-  color: var(--primary-color);
+  gap: 16px;
 }
 
 .ticket-sql-toolbar__actions :deep(.ivu-icon) {
@@ -4617,6 +4605,15 @@ export default {
 
   .ticket-overview__secondary-grid .ticket-meta-item--description {
     grid-column: 1 / span 2;
+    padding-left: 0;
+    border-left: 0;
+  }
+
+  .ticket-overview__secondary-grid--with-backup .ticket-meta-item--description {
+    grid-column: auto;
+  }
+
+  .ticket-overview__secondary-grid--with-backup .ticket-meta-item:nth-child(odd) {
     padding-left: 0;
     border-left: 0;
   }
@@ -4795,8 +4792,7 @@ export default {
 @media (prefers-reduced-motion: reduce) {
   .analysis-result-collapse,
   .analysis-result-details,
-  .analysis-summary-row__expand :deep(.ivu-icon),
-  .ticket-execution-actions :deep(.ivu-btn) {
+  .analysis-summary-row__expand :deep(.ivu-icon) {
     transition-duration: 0.01ms;
   }
 }

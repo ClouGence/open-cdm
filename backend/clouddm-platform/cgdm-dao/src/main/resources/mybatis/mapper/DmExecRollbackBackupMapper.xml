@@ -135,6 +135,19 @@
             attachment_id IS NULL
     </update>
 
+    <update id="reopenForCapture">
+        UPDATE
+            dm_exec_rollback_backup
+        SET
+            status = 'PREPARING'
+        WHERE
+            id = #{id}
+            AND
+            status IN ('PREPARING', 'CAPTURE_FAILED')
+            AND
+            attachment_id IS NULL
+    </update>
+
     <update id="publish">
         UPDATE
             dm_exec_rollback_backup

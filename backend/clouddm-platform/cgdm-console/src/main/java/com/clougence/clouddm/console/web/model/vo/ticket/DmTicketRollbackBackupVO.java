@@ -74,6 +74,8 @@ public class DmTicketRollbackBackupVO {
 
     private boolean        canDelete;
 
+    private boolean        canRetry;
+
     public static DmTicketRollbackBackupVO fromDO(DmExecRollbackBackupDO backupDO, boolean enabled, Date now) {
         DmTicketRollbackBackupVO vo = new DmTicketRollbackBackupVO();
         vo.setPluginAvailable(true);
@@ -99,11 +101,13 @@ public class DmTicketRollbackBackupVO {
         vo.setFileSize(backupDO.getFileSize());
         vo.setRollbackTicketId(backupDO.getRollbackTicketId());
         vo.setRollbackTicketBizId(backupDO.getRollbackTicketBizId());
+        vo.setErrorMessage(backupDO.getErrorMessage());
         vo.setExpireTime(backupDO.getExpireTime());
 
         boolean available = backupDO.isAvailable(now);
         vo.setCanDownload(available);
         vo.setCanDelete(backupDO.canDelete(now));
+        vo.setCanRetry(backupDO.canRetryCapture(now));
         vo.setCanCreateRollbackTicket(available && backupDO.getRollbackTicketId() == null);
         return vo;
     }
