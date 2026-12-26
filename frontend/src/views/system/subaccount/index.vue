@@ -691,7 +691,7 @@ export default {
         const res = await this.$services.rdpUserManagerListTransferResources({ data: { sourceUid: subAccount.uid } });
         if (!res.success) return;
         if (res.data.length) {
-          this.$Modal.confirm({
+          this.$confirmAction({
             title: this.$t('resource-transfer-delete-blocked'),
             content: this.$t('resource-transfer-delete-remaining', [res.data.length]),
             okText: this.$t('resource-transfer-go'),
@@ -706,10 +706,9 @@ export default {
       }
     },
     confirmDeleteSubAccount(subAccount) {
-      this.$Modal.confirm({
+      this.$confirmDelete({
+        target: this.displayAccount(subAccount) || subAccount.uid,
         title: this.$t('que-ding-shan-chu-gai-zi-zhang-hao-ma'),
-        okText: this.$t('que-ding'),
-        cancelText: this.$t('qu-xiao'),
         onOk: () => {
           this.handleDeleteSubAccount(subAccount);
         }
@@ -771,7 +770,7 @@ export default {
         return;
       }
       const targetUid = this.newAccountForm.uid;
-      this.$Modal.confirm({
+      this.$confirmAction({
         title: this.$t('que-ding-zhong-zhi-shi-xiao-mfa-ma'),
         content: this.$t('zhong-zhi-shi-xiao-mfa-ti-shi'),
         okText: this.$t('que-ding'),

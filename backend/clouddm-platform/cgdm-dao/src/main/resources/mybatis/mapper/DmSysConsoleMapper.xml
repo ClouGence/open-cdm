@@ -26,37 +26,37 @@
     </sql>
 
     <insert id="insertConsole">
+        <bind name="_now" value="@com.clougence.clouddm.api.common.DmTime@now()"/>
         INSERT INTO
-            dm_sys_console (instance_id, console_instance_id, advertise_url, state, lease_until, gmt_create, gmt_modified)
+            dm_sys_console (instance_id, console_instance_id, advertise_url, state, lease_until)
         VALUES
             (
                 #{instanceId},
                 #{consoleInstanceId},
                 #{advertiseUrl},
                 #{state},
-                DATE_ADD(CURRENT_TIMESTAMP(3), INTERVAL 10 SECOND),
-                CURRENT_TIMESTAMP(3),
-                CURRENT_TIMESTAMP(3)
+                DATE_ADD(#{_now}, INTERVAL 10 SECOND)
             )
     </insert>
 
     <update id="replaceExpiredConsole">
+        <bind name="_now" value="@com.clougence.clouddm.api.common.DmTime@now()"/>
         UPDATE
             dm_sys_console
         SET
             instance_id   = #{instanceId},
             advertise_url = #{advertiseUrl},
             state         = #{state},
-            lease_until   = DATE_ADD(CURRENT_TIMESTAMP(3), INTERVAL 10 SECOND),
-            sdk_version   = NULL,
-            gmt_modified  = CURRENT_TIMESTAMP(3)
+            lease_until   = DATE_ADD(#{_now}, INTERVAL 10 SECOND),
+            sdk_version   = NULL
         WHERE
             console_instance_id = #{consoleInstanceId}
             AND
-            lease_until <![CDATA[ <= ]]> CURRENT_TIMESTAMP(3)
+            lease_until <![CDATA[ <= ]]> #{_now}
     </update>
 
     <select id="queryAliveByConsoleInstanceId" resultMap="consoleDO">
+        <bind name="_now" value="@com.clougence.clouddm.api.common.DmTime@now()"/>
         SELECT
             <include refid="console"/>
         FROM
@@ -64,29 +64,29 @@
         WHERE
             console_instance_id = #{consoleInstanceId}
             AND
-            lease_until <![CDATA[ > ]]> CURRENT_TIMESTAMP(3)
+            lease_until <![CDATA[ > ]]> #{_now}
     </select>
 
     <update id="updateStateAndLeaseUntil">
+        <bind name="_now" value="@com.clougence.clouddm.api.common.DmTime@now()"/>
         UPDATE
             dm_sys_console
         SET
-            state        = #{state},
-            lease_until  = DATE_ADD(CURRENT_TIMESTAMP(3), INTERVAL 10 SECOND),
-            gmt_modified = CURRENT_TIMESTAMP(3)
+            state       = #{state},
+            lease_until = DATE_ADD(#{_now}, INTERVAL 10 SECOND)
         WHERE
             instance_id = #{instanceId}
             AND
-            lease_until <![CDATA[ > ]]> CURRENT_TIMESTAMP(3)
+            lease_until <![CDATA[ > ]]> #{_now}
     </update>
 
     <update id="updateStateAndLeaseUntilExcludingState">
+        <bind name="_now" value="@com.clougence.clouddm.api.common.DmTime@now()"/>
         UPDATE
             dm_sys_console
         SET
-            state        = #{state},
-            lease_until  = DATE_ADD(CURRENT_TIMESTAMP(3), INTERVAL 10 SECOND),
-            gmt_modified = CURRENT_TIMESTAMP(3)
+            state       = #{state},
+            lease_until = DATE_ADD(#{_now}, INTERVAL 10 SECOND)
         WHERE
             instance_id = #{instanceId}
             AND
@@ -96,6 +96,7 @@
     </update>
 
     <select id="queryByInstanceIdAndLeaseUntilAfterNow" resultMap="consoleDO">
+        <bind name="_now" value="@com.clougence.clouddm.api.common.DmTime@now()"/>
         SELECT
             <include refid="console"/>
         FROM
@@ -103,10 +104,11 @@
         WHERE
             instance_id = #{instanceId}
             AND
-            lease_until <![CDATA[ > ]]> CURRENT_TIMESTAMP(3)
+            lease_until <![CDATA[ > ]]> #{_now}
     </select>
 
     <select id="listByStateAndLeaseUntilAfterNow" resultMap="consoleDO">
+        <bind name="_now" value="@com.clougence.clouddm.api.common.DmTime@now()"/>
         SELECT
             <include refid="console"/>
         FROM
@@ -114,10 +116,11 @@
         WHERE
             state       = #{state}
             AND
-            lease_until <![CDATA[ > ]]> CURRENT_TIMESTAMP(3)
+            lease_until <![CDATA[ > ]]> #{_now}
     </select>
 
     <select id="listConsolesWithStatus" resultMap="consoleDO">
+        <bind name="_now" value="@com.clougence.clouddm.api.common.DmTime@now()"/>
         SELECT
             id,
             gmt_create,
@@ -126,7 +129,7 @@
             console_instance_id,
             advertise_url,
             CASE
-                WHEN lease_until <![CDATA[ > ]]> CURRENT_TIMESTAMP(3) THEN state
+                WHEN lease_until <![CDATA[ > ]]> #{_now} THEN state
                 ELSE 'OFFLINE'
             END AS state,
             lease_until,
@@ -141,8 +144,7 @@
         UPDATE
             dm_sys_console
         SET
-            sdk_version  = #{sdkVersion},
-            gmt_modified = CURRENT_TIMESTAMP(3)
+            sdk_version = #{sdkVersion}
         WHERE
             instance_id = #{instanceId}
     </update>
@@ -168,12 +170,12 @@
     </update>
 
     <update id="updateStateAndLeaseUntilToNow">
+        <bind name="_now" value="@com.clougence.clouddm.api.common.DmTime@now()"/>
         UPDATE
             dm_sys_console
         SET
-            state        = #{state},
-            lease_until  = CURRENT_TIMESTAMP(3),
-            gmt_modified = CURRENT_TIMESTAMP(3)
+            state       = #{state},
+            lease_until = #{_now}
         WHERE
             instance_id = #{instanceId}
     </update>

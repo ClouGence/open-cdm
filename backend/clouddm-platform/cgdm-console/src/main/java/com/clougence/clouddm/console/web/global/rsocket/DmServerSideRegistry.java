@@ -22,6 +22,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import org.springframework.messaging.rsocket.RSocketRequester;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.clougence.clouddm.api.common.DmTime;
 import com.clougence.clouddm.api.common.crypt.CryptService;
 import com.clougence.clouddm.comm.component.RSocketExceptionManager;
 import com.clougence.clouddm.comm.component.server.ServerSideRegistry;
@@ -119,7 +120,7 @@ public class DmServerSideRegistry implements ServerSideRegistry {
             worker.setConnectionGeneration(info.getConnectionGeneration());
             worker.setWorkerIp(info.getWorkerIp());
             worker.setConnStatus(WorkerConnStatus.CONNECTED);
-            worker.setLastHeartbeatReportMs(System.currentTimeMillis());
+            worker.setLastHeartbeatReportMs(DmTime.now().getTime());
             systemDal.workerMapper().updateConnectionByWsn(worker);
             executionDal.sessionMapper().updateActiveBatchIdByWsn(info.getWorkerSeqNumber(), DmExecSessionDO.INTERRUPTED_BATCH_ID);
             notifyServices.forEach(notify -> notify.notifyRegister(info.getWorkerSeqNumber()));

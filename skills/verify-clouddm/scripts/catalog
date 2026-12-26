@@ -1,0 +1,151 @@
+#!/usr/bin/env node
+'use strict';
+const fs = require('node:fs');
+const path = require('node:path');
+const assert = require('node:assert/strict');
+const skill = path.resolve(__dirname, '..');
+const repo = path.resolve(skill, '../..');
+const frontend = path.join(repo, 'frontend');
+const sections = {common:'工作台与登录', query:'数据源与 SQL', workflow:'工单、CI/CD 和集成', management:'系统与权限'};
+const core = {install:['/initialization'], theme:['/login'], profile:['/settings/profile'], security:['/settings/profile']};
+const read = file => fs.readFileSync(file, 'utf8');
+
+function entries() {
+  const scenarios = new Map();
+  for (const [id, routes] of Object.entries(core)) scenarios.set(id, {group:'core', routes});
+  for (const group of Object.keys(sections)) {
+    const cases = require('../scenarios/' + group + '.cjs');
+    for (const [id, spec] of Object.entries(cases)) {
+      assert.match(id, /^[a-z0-9-]+$/);
+      assert(!scenarios.has(id), 'Duplicate feature ' + id);
+      assert(spec.routes.length && typeof spec.run === 'function', id);
+      scenarios.set(id, {...spec, group});
+    }
+  }
+  return scenarios;
+}
+module.exports = entries;
+
+function inventory() {
+  const root = process.env.BUILD ? path.resolve(process.env.BUILD, 'src/frontend') : frontend;
+  const parser = require(require.resolve('@babel/parser', {paths: [root]}));
+  const parse = file => parser.parse(read(path.join(frontend, 'src', file)), {sourceType:'module'}).program.body;
+  const system = parse('router/system.js').find(node => node.type === 'ExportDefaultDeclaration').declaration;
+  const declarations = parse('router/index.js').flatMap(node => node.declarations || []);
+  const lookup = name => declarations.find(node => node.id.name === name).init;
+  const routes = new Set();
+  function visit(array, parent) {
+    for (const row of array.elements) {
+      const field = key => row.properties.find(item => item.key?.name === key)?.value;
+      const pattern = field('path').value;
+      assert.equal(typeof pattern, 'string');
+      const absolute = path.posix.resolve(parent, pattern);
+      routes.add(absolute);
+      const children = field('children');
+      if (children?.name === 'systemChildren') {
+        visit(lookup('systemChildren').callee.object, absolute);
+        visit(system, absolute);
+      } else if (children) visit(children, absolute);
+    }
+  }
+  visit(lookup('routes'), '/');
+  const menu = [];
+  function collectLinks(node) {
+    if (!node || typeof node !== 'object') return;
+    if (node.type === 'CallExpression' && node.callee.name === 'linkItem') {
+      const href = node.arguments[1]?.value;
+      assert(typeof href === 'string' && href.startsWith('/#/'), 'Expected a static sidebar URL');
+      menu.push(href.slice(2));
+      return;
+    }
+    for (const child of Object.values(node)) collectLinks(child);
+  }
+  collectLinks(parse('utils/buildSidebarMenu.js'));
+  assert(menu.length && routes.size);
+  for (const href of menu) assert(routes.has(href.split('?')[0]), 'Unregistered menu ' + href);
+  return {routes, menu};
+}
+
+function markdown(dir) {
+  return fs.readdirSync(dir, {recursive:true}).filter(name => name.endsWith('.md') && !['README.md','TEMPLATE.md'].includes(name));
+}
+
+function catalog() {
+  const {routes, menu} = inventory();
+  const cases = entries();
+  const sdk = path.resolve(repo, 'backend/clouddm-platform/cgdm-plugin-sdk/src/main/java',
+    'com/clougence/clouddm/base/metadata/ds/DataSourceType.java');
+  const products = [...read(sdk).matchAll(/^\s*(\w+)\s*\(\s*"/gm)].map(match => match[1]);
+  const types = products.map(type => 'ds-' + type.toLowerCase());
+  const placeholders = Object.fromEntries(products.filter(type => type !== 'MySQL').map(type => [type, null]));
+  assert.deepEqual(JSON.parse(read(path.join(skill, 'connections.example.json'))), placeholders, 'Connection template drift');
+  assert(read(path.join(skill, 'SKILL.md')).includes('## Live connections'));
+  for (const [index, id] of types.entries()) assert.equal(cases.get(id)?.type, products[index], id);
+  assert(read(path.join(skill, 'SKILL.md')).includes('## Operations'));
+  const {plan} = require('../scenarios/operations.cjs');
+  const table = 'cdm_probe_3a6df21cdba45a96';
+  for (const type of products) {
+    assert.throws(() => plan(type, 'shared_table'), TypeError);
+    const statements = plan(type, table);
+    for (const step of ['create','insert','read','update','remove','ticket','drop']) {
+      const sql = statements[step];
+      if (sql === null && statements.reasons?.[step]) continue;
+      if (step === 'create' && sql === '') continue;
+      assert(sql.includes(table), type + ' ' + step + ' must target the generated fixture');
+    }
+  }
+  assert(types.length, 'Check DataSourceType declaration');
+  assert.deepEqual([...cases.keys()].filter(name => name.startsWith('ds-')).sort(), types.sort(), 'SDK datasource coverage');
+  const mapped = new Set();
+  const variants = new Set(menu.filter(href => href.includes('?')));
+  const base = path.join(skill, 'features');
+  const docs = new Set(markdown(base));
+  const lines = ['# CloudDM Web 验证地图', '', '在[技能说明](../SKILL.md)的启动命令中以功能 ID 替换 `all`，或使用分组名。点击条目查看前提、操作、断言和扩展复测要点。', '',
+    '路由列包括兼容入口。登记表示有对应验证步骤，执行结果以当次 `results.json` 为准。缺少前提时按入口记录 BLOCKED，不能用其他入口替代。'];
+  let section;
+  for (const [id, {group, routes: paths}] of cases) {
+    if (section !== group) {
+      section = group;
+      lines.push('', '## ' + (sections[group] || '安装与个人资料') + ' (' + group + ')', '', '| ID | 功能 | 关联路由 |', '| --- | --- | --- |');
+    }
+    const file = (group === 'core' ? '' : group + '/') + id + '.md';
+    assert(docs.delete(file), 'Missing feature ' + file);
+    const body = read(path.join(base, file));
+    if (id.startsWith('ds-')) {
+      assert(body.includes('(../../SKILL.md#operations)') && body.includes('"$S/scripts/verify" "$BUILD" operations ' + id + '`'), file);
+    }
+    if (id.startsWith('ds-') && id !== 'ds-mysql') {
+      assert(body.includes('(../../SKILL.md#live-connections)') && body.includes('`' + cases.get(id).type + '`'), file);
+    }
+    for (const href of variants) if (body.includes('/#' + href)) variants.delete(href);
+    const title = body.match(/^# (.+)/)[1];
+    assert.deepEqual([...body.matchAll(/^## (.+)$/gm)].map(m => m[1]),
+      ['Sub-features','How to get to it (user POV)','Driving it with Playwright','Gotchas'], file);
+    assert(body.includes('"$S/scripts/verify" "$BUILD" ' + id + '`'), 'Missing command ' + file);
+    for (const [, ref] of body.matchAll(/\]\(([^)]+)\)/g)) {
+      if (ref.includes('://') || ref.startsWith('#')) continue;
+      const target = path.resolve(base, path.dirname(file), ref.split('#')[0]);
+      assert(fs.existsSync(target), file + ' -> ' + target);
+    }
+    for (const route of paths) {
+      assert(routes.has(route), id + ': unknown route ' + route);
+      mapped.add(route);
+    }
+    lines.push('| ' + id + ' | [' + title + '](' + file + ') | ' + paths.map(p => '`' + p + '`').join('、') + ' |');
+  }
+  for (const [, ref] of read(path.join(skill, 'SKILL.md')).matchAll(/\]\(([^)]+)\)/g)) {
+    if (ref.includes('://') || ref.startsWith('#')) continue;
+    const target = path.resolve(skill, ref.split('#')[0]);
+    assert(fs.existsSync(target), 'SKILL.md -> ' + target);
+  }
+  assert.deepEqual([...variants], [], 'Unmapped sidebar variants');
+  assert.deepEqual([...docs], [], 'Feature docs without scenarios');
+  assert.deepEqual([...routes].filter(route => !mapped.has(route)), [], 'Unmapped routes');
+  const index = path.join(base, 'README.md');
+  const expected = lines.join('\n') + '\n';
+  if (process.argv.includes('--write')) fs.writeFileSync(index, expected);
+  else assert.equal(read(index), expected, 'Refresh scripts/catalog --write');
+  console.log({features:cases.size, dataSources:types.length, routes:routes.size, menu:menu.length});
+}
+
+if (require.main === module) catalog();

@@ -106,23 +106,19 @@
       </div>
     </div>
     <CCModal v-model="showTicketCreateModal" :title="$t('xuan-ze-gong-dan-lei-xing')" width="400px">
-      <div class="flex mt-[20px]">
-        <div class="flex-1 flex justify-center items-center">
+      <div class="ticket-type-picker">
+        <div class="ticket-type-picker__item">
           <Tooltip :content="rootAccountUnsupportedTip" :disabled="!isRootAccount" transfer placement="top">
-            <div style="border: 1px solid #ccc" :class="authTicketClass" @click="handleChangeTicketType('auth')">
+            <div :class="authTicketClass" @click="handleChangeTicketType('auth')">
               <CustomIcon type="icon-v2-TicketAuth" size="48" />
-              <div class="mt-[10px]">{{ $t('quan-xian-gong-dan-config') }}</div>
+              <div class="ticket-type-card__label">{{ $t('quan-xian-gong-dan-config') }}</div>
             </div>
           </Tooltip>
         </div>
-        <div class="flex-1 flex justify-center items-center">
-          <div
-            style="border: 1px solid #ccc"
-            :class="`flex flex-col items-center p-[10px] px-[20px] cursor-pointer rounded-[4px] ${ticketType === 'sql' ? 'bg-[#ddd]' : ''}`"
-            @click="handleChangeTicketType('sql')"
-          >
+        <div class="ticket-type-picker__item">
+          <div :class="sqlTicketClass" @click="handleChangeTicketType('sql')">
             <CustomIcon type="icon-v2-shenhe" size="48" />
-            <div class="mt-[10px]">{{ $t('sql-gong-dan-config') }}</div>
+            <div class="ticket-type-card__label">{{ $t('sql-gong-dan-config') }}</div>
           </div>
         </div>
       </div>
@@ -254,10 +250,20 @@ export default {
     },
     authTicketClass() {
       return [
-        'flex flex-col items-center p-[10px] px-[20px] rounded-[4px]',
-        this.ticketType === 'auth' ? 'bg-[#ddd]' : '',
-        this.isRootAccount ? 'cursor-not-allowed opacity-50' : 'cursor-pointer'
-      ].join(' ');
+        'ticket-type-card',
+        {
+          'is-selected': this.ticketType === 'auth',
+          'is-disabled': this.isRootAccount
+        }
+      ];
+    },
+    sqlTicketClass() {
+      return [
+        'ticket-type-card',
+        {
+          'is-selected': this.ticketType === 'sql'
+        }
+      ];
     },
     ...mapState(['userInfo', 'myCatLog', 'myAuth'])
   },
@@ -401,5 +407,60 @@ export default {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.ticket-type-picker {
+  display: flex;
+  gap: 16px;
+  margin-top: 20px;
+}
+
+.ticket-type-picker__item {
+  flex: 1;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+}
+
+.ticket-type-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-width: 120px;
+  padding: 14px 20px;
+  border: 1px solid var(--border-primary);
+  border-radius: 6px;
+  color: var(--text-primary);
+  background: var(--bg-card);
+  cursor: pointer;
+  transition:
+    border-color 0.16s ease,
+    background-color 0.16s ease,
+    color 0.16s ease;
+
+  &:hover:not(.is-disabled) {
+    border-color: var(--primary-color);
+    background: var(--bg-hover);
+  }
+
+  &.is-selected {
+    border-color: var(--primary-color);
+    color: var(--primary-color);
+    background: color-mix(in srgb, var(--primary-color) 12%, var(--bg-card));
+  }
+
+  &.is-disabled {
+    color: var(--text-secondary);
+    background: var(--bg-secondary);
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
+}
+
+.ticket-type-card__label {
+  margin-top: 10px;
+  font-size: 14px;
+  line-height: 20px;
 }
 </style>

@@ -1,0 +1,543 @@
+#!/usr/bin/env node
+'use strict';
+
+const assert = require('node:assert/strict');
+const { execFileSync, spawn } = require('node:child_process');
+const { randomBytes } = require('node:crypto');
+const { once } = require('node:events');
+const fs = require('node:fs');
+const net = require('node:net');
+const path = require('node:path');
+const { setTimeout: sleep } = require('node:timers/promises');
+
+const root = path.resolve(__dirname, '../../..');
+const work = fs.realpathSync(process.argv[2]);
+const operations = process.argv[3] === 'operations';
+const feature = operations ? (process.argv[4] || 'datasources') : (process.argv[3] || 'all');
+process.umask(0o077);
+assert.equal(path.dirname(work), path.join(root, 'test-work'));
+const cases = require('./catalog')();
+const targets = require('../scenarios/connect.cjs').connections(cases);
+const selected = new Set();
+for (const token of feature.split(',')) {
+  const matches = [...cases].filter(([name, spec]) => token === 'all' || name === token || spec.group === token || (token === 'datasources' && spec.type));
+  assert(matches.length, 'Unknown feature: ' + token);
+  for (const [name] of matches) selected.add(name);
+}
+if (operations) {
+  for (const name of selected) assert(cases.get(name).type, 'operations requires ds-* selectors');
+}
+const { chromium } = require(path.join(work, 'node_modules/playwright'));
+const boot = path.join(work, 'src/backend/clouddm-boot/boot-alone/build');
+const resources = path.join(boot, 'resources/main');
+const lib = path.join(boot, 'install/boot-alone/lib');
+const version = fs.readFileSync(path.join(resources, 'conf/version'), 'utf8').trim();
+assert(fs.existsSync(path.join(lib, 'boot-alone-' + version + '.jar')));
+const web = path.join(work, 'src/frontend/dist/templates');
+const id = randomBytes(5).toString('hex');
+const instance = 'console-' + id;
+const proof = path.join(root, 'test-work/evidence', id);
+const home = path.join(work, 'src/run-' + id);
+const conf = path.join(home, 'conf');
+const config = path.join(conf, 'alone.properties');
+const adminPassword = 'Aa7' + randomBytes(9).toString('hex');
+const dbPassword = randomBytes(16).toString('hex');
+const db = 'clouddm-verify-' + id;
+const local = '127.0.0.1';
+const rollbackPluginJar = process.env.CLOUDDM_ROLLBACK_PLUGIN_JAR ? path.resolve(process.env.CLOUDDM_ROLLBACK_PLUGIN_JAR) : '';
+if (rollbackPluginJar) assert(fs.existsSync(rollbackPluginJar), 'Missing CLOUDDM_ROLLBACK_PLUGIN_JAR: ' + rollbackPluginJar);
+let java, browser, page, container, port, rpc, origin, dbPort;
+const labPassword = 'Lab9' + randomBytes(10).toString('hex');
+
+function record(action, details = {}) {
+  const event = JSON.stringify({ time: new Date(), action, ...details });
+  fs.appendFileSync(path.join(proof, 'steps.jsonl'), event + '\n');
+  console.log(event);
+}
+
+function docker(...args) {
+  return execFileSync('docker', args, {
+    encoding: 'utf8', env: { ...process.env, MYSQL_ROOT_PASSWORD: dbPassword },
+    stdio: ['ignore', 'pipe', 'pipe']
+  }).trim();
+}
+
+function query(sql) {
+  return docker('exec', container, 'sh', '-c',
+    'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" exec mysql -h127.0.0.1 -uroot -NB cdmgr -e "$1"', 'sh', sql);
+}
+
+function mysqlExec(sql, database = 'codex_lab') {
+  return execFileSync('docker', ['exec', '-i', container, 'sh', '-c',
+    'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" exec mysql -h127.0.0.1 -uroot -NB --default-character-set=utf8mb4 ' + database], {
+    input: sql, encoding: 'utf8', env: { ...process.env, MYSQL_ROOT_PASSWORD: dbPassword },
+    stdio: ['pipe', 'pipe', 'pipe']
+  }).trim();
+}
+
+async function freePort() {
+  const server = net.createServer().listen(0, local);
+  await once(server, 'listening');
+  const number = server.address().port;
+  await new Promise(resolve => server.close(resolve));
+  return number;
+}
+
+async function waitFor(label, check) {
+  const until = Date.now() + 90000;
+  while (Date.now() < until) {
+    if (await check()) return;
+    await sleep(500);
+  }
+  throw Error('Timeout: ' + label);
+}
+
+function ownsPort() {
+  assert.equal(java.exitCode, null, 'Java exited early');
+  const pid = execFileSync('lsof', ['-nP', '-t', '-a', '-p', String(java.pid),
+    '-iTCP:' + port, '-sTCP:LISTEN'], {encoding: 'utf8'}).trim();
+  assert.equal(pid, String(java.pid));
+}
+
+async function launch(route, expected) {
+  const fd = fs.openSync(path.join(home, 'launch.log'), 'a');
+  java = spawn('java', ['-Xmx1024m', '-Dapp.home=' + home, '-Dserver.address=' + local,
+    '-Dserver.port=' + port, '-cp', conf + path.delimiter + lib + '/*',
+    'com.clougence.clouddm.boot.DmAloneLauncher'], {
+    cwd: home, stdio: ['ignore', fd, fd], env: { PATH: process.env.PATH, HOME: home, LANG: 'en_US.UTF-8' }
+  });
+  fs.closeSync(fd);
+  await once(java, 'spawn');
+  record('launch', { version, origin, pid: java.pid, route, instance });
+  await waitFor(route, async () => {
+    assert.equal(java.exitCode, null, 'Java exited early');
+    const response = await fetch(origin + route, {signal: AbortSignal.timeout(2500)}).catch(() => null);
+    return response?.ok && (await response.text()).includes(expected);
+  });
+  ownsPort();
+}
+
+async function start() {
+  const mysqlArgs = ['run', '-d', '--name', db, '-p', '127.0.0.1::3306',
+    '-e', 'MYSQL_ROOT_PASSWORD', '-e', 'MYSQL_DATABASE=cdmgr', 'mysql:8.0'];
+  if (rollbackPluginJar) {
+    mysqlArgs.push('--server-id=1', '--binlog-format=ROW', '--binlog-row-image=FULL', '--binlog-rows-query-log-events=ON');
+  }
+  container = docker(...mysqlArgs);
+  dbPort = docker('port', container, '3306/tcp').split(':')[1];
+  record('mysql', { db, dbPort });
+  await waitFor('empty cdmgr via TCP', () => {
+    try { return query('select 1') === '1'; } catch { return false; }
+  });
+  assert.equal(query('show tables'), '');
+  port = await freePort();
+  do { rpc = await freePort(); } while (port === rpc);
+  origin = 'http://' + local + ':' + port;
+  fs.mkdirSync(conf, {recursive: true});
+  for (const file of ['ssl', 'logback.xml']) {
+    fs.cpSync(path.join(resources, file), path.join(conf, file), {recursive: true});
+  }
+  const settings = fs.readFileSync(path.join(resources, 'alone.properties'), 'utf8')
+    .replace(/^server.port=.*$/m, 'server.port=' + port)
+    .replace(/^clouddm.rsocket.console.port=.*$/m, 'clouddm.rsocket.console.port=' + rpc)
+    .replace(/^spring.datasource.jdbcurl=.*$/m, 'spring.datasource.jdbcurl=jdbc:mysql://127.0.0.1:' + dbPort + '/cdmgr')
+    .replace(/^spring.datasource.username=.*$/m, 'spring.datasource.username=root')
+    .replace(/^spring.datasource.password=.*$/m, 'spring.datasource.password=' + dbPassword);
+  fs.writeFileSync(config, settings, {mode: 0o600});
+  const plugins = path.join(home, 'plugins');
+  fs.mkdirSync(plugins);
+  const modules = path.join(work, 'src/backend/clouddm-plugins');
+  for (const group of fs.readdirSync(modules, {withFileTypes: true})) {
+    if (!group.isDirectory()) continue;
+    for (const name of fs.readdirSync(path.join(modules, group.name))) {
+      const jar = name + '-lib.jar';
+      const source = path.join(modules, group.name, name, 'build/libs', jar);
+      if (fs.existsSync(source)) fs.copyFileSync(source, path.join(plugins, jar));
+    }
+  }
+  for (const name of ['inner-auth-define', 'inner-driver-loader', 'ds-mysql']) {
+    assert(fs.existsSync(path.join(plugins, name + '-lib.jar')), 'Rebuild plugins with prepare: ' + name);
+  }
+  if (rollbackPluginJar) {
+    fs.copyFileSync(rollbackPluginJar, path.join(plugins, path.basename(rollbackPluginJar)));
+  }
+  const driver = 'MySQL Connector J/8.4.0';
+  const bundle = process.env.CLOUDDM_DRIVERS || path.resolve(root, '../data/alone/drivers');
+  if ([...selected].some(key => cases.get(key).type && targets[cases.get(key).type]) && fs.existsSync(bundle)) {
+    fs.cpSync(bundle, path.join(home, 'built-in-drivers'), {recursive:true, mode:fs.constants.COPYFILE_FICLONE, filter: file => fs.statSync(file).isDirectory() || /\.jar$|\/files\.idx$/.test(file)});
+  } else if (fs.existsSync(path.join(bundle, driver, 'files.idx'))) {
+    fs.cpSync(path.join(bundle, driver), path.join(home, 'built-in-drivers', driver), {recursive: true});
+  }
+  record('plugins', {count: fs.readdirSync(plugins).length, rollbackPlugin: Boolean(rollbackPluginJar)});
+  await launch('/', 'index.');
+  browser = await chromium.launch();
+  const context = await browser.newContext({locale: 'zh-CN', colorScheme: 'light', viewport: {width: 1440, height: 900}});
+  page = await context.newPage();
+  page.setDefaultTimeout(15000);
+  await page.goto(origin + '/#/initialization');
+  await page.locator('.jdbc-test-button').waitFor();
+  assert.equal(await page.locator('.jdbc-inline-field-host input').inputValue(), local);
+  assert.equal(await page.locator('.jdbc-inline-field-port input').inputValue(), dbPort);
+  assert.equal(await page.locator('.jdbc-database-input-wrap input').inputValue(), 'cdmgr');
+}
+
+const captures = new Set();
+async function capture(name, target = page) {
+  assert(!captures.has(name), 'Duplicate evidence name: ' + name);
+  await target.screenshot({path: path.join(proof, name + '.png')});
+  fs.writeFileSync(path.join(proof, name + '.aria.txt'), await target.locator('body').ariaSnapshot());
+  captures.add(name);
+  record(name, { route: new URL(target.url()).hash });
+}
+
+async function submit(button, endpoint, target = page) {
+  record('click', { endpoint });
+  const [response] = await Promise.all([
+    target.waitForResponse(origin + endpoint, {timeout: endpoint.endsWith('/applyConfig') ? 90000 : 15000}), button.click()
+  ]);
+  const body = await response.json();
+  assert(response.ok() && body.success && (!endpoint.endsWith('/connectDs') || body.data?.success === true), 'Failed: ' + endpoint);
+  record('success', { endpoint, status: response.status() });
+}
+
+async function initialize() {
+  await submit(page.locator('.jdbc-test-button'), '/api/entry/init/testDb');
+  const next = page.locator('.wizard-next-button');
+  await next.click();
+  await page.locator('.step-security input[type=password]').fill(adminPassword);
+  await next.click();
+  const input = page.locator('.step-connectivity input');
+  await input.fill(instance);
+  await capture('install-id');
+  await next.click();
+  const summary = page.locator('.summary-item').filter({hasText: 'Console'}).locator('input');
+  await summary.waitFor();
+  assert.equal(await summary.inputValue(), instance);
+  assert.equal(query('show tables'), '');
+  await submit(page.locator('.wizard-footer .ant-btn-primary'), '/api/entry/init/applyConfig');
+  await waitFor('restart after migration', () => java.exitCode !== null);
+  assert.equal(java.exitCode, 0);
+  assert(fs.existsSync(path.join(home, '.restarting')));
+  const ids = fs.readFileSync(config, 'utf8').split('\n').filter(s => s.startsWith('clouddm.console.cluster.instance-id='));
+  assert.deepEqual(ids, ['clouddm.console.cluster.instance-id=' + instance]);
+  const migrations = Number(query('select count(*) from dm_update_history where success=1'));
+  assert(migrations > 0);
+  assert.equal(query('select count(*) from dm_update_history where success=0'), '0');
+  const log = fs.readFileSync(path.join(home, 'launch.log'), 'utf8');
+  const skippedSqlErrors = (log.match(/Flyway java exec error but skip/g) || []).length;
+  record('migrated', { instance, migrations, failedMigrations: 0, skippedSqlErrors });
+  await launch('/health/ready', 'ready');
+  await page.goto(origin + '/#/login');
+  await page.locator('.login-panel input[type=password]').waitFor();
+  await capture('install-login');
+}
+
+async function doctor() {
+  ownsPort();
+  const health = await fetch(origin + '/health/ready');
+  assert.equal(health.status, 200);
+  assert.equal(await health.text(), 'ready');
+  assert.equal(query("select console_instance_id from dm_sys_console where state='READY'"), instance);
+  const asset = fs.readdirSync(path.join(web, 'js')).find(file => /^index\.\w+\.js$/.test(file));
+  assert(asset);
+  assert(await page.locator('script[src="/js/' + asset + '"]').count());
+  const served = await fetch(origin + '/js/' + asset);
+  assert(Buffer.from(await served.arrayBuffer()).equals(fs.readFileSync(path.join(web, 'js', asset))));
+  const account = page.locator('.profile-field-row').filter({has: page.getByText('账号', {exact: true})});
+  await account.getByText('admin', {exact: true}).waitFor();
+  await page.getByText('v' + version, {exact: true}).waitFor();
+  record('doctor', { version, asset, instance, pid: java.pid, port, ready: true, account: 'admin' });
+}
+
+async function login() {
+  record('login via Enter');
+  await page.locator('.login-panel input[type=text]').fill('admin');
+  const password = page.locator('.login-panel input[type=password]');
+  await password.fill(adminPassword);
+  await password.press('Enter');
+  await page.locator('.app-user-actions:visible').first().waitFor();
+  if (await page.locator(".sql-compact-header__back").isVisible()) await page.locator(".sql-compact-header__back").click();
+  if (operations) {
+    await page.goto(origin + '/#/settings/profile');
+    await page.locator('.profile-field-row').first().waitFor();
+    await doctor();
+    await capture('account');
+    return;
+  }
+  const nav = page.getByRole('navigation');
+  const profileLink = nav.getByRole('link', {name: '个人资料'});
+  await nav.waitFor();
+  if (!await profileLink.isVisible()) await nav.getByRole('button', {name: '设置'}).click();
+  await profileLink.click();
+  await page.waitForURL(origin + '/#/settings/profile');
+  record('open profile from settings');
+  await doctor();
+  await capture('account');
+}
+
+async function theme() {
+  const trigger = page.getByRole('button', {name: /^外观/});
+  for (const [label, mode] of [['深色','dark'], ['浅色','light'], ['跟随系统','light']]) {
+    record('select appearance', {label});
+    await trigger.click();
+    await page.getByRole('menuitemradio', {name: label}).click();
+    const selected = page.getByRole('button', {name: '外观：' + label});
+    await selected.waitFor();
+    await page.reload();
+    await selected.waitFor();
+    await page.locator('html[data-theme="' + mode + '"]').waitFor();
+    await capture('theme-' + label);
+  }
+}
+
+async function security() {
+  const securityTab = page.getByRole('tab', {name: '安全', exact: true});
+  const profileTab = page.getByRole('tab', {name: '账户信息'});
+  for (const action of ['click', 'Enter', 'Space']) {
+    record('open security', {input: action});
+    if (action === 'click') await securityTab.click();
+    else await securityTab.press(action);
+    await page.getByRole('heading', {name: /MFA.*未开启/}).waitFor();
+    assert.equal(await securityTab.getAttribute('aria-selected'), 'true');
+    await capture('security-' + action);
+    await profileTab.click();
+    await page.locator('.profile-field-list').waitFor();
+    assert.equal(await profileTab.getAttribute('aria-selected'), 'true');
+  }
+  record('open security link and reload');
+  await page.goto(origin + '/#/settings/profile?tab=security');
+  await page.reload();
+  await page.getByRole('heading', {name: /MFA.*未开启/}).waitFor();
+  assert.equal(await securityTab.getAttribute('aria-selected'), 'true');
+  await capture('security-link');
+}
+
+async function profile() {
+  const row = page.locator('.profile-field-row').filter({has: page.getByText('用户名', {exact: true})});
+  const name = 'codex_' + id;
+  const currentName = () => query("select username from dm_auth_user where account='admin'");
+  const original = currentName();
+  assert(original && original !== name);
+  for (const save of [false, true]) {
+    record('edit username', {save, name});
+    await row.locator('dd .cursor-pointer').click();
+    await row.locator('input').fill(name);
+    await capture(save ? 'profile-edited' : 'profile-draft');
+    if (save) {
+      await submit(row.getByRole('button', {name: /确\s*定/}), '/api/entry/user/updateUserName');
+    } else {
+      await row.getByRole('button', {name: /取\s*消/}).click();
+    }
+    const expected = save ? name : original;
+    await row.getByText(expected, {exact: true}).waitFor();
+    await page.reload();
+    await row.getByText(expected, {exact: true}).waitFor();
+    assert.equal(currentName(), expected);
+    await capture(save ? 'profile-saved' : 'profile-cancelled');
+    record('confirmed username in dm_auth_user and UI', {expected});
+  }
+}
+
+class Blocked extends Error {}
+
+async function requireState(condition, reason) {
+  if (typeof condition === 'boolean') {
+    if (!condition) throw new Blocked(reason);
+    return;
+  }
+  try {
+    await condition.waitFor({state:'visible', timeout:2500});
+  } catch (error) {
+    if (error.name !== 'TimeoutError') throw error;
+    throw new Blocked(reason);
+  }
+}
+
+const results = [];
+function result(name, status, reason) {
+  const row = {id:name, group:cases.get(name)?.group || 'setup', status, reason};
+  results.push(row);
+  record('result', row);
+  fs.writeFileSync(path.join(proof, 'results.json'), JSON.stringify(results, null, 2) + '\n');
+}
+
+async function drive(name, action) {
+  const tab = await page.context().newPage();
+  tab.setDefaultTimeout(6000);
+  const open = async route => {
+    assert(route.startsWith('/') && !route.startsWith('//'));
+    record('open', {id:name, route});
+    await tab.goto(origin + '/#' + route, {waitUntil:'domcontentloaded'});
+    await tab.locator('.app-user-actions:visible, .login-panel').first().waitFor();
+    assert(!await tab.locator('.login-panel').isVisible(), 'Login required');
+  };
+  const save = (label, target = tab) => capture(name + '-' + label.replaceAll('/', '-'), target);
+  const type = cases.get(name)?.type;
+  const target = type === 'MySQL' ? {host:local, port:dbPort, user:'lab', password:labPassword} : targets[type];
+  const proofOfConnection = async toast => {
+    const label = name + '-connected';
+    await toast.screenshot({path:path.join(proof, label + '.png')});
+    fs.writeFileSync(path.join(proof, label + '.aria.txt'), await toast.ariaSnapshot());
+    captures.add(label);
+    record(label);
+  };
+  try {
+    const ctx = {
+      page:tab, open, capture:save, requireState, id:name, runId:id, target, record, proofOfConnection,
+      rollbackPlugin: Boolean(rollbackPluginJar),
+      mysqlExec: rollbackPluginJar ? mysqlExec : null
+    };
+    if (operations && type) {
+      const lookup = instanceName => {
+        assert(/^[a-z0-9_]+$/.test(instanceName));
+        const row = query("select ds_env_id,id from dm_ds where instance_desc='" + instanceName + "'");
+        assert(/^\d+\t\d+$/.test(row), '未找到本轮唯一实例');
+        return row.split('\t');
+      };
+      await require('../scenarios/operations.cjs').run({...ctx,type,lookup}, action);
+    } else {
+      await action(ctx);
+    }
+    result(name, 'PASS');
+  } catch (error) {
+    let msg = error.message.replace(/\x1b\[[0-9;]*m/g, '');
+    for (const secret of [labPassword, adminPassword, dbPassword, target?.password, ...Object.values(target?.fields || {})]) {
+      if (secret) msg = msg.replaceAll(String(secret), '[redacted]');
+    }
+    msg = msg.slice(0, 380);
+    result(name, error instanceof Blocked ? 'BLOCKED' : 'FAIL', msg);
+    if (!type && !tab.isClosed() && tab.url() !== 'about:blank' && !await tab.locator('input[type=password]:visible').count()) {
+      await save('stopped').catch(() => record('capture unavailable', {id:name}));
+    }
+  } finally {
+    await tab.close();
+  }
+}
+
+async function addMysql({page: tab, open, capture: save}) {
+  if (!fs.existsSync(path.join(home, 'built-in-drivers/MySQL Connector J/8.4.0/files.idx'))) {
+    throw new Blocked('请将 CLOUDDM_DRIVERS 指向包含 MySQL Connector J/8.4.0 的本地驱动目录');
+  }
+  const sql = "create database codex_lab; create table codex_lab.probe(id int primary key, label varchar(50)); " +
+    "insert into codex_lab.probe values (1,'cloudcheck'); create user 'lab'@'%' identified by '" + labPassword +
+    "'; grant all on codex_lab.* to 'lab'@'%';" +
+    (rollbackPluginJar ? " grant replication slave, replication client on *.* to 'lab'@'%';" : '');
+  execFileSync('docker', ['exec', '-i', container, 'sh','-c',
+    'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" exec mysql -uroot'], {input: sql, stdio:['pipe','ignore','ignore']});
+  await open('/datasource/add?dsType=MySQL');
+  await tab.locator('.add-ds-name-input input').fill('codex_mysql');
+  await tab.locator('.network-address-input input').fill(local);
+  await tab.locator('.network-address-port-input input').fill(dbPort);
+  await tab.locator('.ivu-form-item').filter({has:tab.getByText('账号', {exact:true})}).locator('input').fill('lab');
+  await tab.locator('.add-dataSource-actions .primary-action:enabled').waitFor({timeout:15000});
+  await save('configured');
+  await tab.locator('.ui-input-field input[type=password]:visible').fill(labPassword);
+  const tools = tab.locator('.add-dataSource-actions');
+  await submit(tools.getByRole('button', {name:'测试连接'}), '/api/entry/datasource/connectDs', tab);
+  await submit(tools.locator('.primary-action'), '/api/entry/datasource/addDs', tab);
+  await tab.locator('.success-add-title').waitFor();
+  await tab.getByRole('button', {name:'查看数据源'}).click();
+  await tab.getByText('codex_mysql', {exact:true}).first().waitFor();
+  assert.equal(query("select count(*) from dm_ds where instance_desc='codex_mysql'"), '1');
+  await save('registered');
+}
+
+async function exercise() {
+  if (selected.has('theme')) {
+    await theme();
+    result('theme', 'PASS');
+  }
+  await login();
+  if (selected.has('install')) result('install', 'PASS');
+  for (const [name, fn] of [['profile', profile], ['security', security]]) {
+    if (selected.has(name)) {
+      await fn();
+      result(name, 'PASS');
+    }
+  }
+  if (selected.has('sql-start')) await drive('sql-start', cases.get('sql-start').run);
+  const extra = [...selected].filter(name => cases.get(name).group !== 'core' && name !== 'sql-start');
+  const needsMysql = name => cases.get(name).mysql || (name === 'rollback-backups' && Boolean(rollbackPluginJar));
+  if (extra.some(needsMysql)) await drive('mysql-setup', addMysql);
+  const mysql = results.find(row => row.id === 'mysql-setup');
+  for (const name of extra) {
+    if (needsMysql(name) && mysql.status !== 'PASS') {
+      result(name, 'BLOCKED', '依赖的 mysql-setup 未通过，请查看准备步骤的记录');
+      continue;
+    }
+    await drive(name, cases.get(name).run);
+  }
+}
+
+let cleaning;
+function cleanup() {
+  cleaning ??= stopRun();
+  return cleaning;
+}
+
+async function stopRun() {
+  try {
+    await browser?.close();
+  } finally {
+    if (java?.pid && java.exitCode === null && !java.signalCode) {
+      const stopped = once(java, 'exit');
+      java.kill('SIGTERM');
+      const timer = setTimeout(() => java.kill('SIGKILL'), 10000);
+      await stopped;
+      clearTimeout(timer);
+    }
+    if (container) {
+      docker('rm', '-fv', container);
+      assert.equal(docker('ps', '-aq', '--filter', 'id=' + container), '');
+    }
+    fs.rmSync(home, {recursive: true, force: true});
+    record('cleanup', {db, homeRemoved: !fs.existsSync(home)});
+  }
+}
+
+async function run() {
+  fs.mkdirSync(proof, {recursive: true});
+  console.log(proof);
+  record('begin', {feature, operations});
+  const abort = async () => {
+    await cleanup();
+    process.exit(1);
+  };
+  process.once('SIGTERM', abort);
+  process.once('SIGINT', abort);
+  try {
+    await start();
+    await initialize();
+    await exercise();
+  } catch (error) {
+    record('failed', {route: page && new URL(page.url()).hash, type: error.name});
+    const log = path.join(home, 'launch.log');
+    if (!process.env.CLOUDDM_CONNECTIONS && fs.existsSync(log)) {
+      console.error(fs.readFileSync(log, 'utf8').split('\n').filter(x => /Caused by:|ERROR|Exception:/.test(x))
+        .slice(-6).join('\n').replaceAll(dbPassword, '[redacted]').replaceAll(adminPassword, '[redacted]'));
+    }
+    throw error;
+  } finally {
+    process.off('SIGINT', abort);
+    process.off('SIGTERM', abort);
+    await cleanup();
+  }
+  assert(captures.has('account'));
+  for (const label of captures) {
+    for (const suffix of ['.png', '.aria.txt']) {
+      const file = path.join(proof, label + suffix);
+      assert(fs.statSync(file).size > 0, 'Empty evidence: ' + file);
+    }
+  }
+  assert.deepEqual(results.filter(row => row.group !== 'setup').map(row => row.id).sort(), [...selected].sort());
+  const failures = results.filter(row => row.status === 'FAIL').length;
+  const blocked = results.filter(row => row.status === 'BLOCKED').length;
+  const status = failures ? 'FAIL' : blocked ? 'BLOCKED' : 'PASS';
+  record(status, {feature, failures, blocked, evidencePairs: captures.size});
+  process.exitCode = failures ? 1 : blocked ? 2 : 0;
+}
+
+run().catch(error => {
+  console.error(error.stack.replaceAll(dbPassword, '[redacted]').replaceAll(adminPassword, '[redacted]'));
+  process.exitCode = 1;
+});

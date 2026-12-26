@@ -263,6 +263,16 @@ public class RootUserConfig {
     private String        approvalAiAnalysisEngineId;
     @UserConfigDef(name = "approvalAiAnalysisTimeoutSec", defaultValue = "90", descKey = I18nUserConfigMsgKeys.APPROVAL_AI_ANALYSIS_TIMEOUT_SEC, valueRange = "15 ~ 300", configTagType = UserConfigTagType.COMMON, confBelong = ConfBelong.CloudDM)
     private Integer       approvalAiAnalysisTimeoutSec;
+
+    @UserConfigDef(name = "dataRollbackEnabled", defaultValue = "false", descKey = I18nUserConfigMsgKeys.DATA_ROLLBACK_ENABLED, valueRange = "true / false", configTagType = UserConfigTagType.COMMON, confBelong = ConfBelong.CloudDM, kvConfWebOp = ConfigValType.BOOLEAN)
+    private Boolean       dataRollbackEnabled;
+
+    @UserConfigDef(name = "dataRollbackMaxPayloadMb", defaultValue = "500", descKey = I18nUserConfigMsgKeys.DATA_ROLLBACK_MAX_PAYLOAD_MB, valueRange = "1 ~ 2048 MB", configTagType = UserConfigTagType.COMMON, confBelong = ConfBelong.CloudDM)
+    private Integer       dataRollbackMaxPayloadMb;
+
+    @UserConfigDef(name = "dataRollbackTtlHours", defaultValue = "168", descKey = I18nUserConfigMsgKeys.DATA_ROLLBACK_TTL_HOURS, valueRange = "1 ~ 8760", configTagType = UserConfigTagType.COMMON, confBelong = ConfBelong.CloudDM)
+    private Integer       dataRollbackTtlHours;
+
     @UserConfigDef(name = "defaultColumnDisplayChars", defaultValue = "250", valueRange = "10~500, default 250", descKey = I18nUserConfigMsgKeys.SQL_RESULT_COL_MAXIMUM_DISPLAY_SIZE, configTagType = UserConfigTagType.QUERY_RESULT, confBelong = ConfBelong.CloudDM)
     private Integer       defaultColumnDisplayChars;
     @UserConfigDef(name = "consoleMetadataCache", defaultValue = "true", valueRange = "true, false", descKey = I18nUserConfigMsgKeys.SQL_RESULT_METADATA_CACHE, configTagType = UserConfigTagType.QUERY_RESULT, confBelong = ConfBelong.CloudDM)

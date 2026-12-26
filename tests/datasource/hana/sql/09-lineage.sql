@@ -1,5 +1,5 @@
 -- HANA 第 9 步血缘/脱敏样本。替换 H9_A / H9_B 为本次隔离 schema 后逐条运行。
--- 建表/造数及权限配置见 tests/frontend/security/hana_lineage_masking.md。
+-- 建表/造数及权限配置见 skills/verify-clouddm/features/management/rule-scope.md。
 -- SELECT 表达式使用显式别名，确保血缘输出名与 JDBC 列标签一致。
 SELECT SECRET AS RENAMED FROM H9_A.T;
 SELECT UPPER(SECRET) AS TRANSFORMED FROM H9_A.T;

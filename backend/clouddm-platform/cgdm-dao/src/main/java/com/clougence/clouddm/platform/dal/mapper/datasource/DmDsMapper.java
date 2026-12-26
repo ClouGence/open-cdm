@@ -44,6 +44,10 @@ public interface DmDsMapper extends BaseMapper<DmDsDO> {
     /** Query the list of data sources based on the sub account */
     List<DmDsDO> listByDsIdsAndEnvId(@Param("ids") List<Long> ids, @Param("envId") String envId);
 
+    List<Long> listIdsByName(@Param("uid") String uid, @Param("keyword") String keyword);
+
+    List<DmDsDO> queryDsInfoByOwnerAndIds(@Param("ownerUid") String ownerUid, @Param("ids") Collection<Long> ids);
+
     DmDsDO queryDsIdentityById(Long id);
 
     DmDsDO selectByIdForUpdate(@Param("id") long id);

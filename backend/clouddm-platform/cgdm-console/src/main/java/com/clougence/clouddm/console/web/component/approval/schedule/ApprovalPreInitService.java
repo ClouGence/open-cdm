@@ -25,6 +25,7 @@ import java.util.stream.Collectors;
 
 import org.springframework.stereotype.Service;
 
+import com.clougence.clouddm.api.common.DmTime;
 import com.clougence.clouddm.api.common.exception.ErrorMessageException;
 import com.clougence.clouddm.base.metadata.ds.DataSourceConfig;
 import com.clougence.clouddm.console.web.component.approval.PreInitHandler;
@@ -120,7 +121,7 @@ public class ApprovalPreInitService {
             .stream()//
             .filter(a -> a.getTaskStatus() != null)
             .collect(Collectors.toMap(DmApprovalProcessActivityDO::getActivityId, a -> a, (left, right) -> left));
-        long now = System.currentTimeMillis();
+        long now = DmTime.now().getTime();
         this.preInitHandlers.stream()//
             .filter(h -> PreInitContext.isClaimable(tasks.get(h.taskType()), now))
             .filter(h -> this.isDependenciesSatisfied(h, tasks))
@@ -173,7 +174,7 @@ public class ApprovalPreInitService {
     private ScheduledFuture<?> startHeartbeat(PreInitContext context) {
         return this.heartbeatExecutor.scheduleAtFixedRate(() -> {
             try {
-                this.approvalDal.activityMapper().heartbeatPreInitTask(context.getProcessId(), context.getTaskType(), context.getRunId(), new Date());
+                this.approvalDal.activityMapper().heartbeatPreInitTask(context.getProcessId(), context.getTaskType(), context.getRunId());
             } catch (RuntimeException e) {
                 log.warn("heartbeat analysis task failed, ticketId={}, analysisType={}", context.getApproval().getId(), context.getTaskType(), e);
             }

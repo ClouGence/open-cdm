@@ -19,6 +19,7 @@ import java.time.Duration;
 
 import org.springframework.stereotype.Service;
 
+import com.clougence.clouddm.api.common.DmTime;
 import com.clougence.clouddm.api.console.status.WorkerState;
 import com.clougence.clouddm.console.web.constants.HealthLevel;
 import com.clougence.clouddm.platform.dal.model.system.DmSysWorkerDO;
@@ -64,6 +65,6 @@ public class WorkerDetector {
     }
 
     protected Duration fromLastUpdataToNow(Long lastHeartbeatReportMs) {
-        return Duration.ofMillis(System.currentTimeMillis() - lastHeartbeatReportMs);
+        return Duration.ofMillis(DmTime.now().getTime() - lastHeartbeatReportMs);
     }
 }

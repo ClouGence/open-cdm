@@ -23,6 +23,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.clougence.clouddm.api.common.DmTime;
 import com.clougence.clouddm.api.common.exception.ErrorMessageException;
 import com.clougence.clouddm.console.web.component.approval.*;
 import com.clougence.clouddm.console.web.component.approval.model.ApprovalStageMO;
@@ -305,7 +306,7 @@ public class ApprovalFlowServiceImpl implements ApprovalFlowService {
 
         // update status
         processDO.setProcessStatus(ApprovalProcessStatus.CLOSED);
-        processDO.setFinishTime(new Date());
+        processDO.setFinishTime(DmTime.now());
         this.approvalDal.processMapper().updateById(processDO);
     }
 
@@ -347,7 +348,7 @@ public class ApprovalFlowServiceImpl implements ApprovalFlowService {
         }
 
         currentProcess.setProcessStatus(ApprovalProcessStatus.FAIL);
-        currentProcess.setFinishTime(new Date());
+        currentProcess.setFinishTime(DmTime.now());
         this.approvalDal.processMapper().updateById(currentProcess);
 
         for (DmApprovalProcessDO processDO : this.getProcessList(ticketDO.getId())) {
@@ -356,7 +357,7 @@ public class ApprovalFlowServiceImpl implements ApprovalFlowService {
             }
 
             processDO.setProcessStatus(ApprovalProcessStatus.CLOSED);
-            processDO.setFinishTime(new Date());
+            processDO.setFinishTime(currentProcess.getFinishTime());
             this.approvalDal.processMapper().updateById(processDO);
         }
     }

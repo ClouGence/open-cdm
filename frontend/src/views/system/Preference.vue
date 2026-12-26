@@ -314,7 +314,7 @@ export default {
       }
 
       return new Promise((resolve) => {
-        this.$Modal.confirm({
+        this.$confirmAction({
           title: this.$t('preference-unsaved-title'),
           content: this.$t('preference-unsaved-content'),
           okText: this.$t('preference-discard-and-continue'),

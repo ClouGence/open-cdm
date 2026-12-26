@@ -18,8 +18,6 @@ package com.clougence.clouddm.platform.dal.model.monitor;
 import java.util.Date;
 
 import com.baomidou.mybatisplus.annotation.*;
-import com.clougence.clouddm.platform.dal.model.monitor.AlertEventStatus;
-import com.clougence.clouddm.platform.dal.model.monitor.AlertMediaType;
 
 import lombok.Data;
 

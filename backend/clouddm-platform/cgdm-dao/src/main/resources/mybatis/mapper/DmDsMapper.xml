@@ -121,6 +121,33 @@
         ORDER BY data_source_type ASC
     </select>
 
+    <select id="listIdsByName" resultType="long">
+        SELECT
+            id
+        FROM
+            dm_ds
+        WHERE
+            uid = #{uid}
+            AND
+            LOCATE(#{keyword}, instance_desc) <![CDATA[ > ]]> 0
+    </select>
+
+    <select id="queryDsInfoByOwnerAndIds" resultMap="rdpDataSourceDO">
+        SELECT
+            id,
+            instance_desc,
+            data_source_type
+        FROM
+            dm_ds
+        WHERE
+            uid = #{ownerUid}
+            AND
+            id IN
+            <foreach collection="ids" item="id" separator="," open="(" close=")">
+                #{id}
+            </foreach>
+    </select>
+
     <select id="queryDsIdentityById" resultMap="rdpDataSourceDO">
         SELECT
             <include refid="rdpDataSourceIdentity"/>

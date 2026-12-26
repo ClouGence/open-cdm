@@ -100,8 +100,7 @@
         SET
             status        = #{status},
             error_code    = #{errorCode},
-            error_message = #{errorMessage},
-            gmt_modified  = #{gmtModified}
+            error_message = #{errorMessage}
         WHERE
             run_id = #{runId}
             AND

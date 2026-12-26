@@ -93,6 +93,13 @@ public class MyMetaProviderDm extends AbstractMetadataProvider implements MetaDa
         }
     }
 
+    // MySQL 5.7 can compare INFORMATION_SCHEMA names case-insensitively on a case-sensitive server.
+    // Keep the original predicates for index lookup, then check the exact physical names.
+    private static String matchTableCase(String schema, String table, String otherSchema, String otherTable) {
+        return " AND (@@lower_case_table_names <> 0 OR (CAST(" + schema + " AS BINARY) = CAST(" + otherSchema + " AS BINARY)" //
+               + " AND CAST(" + table + " AS BINARY) = CAST(" + otherTable + " AS BINARY))) ";
+    }
+
     public List<Value> selectTables(String schema) throws SQLException {
         return this.selectByConditions(schema, "TABLE_TYPE='BASE TABLE'");
     }
@@ -415,10 +422,12 @@ public class MyMetaProviderDm extends AbstractMetadataProvider implements MetaDa
                      + "from INFORMATION_SCHEMA.STATISTICS S " //
                      + "left join INFORMATION_SCHEMA.TABLE_CONSTRAINTS  T " //
                      + "on T.CONSTRAINT_CATALOG = S.TABLE_CATALOG and T.TABLE_SCHEMA = S.TABLE_SCHEMA and T.TABLE_NAME = S.TABLE_NAME and T.CONSTRAINT_NAME = S.INDEX_NAME and T.CONSTRAINT_SCHEMA = S.INDEX_SCHEMA " //
+                     + matchTableCase("T.TABLE_SCHEMA", "T.TABLE_NAME", "S.TABLE_SCHEMA", "S.TABLE_NAME") //
                      + "where S.TABLE_SCHEMA = ? and S.TABLE_NAME = " + buildWhereIn(tabs) + " and T.CONSTRAINT_TYPE IN ('PRIMARY KEY','UNIQUE') "//
                      // Keep functional unique indexes out of column-based keys, including mixed indexes.
                      + "and not exists (select 1 from INFORMATION_SCHEMA.STATISTICS F where F.TABLE_SCHEMA = S.TABLE_SCHEMA and F.TABLE_NAME = S.TABLE_NAME "//
-                     + "    and F.INDEX_NAME = S.INDEX_NAME and F.COLUMN_NAME is null) "//
+                     + "    and F.INDEX_NAME = S.INDEX_NAME and F.COLUMN_NAME is null " //
+                     + matchTableCase("F.TABLE_SCHEMA", "F.TABLE_NAME", "S.TABLE_SCHEMA", "S.TABLE_NAME") + ") " //
                      + "order by S.SEQ_IN_INDEX asc";
 
         try (PreparedStatement ps = conn.prepareStatement(sql)) {
@@ -439,7 +448,7 @@ public class MyMetaProviderDm extends AbstractMetadataProvider implements MetaDa
                     } else if (type.equals("UNIQUE")) {
                         this.providerUtils.mapToUkExt(rs, constraints);
                     } else {
-                        throw new IllegalArgumentException("unsupported type constraint type:" + type);
+                        throw new IllegalArgumentException("Unsupported type constraint type:" + type);
                     }
                 }
                 return (Map<String, Map<String, UmiConstraint>>) CollectionUtils.decorateCaseSensitive(pkUkMap);

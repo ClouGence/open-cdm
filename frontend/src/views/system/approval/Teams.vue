@@ -144,10 +144,8 @@ export default {
       await this.persist(teams);
     },
     removeTeam(team) {
-      this.$Modal.confirm({
-        title: this.$t('que-ren'),
+      this.$confirmDelete({
         content: this.$t('approval-delete-team-confirm', [team.teamName]),
-        className: 'dm-modal-destructive',
         onOk: () => this.persist(this.config.teams.filter((t) => t.teamId !== team.teamId))
       });
     }

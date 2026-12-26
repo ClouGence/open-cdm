@@ -21,6 +21,7 @@ import java.util.List;
 
 import com.baomidou.mybatisplus.annotation.*;
 import com.baomidou.mybatisplus.extension.handlers.JacksonTypeHandler;
+import com.clougence.clouddm.api.common.DmTime;
 import com.clougence.clouddm.sdk.security.auth.AuthKind;
 
 import lombok.Getter;
@@ -71,7 +72,7 @@ public class DmAuthResDO {
     private List<String> authLabels = new ArrayList<>();
 
     public boolean isEffective() {
-        Date now = new Date();
+        Date now = DmTime.now();
         if (this.getStartTime() == null && this.getEndTime() == null) {
             return true;
         } else if (this.getStartTime() != null && this.getEndTime() != null) {
@@ -87,6 +88,6 @@ public class DmAuthResDO {
         if (this.endTime == null) {
             return true;
         }
-        return new Date().before(this.endTime);
+        return DmTime.now().before(this.endTime);
     }
 }

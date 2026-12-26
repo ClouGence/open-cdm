@@ -157,10 +157,8 @@ export default {
       if (!def) {
         return;
       }
-      this.$Modal.confirm({
-        title: this.$t('que-ren'),
+      this.$confirmDelete({
         content: this.$t('sso-confirm-delete-x', [this.$t(def.labelKey)]),
-        className: 'dm-modal-destructive',
         onOk: async () => {
           const updateConfigs = {};
           const needCreateConfigs = {};
@@ -211,10 +209,5 @@ export default {
   display: inline-flex;
   align-items: center;
   gap: 12px;
-
-  a:hover {
-    border-bottom: none;
-    box-shadow: inset 0 -1px 0 currentColor;
-  }
 }
 </style>

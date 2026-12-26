@@ -21,6 +21,7 @@ import java.util.Map;
 import org.springframework.web.socket.TextMessage;
 import org.springframework.web.socket.WebSocketSession;
 
+import com.clougence.clouddm.api.common.DmTime;
 import com.clougence.clouddm.console.web.global.jwtsession.WebSoInterceptor;
 import com.clougence.utils.JsonUtils;
 import com.clougence.utils.format.WellKnowFormat;
@@ -48,7 +49,7 @@ public class WsUtils {
         if (ws.isOpen()) {
             try {
                 Map<String, Object> wsMsg = new HashMap<>();
-                wsMsg.put("time", WellKnowFormat.WKF_DATE_TIME24.now());
+                wsMsg.put("time", WellKnowFormat.WKF_DATE_TIME24.format(DmTime.now()));
                 wsMsg.put("object", data);
                 wsMsg.put("type", type.name());
                 TextMessage textMessage = new TextMessage(JsonUtils.toJson(wsMsg));

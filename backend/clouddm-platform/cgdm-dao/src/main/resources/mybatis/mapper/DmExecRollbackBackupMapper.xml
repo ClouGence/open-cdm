@@ -1,0 +1,274 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.clougence.clouddm.platform.dal.mapper.execution.DmExecRollbackBackupMapper">
+    <resultMap id="rollbackBackupDO" type="com.clougence.clouddm.platform.dal.model.execution.DmExecRollbackBackupDO">
+        <result column="id" property="id"/>
+        <result column="gmt_create" property="gmtCreate"/>
+        <result column="gmt_modified" property="gmtModified"/>
+        <result column="ticket_id" property="ticketId"/>
+        <result column="job_id" property="jobId"/>
+        <result column="status" property="status"/>
+        <result column="checkpoint" property="checkpoint"/>
+        <result column="attachment_id" property="attachmentId"/>
+        <result column="backup_rows" property="backupRows"/>
+        <result column="statement_count" property="statementCount"/>
+        <result column="rollback_ticket_id" property="rollbackTicketId"/>
+        <result column="expire_time" property="expireTime"/>
+    </resultMap>
+
+    <sql id="backupColumns">
+        id,
+        gmt_create,
+        gmt_modified,
+        ticket_id,
+        job_id,
+        status,
+        attachment_id,
+        backup_rows,
+        statement_count,
+        rollback_ticket_id,
+        expire_time
+    </sql>
+
+    <select id="listBackups" resultMap="rollbackBackupDO">
+        SELECT
+            <include refid="backupColumns"/>
+        FROM
+            dm_exec_rollback_backup
+        WHERE
+            ticket_id IN
+            <foreach collection="ticketIds" item="id" separator="," open="(" close=")">
+                #{id}
+            </foreach>
+            AND
+            job_id IN
+            <foreach collection="jobIds" item="id" separator="," open="(" close=")">
+                #{id}
+            </foreach>
+        ORDER BY
+            id DESC
+    </select>
+
+    <select id="listPendingCaptureJobIds" resultType="long">
+        SELECT
+            job_id
+        FROM
+            dm_exec_rollback_backup
+        WHERE
+            status = 'PREPARING'
+            AND
+            expire_time <![CDATA[ > ]]> #{now}
+            AND
+            `checkpoint` IS NOT NULL
+            AND
+            job_id <![CDATA[ > ]]> #{afterJobId}
+        ORDER BY
+            job_id
+        LIMIT #{limit}
+    </select>
+
+    <select id="queryById" resultMap="rollbackBackupDO">
+        SELECT
+            <include refid="backupColumns"/>
+        FROM
+            dm_exec_rollback_backup
+        WHERE
+            id = #{id}
+    </select>
+
+    <select id="queryByJobId" resultMap="rollbackBackupDO">
+        SELECT
+            <include refid="backupColumns"/>,
+            `checkpoint`
+        FROM
+            dm_exec_rollback_backup
+        WHERE
+            job_id = #{jobId}
+    </select>
+
+    <select id="queryByJobIdForUpdate" resultMap="rollbackBackupDO">
+        SELECT
+            <include refid="backupColumns"/>,
+            `checkpoint`
+        FROM
+            dm_exec_rollback_backup
+        WHERE
+            job_id = #{jobId}
+        FOR UPDATE
+    </select>
+
+    <select id="queryLatestByTicketId" resultMap="rollbackBackupDO">
+        SELECT
+            <include refid="backupColumns"/>
+        FROM
+            dm_exec_rollback_backup
+        WHERE
+            ticket_id = #{ticketId}
+        ORDER BY id DESC
+        LIMIT 1
+    </select>
+
+    <update id="updateCheckpoint">
+        UPDATE
+            dm_exec_rollback_backup
+        SET
+            `checkpoint` = #{checkpoint}
+        WHERE
+            job_id = #{jobId}
+            AND
+            status = 'PREPARING'
+            AND
+            attachment_id IS NULL
+    </update>
+
+    <update id="markCaptureFailed">
+        UPDATE
+            dm_exec_rollback_backup
+        SET
+            status = 'CAPTURE_FAILED'
+        WHERE
+            job_id = #{jobId}
+            AND
+            status = 'PREPARING'
+            AND
+            attachment_id IS NULL
+    </update>
+
+    <update id="reopenForCapture">
+        UPDATE
+            dm_exec_rollback_backup
+        SET
+            status = 'PREPARING'
+        WHERE
+            id = #{id}
+            AND
+            status IN ('PREPARING', 'CAPTURE_FAILED')
+            AND
+            attachment_id IS NULL
+    </update>
+
+    <update id="publish">
+        UPDATE
+            dm_exec_rollback_backup
+        SET
+            status          = 'COMMITTED',
+            attachment_id   = #{item.attachmentId},
+            backup_rows     = #{item.backupRows},
+            statement_count = #{item.statementCount},
+            expire_time     = #{item.expireTime}
+        WHERE
+            id     = #{item.id}
+            AND
+            status IN ('PREPARING', 'CAPTURE_FAILED')
+            AND
+            attachment_id IS NULL
+    </update>
+
+    <delete id="deletePending">
+        DELETE FROM
+            dm_exec_rollback_backup
+        WHERE
+            job_id = #{jobId}
+            AND
+            status IN ('PREPARING', 'CAPTURE_FAILED')
+            AND
+            attachment_id IS NULL
+    </delete>
+
+    <delete id="deleteExpiredPending">
+        DELETE FROM
+            dm_exec_rollback_backup
+        WHERE
+            status IN ('PREPARING', 'CAPTURE_FAILED')
+            AND
+            attachment_id IS NULL
+            AND
+            expire_time <![CDATA[ <= ]]> #{now}
+        ORDER BY
+            expire_time,
+            id
+        LIMIT #{limit}
+    </delete>
+
+    <update id="updateRollbackTicket">
+        UPDATE
+            `dm_exec_rollback_backup`
+        SET
+            `rollback_ticket_id` = #{rollbackTicketId}
+        WHERE
+            `id` = #{id}
+            AND
+            `rollback_ticket_id` IS NULL
+            AND
+            `attachment_id` IS NOT NULL
+            AND
+            `status` = 'COMMITTED'
+            AND
+            (
+                `expire_time` IS NULL
+                OR
+                `expire_time` <![CDATA[ > ]]> #{now}
+            )
+    </update>
+
+    <select id="listExpiredBackups" resultMap="rollbackBackupDO">
+        SELECT
+            id, status, attachment_id, expire_time
+        FROM
+            `dm_exec_rollback_backup`
+        WHERE
+            `status` = 'COMMITTED'
+            AND
+            `attachment_id` IS NOT NULL
+            AND
+            `expire_time` IS NOT NULL
+            AND
+            `expire_time` <![CDATA[ <= ]]> #{now}
+        ORDER BY
+            `id` ASC
+        LIMIT #{limit}
+    </select>
+
+    <update id="markDeleted">
+        UPDATE
+            dm_exec_rollback_backup
+        SET
+            status        = 'DELETED',
+            attachment_id = NULL
+        WHERE
+            id            = #{item.id}
+            AND
+            ticket_id     = #{item.ticketId}
+            AND
+            status        = 'COMMITTED'
+            AND
+            attachment_id = #{item.attachmentId}
+            AND
+            rollback_ticket_id <![CDATA[ <=> ]]> #{item.rollbackTicketId}
+            AND
+            (
+                expire_time IS NULL
+                OR
+                expire_time <![CDATA[ > ]]> #{now}
+            )
+    </update>
+
+    <update id="markExpired">
+        UPDATE
+            `dm_exec_rollback_backup`
+        SET
+            `status`        = 'EXPIRED',
+            `attachment_id` = NULL
+        WHERE
+            `id`                  = #{item.id}
+            AND
+            `status`              = #{item.status}
+            AND
+            `attachment_id`       = #{item.attachmentId}
+            AND
+            `expire_time`         = #{item.expireTime}
+            AND
+            `expire_time` <![CDATA[ <= ]]> #{now}
+    </update>
+</mapper>

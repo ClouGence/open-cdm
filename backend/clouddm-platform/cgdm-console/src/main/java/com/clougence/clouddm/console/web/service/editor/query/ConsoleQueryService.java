@@ -26,6 +26,7 @@ import java.util.stream.Stream;
 import org.springframework.context.ApplicationContext;
 import org.springframework.stereotype.Service;
 
+import com.clougence.clouddm.api.common.DmTime;
 import com.clougence.clouddm.api.common.boot.UnifiedPostConstruct;
 import com.clougence.clouddm.api.common.exception.DmErrorCode;
 import com.clougence.clouddm.api.common.exception.ErrorMessageException;
@@ -747,7 +748,7 @@ public class ConsoleQueryService implements UnifiedPostConstruct, ConsoleQueryAp
                             fileDO.setStatus(FileStatus.Pending);
                             fileDO.setQueryId(rm.getQueryId());
                             fileDO.setUniqueId(rm.getResultId());
-                            fileDO.setHeartbeat(new Date());
+                            fileDO.setHeartbeat(DmTime.now());
                             this.executionDal.fileMapper().insert(fileDO);
                         }
                         consumer.accept(BuildResMsgUtils.buildResultMeta(queryDTO, ctx, rm));

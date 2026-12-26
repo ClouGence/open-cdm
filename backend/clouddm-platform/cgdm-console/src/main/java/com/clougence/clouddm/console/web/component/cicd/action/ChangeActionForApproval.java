@@ -49,6 +49,7 @@ import com.clougence.clouddm.platform.dal.model.system.SysAttachmentType;
 import com.clougence.clouddm.sdk.model.env.EnvParamKeys;
 import com.clougence.rdp.service.model.EnvTicketMO;
 import com.clougence.schema.umi.struts.UmiTypes;
+import com.clougence.utils.ExceptionUtils;
 import com.clougence.utils.JsonUtils;
 import com.clougence.utils.format.WellKnowFormat;
 import com.clougence.utils.i18n.I18nUtils;
@@ -106,7 +107,8 @@ public class ChangeActionForApproval extends AbstractChangeAction {
                 try {
                     this.senderService.sendMessage(change.getOwnerUid(), change.getRefFlowId(), ImMessageType.ChangeNotice, message);
                 } catch (Exception notificationError) {
-                    log.error("send failed change notification failed, changeId: " + change.getId(), notificationError);
+                    String msg = ExceptionUtils.getRootCauseMessage(notificationError);
+                    log.error("Failed to notify about failed change, changeId: {}.msg:{}", change.getId(), msg, notificationError);
                 }
             }
             return;
@@ -116,12 +118,12 @@ public class ChangeActionForApproval extends AbstractChangeAction {
             return;
         }
 
-        log.info("changeAction[" + change.getId() + "] create Ticket " + ticket.getId() + ".");
+        log.info("ChangeAction[{}] created ticket {}.", change.getId(), ticket.getId());
         String message = DmI18nUtils.getMessage(I18nDmMsgKeys.CICD_CHANGE_CREATE_TICKET_MESSAGE.name(), locale, change.getChangeName(), ticket.getTicketTitle());
         try {
             this.senderService.sendMessage(change.getOwnerUid(), change.getRefFlowId(), ImMessageType.ChangeNotice, message);
         } catch (Exception e) {
-            log.error("send committed change notification failed, changeId: " + change.getId(), e);
+            log.error("Send committed change notification failed, changeId: {}.msg:{}", change.getId(), ExceptionUtils.getRootCauseMessage(e), e);
         }
     }
 
@@ -144,7 +146,7 @@ public class ChangeActionForApproval extends AbstractChangeAction {
 
         String message = DmI18nUtils.getMessage(I18nDmMsgKeys.CICD_CHANGE_CREATE_TICKET_MESSAGE.name(), locale, change.getChangeName(), ticket.getTicketTitle());
         if (this.changeFlowDal.changeMapper().updateStatusTo(change.getId(), change.getVersion(), ChangeStatus.WAIT, message) != 1) {
-            throw new IllegalStateException("change state changed while creating ticket");
+            throw new IllegalStateException("Change state changed while creating ticket");
         }
         return ticket;
     }
@@ -215,10 +217,9 @@ public class ChangeActionForApproval extends AbstractChangeAction {
         ticketInfo.setChangeId(change.getId());
         ticket.setTicketInfo(JsonUtils.toJson(ticketInfo));
         ticket.setLevels(dsLevels.dbLevels());
-        ticket.setRollBackSql("");
 
         this.approvalDal.approvalMapper().insert(ticket);
-        this.localFileService.addAsLocked(change.getOwnerUid(), sqlFile, "cicd-" + change.getId() + ".sql", SysAttachmentType.SQL_FILE, ticket.getId());
+        this.localFileService.addAsConfirmed(change.getOwnerUid(), sqlFile, "cicd-" + change.getId() + ".sql", SysAttachmentType.SQL_FILE, ticket.getId());
         this.approvalFlowService.createProcess(ticket.getId(), ApprovalBiz.DM_CHANGE, true);
         return ticket;
     }

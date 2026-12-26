@@ -26,16 +26,12 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.clougence.clouddm.api.common.DmTime;
 import com.clougence.clouddm.api.common.boot.UnifiedPostConstruct;
 import com.clougence.clouddm.base.metadata.ds.DataSourceType;
 import com.clougence.clouddm.console.web.component.auth.DmAuthLabelService;
 import com.clougence.clouddm.console.web.component.auth.DmAuthServiceForManage;
-import com.clougence.clouddm.console.web.model.fo.security.BatchModifyUserAuthFO;
-import com.clougence.clouddm.console.web.model.fo.security.BatchModifyUserAuthOperation;
-import com.clougence.clouddm.console.web.model.fo.security.ModifyAuthForAppend;
-import com.clougence.clouddm.console.web.model.fo.security.ModifyAuthForDelete;
-import com.clougence.clouddm.console.web.model.fo.security.ModifyAuthForUpdate;
-import com.clougence.clouddm.console.web.model.fo.security.ModifyUserAuthFO;
+import com.clougence.clouddm.console.web.model.fo.security.*;
 import com.clougence.clouddm.console.web.model.fo.ticket.RdpAddAuthTicketFO;
 import com.clougence.clouddm.console.web.model.vo.RdpAuthObjectVO;
 import com.clougence.clouddm.console.web.util.AuthBrowseObject;
@@ -81,7 +77,7 @@ public class DmAuthServiceForManageImpl implements DmAuthServiceForManage, Unifi
             cleanExpiredAuthExecutor.scheduleAtFixedRate(() -> {
                 try {
                     log.info("[RDP] begin to clean expired data auths.");
-                    authDal.resMapper().deleteByEndTimeExceed(Calendar.getInstance().getTime());
+                    authDal.resMapper().deleteByEndTimeExceed(DmTime.now());
                     log.info("[RDP] clean expired data auths done.");
                 } catch (Throwable e) {
                     log.error(this.getClass().getSimpleName() + " error.msg:" + ExceptionUtils.getRootCauseMessage(e), e);
@@ -312,8 +308,8 @@ public class DmAuthServiceForManageImpl implements DmAuthServiceForManage, Unifi
         for (String targetUid : targetUids) {
             for (ModifyAuthForAppend change : modifyData.getChanges()) {
                 if (modifyData.getOperation() == BatchModifyUserAuthOperation.GRANT) {
-                    DmAuthResDO grantAuth = RdpConvertUtils.convertToAuthDOFromInsert(targetUid, change, resInstIdMap.get(change.getResId()), resDescMap
-                        .get(change.getResId()), modifyData.getAuthKind());
+                    DmAuthResDO grantAuth = RdpConvertUtils
+                        .convertToAuthDOFromInsert(targetUid, change, resInstIdMap.get(change.getResId()), resDescMap.get(change.getResId()), modifyData.getAuthKind());
                     mergeGrantedAuth(grantAuth);
                 } else {
                     revokeGrantedAuth(targetUid, modifyData.getAuthKind(), change);
@@ -420,8 +416,7 @@ public class DmAuthServiceForManageImpl implements DmAuthServiceForManage, Unifi
             return;
         }
 
-        List<DmAuthResDO> existingAuths = this.authDal.resMapper()
-            .queryByPath(grantAuth.getResId(), grantAuth.getOwnerUid(), grantAuth.getKindType(), grantAuth.getResPath());
+        List<DmAuthResDO> existingAuths = this.authDal.resMapper().queryByPath(grantAuth.getResId(), grantAuth.getOwnerUid(), grantAuth.getKindType(), grantAuth.getResPath());
         DmAuthResDO sameDurationAuth = existingAuths.stream()
             .filter(existing -> Objects.equals(existing.getStartTime(), grantAuth.getStartTime()) && Objects.equals(existing.getEndTime(), grantAuth.getEndTime()))
             .findFirst()
@@ -436,7 +431,6 @@ public class DmAuthServiceForManageImpl implements DmAuthServiceForManage, Unifi
         Set<String> mergedLabels = new HashSet<>(sameDurationAuth.getAuthLabels());
         mergedLabels.addAll(grantAuth.getAuthLabels());
         sameDurationAuth.setAuthLabels(new ArrayList<>(this.evalLabels(sameDurationAuth.getAuthLabels(), new ArrayList<>(mergedLabels))));
-        sameDurationAuth.setGmtModified(new Date());
         this.authDal.resMapper().updateById(sameDurationAuth);
     }
 
@@ -464,14 +458,14 @@ public class DmAuthServiceForManageImpl implements DmAuthServiceForManage, Unifi
                 continue;
             }
             existingAuth.setAuthLabels(new ArrayList<>(finalLabels));
-            existingAuth.setGmtModified(new Date());
             this.authDal.resMapper().updateById(existingAuth);
         }
     }
 
     Collection<String> revokeLabels(List<String> beforeLabels, Set<String> revokedLabels) {
-        List<String> remainingLabels = beforeLabels.stream().filter(label -> !revokedLabels.contains(label) && Collections.disjoint(this
-            .getCascadeAuthByLabel(Collections.singletonList(label)), revokedLabels)).collect(Collectors.toList());
+        List<String> remainingLabels = beforeLabels.stream()
+            .filter(label -> !revokedLabels.contains(label) && Collections.disjoint(this.getCascadeAuthByLabel(Collections.singletonList(label)), revokedLabels))
+            .collect(Collectors.toList());
         return this.evalLabels(beforeLabels, remainingLabels);
     }
 

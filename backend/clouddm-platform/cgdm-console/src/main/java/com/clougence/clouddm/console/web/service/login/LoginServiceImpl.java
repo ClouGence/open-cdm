@@ -21,6 +21,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
+import com.clougence.clouddm.api.common.DmTime;
 import com.clougence.clouddm.api.common.exception.ErrorMessageException;
 import com.clougence.clouddm.console.web.component.config.ConsoleConfig;
 import com.clougence.clouddm.console.web.component.config.RootUserConfig;
@@ -43,11 +44,7 @@ import com.clougence.clouddm.console.web.util.Sm2Utils;
 import com.clougence.clouddm.platform.dal.access.AuthDal;
 import com.clougence.clouddm.platform.dal.access.NamingDao;
 import com.clougence.clouddm.platform.dal.access.SystemDal;
-import com.clougence.clouddm.platform.dal.model.auth.AccountBindType;
-import com.clougence.clouddm.platform.dal.model.auth.AccountType;
-import com.clougence.clouddm.platform.dal.model.auth.DmAuthCsrfTokenDO;
-import com.clougence.clouddm.platform.dal.model.auth.DmAuthMfaChallengeDO;
-import com.clougence.clouddm.platform.dal.model.auth.DmAuthUserDO;
+import com.clougence.clouddm.platform.dal.model.auth.*;
 import com.clougence.clouddm.platform.plugin.PluginManager;
 import com.clougence.clouddm.sdk.security.login.LoginProvider;
 import com.clougence.clouddm.sdk.security.login.LoginProviderSpi;
@@ -165,15 +162,14 @@ public class LoginServiceImpl implements LoginService {
 
         if (user.isLoginLocked()) {
             if (isAccountLockTimeExpire(user)) {
-                Date t = new Date();
+                Date t = DmTime.now();
                 // release the lock and reset the login fail count to 0
                 this.authDal.userMapper().updateLoginLimitInfo(t, 0, false, user.getId());
                 user.setLastTryLoginTime(t);
                 user.setLoginLocked(false);
                 user.setLoginFailCount(0);
             } else {
-                long needWaitSeconds = Integer.parseInt(config.getResetLoginLimitationWaitTimeMin()) * 60L -
-                                       (System.currentTimeMillis() - user.getLastTryLoginTime().getTime()) / 1000;
+                long needWaitSeconds = Integer.parseInt(config.getResetLoginLimitationWaitTimeMin()) * 60L - (DmTime.now().getTime() - user.getLastTryLoginTime().getTime()) / 1000;
                 String i18nKey = I18nRdpMsgKeys.LOGIN_FAIL_ACCOUNT_LOCK_BY_PWD_ERROR.name();
                 String expireMessage = DmI18nUtils.getMessage(i18nKey, config.getRetryLoginMaxCount(), String.valueOf(needWaitSeconds));
                 throw new ErrorMessageException(expireMessage);
@@ -327,7 +323,7 @@ public class LoginServiceImpl implements LoginService {
         }
         checkPasswordExpiration(user);
 
-        long nowMs = System.currentTimeMillis();
+        long nowMs = DmTime.now().getTime();
         this.authDal.userMapper().updateLoginLimitInfo(new Date(nowMs), 0, false, user.getId());
 
         LoginMO re = new LoginMO();
@@ -453,16 +449,16 @@ public class LoginServiceImpl implements LoginService {
     private LoginMO loginFailed(DmAuthUserDO user, ErrorMessageException e) {
         String errorMsg = e.getErrorMessage();
         if (isExceedLoginFailCount(user)) {
-            long nowMs = System.currentTimeMillis();
+            long nowMs = DmTime.now().getTime();
             this.authDal.userMapper().updateLoginLimitInfo(new Date(nowMs), user.getLoginFailCount() + 1, true, user.getId());
 
             long needWaitSeconds = Integer.parseInt(this.config.getResetLoginLimitationWaitTimeMin()) * 60L -
-                                   (System.currentTimeMillis() - user.getLastTryLoginTime().getTime()) / 1000;
+                                   (DmTime.now().getTime() - user.getLastTryLoginTime().getTime()) / 1000;
             String failCnt = String.valueOf(Math.min(user.getLoginFailCount() + 1, config.getRetryLoginMaxCount()));
             String i18nKey = I18nRdpMsgKeys.LOGIN_FAIL_ACCOUNT_LOCK_BY_PWD_ERROR.name();
             errorMsg = DmI18nUtils.getMessage(i18nKey, failCnt, String.valueOf(needWaitSeconds));
         } else {
-            long nowMs = System.currentTimeMillis();
+            long nowMs = DmTime.now().getTime();
             this.authDal.userMapper().updateLoginLimitInfo(new Date(nowMs), user.getLoginFailCount() + 1, false, user.getId());
         }
 
@@ -573,7 +569,7 @@ public class LoginServiceImpl implements LoginService {
     }
 
     private boolean isAccountLockTimeExpire(DmAuthUserDO userDO) {
-        return System.currentTimeMillis() - userDO.getLastTryLoginTime().getTime() > Long.parseLong(this.config.getResetLoginLimitationWaitTimeMin()) * 60 * 1000;
+        return DmTime.now().getTime() - userDO.getLastTryLoginTime().getTime() > Long.parseLong(this.config.getResetLoginLimitationWaitTimeMin()) * 60 * 1000;
     }
 
 }

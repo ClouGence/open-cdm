@@ -128,6 +128,7 @@
     </select>
 
     <select id="listEffectiveGlobalByUser" resultMap="resAuthDO">
+        <bind name="_now" value="@com.clougence.clouddm.api.common.DmTime@now()"/>
         SELECT
             <include refid="rdpResAuth"/>
         FROM
@@ -141,12 +142,13 @@
             AND
             res_path    = '/'
             AND
-            (start_time IS NULL OR start_time <![CDATA[ < ]]> NOW())
+            (start_time IS NULL OR start_time <![CDATA[ < ]]> #{_now})
             AND
-            (end_time   IS NULL OR end_time <![CDATA[ > ]]> NOW())
+            (end_time   IS NULL OR end_time <![CDATA[ > ]]> #{_now})
     </select>
 
     <select id="listEffectiveGlobalAuthUsersByPrimaryUid" resultMap="com.clougence.clouddm.platform.dal.mapper.auth.DmAuthUserMapper.rdpUserDO">
+        <bind name="_now" value="@com.clougence.clouddm.api.common.DmTime@now()"/>
         SELECT
             u.id,
             u.gmt_create,
@@ -197,9 +199,9 @@
             AND
             r.res_path    = '/'
             AND
-            (r.start_time IS NULL OR r.start_time <![CDATA[ < ]]> NOW())
+            (r.start_time IS NULL OR r.start_time <![CDATA[ < ]]> #{_now})
             AND
-            (r.end_time   IS NULL OR r.end_time <![CDATA[ > ]]> NOW())
+            (r.end_time   IS NULL OR r.end_time <![CDATA[ > ]]> #{_now})
             AND
             u.parent_id   = (
         SELECT
@@ -229,11 +231,11 @@
             res_auth_label = #{resAuthLabel}
             <if test="startTime != null">
                 ,
-                start_time = #{startTime}
+                start_time     = #{startTime}
             </if>
             <if test="endTime != null">
                 ,
-                end_time = #{endTime}
+                end_time       = #{endTime}
             </if>
         WHERE
             id = #{id}

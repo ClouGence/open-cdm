@@ -29,7 +29,6 @@
         <result column="raw_sql" property="rawSql"/>
         <result column="content_type" property="contentType"/>
         <result column="expected_affected_rows" property="expectedAffectedRows"/>
-        <result column="roll_back_sql" property="rollBackSql"/>
         <result column="ticket_info" property="ticketInfo"/>
         <result column="levels" property="levels"
                 typeHandler="com.baomidou.mybatisplus.extension.handlers.JacksonTypeHandler"/>
@@ -63,7 +62,6 @@
         raw_sql,
         content_type,
         expected_affected_rows,
-        roll_back_sql,
         ticket_info,
         levels,
         features
@@ -89,15 +87,15 @@
     <!--   =============================== ========================================================================-->
 
     <update id="updateStatusByEnum">
+        <bind name="_now" value="@com.clougence.clouddm.api.common.DmTime@now()"/>
         UPDATE
             dm_approval
         SET
             ticket_status  = #{ticketStatus},
-            status_message = #{statusMessage},
-            gmt_modified   = NOW()
+            status_message = #{statusMessage}
             <if test="ticketStatus.name() == 'REJECTED' || ticketStatus.name() == 'FINISHED' || ticketStatus.name() == 'CLOSED' || ticketStatus.name() == 'CANCELED'">
                 ,
-                finish_time = NOW()
+                finish_time    = #{_now}
             </if>
         WHERE
             id = #{ticketId}
@@ -160,7 +158,6 @@
             primary_uid,
             content_type,
             expected_affected_rows,
-            roll_back_sql,
             ticket_info,
             features
         FROM
@@ -170,6 +167,49 @@
             AND
             deleted = false
         </where>
+    </select>
+
+    <select id="listBackupTickets" resultMap="DmApprovalDO">
+        SELECT
+            id,
+            biz_id
+        FROM
+            dm_approval
+        WHERE
+            primary_uid = #{primaryUid}
+            AND
+            deleted     = 0
+        <if test="ownerUid != null">
+            AND
+            owner_uid = #{ownerUid}
+        </if>
+        <if test="keyword != null and keyword != ''">
+            AND
+            (
+                CAST(id AS CHAR) = #{keyword}
+                OR
+                LOCATE(#{keyword}, biz_id) <![CDATA[ > ]]> 0
+                OR
+                LOCATE(#{keyword}, ticket_title) <![CDATA[ > ]]> 0
+            )
+        </if>
+    </select>
+
+    <select id="queryTicketInfoByIds" resultMap="DmApprovalDO">
+        SELECT
+            id,
+            biz_id,
+            primary_uid,
+            owner_uid,
+            ticket_title,
+            ticket_status
+        FROM
+            dm_approval
+        WHERE
+            id IN
+            <foreach collection="ids" item="id" separator="," open="(" close=")">
+                #{id}
+            </foreach>
     </select>
 
     <select id="queryById" resultMap="DmApprovalDO">
@@ -198,19 +238,34 @@
                 </foreach>
             </if>
             <if test="ticketQuery.startTime != null">
-                <![CDATA[ AND gmt_create > #{ticketQuery.startTime} ]]>
+                <![CDATA[
+                    AND
+                    gmt_create > #{ticketQuery.startTime}
+                ]]>
             </if>
             <if test="ticketQuery.endTime != null">
-                <![CDATA[ AND gmt_create < #{ticketQuery.endTime} ]]>
+                <![CDATA[
+                    AND
+                    gmt_create < #{ticketQuery.endTime}
+                ]]>
             </if>
             <if test="ticketQuery.ticketId != null">
-                <![CDATA[ AND id = #{ticketQuery.ticketId} ]]>
+                <![CDATA[
+                    AND
+                    id = #{ticketQuery.ticketId}
+                ]]>
             </if>
             <if test="ticketQuery.ticketBizId != null">
-                <![CDATA[ AND biz_id = #{ticketQuery.ticketBizId} ]]>
+                <![CDATA[
+                    AND
+                    biz_id = #{ticketQuery.ticketBizId}
+                ]]>
             </if>
             <if test="ticketQuery.ticketTitleName != null">
-                <![CDATA[ AND ticket_title LIKE CONCAT('%', #{ticketQuery.ticketTitleName}, '%') ]]>
+                <![CDATA[
+                    AND
+                    ticket_title LIKE CONCAT('%', #{ticketQuery.ticketTitleName}, '%')
+                ]]>
             </if>
             <if test="ticketQuery.ticketDescription != null">
                 <![CDATA[
@@ -227,7 +282,10 @@
                 ]]>
             </if>
             <if test="ticketQuery.ticketStatus != null">
-                <![CDATA[ AND ticket_status = #{ticketQuery.ticketStatus,javaType=com.clougence.clouddm.platform.dal.model.approval.ApprovalStatus} ]]>
+                <![CDATA[
+                    AND
+                    ticket_status = #{ticketQuery.ticketStatus,javaType=com.clougence.clouddm.platform.dal.model.approval.ApprovalStatus}
+                ]]>
             </if>
             <if test="ticketQuery.dsIds != null and ticketQuery.dsIds.size() >0">
                 AND
@@ -276,19 +334,34 @@
                 </foreach>
             </if>
             <if test="ticketQuery.startTime != null">
-                <![CDATA[ AND gmt_create > #{ticketQuery.startTime} ]]>
+                <![CDATA[
+                    AND
+                    gmt_create > #{ticketQuery.startTime}
+                ]]>
             </if>
             <if test="ticketQuery.endTime != null">
-                <![CDATA[ AND gmt_create < #{ticketQuery.endTime} ]]>
+                <![CDATA[
+                    AND
+                    gmt_create < #{ticketQuery.endTime}
+                ]]>
             </if>
             <if test="ticketQuery.ticketId != null">
-                <![CDATA[ AND id = #{ticketQuery.ticketId} ]]>
+                <![CDATA[
+                    AND
+                    id = #{ticketQuery.ticketId}
+                ]]>
             </if>
             <if test="ticketQuery.ticketBizId != null">
-                <![CDATA[ AND biz_id = #{ticketQuery.ticketBizId} ]]>
+                <![CDATA[
+                    AND
+                    biz_id = #{ticketQuery.ticketBizId}
+                ]]>
             </if>
             <if test="ticketQuery.ticketTitleName != null">
-                <![CDATA[ AND ticket_title LIKE CONCAT('%', #{ticketQuery.ticketTitleName}, '%') ]]>
+                <![CDATA[
+                    AND
+                    ticket_title LIKE CONCAT('%', #{ticketQuery.ticketTitleName}, '%')
+                ]]>
             </if>
             <if test="ticketQuery.ticketDescription != null">
                 <![CDATA[
@@ -305,7 +378,10 @@
                 ]]>
             </if>
             <if test="ticketQuery.ticketStatus != null">
-                <![CDATA[ AND ticket_status = #{ticketQuery.ticketStatus,javaType=com.clougence.clouddm.platform.dal.model.approval.ApprovalStatus} ]]>
+                <![CDATA[
+                    AND
+                    ticket_status = #{ticketQuery.ticketStatus,javaType=com.clougence.clouddm.platform.dal.model.approval.ApprovalStatus}
+                ]]>
             </if>
             AND
             primary_uid = #{ticketQuery.primaryUid}
@@ -437,16 +513,28 @@
                 </foreach>
             </if>
             <if test="ticketQuery.startTime != null">
-                <![CDATA[ AND gmt_create > #{ticketQuery.startTime} ]]>
+                <![CDATA[
+                    AND
+                    gmt_create > #{ticketQuery.startTime}
+                ]]>
             </if>
             <if test="ticketQuery.endTime != null">
-                <![CDATA[ AND gmt_create < #{ticketQuery.endTime} ]]>
+                <![CDATA[
+                    AND
+                    gmt_create < #{ticketQuery.endTime}
+                ]]>
             </if>
             <if test="ticketQuery.ticketTitleName != null">
-                <![CDATA[ AND ticket_title LIKE CONCAT('%', #{ticketQuery.ticketTitleName}, '%') ]]>
+                <![CDATA[
+                    AND
+                    ticket_title LIKE CONCAT('%', #{ticketQuery.ticketTitleName}, '%')
+                ]]>
             </if>
             <if test="ticketQuery.ticketStatus != null">
-                <![CDATA[ AND ticket_status = #{ticketQuery.ticketStatus,javaType=com.clougence.clouddm.platform.dal.model.approval.ApprovalStatus} ]]>
+                <![CDATA[
+                    AND
+                    ticket_status = #{ticketQuery.ticketStatus,javaType=com.clougence.clouddm.platform.dal.model.approval.ApprovalStatus}
+                ]]>
             </if>
             AND
             appro_biz = 'DATA_SOURCE_AUTH'
@@ -498,23 +586,24 @@
     </select>
 
     <select id="existsActiveByDataSource" resultType="boolean">
-        SELECT EXISTS (
-            SELECT
-                1
-            FROM
-                dm_approval
-            WHERE
-                primary_uid = #{primaryUid}
-                AND
-                bind_ds_id  = #{dataSourceId}
-                AND
-                deleted     = false
-                AND
-                ticket_status NOT IN
-                <foreach collection="terminalStatuses" item="status" open="(" separator="," close=")">
-                    #{status}
-                </foreach>
-        )
+        SELECT
+            EXISTS (
+                SELECT
+                    1
+                FROM
+                    dm_approval
+                WHERE
+                    primary_uid = #{primaryUid}
+                    AND
+                    bind_ds_id  = #{dataSourceId}
+                    AND
+                    deleted     = false
+                    AND
+                    ticket_status NOT IN
+                    <foreach collection="terminalStatuses" item="status" open="(" separator="," close=")">
+                        #{status}
+                    </foreach>
+            )
     </select>
 
     <select id="listPendingByBizIds" resultMap="DmApprovalDO">
@@ -566,8 +655,7 @@
         UPDATE
             dm_approval
         SET
-            owner_uid    = #{targetUid},
-            gmt_modified = CURRENT_TIMESTAMP
+            owner_uid = #{targetUid}
         WHERE
             id          = #{ticketId}
             AND

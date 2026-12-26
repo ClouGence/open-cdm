@@ -110,7 +110,7 @@ public class ApprovalController {
         String uid = (String) request.getAttribute(RdpUserService.UID);
 
         checkLevels(fo);
-        DmTicketResultVO vo = this.approvalControlService.createSqlTicket(puid, uid, fo);
+        DmTicketResultVO vo = this.approvalControlService.createSqlTicket(puid, uid, fo, null);
         return ResWebDataUtils.buildSuccess(vo);
     }
 

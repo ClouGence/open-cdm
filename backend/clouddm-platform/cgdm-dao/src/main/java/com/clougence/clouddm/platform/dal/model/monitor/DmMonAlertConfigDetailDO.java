@@ -18,7 +18,6 @@ package com.clougence.clouddm.platform.dal.model.monitor;
 import java.util.Date;
 
 import com.baomidou.mybatisplus.annotation.*;
-import com.clougence.clouddm.platform.dal.model.monitor.EventType;
 
 import lombok.Getter;
 import lombok.Setter;
@@ -32,35 +31,35 @@ import lombok.Setter;
 public class DmMonAlertConfigDetailDO {
 
     @TableId(type = IdType.AUTO)
-    private Long        id;
+    private Long      id;
 
     @TableField(insertStrategy = FieldStrategy.NOT_NULL, updateStrategy = FieldStrategy.NOT_NULL)
-    private Date        gmtCreate;
+    private Date      gmtCreate;
 
     @TableField(insertStrategy = FieldStrategy.NOT_NULL, updateStrategy = FieldStrategy.NOT_NULL)
-    private Date        gmtModified;
+    private Date      gmtModified;
 
     private EventType eventType;
 
-    private String      uid;
+    private String    uid;
 
-    private boolean     phone;
+    private boolean   phone;
 
-    private boolean     email;
+    private boolean   email;
 
-    private boolean     dingding;
+    private boolean   dingding;
 
-    private boolean     sms;
+    private boolean   sms;
 
-    private boolean     duplicated;
+    private boolean   duplicated;
 
-    private String      ruleName;
+    private String    ruleName;
 
-    private String      expression;
+    private String    expression;
 
-    private boolean     sendAdmin;
+    private boolean   sendAdmin;
 
-    private boolean     sendSystem;
+    private boolean   sendSystem;
 
-    private Long        workerId;
+    private Long      workerId;
 }

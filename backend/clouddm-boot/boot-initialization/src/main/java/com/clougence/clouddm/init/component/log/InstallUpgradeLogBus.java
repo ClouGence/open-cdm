@@ -28,6 +28,7 @@ import java.util.function.Consumer;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import com.clougence.clouddm.api.common.DmTime;
 import com.clougence.utils.StringUtils;
 import com.clougence.utils.format.WellKnowFormat;
 
@@ -198,7 +199,7 @@ public final class InstallUpgradeLogBus {
 
     private static void append(String level, String message) {
         String safeMessage = StringUtils.defaultIfBlank(message, "");
-        InstallUpgradeLogEntry entry = new InstallUpgradeLogEntry(WellKnowFormat.WKF_DATE_TIME24.now(), level, safeMessage);
+        InstallUpgradeLogEntry entry = new InstallUpgradeLogEntry(WellKnowFormat.WKF_DATE_TIME24.format(DmTime.now()), level, safeMessage);
         ENTRIES.add(entry);
         trimBuffer();
         writeToLogger(level, safeMessage);

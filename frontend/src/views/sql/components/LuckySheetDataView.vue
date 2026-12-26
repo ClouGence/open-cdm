@@ -957,7 +957,7 @@ export default {
       };
 
       if (this.isEditing && !force && !mounted) {
-        Modal.confirm({
+        this.$confirmAction({
           title: this.$t('jing-gao'),
           content: this.$t('dang-qian-ye-mian-you-wei-ti-jiao-de-xiu-gai-dian-ji-que-ding-jiang-huo-qu-xin-shu-ju-bing-diu-shi-xiu-gai'),
           onOk: async () => {

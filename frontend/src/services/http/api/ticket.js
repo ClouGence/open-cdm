@@ -31,6 +31,12 @@ export const ticketApi = {
   dmTicketApproUpdateKey: '/api/entry/approval/appro/updatekey',
 
   dmTicketQueryQueryTicketDetail: '/api/entry/approval/queryQueryApprovalDetail',
+  dmTicketRollbackList: '/api/entry/approval/rollback/list',
+  dmTicketRollbackDetail: '/api/entry/approval/rollback/detail',
+  dmTicketRollbackPreview: '/api/entry/approval/rollback/preview',
+  dmTicketRollbackDelete: '/api/entry/approval/rollback/delete',
+  dmTicketRollbackRetry: '/api/entry/approval/rollback/retryCapture',
+  dmTicketRollbackCreateTicket: '/api/entry/approval/rollback/createTicket',
 
   // rdp
   rdpTicketListBasic: '/api/entry/approval/listBasic',

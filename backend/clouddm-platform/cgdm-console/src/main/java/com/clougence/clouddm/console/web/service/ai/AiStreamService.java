@@ -24,6 +24,7 @@ import java.util.concurrent.RejectedExecutionException;
 
 import org.springframework.stereotype.Service;
 
+import com.clougence.clouddm.api.common.DmTime;
 import com.clougence.clouddm.console.web.component.config.AiProperties;
 import com.clougence.clouddm.console.web.model.ai.AiError;
 import com.clougence.clouddm.console.web.model.ai.AiRunEventType;
@@ -73,13 +74,15 @@ public class AiStreamService {
         if (local != null) {
             return subscribe(turn, local, clientId);
         }
+
         if (turn.getStatus() == AiTurnStatus.RUNNING) {
-            if (turn.getDeadline().after(store.now())) {
+            if (turn.getDeadline().after(DmTime.now())) {
                 AiRunEvents events = store.replay(turn);
                 AiEventSink sink = subscribe(turn, events, clientId);
                 followers.put(sink, new AiRunFollower(puid, uid, turn.getId(), events, sink));
                 return sink;
             }
+
             turn = store.finish(turn.getSessionId(), turn.getId(), AiTurnStatus.EXPIRED, null, null, AiError.TURN_EXPIRED.name(), AiError.TURN_EXPIRED.message(), null);
         }
         AiRunEvents events = store.replay(turn);

@@ -634,32 +634,35 @@
     </update>
 
     <update id="updatePasswdById">
+        <bind name="_now" value="@com.clougence.clouddm.api.common.DmTime@now()"/>
         UPDATE
             dm_auth_user
         SET
             password             = #{password},
-            last_date_update_pwd = NOW()
+            last_date_update_pwd = #{_now}
         WHERE
             id = #{id}
     </update>
 
     <update id="updatePasswdAndClearNeedChangePwd">
+        <bind name="_now" value="@com.clougence.clouddm.api.common.DmTime@now()"/>
         UPDATE
             dm_auth_user
         SET
             password             = #{password},
-            last_date_update_pwd = NOW(),
+            last_date_update_pwd = #{_now},
             need_change_pwd      = 0
         WHERE
             id = #{id}
     </update>
 
     <update id="updatePasswdAndClearNeedChangePwdIfRequired">
+        <bind name="_now" value="@com.clougence.clouddm.api.common.DmTime@now()"/>
         UPDATE
             dm_auth_user
         SET
             password             = #{password},
-            last_date_update_pwd = NOW(),
+            last_date_update_pwd = #{_now},
             need_change_pwd      = 0
         WHERE
             id              = #{id}
@@ -699,7 +702,7 @@
             dm_auth_user
         <set>
             <if test="subAccount!=null and subAccount!=''">
-                account = #{subAccount},
+                account  = #{subAccount},
             </if>
             <if test="userName!=null and userName!=''">
                 username = #{userName},
@@ -754,10 +757,11 @@
     </update>
 
     <update id="updateLastUpdatePwdTimeById">
+        <bind name="_now" value="@com.clougence.clouddm.api.common.DmTime@now()"/>
         UPDATE
             dm_auth_user
         SET
-            last_date_update_pwd = NOW()
+            last_date_update_pwd = #{_now}
         WHERE
             id = #{id}
     </update>

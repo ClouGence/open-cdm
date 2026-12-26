@@ -179,7 +179,6 @@
         SET
             template_name    = #{template.templateName},
             template_content = #{template.templateContent},
-            gmt_modified     = #{template.gmtModified},
             version          = #{template.version}
         WHERE
             id               = #{template.id}

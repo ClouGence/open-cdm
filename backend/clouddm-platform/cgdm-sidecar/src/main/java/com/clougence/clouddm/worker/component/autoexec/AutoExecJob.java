@@ -21,6 +21,8 @@ import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.*;
 import java.security.MessageDigest;
+import java.sql.Connection;
+import java.sql.SQLException;
 import java.util.*;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.zip.ZipEntry;
@@ -36,6 +38,7 @@ import com.clougence.clouddm.api.console.autoexec.AutoExecTaskPackageInfo;
 import com.clougence.clouddm.api.console.autoexec.ErrorStrategy;
 import com.clougence.clouddm.api.console.autoexec.ExecJobRService;
 import com.clougence.clouddm.api.console.configs.ConfigRService;
+import com.clougence.clouddm.api.console.rollback.DataRollbackRService;
 import com.clougence.clouddm.api.sidecar.autoexec.AutoExecJobDTO;
 import com.clougence.clouddm.api.sidecar.autoexec.AutoExecMessageDTO;
 import com.clougence.clouddm.api.sidecar.session.execute.AsyncWaitResult;
@@ -43,15 +46,13 @@ import com.clougence.clouddm.base.metadata.ds.DataSourceConfig;
 import com.clougence.clouddm.comm.model.auth.WorkerIdentity;
 import com.clougence.clouddm.sdk.execute.dsconf.DsConfigField;
 import com.clougence.clouddm.sdk.execute.resultset.echo.Result;
-import com.clougence.clouddm.sdk.execute.resultset.echo.ResultCount;
-import com.clougence.clouddm.sdk.execute.resultset.echo.ResultMessage;
-import com.clougence.clouddm.sdk.execute.session.MessageLevel;
 import com.clougence.clouddm.sdk.execute.session.QueryRequest;
 import com.clougence.clouddm.sdk.execute.session.SessionContextDTO;
 import com.clougence.clouddm.worker.component.report.ReportUtils;
 import com.clougence.clouddm.worker.component.resource.TaskDsResourceManager;
 import com.clougence.clouddm.worker.component.session.SessionAgent;
 import com.clougence.clouddm.worker.component.session.SessionManager;
+import com.clougence.utils.ExceptionUtils;
 import com.clougence.utils.JsonUtils;
 import com.clougence.utils.StringUtils;
 import com.clougence.utils.ThreadUtils;
@@ -65,21 +66,38 @@ import jakarta.annotation.Resource;
 @Scope("prototype")
 public class AutoExecJob implements Runnable {
     private static final int         PACKAGE_READ_BLOCK_SIZE = 1024 * 1024;
+
     private static final Logger      log                     = LoggerFactory.getLogger("sql-audit");
 
     @Resource
     private TaskDsResourceManager    backgroundRM;
+
     @Resource
     private SessionManager           sessionManager;
+
     @Resource
     private ConfigRService           configRService;
+
     @Resource
     private ExecJobRService          execJobRService;
+
+    @Resource
+    private DataRollbackRService     dataRollbackRService;
+
     private AutoExecJobDTO           job;
+
     private SessionAgent             sessionAgent;
+
     private List<AutoExecMessageDTO> messageList             = new LinkedList<>();
+
     private String                   runningQueryId;
+
+    private String                   preparationError;
+
     private WorkerIdentity           workerIdentity;
+
+    private RollbackSession          rollbackSession;
+
     private final AtomicBoolean      pauseRequested          = new AtomicBoolean(false);
 
     public void init(AutoExecJobDTO job) {
@@ -90,10 +108,9 @@ public class AutoExecJob implements Runnable {
         Path taskPackageFile = null;
         boolean completed = false;
         try {
-            // dog
             if (this.pauseRequested.get()) {
                 sendMessage(AutoExecMessageDTO.jobPauseMessage(this.job.getJobId()), true);
-                log.info("job paused");
+                log.info("Job paused");
                 return;
             }
 
@@ -111,56 +128,35 @@ public class AutoExecJob implements Runnable {
             } catch (Throwable e) {
                 if (this.pauseRequested.get()) {
                     sendMessage(AutoExecMessageDTO.jobPauseMessage(job.getJobId()), true);
-                    log.info("job paused while pulling tasks");
+                    log.info("Job paused while pulling tasks");
                 } else {
                     sendMessage(AutoExecMessageDTO.jobPrepareFailed(job.getJobId(), e.getMessage()), true);
-                    log.error("prepare auto execution task file failed, jobId: " + job.getJobId(), e);
+                    log.error("Prepare auto execution task file failed, jobId: {}.msg:{}", job.getJobId(), ExceptionUtils.getRootCauseMessage(e), e);
                 }
                 return;
             }
+
             if (this.pauseRequested.get()) {
                 sendMessage(AutoExecMessageDTO.jobPauseMessage(job.getJobId()), true);
-                log.info("job paused after pulling tasks");
+                log.info("Job paused after pulling tasks");
                 return;
             }
 
             // create session
             try {
-                // The catalog/schema chosen for the ticket only lives in SessionContextDTO. Databases such as
-                // PostgreSQL cannot switch database on an open connection, so the connection has to be opened
-                // against the target database. Mirrors sessionConfigOverrides on the console side.
-                Map<String, String> configOverrides = sessionConfigOverrides(this.job.getContextDTO());
-                DataSourceConfig dsConfig = configOverrides.isEmpty() ? this.configRService.fetchDsConfig(this.job.getDsId()) : this.configRService
-                    .fetchDsConfigWithOverrides(this.job.getDsId(), configOverrides);
-                this.sessionAgent = this.sessionManager.createSession(backgroundRM, dsConfig, this.job.getContextDTO());
-                String currentQueryId = this.sessionAgent.getCurrentQueryId();
-                sendMessage(AutoExecMessageDTO.createQueryIdMessage(this.job.getJobId(), currentQueryId), true);
-                log.info("create session success,query id: " + currentQueryId);
+                createSession(taskPackageFile);
             } catch (Throwable e) {
                 sendMessage(AutoExecMessageDTO.createSessionFailed(this.job.getJobId(), e.getMessage()), true);
-                log.error("create session failed", e);
+                log.error("Failed to create a session for job {}", this.job.getJobId(), e);
                 return;
             }
 
             // exec job
             try {
-                log.info("job start");
+                log.info("Job start");
                 JobResult result = jobWrap(taskPackageFile);
-                switch (result) {
-                    case SUCCESS:
-                        log.info("job success");
-                        sendMessage(AutoExecMessageDTO.jobFinishMessage(this.job.getJobId(), this.job.getTaskPackage().getAttachmentId()), true);
-                        completed = true;
-                        break;
-                    case FAILED:
-                        log.error("job failed");
-                        sendMessage(AutoExecMessageDTO.jobFailedMessage(this.job.getJobId(), this.runningQueryId), true);
-                        break;
-                    case PAUSED:
-                        log.warn("job paused");
-                        sendMessage(AutoExecMessageDTO.jobPauseMessage(this.job.getJobId()), true);
-                        break;
-                }
+                reportJobResult(result);
+                completed = result == JobResult.SUCCESS;
             } catch (Exception e) {
                 log.error(e.getMessage(), e);
             }
@@ -172,8 +168,31 @@ public class AutoExecJob implements Runnable {
                     log.error(e.getMessage(), e);
                 }
             }
+
             if (completed) {
                 this.deleteTaskFile(taskPackageFile);
+            }
+        }
+    }
+
+    private void reportJobResult(JobResult result) {
+        switch (result) {
+            case SUCCESS -> {
+                log.info("Job success");
+                sendMessage(AutoExecMessageDTO.jobFinishMessage(this.job.getJobId(), this.job.getTaskPackage().getAttachmentId()), true);
+            }
+            case FAILED -> {
+                log.error("Job failed");
+                // Rollback setup may fail before any query starts. Console requires a task ID for JOB_FAILED.
+                if (runningQueryId == null) {
+                    sendMessage(AutoExecMessageDTO.jobPrepareFailed(job.getJobId(), preparationError), true);
+                } else {
+                    sendMessage(AutoExecMessageDTO.jobFailedMessage(job.getJobId(), runningQueryId), true);
+                }
+            }
+            case PAUSED -> {
+                log.warn("Job paused");
+                sendMessage(AutoExecMessageDTO.jobPauseMessage(this.job.getJobId()), true);
             }
         }
     }
@@ -186,12 +205,13 @@ public class AutoExecJob implements Runnable {
         if (Files.isRegularFile(packageFile)) {
             try {
                 if (Files.size(packageFile) == expected.getFileSize() && expected.getMd5().equals(fileMd5(packageFile))) {
-                    log.info("reuse local auto execution task package, jobId: {}, md5: {}", this.job.getJobId(), expected.getMd5());
+                    log.info("Reuse local auto execution task package, jobId: {}, md5: {}", this.job.getJobId(), expected.getMd5());
                     return;
                 }
             } catch (Exception e) {
-                log.warn("check local auto execution task package failed, download again, jobId: {}", this.job.getJobId(), e);
+                log.warn("Check local auto execution task package failed, download again, jobId: {}", this.job.getJobId(), e);
             }
+
             Files.deleteIfExists(packageFile);
         }
 
@@ -207,11 +227,13 @@ public class AutoExecJob implements Runnable {
                         if (this.pauseRequested.get()) {
                             throw new IllegalStateException("Auto execution job stopped while downloading task package.");
                         }
+
                         int length = (int) Math.min(PACKAGE_READ_BLOCK_SIZE, expected.getFileSize() - offset);
                         byte[] block = this.execJobRService.readPackage(identity(), this.job.getJobId(), expected.getAttachmentId(), offset, length);
                         if (block.length == 0 || block.length > length) {
                             throw new IllegalStateException("Invalid auto execution task package block at offset: " + offset);
                         }
+
                         output.write(block);
                         offset += block.length;
                     }
@@ -221,13 +243,15 @@ public class AutoExecJob implements Runnable {
                     Files.move(downloading, packageFile, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
                     return;
                 }
-                log.warn("auto execution task package MD5 mismatch, jobId: {}, attempt: {}", this.job.getJobId(), attempt);
+
+                log.warn("Auto execution task package MD5 mismatch, jobId: {}, attempt: {}", this.job.getJobId(), attempt);
             } catch (Exception e) {
                 lastError = e;
                 if (this.pauseRequested.get()) {
                     throw e;
                 }
-                log.warn("download auto execution task package failed, jobId: {}, attempt: {}", this.job.getJobId(), attempt, e);
+
+                log.warn("Download auto execution task package failed, jobId: {}, attempt: {}", this.job.getJobId(), attempt, e);
             } finally {
                 Files.deleteIfExists(downloading);
             }
@@ -236,7 +260,7 @@ public class AutoExecJob implements Runnable {
         throw new IllegalStateException("Download auto execution task package failed after retries, jobId: " + this.job.getJobId(), lastError);
     }
 
-    private String fileMd5(Path file) throws Exception {
+    public static String fileMd5(Path file) throws Exception {
         MessageDigest digest = MessageDigest.getInstance("MD5");
         byte[] buffer = new byte[64 * 1024];
         try (InputStream input = Files.newInputStream(file)) {
@@ -254,165 +278,281 @@ public class AutoExecJob implements Runnable {
     // run job
     //
 
+    private boolean isRollbackBackupEnabled() { return Boolean.TRUE.equals(job.getEnableRollbackBackup()); }
+
+    private boolean isRollbackReplay() { return Boolean.TRUE.equals(job.getRollbackReplay()); }
+
+    private boolean requiresCompleteExecution() {
+        return isRollbackBackupEnabled() || isRollbackReplay();
+    }
+
+    private boolean requiresTransaction() {
+        return job.isEnableTransactional() || requiresCompleteExecution();
+    }
+
     private JobResult jobWrap(Path taskPackageFile) {
         // run() closes this session after terminal reporting; restoring auto-commit here is unnecessary.
-        boolean transaction = job.isEnableTransactional();
+        boolean transaction = requiresTransaction();
+        boolean commitAttempted = false;
+        boolean committed = false;
         try {
             if (transaction) {
-                log.info("transaction start");
+                log.info("Transaction start");
                 sessionAgent.setAutoCommit(false);
             }
 
-            if (!jobRun(taskPackageFile)) {
-                if (transaction) {
-                    sessionAgent.rollback();
-                    log.warn("transaction rollback");
-                    sendMessage(AutoExecMessageDTO.transactionRollbackMessage(job.getJobId()), false);
+            Connection transactionConnection = null;
+            if (requiresCompleteExecution()) {
+                if (sessionAgent.isAutoCommit()) {
+                    throw new SQLException("Execution requires a transaction.");
                 }
-                return JobResult.PAUSED;
+
+                transactionConnection = sessionAgent.executeQuery(connection -> {
+                    rollbackSession.precheck(connection);
+                    return connection;
+                });
             }
 
+            executeTaskPackage(taskPackageFile);
             if (pauseRequested.get()) {
-                if (transaction) {
-                    sessionAgent.rollback();
-                    log.warn("transaction rollback");
-                    sendMessage(AutoExecMessageDTO.transactionRollbackMessage(job.getJobId()), false);
-                }
-                return JobResult.PAUSED;
+                return rollbackBeforeCommit(transaction, null, "Job paused.");
             }
 
             if (transaction) {
+                if (requiresCompleteExecution()) {
+                    rollbackSession.authorizeCommit(identity(), sessionAgent, transactionConnection);
+                }
+
+                commitAttempted = true;
                 sessionAgent.commit();
-                log.info("transaction group commit");
+                committed = true;
+                if (isRollbackBackupEnabled()) {
+                    publishRollbackSql();
+                }
+
                 sendMessage(AutoExecMessageDTO.transactionFinishMessage(job.getJobId()), false);
             }
             return JobResult.SUCCESS;
         } catch (Throwable e) {
-            if (transaction) {
-                try {
-                    sessionAgent.rollback();
-                    log.warn("transaction rollback");
-                    sendMessage(AutoExecMessageDTO.transactionRollbackMessage(job.getJobId()), false);
-                } catch (Exception rollbackError) {
-                    e.addSuppressed(rollbackError);
-                    log.error("auto execution job failed, jobId: " + job.getJobId(), e);
-                    return JobResult.FAILED;
+            if (runningQueryId == null) {
+                preparationError = e.getMessage();
+            }
+
+            if (committed) {
+                log.error("Post-commit notification failed for job {}", job.getJobId(), e);
+                return JobResult.SUCCESS;
+            }
+
+            if (commitAttempted) {
+                log.error("Auto execution commit outcome unknown, jobId: {}.msg:{}", job.getJobId(), ExceptionUtils.getRootCauseMessage(e), e);
+                if (isRollbackBackupEnabled()) {
+                    reportRollbackOutcome("UNKNOWN", e.getMessage());
                 }
+                return JobResult.FAILED;
             }
-            if (pauseRequested.get()) {
-                return JobResult.PAUSED;
-            }
-            log.error("auto execution job failed, jobId: " + job.getJobId(), e);
-            return JobResult.FAILED;
+            return rollbackBeforeCommit(transaction, e, e.getMessage());
         }
     }
 
-    private boolean jobRun(Path taskPackageFile) throws IOException {
-        ObjectReader requestReader = JsonUtils.defaultObjectMapper().readerFor(QueryRequest.class);
+    private void publishRollbackSql() {
+        try {
+            rollbackSession.publishAfterCommit(identity(), sessionAgent);
+        } catch (Throwable failure) {
+            log.error("Rollback capture failed after commit for job {}", job.getJobId(), failure);
+            reportRollbackOutcome("CAPTURE_FAILED", failure.getMessage());
+        }
+    }
+
+    private JobResult rollbackBeforeCommit(boolean transaction, Throwable error, String reason) {
+        if (transaction) {
+            try {
+                sessionAgent.rollback();
+                log.warn("Transaction rollback");
+                sendMessage(AutoExecMessageDTO.transactionRollbackMessage(job.getJobId()), false);
+            } catch (Exception rollbackError) {
+                if (error != null) {
+                    error.addSuppressed(rollbackError);
+                }
+
+                log.error("Auto execution rollback failed, jobId: {}", job.getJobId(), error == null ? rollbackError : error);
+                if (isRollbackBackupEnabled()) {
+                    reportRollbackOutcome("UNKNOWN", rollbackError.getMessage());
+                }
+                return JobResult.FAILED;
+            }
+
+            if (isRollbackBackupEnabled()) {
+                reportRollbackOutcome("DISCARDED", reason);
+            }
+        }
+
+        if (error == null || pauseRequested.get()) {
+            return JobResult.PAUSED;
+        }
+
+        log.error("Auto execution job failed, jobId: {}.msg:{}", job.getJobId(), ExceptionUtils.getRootCauseMessage(error), error);
+        return JobResult.FAILED;
+    }
+
+    private void createSession(Path taskPackageFile) throws Exception {
+        // The catalog/schema chosen for the ticket only lives in SessionContextDTO. Databases such as
+        // PostgreSQL cannot switch database on an open connection, so the connection has to be opened
+        // against the target database. Mirrors sessionConfigOverrides on the console side.
+        Map<String, String> configOverrides = sessionConfigOverrides(this.job.getContextDTO());
+        DataSourceConfig dsConfig;
+        if (configOverrides.isEmpty()) {
+            dsConfig = this.configRService.fetchDsConfig(this.job.getDsId());
+        } else {
+            dsConfig = this.configRService.fetchDsConfigWithOverrides(this.job.getDsId(), configOverrides);
+        }
+
+        if (requiresCompleteExecution()) {
+            rollbackSession = RollbackSession.open(job, dsConfig, dataRollbackRService, taskPackageFile.getParent());
+        }
+
+        this.sessionAgent = this.sessionManager.createSession(backgroundRM, dsConfig, job.getContextDTO());
+        String currentQueryId = this.sessionAgent.getCurrentQueryId();
+        sendMessage(AutoExecMessageDTO.createQueryIdMessage(this.job.getJobId(), currentQueryId), true);
+        log.info("Created session, query id: {}", currentQueryId);
+    }
+
+    private void executeTaskPackage(Path taskPackageFile) throws Exception {
+        // Each JSON parser owns one entry. The ZIP stream belongs to the entire package.
+        ObjectReader reader = JsonUtils.defaultObjectMapper().readerFor(QueryRequest.class).without(JsonParser.Feature.AUTO_CLOSE_SOURCE);
         try (ZipInputStream zipInput = new ZipInputStream(Files.newInputStream(taskPackageFile), StandardCharsets.UTF_8)) {
             ZipEntry entry;
-            while ((entry = zipInput.getNextEntry()) != null) {
-                if (!entry.isDirectory()) {
-                    try (JsonParser parser = JsonUtils.defaultObjectMapper().getFactory().createParser(zipInput)) {
-                        parser.disable(JsonParser.Feature.AUTO_CLOSE_SOURCE);
-                        try (MappingIterator<QueryRequest> requests = requestReader.readValues(parser)) {
-                            while (requests.hasNextValue()) {
-                                if (!jobRunItem(requests.nextValue())) {
-                                    return false;
-                                }
-                            }
-                        }
-                    }
+            while (!pauseRequested.get() && (entry = zipInput.getNextEntry()) != null) {
+                if (entry.isDirectory()) {
+                    continue;
                 }
-                zipInput.closeEntry();
+
+                executeEntry(zipInput, reader);
             }
         }
-        return true;
     }
 
-    private boolean jobRunItem(QueryRequest request) {
+    private void executeEntry(ZipInputStream input, ObjectReader reader) throws Exception {
+        try (JsonParser parser = reader.createParser(input); MappingIterator<QueryRequest> requests = reader.readValues(parser)) {
+            while (!pauseRequested.get() && requests.hasNextValue()) {
+                executeRequest(requests.nextValue());
+            }
+        }
+    }
+
+    private void executeRequest(QueryRequest request) {
         String queryId = request.getQueryId();
         int retryCount = 0;
         while (true) {
             if (pauseRequested.get()) {
-                return false;
+                return;
             }
 
             this.runningQueryId = queryId;
-            log.info("sql start exec, query id: {}", queryId);
+            log.info("SQL start exec, query id: {}", queryId);
             sendMessage(AutoExecMessageDTO.taskStartMessage(queryId), true);
             try {
-                AsyncWaitResult submitted = sessionAgent.submitQueries("autoexec-" + queryId + "-" + retryCount, Collections.singletonList(request));
+                QueryRequest submittedRequest = requiresCompleteExecution() ? rollbackSession.prepareQuery(request) : request;
+                if (pauseRequested.get()) {
+                    return;
+                }
+
+                AsyncWaitResult submitted = sessionAgent.submitQueries("autoexec-" + queryId + "-" + retryCount, Collections.singletonList(submittedRequest));
                 if (!submitted.isSuccess()) {
                     throw new IllegalStateException(submitted.getMessage());
                 }
 
-                long affectLine = 0;
-                String errorMessage = null;
-                do {
-                    for (Result result : sessionAgent.popList()) {
-                        if (result instanceof ResultCount) {
-                            affectLine += Math.max(0, ((ResultCount) result).getUpdateCount());
-                        } else if (result instanceof ResultMessage && ((ResultMessage) result).getLevel() == MessageLevel.Error) {
-                            errorMessage = result.getMessage();
-                        }
-                    }
-                    if (pauseRequested.get() && sessionAgent.isExecuting()) {
-                        sessionAgent.cancel();
-                    }
-                    if (sessionAgent.isExecuting()) {
-                        ThreadUtils.safeSleep(20);
-                    }
-                } while (sessionAgent.isExecuting() || sessionAgent.hasMore());
-
+                long affectLine = awaitResult(request);
                 if (pauseRequested.get()) {
-                    return false;
+                    return;
                 }
-                if (errorMessage != null) {
-                    throw new IllegalStateException(errorMessage);
-                }
-                log.info("sql exec success,affect line: {}", affectLine);
-                if (job.isEnableTransactional()) {
+
+                log.info("SQL exec success,affect line: {}", affectLine);
+                if (requiresTransaction()) {
                     sendMessage(AutoExecMessageDTO.taskWaitConfirmMessage(queryId, affectLine, retryCount + 1), false);
                 } else {
                     sendMessage(AutoExecMessageDTO.taskFinishMessage(queryId, affectLine, retryCount + 1), false);
                 }
-                return true;
+                return;
             } catch (Throwable e) {
                 if (pauseRequested.get()) {
-                    return false;
+                    return;
                 }
-                if (job.getErrorStrategy() == ErrorStrategy.RETRY && retryCount < job.getRetryCount()) {
-                    log.warn("sql exec failed,wait next retry,retry count :{},error msg:{}", retryCount + 1, e.getMessage());
+
+                ErrorStrategy strategy = requiresCompleteExecution() ? null : job.getErrorStrategy();
+                if (strategy == ErrorStrategy.RETRY && retryCount < job.getRetryCount()) {
+                    log.warn("SQL exec failed, retry count: {}, error: {}", retryCount + 1, e.getMessage());
                     sendMessage(AutoExecMessageDTO.taskRetryMessage(queryId), true);
                     ThreadUtils.safeSleep(job.getRetryWaitTime() * 1000);
                     retryCount++;
                     continue;
                 }
-                if (job.getErrorStrategy() == ErrorStrategy.SKIP) {
-                    log.info("sql skipped, query id: {}", queryId);
+
+                if (strategy == ErrorStrategy.SKIP) {
+                    log.info("SQL skipped, query id: {}", queryId);
                     sendMessage(AutoExecMessageDTO.taskSkipMessage(job.getJobId(), this.runningQueryId), false);
-                    return true;
+                    return;
                 }
-                log.error("sql exec failed, query id: {}, error msg:{}", queryId, e.getMessage());
+
+                log.error("SQL exec failed, query id: {}, error msg:{}", queryId, e.getMessage(), e);
                 sendMessage(AutoExecMessageDTO.taskFailMessage(queryId, e.getMessage(), retryCount + 1), false);
-                throw e;
+                throw new RuntimeException(e);
             }
         }
+    }
+
+    private long awaitResult(QueryRequest request) throws Exception {
+        AutoExecStatementResult statement = new AutoExecStatementResult();
+        boolean complete = requiresCompleteExecution();
+        do {
+            for (Result result : sessionAgent.popList()) {
+                statement.accept(result, complete);
+            }
+
+            if (pauseRequested.get() && sessionAgent.isExecuting()) {
+                sessionAgent.cancel();
+            }
+
+            if (sessionAgent.isExecuting()) {
+                ThreadUtils.safeSleep(20);
+            }
+        } while (sessionAgent.isExecuting() || sessionAgent.hasMore());
+
+        if (pauseRequested.get()) {
+            return 0;
+        }
+
+        if (statement.getErrorMessage() != null) {
+            throw new IllegalStateException(statement.getErrorMessage());
+        }
+
+        long affectLine = statement.getAffectedRows();
+        if (complete) {
+            rollbackSession.recordStatement(request, statement);
+        }
+        return affectLine;
     }
 
     //
     // life and utils
     //
 
+    private void reportRollbackOutcome(String status, String errorMessage) {
+        try {
+            this.rollbackSession.reportOutcome(identity(), status, errorMessage);
+        } catch (Exception e) {
+            log.error("Resolve worker identity failed while reporting rollback outcome, jobId: {}, status: {}", this.job.getJobId(), status, e);
+        }
+    }
+
     private void deleteTaskFile(Path taskFile) {
         if (taskFile == null) {
             return;
         }
+
         try {
             Files.deleteIfExists(taskFile);
         } catch (IOException e) {
-            log.warn("delete auto execution task file failed: {}", taskFile, e);
+            log.warn("Delete auto execution task file failed: {}", taskFile, e);
         }
     }
 
@@ -420,7 +560,8 @@ public class AutoExecJob implements Runnable {
         if (!this.pauseRequested.compareAndSet(false, true)) {
             return;
         }
-        log.warn("job start pause");
+
+        log.warn("Job start pause");
         if (this.sessionAgent != null && this.sessionAgent.isExecuting()) {
             sessionAgent.cancel();
         }
@@ -447,6 +588,7 @@ public class AutoExecJob implements Runnable {
         if (StringUtils.isNotBlank(context.getRdbCatalog())) {
             configOverrides.put(DsConfigField.DEFAULT_DATABASE.getConfigName(), context.getRdbCatalog());
         }
+
         if (StringUtils.isNotBlank(context.getRdbSchema())) {
             configOverrides.put(DsConfigField.DEFAULT_SCHEMA.getConfigName(), context.getRdbSchema());
         }
@@ -454,6 +596,10 @@ public class AutoExecJob implements Runnable {
     }
 
     private void sendMessage(AutoExecMessageDTO message, boolean immediately) {
+        if (job.getTaskPackage() != null && requiresCompleteExecution()) {
+            message.setAttachmentId(job.getTaskPackage().getAttachmentId());
+        }
+
         this.messageList.add(message);
         if (immediately) {
             while (true) {
@@ -462,7 +608,7 @@ public class AutoExecJob implements Runnable {
                     this.messageList = new LinkedList<>();
                     return;
                 } catch (Exception e) {
-                    log.error("reportExecMessage error", e);
+                    log.error("Failed to report execution messages for job {}", this.job.getJobId(), e);
                     // wait next
                     ThreadUtils.sleep(5000);
                 }

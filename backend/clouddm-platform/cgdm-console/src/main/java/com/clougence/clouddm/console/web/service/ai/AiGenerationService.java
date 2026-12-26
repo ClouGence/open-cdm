@@ -23,6 +23,7 @@ import java.util.concurrent.CancellationException;
 
 import org.springframework.stereotype.Service;
 
+import com.clougence.clouddm.api.common.DmTime;
 import com.clougence.clouddm.console.web.component.config.AiProperties;
 import com.clougence.clouddm.console.web.global.i18n.DmI18nUtils;
 import com.clougence.clouddm.console.web.model.ai.*;
@@ -318,7 +319,8 @@ public class AiGenerationService {
             run.getHandle().cancel();
             throw new CancellationException("AI turn ended");
         }
-        if (!turn.getDeadline().after(store.now())) {
+
+        if (!turn.getDeadline().after(DmTime.now())) {
             throw AiError.TURN_EXPIRED.exception();
         }
         return sessions.authorizeRuntime(run, context);

@@ -179,10 +179,11 @@
     </select>
 
     <update id="assignReadyChange">
+        <bind name="_now" value="@com.clougence.clouddm.api.common.DmTime@now()"/>
         UPDATE
             dm_change
         SET
-            schedule_time = NOW(),
+            schedule_time = #{_now},
             version       = version + 1
         WHERE
             id      = #{changeId}
@@ -191,10 +192,11 @@
     </update>
 
     <update id="increTryTimes">
+        <bind name="_now" value="@com.clougence.clouddm.api.common.DmTime@now()"/>
         UPDATE
             dm_change
         SET
-            schedule_time = NOW(),
+            schedule_time = #{_now},
             version       = version + 1,
             try_times     = try_times + 1,
             remark        = #{remark}
@@ -205,10 +207,11 @@
     </update>
 
     <update id="updateStatusTo">
+        <bind name="_now" value="@com.clougence.clouddm.api.common.DmTime@now()"/>
         UPDATE
             dm_change
         SET
-            schedule_time  = NOW(),
+            schedule_time  = #{_now},
             version        = version + 1,
             remark         = #{remark},
             current_status = #{toStatus, javaType=com.clougence.clouddm.platform.dal.model.cicd.ChangeStatus}
@@ -219,10 +222,11 @@
     </update>
 
     <update id="updateStepTo">
+        <bind name="_now" value="@com.clougence.clouddm.api.common.DmTime@now()"/>
         UPDATE
             dm_change
         SET
-            schedule_time = NOW(),
+            schedule_time = #{_now},
             version       = version + 1,
             try_times     = 0,
             remark        = #{remark},
@@ -249,8 +253,7 @@
         UPDATE
             dm_change
         SET
-            ref_batch_id = #{batchId},
-            gmt_modified = NOW()
+            ref_batch_id = #{batchId}
         WHERE
             id           = #{changeId}
             AND
@@ -261,8 +264,7 @@
         UPDATE
             dm_change
         SET
-            trigger_uid  = #{triggerUid},
-            gmt_modified = NOW()
+            trigger_uid = #{triggerUid}
         WHERE
             id = #{changeId}
     </update>

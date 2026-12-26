@@ -26,6 +26,7 @@
     </insert>
 
     <select id="queryCompleted" resultMap="idempotencyDO">
+        <bind name="_nowMs" value="@com.clougence.clouddm.api.common.DmTime@now().getTime()"/>
         SELECT
             request_hash,
             http_status,
@@ -35,27 +36,29 @@
         WHERE
             <include refid="recordKey"/>
             AND
-            expire_time_ms <![CDATA[ > ]]> UNIX_TIMESTAMP(CURRENT_TIMESTAMP(3)) * 1000
+            expire_time_ms <![CDATA[ > ]]> #{_nowMs}
         FOR UPDATE
     </select>
 
     <update id="complete">
+        <bind name="_nowMs" value="@com.clougence.clouddm.api.common.DmTime@now().getTime()"/>
         UPDATE
             dm_openapi_idempotency
         SET
             request_hash   = #{record.requestHash},
             http_status    = #{record.httpStatus},
             response_body  = #{record.responseBody},
-            expire_time_ms = UNIX_TIMESTAMP(CURRENT_TIMESTAMP(3)) * 1000 + #{retentionMs}
+            expire_time_ms = #{_nowMs} + #{retentionMs}
         WHERE
             <include refid="recordKey"/>
     </update>
 
     <delete id="deleteExpired">
+        <bind name="_nowMs" value="@com.clougence.clouddm.api.common.DmTime@now().getTime()"/>
         DELETE FROM
             dm_openapi_idempotency
         WHERE
-            expire_time_ms <![CDATA[ <= ]]> UNIX_TIMESTAMP(CURRENT_TIMESTAMP(3)) * 1000
+            expire_time_ms <![CDATA[ <= ]]> #{_nowMs}
         ORDER BY expire_time_ms
         LIMIT #{limit}
     </delete>

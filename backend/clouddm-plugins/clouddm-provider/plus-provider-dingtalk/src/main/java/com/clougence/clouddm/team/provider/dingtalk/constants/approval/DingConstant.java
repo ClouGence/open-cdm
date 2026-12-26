@@ -24,7 +24,6 @@ public class DingConstant {
     // for SQL
     public static final String FORM_SQL_TARGET          = "目标数据源";
     public static final String FORM_SQL_EXECUTE_SQL     = "执行 SQL";
-    public static final String FORM_SQL_ROLLBACK_SQL    = "回滚 SQL";
     public static final String FORM_SQL_AFFECT_LINE     = "预计受影响行数";
 
     // for Auth

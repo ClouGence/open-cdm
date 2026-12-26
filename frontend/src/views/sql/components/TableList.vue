@@ -1023,7 +1023,6 @@ import ReadOnlyEditor from '@/components/editor/ReadOnlyEditor';
 import CreateTableItem from '@/components/modal/CreateTableItem';
 import CCReadOnlyTable from '@/components/widgets/CCReadOnlyTable';
 import { SQL_EDITOR_SCROLLBAR, SQL_EDITOR_TYPOGRAPHY } from '@/components/editor/sqlEditorTypography';
-import { Modal } from 'ant-design-vue';
 import i18n from '@/i18n';
 import { nanoid } from 'nanoid';
 import ContextMenu from '@imengyu/vue3-context-menu';
@@ -1883,7 +1882,7 @@ export default {
       }
       if (this.genDataModal.step === 3) {
         if (this.genDataModal.status !== 'COMPLETE') {
-          Modal.confirm({
+          this.$confirmAction({
             title: this.$t('ti-shi'),
             content: this.$t('dian-ji-shang-yi-bu-hui-guan-bi-thisgendatamodaltitle-que-ding-yao-jin-hang-shang-yi-bu-cao-zuo-ma', [
               this.genDataModal.title

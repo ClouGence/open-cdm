@@ -661,7 +661,7 @@ export default {
       }
     },
     handleShowResetAKSK() {
-      this.$Modal.confirm({
+      this.$confirmAction({
         title: this.$t('que-ren-chong-zhi-aksk'),
         content: this.$t('chong-zhi-aksk-hou-jiu-de-aksk-jiang-li-ji-shi-xiao-que-ren-yao-ji-xu-ma'),
         okText: this.$t('que-ding'),
@@ -742,7 +742,7 @@ export default {
       );
     },
     handleShowCloseMf() {
-      this.$Modal.confirm({
+      this.$confirmAction({
         title: this.$t('guan-bi-duo-yin-zi-ren-zheng'),
         content: this.$t('mfa-guan-bi-wu-yan-zheng-ti-shi'),
         okText: this.$t('que-ding'),
@@ -893,8 +893,8 @@ export default {
 
     .license-set-url {
       cursor: pointer;
-      font-family: PingFangSC-Medium, serif;
-      font-weight: 500;
+      font-family: inherit;
+      font-weight: 400;
       margin-bottom: 30px;
 
       &:hover {

@@ -105,7 +105,7 @@ CloudDM 用户另外区分：数据源管理员、授权只读用户、授权写
 
 ## 5. 执行与页面验证节点
 
-每项执行都登记组合 ID、代码和制品摘要、用户/数据库角色、样本、入口、期望与实际结果，更新矩阵；直接 JDBC/HDBSQL 只用于对照，不能代替 CloudDM 产品链路。复用 `tests/ds-test/` 现有样本和测试类，不新增测试类。涉及前端时遵守 [frontend/AGENTS.md](../../../frontend/AGENTS.md)，使用 @Browser；首次页面复测时维护 `tests/frontend/datasource/hana_datasource.md`，现在不编写未经验证的页面操作步骤。
+每项执行都登记组合 ID、代码和制品摘要、用户/数据库角色、样本、入口、期望与实际结果，更新矩阵；直接 JDBC/HDBSQL 只用于对照，不能代替 CloudDM 产品链路。复用 `tests/ds-test/` 现有样本和测试类，不新增测试类。涉及前端时遵守 [frontend/AGENTS.md](../../../frontend/AGENTS.md)，使用 `verify-clouddm`；长期页面验证维护在 [ds-hana.md](../../../skills/verify-clouddm/features/query/ds-hana.md)，现在不编写未经验证的页面操作步骤。
 
 | 计划节点 | 届时可邀请用户验证的内容 | 必要条件 |
 | --- | --- | --- |
@@ -177,7 +177,7 @@ ngdbc 2.28.6   45ad4207c37f5502df4942b76fc1b1a7494d171c8c261f5a9373f7a56a4af59b
 
 先验收驱动默认值、连接表单、租户/schema 保存重开、直连测试连接，再验收合法/错误 CA、错误证书主机名、客户端证书和 SSH 场景。查询编辑器仍可能被第 6 步 DSL 缺口阻塞，本步不声明查询、事务或取消完整可用。
 
-本机 @Browser 访问 `http://localhost:8222` 返回 `ERR_CONNECTION_REFUSED`；因此未完成连接页面、保存重开、国际化显示、真实登录与 SSH 隧道复测。服务与 HANA 实例就绪后，执行相关矩阵并维护长期页面流程 `tests/frontend/datasource/hana_datasource.md`。
+本机 @Browser 访问 `http://localhost:8222` 返回 `ERR_CONNECTION_REFUSED`；因此未完成连接页面、保存重开、国际化显示、真实登录与 SSH 隧道复测。服务与 HANA 实例就绪后，执行相关矩阵并维护 [ds-hana.md](../../../skills/verify-clouddm/features/query/ds-hana.md)。
 
 ## 8. 第 3 步会话上下文与事务语义
 
@@ -356,7 +356,7 @@ cd backend
 1. 打开工作台查询页签，确认语言能力加载不再抛出原 `DslProvider` 异常；能得到 COMPLETE/SPLIT，不显示为已支持完整语法校验。
 2. 粘贴只读 `DO BEGIN SELECT 'a;b' AS V FROM DUMMY; SELECT 2 AS V FROM DUMMY; END;`，等待服务端拆句返回，将光标移入两个 SELECT，当前语句框均应包围完整 DO 块。
 3. 普通 SELECT 可验证执行；静态 DO/过程体按第 13 节支持范围验证，遇到未覆盖语法记录错误，不绕过分析或改为执行内部片段。`06-split.sql` 的服务端语法兼容性可另用原生 HANA 客户端在一次性 schema 验证；平台完整执行闭环仍需实库验收。
-4. 缺少 END、引号或括号时，后端拆句应返回错误；修正后重试恢复。错误显示、光标范围、快速编辑及 WebSocket 失败回退按 [SQL 语句选择流程](../../frontend/sql/sql_statement_selection.md) 验证。
+4. 缺少 END、引号或括号时，后端拆句应返回错误；修正后重试恢复。错误显示、光标范围、快速编辑及 WebSocket 失败回退按 [SQL 编辑器与语句选择](../../../skills/verify-clouddm/features/query/sql-editor.md) 验证。
 
 **已确认的页面边界**：`frontend/src/components/editor/index.vue` 在服务端结果未返回、失败或版本不匹配时仍使用通用分号切片。该回退不理解 HANA SQLScript，光标执行可能选中块内片段；本步没有更改公共前端逻辑，第 7 步需明确处理并实测。SQLScript 若需提交验证，必须手动选中整个块，且仍受上述行为分析限制。本轮 @Browser 访问 `http://localhost:8222/#/sql` 返回 `ERR_CONNECTION_REFUSED`，以上页面/实库场景均未执行，不能标记 PASS。
 
@@ -399,7 +399,7 @@ cd ../package
 1. 在查询页签输入 SELECT，触发授权表/列建议；OWNER/RO/LIMITED 分别验证，不可见表的列不得通过手写表名触发建议。检查大小写不同名称和带空格名称的插入文本。
 2. 输入 DO 块，检查结构提示、缺少 END/引号/括号时的错误位置，以及 emoji 后的位置；修复后提示恢复。SQLScript 执行按第 13 节静态语法与权限边界验证。
 3. 格式化含字符串分号、双引号名称、行/块注释的整份脚本，核对内容和撤销；手动选区不改变“格式化全文”的行为。未闭合引号时不修改文本。
-4. 按 [SQL 语句选择流程](../../frontend/sql/sql_statement_selection.md) 验证 SPLIT 延迟/失败/版本失效时无自动执行目标，恢复后可选整块。
+4. 按 [SQL 编辑器与语句选择](../../../skills/verify-clouddm/features/query/sql-editor.md) 验证 SPLIT 延迟/失败/版本失效时无自动执行目标，恢复后可选整块。
 5. 使用 [07-language-rewrite.sql](sql/07-language-rewrite.sql)，将页面结果上限设为 1，检查普通 SELECT、TOP/LIMIT、CTE、UNION 的结果以及最终执行 SQL；已有 LIMIT 0 必须仍为 0。锁子句使用隔离测试表单独验证，及时结束事务。
 
 2026-10-01 @Browser 访问 `http://localhost:8222/#/sql` 返回 `ERR_CONNECTION_REFUSED`，没有真实 HANA 实例；页面及 HANA-017/018 的 E1/E2 验收保持 NOT RUN，不能记为 PASS。
@@ -442,7 +442,7 @@ cd backend
 - 构建和插件打包通过；现有测试共 112 项（dsc-common 16、console 52、plus-sec-rules 2、cg-detectrule 42）零失败，Gradle 复用未变化模块的有效测试结果。HANA 模块暂无测试类，本轮未新增。
 - 临时 JShell 探针覆盖跨 schema/CTE/别名/子查询、MERGE、静态块、变量来源、程序 DEFAULT SCHEMA、序列、约束以及不支持语句的拒绝路径；第 6 步 14 条拆句样本也通过严格分析。第 6/7 步拆句、Unicode、流关闭、补全/改写探针回归通过。
 - 调用真实 `BehaviorRelations` 核对 WRITE/PROGRAM 权限类别；调用真实规则执行器及内置 `rule_update_001` / `rule_delete_001` 验证无 WHERE 拒绝，有 WHERE 自定义规则通过，并验证按物理表配置的规则能命中外层 CTE 查询。没有用 mock 规则结果替代执行。
-- 长期样本见 [08-analysis.sql](sql/08-analysis.sql)，页面流程见 [HANA 查询授权与审核](../../frontend/security/hana_query_authorization.md)。临时探针与构建日志在 `/private/tmp/hana-step8*`，可能被清理；上述检查不代表平台鉴权服务、真实数据库与 UI 的端到端验收。
+- 长期样本见 [08-analysis.sql](sql/08-analysis.sql)，页面验证见 [规则范围与 HANA 授权](../../../skills/verify-clouddm/features/management/rule-scope.md)。临时探针与构建日志在 `/private/tmp/hana-step8*`，可能被清理；上述检查不代表平台鉴权服务、真实数据库与 UI 的端到端验收。
 - @Browser 打开 `http://localhost:8222/#/sql` 返回 `ERR_CONNECTION_REFUSED`，未完成页面操作；无 HANA 实例，E1/E2 保持 NOT RUN。
 
 ### Express 部署与页面验收
@@ -491,7 +491,7 @@ cd backend
 
 构建与已有 1308 项测试结果通过（部分任务 UP-TO-DATE）。临时探针实际调用 HANA/共享血缘解析器、平台 `configMaskingWithProvenance` 与 `SecValueProcessServiceProvider`，覆盖别名、表达式、CTE、集合来源、大小写豁免与部分豁免；元数据使用 JDBC 代理验证表/视图入口及资源生命周期。没有新增测试类，没有运行真实 HANA。第 7/8 步相关离线探针回归通过。详细记录见矩阵的第 9 步本地证据。
 
-**现在可部署 Express 验证查询结果脱敏**：使用包含本步 SQL/共享 SQL 模块的新 HANA 插件包，重启加载；本次还需部署包含程序豁免修复的 console 运行包；首次部署仍需要第 6/7 步平台与 Web 组合包。普通用户配置列范围规则后，按 [HANA 血缘与脱敏流程](../../frontend/security/hana_lineage_masking.md) 和 [09-lineage.sql](sql/09-lineage.sql) 验证改名、表达式、CTE、JOIN、UNION、视图列、部分豁免及查询结果导出。HANA 仍默认隐藏，可沿用隔离环境直达新增入口。
+**现在可部署 Express 验证查询结果脱敏**：使用包含本步 SQL/共享 SQL 模块的新 HANA 插件包，重启加载；本次还需部署包含程序豁免修复的 console 运行包；首次部署仍需要第 6/7 步平台与 Web 组合包。普通用户配置列范围规则后，按 [规则范围与 HANA 脱敏](../../../skills/verify-clouddm/features/management/rule-scope.md) 和 [09-lineage.sql](sql/09-lineage.sql) 验证改名、表达式、CTE、JOIN、UNION、视图列、部分豁免及查询结果导出。HANA 仍默认隐藏，可沿用隔离环境直达新增入口。
 
 本地 @Browser 页面连接拒绝，真实 HANA、浏览器结果和导出文件未验证；HANA-021/022 保持 NOT RUN。格式化硬编码待办 `HANA-017/a` 仍是第 13/15 步门禁，本步没有关闭它。
 
@@ -557,7 +557,7 @@ cd ../package
 
 ### Express 部署与页面验收
 
-**现在可以部署 HANA Express 验证结构编辑和对象脚本。** 更新上述完整运行包后，按 [HANA 结构编辑与对象脚本流程](../../frontend/sql/hana_structure_editor.md) 执行；准备样本见 [10-structure.sql](sql/10-structure.sql)，按区段运行，勿整文件批量执行。
+**现在可以部署 HANA Express 验证结构编辑和对象脚本。** 更新上述完整运行包后，按 [表结构设计与对象脚本](../../../skills/verify-clouddm/features/query/sql-design.md) 执行；准备样本见 [10-structure.sql](sql/10-structure.sql)，按区段运行，勿整文件批量执行。
 
 优先验证：无修改预览为空；注释/默认值清空；两个 UNIQUE/FK 不互相影响；复合索引增删重排及刷新；ROW/COLUMN 转换；七类对象脚本与原生结果比较及隔离副本回放；只授一张表 DDL 时，跨 schema 同名索引不能操作未授权表。记录部分 DDL 失败后的真实结构，不能假设整批自动回滚。
 
@@ -594,13 +594,13 @@ HANA 默认隐藏仍保留。格式化特例 **HANA-017/a** 仍由第 13 步完�
 ### 公共改动及验证
 
 1. 数据编辑 SPI 添加默认关闭/空操作的服务端元数据、只读和影响行数校验钩子，仅 HANA 启用；内部编辑结果携带实际显示长度，避免截短的数字键被当作完整键。
-2. ChangeRowFO 可选 INSERT 类型支持默认值空行，旧请求仍按原有 whereData/newData 推断。前端所有数据源统一省略未填写的默认值/自增列和插入只读列，显式 NULL 保留为 null；公共 INSERT 按字段是否存在区分省略与 NULL，全默认值行由方言钩子生成。HANA 保留专用值转换和 identity 插入实现。通用回归见 [数据编辑默认值与 NULL](../../frontend/sql/data_editor_defaults.md)。
+2. ChangeRowFO 可选 INSERT 类型支持默认值空行，旧请求仍按原有 whereData/newData 推断。前端所有数据源统一省略未填写的默认值/自增列和插入只读列，显式 NULL 保留为 null；公共 INSERT 按字段是否存在区分省略与 NULL，全默认值行由方言钩子生成。HANA 保留专用值转换和 identity 插入实现。通用回归见 [数据编辑与默认值](../../../skills/verify-clouddm/features/query/sql-data.md)。
 3. 批量编辑纠正 `res.success` 与 `res.data.success` 混用，业务失败、HTTP 失败和请求异常均停止后续行并保留“未执行”状态；适用于所有数据源。
 4. 缓存读取修复二进制 NULL 被转换为空 HEX；SQL 转换统一 UTF-8、查询注释转义、中断检查、失败文件清理及脱敏 finish。所有数据源的 SQL 导出均使用独立的完整读取配置，不受页面显示长度影响；选中列读取失败、缓存截断或尚未读完时终止导出，未选中列不触发该检查。其他方言的值生成和合并 INSERT 限制不变。没有改公共事务、会话取消或 SessionAgent 队列。
 
 本轮未新增测试类。后端构建、HANA 插件打包、1308 项既有测试与完整 Web 构建通过；HANA/导出/结果文件模块没有测试源码。临时真实缓存文件导出探针、编辑/严格解析探针（样本及空 INSERT 共 30 条语句）和 Vue 方法状态探针通过；Java 已按 `codeformat.xml` 格式化并整理 imports，前端修改文件 lint 通过，check-i18n 因无暂存文件未扫描（本轮没有新增前端文案）。临时日志 `/private/tmp/hana-step11*.log` 可被清理。页面服务不可达，真实 HANA 往返、长 LOB、平台权限与工单文件执行仍保持 **NOT RUN**，HANA-026/027/028 不标 PASS。
 
-**现在可以部署 HANA Express 验证本步页面功能。** 需更新 console/SDK/schema、HANA（含 sql-hana）、plus-file-convert 和 Web；测试样本见 [11-data-edit.sql](sql/11-data-edit.sql)，浏览器流程见 [HANA 数据编辑与 SQL 导出回放](../../frontend/sql/hana_data_editor.md)。优先验证复合键只改一行、identity/默认值/NULL、7 位小数秒、导出后隔离回放及第二行失败时第三行不执行。HANA 默认隐藏和 HANA-017/a 格式化门禁保留。
+**现在可以部署 HANA Express 验证本步页面功能。** 需更新 console/SDK/schema、HANA（含 sql-hana）、plus-file-convert 和 Web；测试样本见 [11-data-edit.sql](sql/11-data-edit.sql)，页面验证见 [数据编辑与 HANA 回放](../../../skills/verify-clouddm/features/query/sql-data.md)。优先验证复合键只改一行、identity/默认值/NULL、7 位小数秒、导出后隔离回放及第二行失败时第三行不执行。HANA 默认隐藏和 HANA-017/a 格式化门禁保留。
 
 
 ## 17. 第 12 步（部分）：原生计划节点、估算行数与来源
@@ -620,7 +620,7 @@ HANA 默认隐藏仍保留。格式化特例 **HANA-017/a** 仍由第 13 步完�
 3. 同时传入 INSERT 行数和原生计划，原生节点不能被 INSERT 行数覆盖，来源仍为 NATIVE。
 4. 对消息、仅表头、空行集、缺少元数据及缺少算子 ID/名称的结果，确认不会产生原生来源；已知 INSERT 可退回语句推算，纯读取关系不能凭空生成计划。
 5. 语句推算覆盖多个写入关系、已知零行 INSERT、未知 UPDATE；节点 ID 不重复。通过公共工单行数汇总方法核对 INSERT 行数可读取、原生扫描行数不会被误当成目标影响行数。
-6. 在 Express 中通过 SQL 编辑器检查原生计划；通过[工单详情流程](../../frontend/ticket/ticket_detail.md)的 TD-MAIN-02 检查已知 INSERT 与未知 DML 的展示。执行计划不能实际写入样本表；同一语句的数据库原生计划作为对照。
+6. 在 Express 中通过 SQL 编辑器检查原生计划；通过[工单详情验证](../../../skills/verify-clouddm/features/workflow/ticket-detail.md)检查已知 INSERT 与未知 DML 的展示。执行计划不能实际写入样本表；同一语句的数据库原生计划作为对照。
 
 本地验证：`:ds-hana:build :ds-hana:customFatJar :dsc-common:test :cgdm-console:test` 离线成功，console 52 项既有测试通过，dsc-common 16 项测试复用 up-to-date 结果；ds-hana 没有测试源码。临时结果集及公共汇总探针通过 57 项断言，未在仓库新增测试类。Java 已执行 `codeformat.xml` 格式化及基于 JDT 语法/引用分析的等效 Optimize Imports。临时日志为 `/private/tmp/hana-explain-build.log` 和 `/private/tmp/hana-explain-probe.log`，不作为长期验证资产。
 
@@ -657,7 +657,7 @@ HANA 默认隐藏仍保留。格式化特例 **HANA-017/a** 仍由第 13 步完�
 
 部署需更新 HANA 插件与 Web，重启/刷新后重新打开 SQL tab 获取能力。可以在页面验证格式化按钮、函数/同义词脚本菜单、结构/数据编辑限制提示及中英文错误反馈。
 
-@Browser 访问 `http://localhost:8222/` 返回 `ERR_CONNECTION_REFUSED`，页面操作与实库未执行。长期流程见 [HANA 页面能力与国际化](../../frontend/datasource/hana_datasource.md)。**HANA-017/a 不关闭，第 13 步页面验收仍待可访问的 CloudDM 与测试连接**；第 12 步剩余事务、重试及原生计划生命周期也未因本步完成而通过。
+@Browser 访问 `http://localhost:8222/` 返回 `ERR_CONNECTION_REFUSED`，页面操作与实库未执行。长期验证见 [SAP HANA 实例配置](../../../skills/verify-clouddm/features/query/ds-hana.md)。**HANA-017/a 不关闭，第 13 步页面验收仍待可访问的 CloudDM 与测试连接**；第 12 步剩余事务、重试及原生计划生命周期也未因本步完成而通过。
 
 
 ## 19. 第 15 步：默认开放、能力与交付范围
@@ -684,7 +684,7 @@ HANA 默认隐藏仍保留。格式化特例 **HANA-017/a** 仍由第 13 步完�
 
 ### 手动验收交接
 
-按 [HANA 页面能力与国际化](../../frontend/datasource/hana_datasource.md) 执行正常入口新增、连接保存重开、已有连接重启恢复、SQL 工作台、格式化/撤销、中英文与对象菜单；结构、数据编辑、权限和脱敏复用文中链接的长期流程。第 14 步继续按 E1/E2 及实际发布包记录证据。
+按 [SAP HANA 实例配置](../../../skills/verify-clouddm/features/query/ds-hana.md) 执行正常入口新增、连接保存重开、已有连接重启恢复、SQL 工作台、格式化/撤销、中英文与对象菜单；结构、数据编辑、权限和脱敏复用对应验证条目。第 14 步继续按 E1/E2 及实际发布包记录证据。
 
 第 12 步的 DDL 混合事务结果状态、提交结果未知时重试、原生计划失败反馈由公共专项处理，本轮不修复，不标为已通过。HANA-017/a、031、032、033 及其他未执行项保持 NOT RUN；入口开放与产品验收是两件分别记录的事。
 

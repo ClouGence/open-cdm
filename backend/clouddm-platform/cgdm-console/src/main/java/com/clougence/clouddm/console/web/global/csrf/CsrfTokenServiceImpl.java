@@ -19,6 +19,7 @@ import java.util.Date;
 
 import org.springframework.stereotype.Service;
 
+import com.clougence.clouddm.api.common.DmTime;
 import com.clougence.clouddm.api.common.boot.UnifiedPostConstruct;
 import com.clougence.clouddm.console.web.util.RandomStrUtils;
 import com.clougence.clouddm.platform.dal.access.AuthDal;
@@ -56,7 +57,7 @@ public class CsrfTokenServiceImpl implements CsrfTokenService, UnifiedPostConstr
         log.info("[RdpCsrfTokenService] Init csrfTokenCleaner worker intervalSec " + interval + ", tokenTimeoutSec " + dataTimeout);
         while (true) {
             try {
-                int updated = authDal.csrfTokenMapper().deleteBeforeTime(new Date(System.currentTimeMillis() - (dataTimeout * 1000)));
+                int updated = authDal.csrfTokenMapper().deleteBeforeTime(new Date(DmTime.now().getTime() - (dataTimeout * 1000)));
                 log.info("[RdpCsrfTokenService] CsrfTokenCleaner " + updated + " expired tokens were deleted.");
             } catch (Exception e) {
                 log.error("[RdpCsrfTokenService] CsrfTokenCleaner failed " + e.getMessage(), e);

@@ -199,8 +199,7 @@ export default {
     },
     handleDelete(row) {
       if (row.type === 'Internal') {
-        this.$Modal.confirm({
-          title: this.$t('que-ren'),
+        this.$confirmDelete({
           content: this.$t('approval-delete-engine-confirm', [row.engineName]),
           onOk: async () => {
             const res = await this.$services.dmApprovalDeleteEngine({
@@ -218,10 +217,8 @@ export default {
       if (!def) {
         return;
       }
-      this.$Modal.confirm({
-        title: this.$t('que-ren'),
+      this.$confirmDelete({
         content: this.$t('approval-confirm-delete-x', [this.$t(def.labelKey)]),
-        className: 'dm-modal-destructive',
         onOk: async () => {
           const updateConfigs = {};
           const needCreateConfigs = {};

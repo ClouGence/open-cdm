@@ -33,6 +33,7 @@ import com.clougence.clouddm.base.metadata.ds.DataSourceType;
 import com.clougence.clouddm.base.metadata.ui.menus.UiMenuDef;
 import com.clougence.clouddm.console.web.component.auth.DmAuthServiceForBiz;
 import com.clougence.clouddm.console.web.component.config.ConsoleConfig;
+import com.clougence.clouddm.console.web.component.config.PluginConfigService;
 import com.clougence.clouddm.console.web.component.config.UserConfigService;
 import com.clougence.clouddm.console.web.component.dsconfig.DmDsConfigService;
 import com.clougence.clouddm.console.web.component.dsconfig.impl.DsMenuUtils;
@@ -93,31 +94,46 @@ import lombok.extern.slf4j.Slf4j;
 public class DmHomeController {
 
     @Resource
-    private DmAuthServiceForBiz  authServiceForBiz;
+    private DmAuthServiceForBiz          authServiceForBiz;
+
     @Resource
-    private WhiteListService     whiteListService;
+    private WhiteListService             whiteListService;
+
     @Resource
-    private LoginDefService      loginDefService;
+    private LoginDefService              loginDefService;
+
     @Resource
-    private ConsoleConfig        config;
+    private ConsoleConfig                config;
+
     @Resource
-    private RdpUserService       userService;
+    private RdpUserService               userService;
+
     @Resource
-    private LoginService         loginService;
+    private LoginService                 loginService;
+
     @Resource
-    private AuthDal              authDal;
+    private AuthDal                      authDal;
+
     @Resource
-    private CsrfTokenService     csrfTokenService;
+    private CsrfTokenService             csrfTokenService;
+
     @Resource
-    private RdpOpAuditService    auditService;
+    private RdpOpAuditService            auditService;
+
     @Resource
-    private DmDsConfigService    dmDsConfigService;
+    private DmDsConfigService            dmDsConfigService;
+
     @Resource
-    private UserConfigService    userConfigService;
+    private UserConfigService            userConfigService;
+
     @Resource
-    private SessionService       sessionService;
+    private SessionService               sessionService;
+
     @Resource
-    private SessionCookieService sessionCookieService;
+    private SessionCookieService         sessionCookieService;
+
+    @Resource
+    private List<PluginConfigService<?>> pluginConfigServices;
 
     @RequestAuth(strategy = AuthStrategy.Ignore)
     @RequestMapping(value = "/login", method = { RequestMethod.POST })
@@ -155,17 +171,33 @@ public class DmHomeController {
 
             if (loginMO.getSessionToken() != null) {
                 this.sessionCookieService.write(response, loginMO.getSessionToken());
-                auditService.logAndAddOperationAudit(loginMO.getPuid(), loginMO.getUid(), request.getRequestURI(), request.getRemoteAddr(), loginMO
-                    .getUid(), "", SecurityLevel.NORMAL, AuditType.LOGIN_SUCCESS, ResourceType.ACCOUNT);
+                auditService.logAndAddOperationAudit( //
+                        loginMO.getPuid(), //
+                        loginMO.getUid(), //
+                        request.getRequestURI(), //
+                        request.getRemoteAddr(), //
+                        loginMO.getUid(), //
+                        "", //
+                        SecurityLevel.NORMAL, //
+                        AuditType.LOGIN_SUCCESS, //
+                        ResourceType.ACCOUNT //
+                );
             }
-
             return ResWebDataUtils.buildSuccess(loginMO);
         } else {
             if (StringUtils.isNotBlank(loginMO.getPuid()) && StringUtils.isNotBlank(loginMO.getUid())) {
-                auditService.logAndAddOperationAudit(loginMO.getPuid(), loginMO.getUid(), request.getRequestURI(), request.getRemoteAddr(), loginMO.getUid(), loginMO
-                    .getErrMsg(), SecurityLevel.NORMAL, AuditType.LOGIN_FAIL, ResourceType.ACCOUNT);
+                auditService.logAndAddOperationAudit( //
+                        loginMO.getPuid(), //
+                        loginMO.getUid(), //
+                        request.getRequestURI(), //
+                        request.getRemoteAddr(), //
+                        loginMO.getUid(), //
+                        loginMO.getErrMsg(), //
+                        SecurityLevel.NORMAL, //
+                        AuditType.LOGIN_FAIL, //
+                        ResourceType.ACCOUNT //
+                );
             }
-
             return ResWebDataUtils.buildError(loginMO.getErrMsg());
         }
     }
@@ -178,6 +210,7 @@ public class DmHomeController {
         if (StringUtils.isBlank(redirectUrl)) {
             redirectUrl = "/";
         }
+
         this.sessionService.revokeCurrentSession(request);
         this.sessionCookieService.clear(response);
 
@@ -191,6 +224,7 @@ public class DmHomeController {
                         puid = primaryUser.getUid();
                     }
                 }
+
                 auditService.logAndAddOperationAudit(//
                         puid, user.getUid(), request.getRequestURI(), request.getRemoteAddr(), user.getUid(), "", SecurityLevel.NORMAL, AuditType.LOGOUT, ResourceType.ACCOUNT);
                 if (principal.getLoginType() == LoginAuthType.OIDC && user.getBindType() == AccountBindType.OIDC && StringUtils.equalsIgnoreCase(request.getMethod(), "get")) {
@@ -198,7 +232,6 @@ public class DmHomeController {
                 }
             }
         }
-
         return this.redirectOrDone(request, response, redirectUrl);
     }
 
@@ -209,6 +242,7 @@ public class DmHomeController {
                 log.warn("OIDC logout provider unavailable for user {}", user.getUid());
                 return homeUrl;
             }
+
             String state = this.csrfTokenService.randomTokenWithoutSave();
             String callbackUrl = RdpWebUtils.getContextPath() + "callback/logout";
             String jumpUrl = provider.logoutJumpUrl(puid, state, callbackUrl, user.getAccessToken());
@@ -361,6 +395,13 @@ public class DmHomeController {
             settings.setDsSettingDef(filterMenuBy(m -> whiteListService.checkMenuQuery(m.getMenuId()), isSubAccount));
         }
 
+        Map<String, Boolean> pluginAvailability = new HashMap<>();
+        for (PluginConfigService<?> plugin : this.pluginConfigServices) {
+            pluginAvailability.put(plugin.pluginName(), plugin.isPluginAvailable());
+        }
+
+        settings.setPluginAvailability(pluginAvailability);
+
         settings.setFmtConvertDef(new ArrayList<>());
         List<String> convert = PluginManager.getSpiNamesByType(FileFormatConvert.class);
         for (String name : convert) {
@@ -373,6 +414,7 @@ public class DmHomeController {
             def.setOption(fmtConvert.getOption());
             settings.getFmtConvertDef().add(def);
         }
+
         settings.getFmtConvertDef().sort(Comparator.comparing(FormatConvertDef::getName));
 
         ArrayList<DataSourceType> dsList = settings.getDsSettingDef()//
@@ -398,6 +440,7 @@ public class DmHomeController {
         for (DataSourceType dsType : dsTypes) {
             result.computeIfAbsent(dsType.getDisplayGroup(), key -> new ArrayList<>()).add(dsType);
         }
+
         result.values().forEach(group -> {
             group.sort(Comparator.comparingInt(DataSourceType::getOrder).thenComparingInt(Enum::ordinal).thenComparing(DataSourceType::getTypeName));
         });

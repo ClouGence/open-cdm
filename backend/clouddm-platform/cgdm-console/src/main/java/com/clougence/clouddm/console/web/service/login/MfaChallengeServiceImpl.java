@@ -15,9 +15,7 @@
  */
 package com.clougence.clouddm.console.web.service.login;
 
-import static com.clougence.clouddm.console.web.global.i18n.I18nRdpMsgKeys.LOGIN_INVALID_TOKEN_ERROR;
-import static com.clougence.clouddm.console.web.global.i18n.I18nRdpMsgKeys.LOGIN_MFA_PRE_ACTION_TOKEN_ERROR;
-import static com.clougence.clouddm.console.web.global.i18n.I18nRdpMsgKeys.LOGIN_MFA_RETRY_LIMIT_EXCEEDED;
+import static com.clougence.clouddm.console.web.global.i18n.I18nRdpMsgKeys.*;
 
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
@@ -27,13 +25,14 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.clougence.clouddm.api.common.DmTime;
 import com.clougence.clouddm.api.common.boot.UnifiedPostConstruct;
 import com.clougence.clouddm.api.common.exception.ConsoleErrorCode;
 import com.clougence.clouddm.api.common.exception.ErrorMessageException;
-import com.clougence.clouddm.console.web.global.session.SessionTokens;
 import com.clougence.clouddm.console.web.constants.LoginAuthType;
 import com.clougence.clouddm.console.web.constants.MfaPreActionType;
 import com.clougence.clouddm.console.web.global.i18n.DmI18nUtils;
+import com.clougence.clouddm.console.web.global.session.SessionTokens;
 import com.clougence.clouddm.console.web.service.auth.RdpUserService;
 import com.clougence.clouddm.console.web.util.NamedThreadFactory;
 import com.clougence.clouddm.platform.dal.access.AuthDal;
@@ -63,7 +62,7 @@ public class MfaChallengeServiceImpl implements MfaChallengeService, UnifiedPost
 
     private void cleanExpiredChallenges() {
         try {
-            int deleted = authDal.mfaChallengeMapper().deleteExpired(System.currentTimeMillis());
+            int deleted = authDal.mfaChallengeMapper().deleteExpired(DmTime.now().getTime());
             if (deleted > 0) {
                 log.info("Deleted {} expired MFA challenges.", deleted);
             }
@@ -92,7 +91,7 @@ public class MfaChallengeServiceImpl implements MfaChallengeService, UnifiedPost
         challengeDO.setLoginType(loginType.name());
         challengeDO.setChallengeTokenHash(SessionTokens.sha256Hex(token));
         challengeDO.setRetryCount(0);
-        challengeDO.setExpireTimeMs(System.currentTimeMillis() + RdpUserService.MFA_TOKEN_EXPIRE_SEC * 1000L);
+        challengeDO.setExpireTimeMs(DmTime.now().getTime() + RdpUserService.MFA_TOKEN_EXPIRE_SEC * 1000L);
         authDal.mfaChallengeMapper().insert(challengeDO);
         return token;
     }
@@ -118,7 +117,8 @@ public class MfaChallengeServiceImpl implements MfaChallengeService, UnifiedPost
         } else {
             challengeDO = authDal.mfaChallengeMapper().queryByTokenHash(tokenHash);
         }
-        long nowMs = System.currentTimeMillis();
+
+        long nowMs = DmTime.now().getTime();
         if (challengeDO == null || !actionType.name().equals(challengeDO.getActionType())) {
             throw new ErrorMessageException(DmI18nUtils.getMessage(LOGIN_INVALID_TOKEN_ERROR.name()));
         }
@@ -139,7 +139,7 @@ public class MfaChallengeServiceImpl implements MfaChallengeService, UnifiedPost
     @Override
     public boolean acquireAttempt(DmAuthMfaChallengeDO challengeDO) {
         int updated = authDal.mfaChallengeMapper()
-            .acquireAttempt(challengeDO.getId(), challengeDO.getChallengeTokenHash(), challengeDO.getActionType(), System.currentTimeMillis(), MAX_RETRY_COUNT);
+            .acquireAttempt(challengeDO.getId(), challengeDO.getChallengeTokenHash(), challengeDO.getActionType(), DmTime.now().getTime(), MAX_RETRY_COUNT);
         return updated == 1;
     }
 
@@ -147,7 +147,7 @@ public class MfaChallengeServiceImpl implements MfaChallengeService, UnifiedPost
     @Transactional(rollbackFor = Throwable.class, propagation = Propagation.REQUIRED)
     public boolean consumeChallenge(DmAuthMfaChallengeDO challengeDO) {
         int deleted = authDal.mfaChallengeMapper()
-            .deleteForConsume(challengeDO.getId(), challengeDO.getChallengeTokenHash(), challengeDO.getActionType(), System.currentTimeMillis(), MAX_RETRY_COUNT);
+            .deleteForConsume(challengeDO.getId(), challengeDO.getChallengeTokenHash(), challengeDO.getActionType(), DmTime.now().getTime(), MAX_RETRY_COUNT);
         return deleted == 1;
     }
 

@@ -15,7 +15,7 @@
  */
 package com.clougence.clouddm.console.web.service.cicd;
 
-import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -25,6 +25,7 @@ import java.util.stream.Collectors;
 
 import org.springframework.stereotype.Service;
 
+import com.clougence.clouddm.api.common.DmTime;
 import com.clougence.clouddm.api.common.boot.UnifiedPostConstruct;
 import com.clougence.clouddm.api.common.exception.ErrorMessageException;
 import com.clougence.clouddm.console.web.component.cicd.ImSenderConfig;
@@ -111,9 +112,10 @@ public class DmImServiceImpl implements DmImService, UnifiedPostConstruct {
             String imTypeI18n = DmI18nUtils.getMessage(fo.getImType().getI18nKey());
             throw new ErrorMessageException(DmI18nUtils.getMessage(I18nDmMsgKeys.DEVOPS_MISSING_PROVIDER.name(), imTypeI18n));
         }
+
         if (StringUtils.isBlank(fo.getDisplay())) {
             String imTypeI18n = DmI18nUtils.getMessage(fo.getImType().getI18nKey());
-            String nowStr = DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss").format(LocalDateTime.now());
+            String nowStr = DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss").withZone(ZoneId.systemDefault()).format(DmTime.now().toInstant());
             fo.setDisplay(imTypeI18n + "-" + nowStr);
         }
         boolean urlOk = StringUtils.startsWithIgnoreCase(fo.getWebhookUrl(), "http://") || StringUtils.startsWithIgnoreCase(fo.getWebhookUrl(), "https://");

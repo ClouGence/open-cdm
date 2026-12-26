@@ -137,8 +137,7 @@
         UPDATE
             dm_change_transfer
         SET
-            transfer_status = 'PROCESSING',
-            gmt_modified    = NOW()
+            transfer_status = 'PROCESSING'
         WHERE
             id              = #{transferId}
             AND
@@ -146,12 +145,12 @@
     </update>
 
     <update id="releaseProcessing">
+        <bind name="_now" value="@com.clougence.clouddm.api.common.DmTime@now()"/>
         UPDATE
             dm_change_transfer
         SET
             transfer_status = 'PENDING',
-            schedule_time   = NOW(),
-            gmt_modified    = NOW()
+            schedule_time   = #{_now}
         WHERE
             id              = #{transferId}
             AND
@@ -159,13 +158,13 @@
     </update>
 
     <update id="recoverStaleProcessing">
+        <bind name="_now" value="@com.clougence.clouddm.api.common.DmTime@now()"/>
         UPDATE
             dm_change_transfer
         SET
             transfer_status = 'PENDING',
-            schedule_time   = NOW(),
-            last_error      = 'Recovered stale processing transfer',
-            gmt_modified    = NOW()
+            schedule_time   = #{_now},
+            last_error      = 'Recovered stale processing transfer'
         WHERE
             transfer_status = 'PROCESSING'
             AND
@@ -178,8 +177,7 @@
         SET
             transfer_status      = 'SUCCESS',
             ref_target_change_id = #{targetChangeId},
-            last_error           = NULL,
-            gmt_modified         = NOW()
+            last_error           = NULL
         WHERE
             id              = #{transferId}
             AND
@@ -193,8 +191,7 @@
             transfer_status = 'PENDING',
             schedule_time   = #{scheduleTime},
             try_times       = try_times + 1,
-            last_error      = #{errorMessage},
-            gmt_modified    = NOW()
+            last_error      = #{errorMessage}
         WHERE
             id              = #{transferId}
             AND
@@ -207,8 +204,7 @@
         SET
             transfer_status = 'FAILED',
             try_times       = try_times + 1,
-            last_error      = #{errorMessage},
-            gmt_modified    = NOW()
+            last_error      = #{errorMessage}
         WHERE
             id              = #{transferId}
             AND
@@ -216,14 +212,14 @@
     </update>
 
     <update id="retryFailed">
+        <bind name="_now" value="@com.clougence.clouddm.api.common.DmTime@now()"/>
         UPDATE
             dm_change_transfer
         SET
             transfer_status = 'PENDING',
-            schedule_time   = NOW(),
+            schedule_time   = #{_now},
             try_times       = 0,
-            last_error      = NULL,
-            gmt_modified    = NOW()
+            last_error      = NULL
         WHERE
             owner_uid       = #{ownerUid}
             AND

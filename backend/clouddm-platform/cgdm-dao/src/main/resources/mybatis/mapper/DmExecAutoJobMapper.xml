@@ -45,6 +45,40 @@
         normal
     </sql>
 
+    <select id="listIdsByTicketBizIds" resultType="long">
+        SELECT
+            id
+        FROM
+            dm_exec_auto_job
+        WHERE
+            depend_on_biz_id IN
+            <foreach collection="bizIds" item="bizId" separator="," open="(" close=")">
+                #{bizId}
+            </foreach>
+        <if test="!dsIds.isEmpty()">
+            AND
+            data_source_id IN
+            <foreach collection="dsIds" item="id" separator="," open="(" close=")">
+                #{id}
+            </foreach>
+        </if>
+    </select>
+
+    <select id="queryJobInfoByIds" resultMap="autoExecJobDO">
+        SELECT
+            id,
+            biz_id,
+            data_source_id,
+            config
+        FROM
+            dm_exec_auto_job
+        WHERE
+            id IN
+            <foreach collection="ids" item="id" separator="," open="(" close=")">
+                #{id}
+            </foreach>
+    </select>
+
     <select id="queryById" resultMap="autoExecJobDO">
         SELECT
             <include refid="sqlJob"/>
@@ -52,6 +86,30 @@
             dm_exec_auto_job
         WHERE
             id = #{jobId}
+    </select>
+
+    <select id="listCaptureCandidates" resultMap="autoExecJobDO">
+        SELECT
+            id,
+            data_source_id,
+            config
+        FROM
+            dm_exec_auto_job
+        WHERE
+            worker_seq_number = #{worker}
+            AND
+            id IN
+            <foreach collection="jobIds" item="id" separator="," open="(" close=")">
+                #{id}
+            </foreach>
+            AND
+            (
+                status = 'FINISH'
+                OR
+                last_report_time <![CDATA[ < ]]> #{staleBefore}
+            )
+        ORDER BY
+            id
     </select>
 
     <update id="updateJobStatus">
@@ -75,11 +133,12 @@
     </update>
 
     <update id="finishJobIfActive">
+        <bind name="_now" value="@com.clougence.clouddm.api.common.DmTime@now()"/>
         UPDATE
             dm_exec_auto_job
         SET
             status   = 'FINISH',
-            end_time = NOW()
+            end_time = #{_now}
         WHERE
             id         = #{jobId}
             AND
@@ -108,10 +167,11 @@
     </update>
 
     <update id="updateReportTime">
+        <bind name="_now" value="@com.clougence.clouddm.api.common.DmTime@now()"/>
         UPDATE
             dm_exec_auto_job
         SET
-            last_report_time = NOW()
+            last_report_time = #{_now}
         WHERE
             id IN
             <foreach collection="jobIdList" item="item" separator="," open="(" close=")">
@@ -120,11 +180,12 @@
     </update>
 
     <update id="startJob">
+        <bind name="_now" value="@com.clougence.clouddm.api.common.DmTime@now()"/>
         UPDATE
             dm_exec_auto_job
         SET
             status           = 'EXECUTING',
-            last_report_time = NOW()
+            last_report_time = #{_now}
         WHERE
             id                = #{jobId}
             AND
@@ -146,11 +207,12 @@
     </update>
 
     <update id="claimJobForPackaging">
+        <bind name="_now" value="@com.clougence.clouddm.api.common.DmTime@now()"/>
         UPDATE
             dm_exec_auto_job
         SET
             status           = 'PACKAGING',
-            last_report_time = NOW()
+            last_report_time = #{_now}
         WHERE
             id     = #{jobId}
             AND
@@ -158,10 +220,11 @@
     </update>
 
     <update id="heartbeatPackaging">
+        <bind name="_now" value="@com.clougence.clouddm.api.common.DmTime@now()"/>
         UPDATE
             dm_exec_auto_job
         SET
-            last_report_time = NOW()
+            last_report_time = #{_now}
         WHERE
             id     = #{jobId}
             AND
@@ -208,11 +271,12 @@
     </update>
 
     <update id="finishJob">
+        <bind name="_now" value="@com.clougence.clouddm.api.common.DmTime@now()"/>
         UPDATE
             dm_exec_auto_job
         SET
             status   = 'FINISH',
-            end_time = NOW()
+            end_time = #{_now}
         WHERE
             id = #{jobId}
     </update>

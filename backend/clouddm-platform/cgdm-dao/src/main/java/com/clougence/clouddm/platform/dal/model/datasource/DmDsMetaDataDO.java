@@ -18,7 +18,6 @@ package com.clougence.clouddm.platform.dal.model.datasource;
 import java.util.Date;
 
 import com.baomidou.mybatisplus.annotation.*;
-import com.clougence.clouddm.platform.dal.model.datasource.MetaInformationType;
 
 import lombok.Getter;
 import lombok.Setter;

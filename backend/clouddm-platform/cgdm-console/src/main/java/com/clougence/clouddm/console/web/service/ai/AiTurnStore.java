@@ -26,6 +26,7 @@ import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.clougence.clouddm.api.common.DmTime;
 import com.clougence.clouddm.console.web.component.config.AiProperties;
 import com.clougence.clouddm.console.web.model.ai.*;
 import com.clougence.clouddm.console.web.model.fo.ai.AiSwitchModelFO;
@@ -166,7 +167,7 @@ public class AiTurnStore {
     }
 
     public List<AiTurnRecordVO> expired(int limit) {
-        List<DmAiTurnRunDO> candidates = aiDal.turnRunMapper().findRunningByDeadline(now(), limit);
+        List<DmAiTurnRunDO> candidates = aiDal.turnRunMapper().findRunningByDeadline(DmTime.now(), limit);
         if (candidates.isEmpty()) {
             return List.of();
         }
@@ -233,9 +234,6 @@ public class AiTurnStore {
 
     @Transactional(rollbackFor = Throwable.class, propagation = Propagation.REQUIRED)
     public DmAiSessionDO create(DmAiSessionDO session) {
-        Date createdAt = now();
-        session.setGmtCreate(createdAt);
-        session.setGmtModified(createdAt);
         aiDal.sessionMapper().insert(session);
         return session(session.getSessionId(), false);
     }
@@ -285,14 +283,16 @@ public class AiTurnStore {
         if (!engineId.equals(session.getEngineId()) || engineVersion != session.getEngineVersion()) {
             throw AiError.SESSION_MODEL_CHANGED.exception();
         }
+
         if (session.getActiveTurnId() != null) {
             AiTurnRecordVO active = lock(session.getActiveTurnId());
-            if (active != null && active.getStatus() == AiTurnStatus.RUNNING && !active.getDeadline().after(now())) {
+            if (active != null && active.getStatus() == AiTurnStatus.RUNNING && !active.getDeadline().after(DmTime.now())) {
                 terminal(session, active, AiTurnStatus.EXPIRED, null, null, AiError.TURN_EXPIRED.name(), AiError.TURN_EXPIRED.message());
             } else {
                 throw AiError.SESSION_BUSY.exception();
             }
         }
+
         if (fo.getRegenerateTurnId() != null) {
             AiTurnRecordVO target = lock(fo.getRegenerateTurnId());
             if (target == null || !sessionId.equals(target.getSessionId())) {
@@ -328,9 +328,7 @@ public class AiTurnStore {
         history.setEngineVersion(session.getEngineVersion());
         history.setEngineName(session.getEngineName());
         history.setReferencedObjectsJson("[]");
-        Date now = now();
-        history.setGmtCreate(now);
-        history.setGmtModified(now);
+        Date now = DmTime.now();
         aiDal.historyMapper().insert(history);
         DmAiTurnRunDO run = new DmAiTurnRunDO();
         run.setRunId(UUID.randomUUID().toString());
@@ -339,10 +337,8 @@ public class AiTurnStore {
         run.setHistoryId(history.getId());
         run.setStatus(AiTurnStatus.RUNNING);
         run.setDeadline(new Date(now.getTime() + TimeUnit.SECONDS.toMillis(limits.getTurnSeconds())));
-        run.setGmtCreate(now);
-        run.setGmtModified(now);
         aiDal.turnRunMapper().insert(run);
-        aiDal.sessionMapper().updateModifiedBySessionId(sessionId, now);
+        aiDal.sessionMapper().updateModifiedBySessionId(sessionId);
         int titleLength = Math.min(80, prompt.codePointCount(0, prompt.length()));
         aiDal.sessionMapper().updateTitleBySessionId(sessionId, prompt.substring(0, prompt.offsetByCodePoints(0, titleLength)));
         if (question != null) {
@@ -351,8 +347,6 @@ public class AiTurnStore {
             answer.setHistoryId(question.getHistoryId());
             answer.setEventType(AiSqlConstants.HISTORY_EVENT_USER_INPUT_ANSWERED);
             answer.setEventData(JsonUtils.toJson(fo.getUserInputAnswer()));
-            answer.setGmtCreate(now);
-            answer.setGmtModified(now);
             aiDal.historyEventMapper().insert(answer);
             // The answer changes a question already covered by the checkpoint; rebuild it with the paired tool result.
             if (session.getCompactAnchorHistoryId() != null && question.getHistoryId() <= session.getCompactAnchorHistoryId()) {
@@ -386,19 +380,20 @@ public class AiTurnStore {
         DmAiSessionDO session = requireOwner(puid, uid, session(fo.getSessionId(), true));
         if (session.getActiveTurnId() != null) {
             AiTurnRecordVO active = lock(session.getActiveTurnId());
-            if (active != null && active.getStatus() == AiTurnStatus.RUNNING && !active.getDeadline().after(now())) {
+            if (active != null && active.getStatus() == AiTurnStatus.RUNNING && !active.getDeadline().after(DmTime.now())) {
                 terminal(session, active, AiTurnStatus.EXPIRED, null, null, AiError.TURN_EXPIRED.name(), AiError.TURN_EXPIRED.message());
             } else {
                 throw AiError.SESSION_BUSY.exception();
             }
         }
+
         if (!fo.getPreviousEngineId().equals(session.getEngineId()) || fo.getPreviousEngineVersion() != session.getEngineVersion()) {
             throw AiError.SESSION_MODEL_CHANGED.exception();
         }
         session.setEngineId(engine.getId());
         session.setEngineVersion(engine.getVersion());
         session.setEngineName(engine.getName());
-        aiDal.sessionMapper().updateModelBySessionId(session.getSessionId(), engine.getId(), engine.getVersion(), engine.getName(), now());
+        aiDal.sessionMapper().updateModelBySessionId(session.getSessionId(), engine.getId(), engine.getVersion(), engine.getName());
         return session;
     }
 
@@ -406,9 +401,10 @@ public class AiTurnStore {
     public void saveCompaction(String sessionId, String turnId, String summary, Long anchorId) {
         DmAiSessionDO session = session(sessionId, true);
         AiTurnRecordVO turn = lock(turnId);
-        if (session == null || turn == null || !turnId.equals(session.getActiveTurnId()) || turn.getStatus() != AiTurnStatus.RUNNING || !turn.getDeadline().after(now())) {
+        if (session == null || turn == null || !turnId.equals(session.getActiveTurnId()) || turn.getStatus() != AiTurnStatus.RUNNING || !turn.getDeadline().after(DmTime.now())) {
             throw AiError.TURN_EXPIRED.exception();
         }
+
         aiDal.sessionMapper().updateCompactionBySessionId(sessionId, summary, anchorId);
     }
 
@@ -434,10 +430,8 @@ public class AiTurnStore {
         event.setSeq(run.getEventSeq() + 1);
         event.setEventType(AiRunEventType.fromWire(type, data).name());
         event.setEventData(JsonUtils.toJson(data));
-        Date now = now();
+        Date now = DmTime.now();
         event.setCreatedMs(now.getTime());
-        event.setGmtCreate(now);
-        event.setGmtModified(now);
         aiDal.turnEventMapper().insert(event);
         aiDal.turnRunMapper().updateSeqByRunId(runId, event.getSeq());
     }
@@ -449,11 +443,6 @@ public class AiTurnStore {
             state.replay(event.getSeq(), AiRunEventType.valueOf(event.getEventType()).getWireType(), JsonUtils.toObj(event.getEventData(), Object.class));
         }
         return state;
-    }
-
-    public Date now() {
-        // Read an absolute database clock; its session timezone may differ from the JDBC Date mapping.
-        return new Date(aiDal.historyMapper().findCurrentTimeMillis());
     }
 
     @Transactional(rollbackFor = Throwable.class, propagation = Propagation.REQUIRED)
@@ -479,7 +468,8 @@ public class AiTurnStore {
         if (turn.getStatus() != AiTurnStatus.RUNNING) {
             return turn;
         }
-        Date now = now();
+
+        Date now = DmTime.now();
         if (!turn.getDeadline().after(now)) {
             status = AiTurnStatus.EXPIRED;
             error = AiError.TURN_EXPIRED.name();
@@ -490,19 +480,17 @@ public class AiTurnStore {
         turn.setUsageJson(usage);
         turn.setErrorCode(error);
         turn.setErrorMessage(errorMessage);
-        aiDal.turnRunMapper().updateStatusByRunId(turn.getRunId(), status, error, errorMessage, now);
+        aiDal.turnRunMapper().updateStatusByRunId(turn.getRunId(), status, error, errorMessage);
         if (result != null) {
             DmAiHistoryEventDO response = new DmAiHistoryEventDO();
             response.setSessionId(turn.getSessionDbId());
             response.setHistoryId(turn.getHistoryId());
             response.setEventType(AiSqlConstants.HISTORY_EVENT_RESULT);
             response.setEventData(result);
-            response.setGmtCreate(now);
-            response.setGmtModified(now);
             aiDal.historyEventMapper().insert(response);
         }
-        aiDal.historyMapper().updateUsageById(turn.getHistoryId(), usage, now);
-        aiDal.sessionMapper().updateModifiedBySessionId(session.getSessionId(), now);
+        aiDal.historyMapper().updateUsageById(turn.getHistoryId(), usage);
+        aiDal.sessionMapper().updateModifiedBySessionId(session.getSessionId());
         return find(turn.getId());
     }
 
@@ -510,9 +498,10 @@ public class AiTurnStore {
     public void references(String sessionId, String turnId, String references) {
         DmAiSessionDO session = session(sessionId, true);
         AiTurnRecordVO turn = lock(turnId);
-        if (session == null || turn == null || !sessionId.equals(turn.getSessionId()) || turn.getStatus() != AiTurnStatus.RUNNING || !turn.getDeadline().after(now())) {
+        if (session == null || turn == null || !sessionId.equals(turn.getSessionId()) || turn.getStatus() != AiTurnStatus.RUNNING || !turn.getDeadline().after(DmTime.now())) {
             throw AiError.TURN_EXPIRED.exception();
         }
+
         if (aiDal.historyMapper().updateReferencesById(turn.getHistoryId(), references) != 1) {
             throw AiError.TURN_EXPIRED.exception();
         }

@@ -24,6 +24,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.clougence.clouddm.api.common.DmTime;
 import com.clougence.clouddm.console.web.component.approval.ApprovalHandler;
 import com.clougence.clouddm.console.web.component.approval.ApprovalStateService;
 import com.clougence.clouddm.console.web.component.approval.model.ApprovalAnalysisStateMO;
@@ -115,7 +116,7 @@ public class ApprovalStateServiceImpl implements ApprovalStateService {
             finishTime = null;
         } else if (status == ApprovalProcessStatus.REJECT || status == ApprovalProcessStatus.FINISH || status == ApprovalProcessStatus.FAIL
                    || status == ApprovalProcessStatus.CLOSED) {
-            finishTime = new Date();
+            finishTime = DmTime.now();
         }
 
         if (context != null && StringUtils.isNotBlank(process.getStageContext())) {
@@ -206,7 +207,7 @@ public class ApprovalStateServiceImpl implements ApprovalStateService {
         long totalCount = this.resolveStatementCount(ticketId);
         this.update(process.getId(), ApprovalExecutionStateMO.TYPE_PREPARATION, state -> {
             state.setExecutionStatus(ApprovalExecutionStateMO.STATUS_RUNNING);
-            state.setStartTimeUtc(System.currentTimeMillis());
+            state.setStartTimeUtc(DmTime.now().getTime());
             state.setFinishTimeUtc(null);
             state.setProcessedCount(0L);
             state.setTotalCount(totalCount);
@@ -238,7 +239,7 @@ public class ApprovalStateServiceImpl implements ApprovalStateService {
             state.setFinishTimeUtc(null);
             state.setErrorMessage(null);
             if (state.getStartTimeUtc() == null) {
-                state.setStartTimeUtc(System.currentTimeMillis());
+                state.setStartTimeUtc(DmTime.now().getTime());
             }
 
             state.setProcessedCount(processedCount);
@@ -262,7 +263,7 @@ public class ApprovalStateServiceImpl implements ApprovalStateService {
         this.update(process.getId(), ApprovalExecutionStateMO.TYPE_DISPATCH, state -> {
             state.setExecutionStatus(ApprovalExecutionStateMO.STATUS_RUNNING);
             if (state.getStartTimeUtc() == null) {
-                state.setStartTimeUtc(System.currentTimeMillis());
+                state.setStartTimeUtc(DmTime.now().getTime());
             }
 
             state.setErrorMessage(null);
@@ -290,7 +291,7 @@ public class ApprovalStateServiceImpl implements ApprovalStateService {
         this.update(process.getId(), ApprovalExecutionStateMO.TYPE_RUNNING, state -> {
             state.setExecutionStatus(ApprovalExecutionStateMO.STATUS_RUNNING);
             if (state.getStartTimeUtc() == null) {
-                state.setStartTimeUtc(System.currentTimeMillis());
+                state.setStartTimeUtc(DmTime.now().getTime());
             }
 
             state.setErrorMessage(null);
@@ -331,7 +332,7 @@ public class ApprovalStateServiceImpl implements ApprovalStateService {
             if (ApprovalExecutionStateMO.STATUS_RUNNING.equals(state.getExecutionStatus())) {
                 this.update(process.getId(), type, current -> {
                     current.setExecutionStatus(ApprovalExecutionStateMO.STATUS_FAILED);
-                    current.setFinishTimeUtc(System.currentTimeMillis());
+                    current.setFinishTimeUtc(DmTime.now().getTime());
                     current.setErrorMessage(errorMessage);
                 });
                 break;
@@ -360,7 +361,7 @@ public class ApprovalStateServiceImpl implements ApprovalStateService {
             if (ApprovalExecutionStateMO.STATUS_RUNNING.equals(state.getExecutionStatus())) {
                 this.update(process.getId(), type, current -> {
                     current.setExecutionStatus(ApprovalExecutionStateMO.STATUS_CANCELED);
-                    current.setFinishTimeUtc(System.currentTimeMillis());
+                    current.setFinishTimeUtc(DmTime.now().getTime());
                 });
                 return;
             }
@@ -418,7 +419,7 @@ public class ApprovalStateServiceImpl implements ApprovalStateService {
     private void finish(long processId, String type) {
         this.update(processId, type, state -> {
             state.setExecutionStatus(ApprovalExecutionStateMO.STATUS_FINISHED);
-            state.setFinishTimeUtc(System.currentTimeMillis());
+            state.setFinishTimeUtc(DmTime.now().getTime());
             if (ApprovalExecutionStateMO.TYPE_PREPARATION.equals(type)) {
                 state.setProcessedCount(state.getTotalCount());
             }

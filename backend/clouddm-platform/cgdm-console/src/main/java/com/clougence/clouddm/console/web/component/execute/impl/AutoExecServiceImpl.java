@@ -15,6 +15,8 @@
  */
 package com.clougence.clouddm.console.web.component.execute.impl;
 
+import java.io.BufferedOutputStream;
+import java.io.OutputStream;
 import java.io.StringReader;
 import java.nio.ByteBuffer;
 import java.nio.channels.FileChannel;
@@ -24,7 +26,6 @@ import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
 import java.security.DigestOutputStream;
 import java.security.MessageDigest;
-import java.sql.Timestamp;
 import java.util.*;
 import java.util.stream.Stream;
 import java.util.zip.Deflater;
@@ -40,13 +41,16 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+import com.clougence.clouddm.api.common.DmTime;
 import com.clougence.clouddm.api.common.GlobalConfUtils;
 import com.clougence.clouddm.api.common.exception.DmErrorCode;
 import com.clougence.clouddm.api.common.exception.ErrorMessageException;
 import com.clougence.clouddm.api.console.autoexec.AutoExecTaskPackageInfo;
 import com.clougence.clouddm.api.console.autoexec.ErrorStrategy;
+import com.clougence.clouddm.api.console.rollback.RollbackCaptureDTO;
 import com.clougence.clouddm.api.sidecar.autoexec.AutoExecJobDTO;
 import com.clougence.clouddm.api.sidecar.autoexec.AutoExecRService;
+import com.clougence.clouddm.api.sidecar.autoexec.RollbackSqlValidator;
 import com.clougence.clouddm.base.metadata.ds.DataSourceConfig;
 import com.clougence.clouddm.comm.model.RSocketSendDTO;
 import com.clougence.clouddm.comm.model.RSocketSendType;
@@ -59,6 +63,7 @@ import com.clougence.clouddm.console.web.component.cluster.ConsoleClusterService
 import com.clougence.clouddm.console.web.component.dsconfig.DmDsConfigService;
 import com.clougence.clouddm.console.web.component.execute.AutoExecService;
 import com.clougence.clouddm.console.web.component.execute.model.AutoExecCreateMO;
+import com.clougence.clouddm.console.web.component.execute.rollback.DataRollbackConsoleService;
 import com.clougence.clouddm.console.web.component.file.LocalFileService;
 import com.clougence.clouddm.console.web.global.i18n.DmI18nUtils;
 import com.clougence.clouddm.console.web.global.i18n.I18nDmMsgKeys;
@@ -85,17 +90,22 @@ import com.clougence.clouddm.platform.dal.util.PageObj;
 import com.clougence.clouddm.platform.dal.util.PageUtils;
 import com.clougence.clouddm.platform.plugin.PluginManager;
 import com.clougence.clouddm.sdk.execute.session.QueryRequest;
-import com.clougence.clouddm.sdk.execute.session.QueryResultConf;
 import com.clougence.clouddm.sdk.execute.session.SessionContextDTO;
 import com.clougence.clouddm.sdk.execute.session.SessionSpi;
+import com.clougence.clouddm.sdk.rollback.DataRollbackSpi;
+import com.clougence.clouddm.sdk.rollback.RollbackPolicyConfig;
 import com.clougence.clouddm.sdk.service.secrules.Requester;
+import com.clougence.clouddm.sdk.sql.SqlParserParameters;
 import com.clougence.clouddm.sdk.sql.parser.SplitScript;
 import com.clougence.schema.umi.struts.UmiTypes;
+import com.clougence.utils.DateTimeUtils;
 import com.clougence.utils.JsonUtils;
 import com.clougence.utils.StringUtils;
 import com.clougence.utils.format.DateFormatType;
 import com.fasterxml.jackson.core.JsonGenerator;
 import com.google.common.base.Utf8;
+import com.google.common.hash.Hasher;
+import com.google.common.hash.Hashing;
 
 import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
@@ -104,54 +114,86 @@ import lombok.extern.slf4j.Slf4j;
 @Service
 public class AutoExecServiceImpl implements AutoExecService {
     private static final int           AUTO_EXEC_TASK_INSERT_BATCH_SIZE = 100;
+
     private static final long          AUTO_EXEC_TASK_INSERT_MAX_BYTES  = 4L * 1024 * 1024;
+
     private static final int           TASK_FETCH_BATCH_SIZE            = 100;
+
     @Resource
     private ConsoleClusterService      cluster;
+
     @Resource
     private SystemDal                  systemDal;
+
     @Resource
     private MonitorDal                 monitorDal;
+
     @Resource
     private ExecutionDal               execDal;
+
     @Resource
     private DataSourceDal              dsDal;
+
     @Resource
     private ObjectQueryDao             objectQueryDao;
+
     @Resource
     private AutoExecRService           execRService;
+
     @Resource
     private DmDsConfigService          configService;
+
     @Resource
     private ApprovalStateService       approvalStateService;
+
     @Resource
     private QueryAnalysisService       analysisService;
+
     @Resource
     private AuditService               auditService;
+
     @Resource
     private LocalFileService           localFileService;
+
     @Resource
     private CustomApprovalService      customApprovalService;
+
     @Resource
     private ApprovalDal                approvalDal;
+
     @Resource
     private PlatformTransactionManager txManager;
+
+    @Resource
+    private DataRollbackConsoleService dataRollbackConsoleService;
 
     @Transactional(rollbackFor = Throwable.class, propagation = Propagation.REQUIRED)
     @Override
     public void createJob(AutoExecCreateMO request, Stream<SplitScript> scripts) {
+        validateJobRequest(request);
+        DmExecAutoJobDO job = insertJob(request);
+        createTasks(job, scripts);
+    }
+
+    private void validateJobRequest(AutoExecCreateMO request) {
         if (StringUtils.isBlank(request.getJobBizId())) {
             throw new IllegalArgumentException("Auto execution job biz id is required.");
         }
-        if (request.getErrorStrategy() == ErrorStrategy.RETRY) {
-            if (request.getRetryWaitTime() == null || request.getRetryCount() == null) {
-                throw new ErrorMessageException("retry wait time or retry count not should be null");
-            }
-            if (request.getRetryWaitTime() < 0 || request.getRetryCount() < 0) {
-                throw new ErrorMessageException("retry wait time or retry count should be greater than 0");
-            }
+
+        if (request.getErrorStrategy() != ErrorStrategy.RETRY) {
+            return;
         }
 
+        if (request.getRetryWaitTime() == null || request.getRetryCount() == null) {
+            throw new ErrorMessageException("Retry wait time and retry count must not be null");
+        }
+
+        if (request.getRetryWaitTime() < 0 || request.getRetryCount() < 0) {
+            throw new ErrorMessageException("Retry wait time and retry count cannot be negative");
+        }
+    }
+
+    private DmExecAutoJobDO insertJob(AutoExecCreateMO request) {
         String bizId = request.getBizId();
         DmExecAutoJobDO job = new DmExecAutoJobDO();
         job.setLevels(request.getDsLevels().dbLevels());
@@ -160,74 +202,101 @@ public class AutoExecServiceImpl implements AutoExecService {
         job.setBizId(request.getJobBizId());
         job.setExecType(request.getExecType());
         job.setStatus(AutoExecJobStatus.PREPARING);
-
-        RsExecAutoJobConfigObj jobConfig = new RsExecAutoJobConfigObj();
-        jobConfig.setEnableTransactional(request.isTransactional());
-        jobConfig.setRetryWaitTime(request.getRetryWaitTime());
-        jobConfig.setErrorStrategy(request.getErrorStrategy());
-        jobConfig.setRetryCount(request.getRetryCount());
-        jobConfig.setLanguageTag(request.getLanguageTag());
-        job.setConfig(jobConfig);
+        job.setConfig(buildJobConfig(request, job.getDataSourceId()));
         if (job.getExecType() == AutoExecType.IMMEDIATE) {
-            job.setScheduleTime(new Date());
+            job.setScheduleTime(DmTime.now());
         } else {
             job.setScheduleTime(new Date(request.getExecTime()));
         }
 
         this.execDal.autoJobMapper().insert(job);
+        return job;
+    }
 
-        try {
-            int order = 1;
-            long taskBatchBytes = 0;
-            List<DmExecAutoTaskDO> taskBatch = new ArrayList<>(AUTO_EXEC_TASK_INSERT_BATCH_SIZE);
-            Iterator<SplitScript> iterator = scripts.iterator();
-            while (iterator.hasNext()) {
-                SplitScript script = iterator.next();
-                long scriptBytes = Utf8.encodedLength(script.getScript());
-                if (!taskBatch.isEmpty() && taskBatchBytes + scriptBytes > AUTO_EXEC_TASK_INSERT_MAX_BYTES) {
-                    if (this.execDal.autoTaskMapper().batchInsert(taskBatch) != taskBatch.size()) {
-                        throw new IllegalStateException("Batch insert auto execution tasks failed.");
-                    }
-                    taskBatch.clear();
-                    taskBatchBytes = 0;
-                }
-
-                DmExecAutoTaskDO execTask = new DmExecAutoTaskDO();
-                execTask.setExecSql(script.getScript());
-                execTask.setExecOrder(order++);
-                execTask.setStatus(AutoExecTaskStatus.WAIT_EXEC);
-                execTask.setAutoExecJobId(job.getId());
-                execTask.setBizId(DmTeamUtils.nextExecTaskBizId());
-                execTask.setQueryId(UUID.randomUUID().toString());
-                taskBatch.add(execTask);
-                taskBatchBytes += scriptBytes;
-                if (taskBatch.size() == AUTO_EXEC_TASK_INSERT_BATCH_SIZE) {
-                    if (this.execDal.autoTaskMapper().batchInsert(taskBatch) != taskBatch.size()) {
-                        throw new IllegalStateException("Batch insert auto execution tasks failed.");
-                    }
-                    taskBatch.clear();
-                    taskBatchBytes = 0;
-                }
+    private RsExecAutoJobConfigObj buildJobConfig(AutoExecCreateMO request, Long dataSourceId) {
+        RsExecAutoJobConfigObj jobConfig = new RsExecAutoJobConfigObj();
+        boolean enableRollback = Boolean.TRUE.equals(request.getEnableRollbackBackup());
+        if (enableRollback) {
+            DataRollbackSpi rollbackPlugin = dataRollbackConsoleService.requirePlugin();
+            RollbackPolicyConfig policy = dataRollbackConsoleService.requireEnabledPolicy(request.getPrimaryUid());
+            DmDsDO source = request.getDsLevels().dsDO();
+            if (!rollbackPlugin.supports(source.getDataSourceType())) {
+                throw new ErrorMessageException("Data rollback backup is not supported for this data source.");
             }
 
-            if (order == 1) {
-                throw new IllegalStateException("Auto execution job must contain at least one SQL statement.");
+            jobConfig.setRollbackPolicy(policy);
+        }
+
+        boolean replay = dataRollbackConsoleService.isRollbackReplay(request.getRollbackBackupId(), dataSourceId);
+        jobConfig.setRollbackReplay(replay);
+        jobConfig.setEnableTransactional(enableRollback || replay || request.isTransactional());
+        jobConfig.setErrorStrategy(replay ? ErrorStrategy.NONE : request.getErrorStrategy());
+
+        jobConfig.setRetryWaitTime(request.getRetryWaitTime());
+        jobConfig.setRetryCount(request.getRetryCount());
+        jobConfig.setLanguageTag(request.getLanguageTag());
+        jobConfig.setEnableRollbackBackup(enableRollback);
+        return jobConfig;
+    }
+
+    private void createTasks(DmExecAutoJobDO job, Stream<SplitScript> scripts) {
+        RsExecAutoJobConfigObj jobConfig = job.getConfig();
+        int order = 1;
+        Hasher taskDigest = jobConfig.requiresCompleteExecution() ? Hashing.sha256().newHasher() : null;
+        long taskBatchBytes = 0;
+        List<DmExecAutoTaskDO> taskBatch = new ArrayList<>(AUTO_EXEC_TASK_INSERT_BATCH_SIZE);
+        Iterator<SplitScript> iterator = scripts.iterator();
+        while (iterator.hasNext()) {
+            SplitScript script = iterator.next();
+            if (jobConfig.requiresCompleteExecution()) {
+                RollbackSqlValidator.requireDml(script.getType(), Boolean.TRUE.equals(jobConfig.getRollbackReplay()));
             }
 
-            if (!taskBatch.isEmpty()) {
-                if (this.execDal.autoTaskMapper().batchInsert(taskBatch) != taskBatch.size()) {
-                    throw new IllegalStateException("Batch insert auto execution tasks failed.");
-                }
+            long scriptBytes = Utf8.encodedLength(script.getScript());
+            if (!taskBatch.isEmpty() && taskBatchBytes + scriptBytes > AUTO_EXEC_TASK_INSERT_MAX_BYTES) {
+                insertTasks(taskBatch);
+                taskBatch.clear();
+                taskBatchBytes = 0;
             }
-        } catch (RuntimeException e) {
-            try {
-                TransactionTemplate cleanup = new TransactionTemplate(this.txManager);
-                cleanup.executeWithoutResult(status -> this.doDeleteJob(job.getId()));
-            } catch (RuntimeException cleanupError) {
-                e.addSuppressed(cleanupError);
-                log.error("Cleanup partially created auto execution job failed, jobId={}", job.getId(), cleanupError);
+
+            DmExecAutoTaskDO execTask = new DmExecAutoTaskDO();
+            execTask.setExecSql(script.getScript());
+            execTask.setExecOrder(order++);
+            if (script.getBodyStartCodeLine() > 0) {
+                execTask.setSourceLine(script.getBodyStartCodeLine());
             }
-            throw e;
+
+            execTask.setStatus(AutoExecTaskStatus.WAIT_EXEC);
+            execTask.setAutoExecJobId(job.getId());
+            execTask.setBizId(DmTeamUtils.nextExecTaskBizId());
+            execTask.setQueryId(UUID.randomUUID().toString());
+
+            if (taskDigest != null) {
+                hashTask(taskDigest, execTask);
+            }
+
+            taskBatch.add(execTask);
+            taskBatchBytes += scriptBytes;
+            if (taskBatch.size() == AUTO_EXEC_TASK_INSERT_BATCH_SIZE) {
+                insertTasks(taskBatch);
+                taskBatch.clear();
+                taskBatchBytes = 0;
+            }
+        }
+
+        if (order == 1) {
+            throw new IllegalStateException("Auto execution job must contain at least one SQL statement.");
+        }
+
+        if (!taskBatch.isEmpty()) {
+            insertTasks(taskBatch);
+        }
+
+        if (taskDigest != null) {
+            jobConfig.setReplayTaskDigest(taskDigest.hash().toString());
+            if (this.execDal.autoJobMapper().updateById(job) != 1) {
+                throw new IllegalStateException("Cannot persist the approved rollback task list.");
+            }
         }
     }
 
@@ -242,6 +311,7 @@ public class AutoExecServiceImpl implements AutoExecService {
         if (StringUtils.isBlank(operatorUid)) {
             throw new IllegalArgumentException("Auto execution operator uid is required.");
         }
+
         if (job == null || this.execDal.autoJobMapper().startPreparedJob(job.getId(), operatorUid) != 1) {
             throw new IllegalStateException("Auto execution job is not ready to start, " + jobIdentity);
         }
@@ -261,6 +331,7 @@ public class AutoExecServiceImpl implements AutoExecService {
         if (job == null) {
             return;
         }
+
         this.execDal.autoTaskMapper().deleteByJobId(jobId);
         this.execDal.autoJobMapper().deleteById(jobId);
     }
@@ -268,79 +339,20 @@ public class AutoExecServiceImpl implements AutoExecService {
     @Override
     public void dispatchJob(Long jobId) {
         TransactionTemplate tx = new TransactionTemplate(this.txManager);
-        Boolean claimed = tx.execute(status -> {
-            this.cluster.requireSchedulerLeader();
-            DmExecAutoJobDO pending = execDal.autoJobMapper().queryById(jobId);
-            if (pending == null || pending.getStatus() != AutoExecJobStatus.INIT) {
-                return false;
-            }
-
-            DmApprovalDO ticket = approvalDal.approvalMapper().queryByBizId(pending.getDependOnBizId());
-            boolean customApproval = ticket != null && customApprovalService.isCustomApproval(ticket);
-            if (customApproval) {
-                // Keep the ticket-before-job lock order used by ticket control operations.
-                ticket = approvalDal.approvalMapper().selectByIdForUpdate(ticket.getId());
-                if (ticket == null || ApprovalStatus.isEndStatus(ticket.getTicketStatus())) {
-                    return false;
-                }
-            }
-
-            if (execDal.autoJobMapper().claimJobForPackaging(jobId) != 1) {
-                return false;
-            }
-
-            if (customApproval && !customApprovalService.canExecute(ticket, pending.getUid())) {
-                execDal.autoJobMapper().updateJobStatus(jobId, AutoExecJobStatus.FAILED);
-                approvalStateService.failExecution(pending.getDependOnBizId(), DmI18nUtils.getMessage(I18nDmMsgKeys.CUSTOM_APPROVAL_NO_PERMISSION.name()));
-                return false;
-            }
-            return true;
-        });
+        Boolean claimed = tx.execute(status -> claimForPackaging(jobId));
         if (!Boolean.TRUE.equals(claimed)) {
             return;
         }
+
         AutoExecTaskPackageInfo taskPackage;
         try {
             taskPackage = this.create(jobId);
         } catch (RuntimeException e) {
-            new TransactionTemplate(this.txManager).executeWithoutResult(status -> {
-                DmExecAutoJobDO failedJob = this.execDal.autoJobMapper().queryById(jobId);
-                if (failedJob != null && this.execDal.autoJobMapper().markJobFailedIfActive(jobId) == 1) {
-                    Locale locale = DmI18nUtils.getLocale();
-                    if (failedJob.getConfig() != null && StringUtils.isNotBlank(failedJob.getConfig().getLanguageTag())) {
-                        locale = Locale.forLanguageTag(failedJob.getConfig().getLanguageTag());
-                    }
-                    String message = DmI18nUtils.getMessage(I18nDmMsgKeys.AUTO_EXEC_JOB_PREPARE_ERROR_MESSAGE.name(), locale, ExceptionUtils.getRootCauseMessage(e));
-                    this.monitorDal.bizLogMapper().insert(new DmMonBizLogDO(Loglevel.ERROR, message, LogDependBizType.AUTO_EXEC_JOB, failedJob.getBizId()));
-                    this.approvalStateService.failExecution(failedJob.getDependOnBizId(), message);
-                }
-            });
+            tx.executeWithoutResult(status -> failPackaging(jobId, e));
             throw e;
         }
 
-        Map.Entry<RSocketSendDTO, AutoExecJobDTO> dispatch = tx.execute(status -> {
-            this.cluster.requireSchedulerLeader();
-            DmExecAutoJobDO jobDO = execDal.autoJobMapper().queryByIdForUpdate(jobId);
-            if (jobDO == null || jobDO.getStatus() != AutoExecJobStatus.PACKAGING) {
-                log.info("{} was dispatched by another console", jobId);
-                return null;
-            }
-
-            DsEntry dsEntry = objectQueryDao.queryByDsId(jobDO.getDataSourceId());
-            if (dsEntry.getClusterId() == null) {
-                execDal.autoJobMapper().updateJobStatus(jobDO.getId(), AutoExecJobStatus.FAILED);
-                return null;
-            }
-
-            RSocketSendDTO sendDTO = buildRSocketSendDTO(dsEntry.getClusterId());
-            AutoExecJobDTO autoExecJob = prepareJobData(jobDO, taskPackage);
-
-            jobDO.setStatus(AutoExecJobStatus.WAIT_EXEC);
-            jobDO.setLastReportTime(new Date());
-            jobDO.setWorkerSeqNumber(sendDTO.getWorkerSeqNumber());
-            execDal.autoJobMapper().updateById(jobDO);
-            return new AbstractMap.SimpleImmutableEntry<>(sendDTO, autoExecJob);
-        });
+        Map.Entry<RSocketSendDTO, AutoExecJobDTO> dispatch = tx.execute(status -> prepareDispatch(jobId, taskPackage));
         if (dispatch == null) {
             return;
         }
@@ -351,8 +363,103 @@ public class AutoExecServiceImpl implements AutoExecService {
             this.cluster.requireSchedulerLeader();
             this.execRService.dispatchJob(dispatch.getKey(), dispatch.getValue());
         } catch (Throwable e) {
-            log.error("dispatch auto exec job failed, jobId: " + jobId, e);
+            log.error("Dispatch auto exec job failed, jobId: {}.msg:{}", jobId, ExceptionUtils.getRootCauseMessage(e), e);
         }
+    }
+
+    private boolean claimForPackaging(Long jobId) {
+        this.cluster.requireSchedulerLeader();
+        DmExecAutoJobDO pending = execDal.autoJobMapper().queryById(jobId);
+        if (pending == null || pending.getStatus() != AutoExecJobStatus.INIT) {
+            return false;
+        }
+
+        DmApprovalDO ticket = approvalDal.approvalMapper().queryByBizId(pending.getDependOnBizId());
+        DmApprovalDO customTicket = null;
+        if (ticket != null && customApprovalService.isCustomApproval(ticket)) {
+            // Keep the ticket-before-job lock order used by ticket control operations.
+            customTicket = approvalDal.approvalMapper().selectByIdForUpdate(ticket.getId());
+            if (customTicket == null || ApprovalStatus.isEndStatus(customTicket.getTicketStatus())) {
+                return false;
+            }
+        }
+
+        if (execDal.autoJobMapper().claimJobForPackaging(jobId) != 1) {
+            return false;
+        }
+
+        if (customTicket != null && !customApprovalService.canExecute(customTicket, pending.getUid())) {
+            execDal.autoJobMapper().updateJobStatus(jobId, AutoExecJobStatus.FAILED);
+            approvalStateService.failExecution(pending.getDependOnBizId(), DmI18nUtils.getMessage(I18nDmMsgKeys.CUSTOM_APPROVAL_NO_PERMISSION.name()));
+            return false;
+        }
+        return true;
+    }
+
+    private void failPackaging(Long jobId, RuntimeException error) {
+        DmExecAutoJobDO failedJob = execDal.autoJobMapper().queryById(jobId);
+        if (failedJob == null || execDal.autoJobMapper().markJobFailedIfActive(jobId) != 1) {
+            return;
+        }
+
+        Locale locale = DmI18nUtils.getLocale();
+        RsExecAutoJobConfigObj config = failedJob.getConfig();
+        if (config != null && StringUtils.isNotBlank(config.getLanguageTag())) {
+            locale = Locale.forLanguageTag(config.getLanguageTag());
+        }
+
+        String message = DmI18nUtils.getMessage(I18nDmMsgKeys.AUTO_EXEC_JOB_PREPARE_ERROR_MESSAGE.name(), locale, ExceptionUtils.getRootCauseMessage(error));
+        this.monitorDal.bizLogMapper().insert(new DmMonBizLogDO(Loglevel.ERROR, message, LogDependBizType.AUTO_EXEC_JOB, failedJob.getBizId()));
+        this.approvalStateService.failExecution(failedJob.getDependOnBizId(), message);
+    }
+
+    private Map.Entry<RSocketSendDTO, AutoExecJobDTO> prepareDispatch(Long jobId, AutoExecTaskPackageInfo taskPackage) {
+        this.cluster.requireSchedulerLeader();
+        DmExecAutoJobDO jobDO = execDal.autoJobMapper().queryByIdForUpdate(jobId);
+        if (jobDO == null || jobDO.getStatus() != AutoExecJobStatus.PACKAGING) {
+            log.info("Job {} was dispatched by another console", jobId);
+            return null;
+        }
+
+        DsEntry dsEntry = objectQueryDao.queryByDsId(jobDO.getDataSourceId());
+        if (dsEntry.getClusterId() == null) {
+            execDal.autoJobMapper().updateJobStatus(jobDO.getId(), AutoExecJobStatus.FAILED);
+            return null;
+        }
+
+        RSocketSendDTO sendDTO = buildRSocketSendDTO(dsEntry.getClusterId());
+        AutoExecJobDTO autoExecJob = prepareJobData(jobDO, taskPackage);
+
+        RsExecAutoJobConfigObj config = jobDO.getConfig();
+        if (config != null && config.requiresCompleteExecution()) {
+            config.setRollbackAttemptId(taskPackage.getAttachmentId());
+            if (Boolean.TRUE.equals(config.getEnableRollbackBackup())) {
+                Date expires = DateTimeUtils.plusHourDate(DmTime.now(), config.requireRollbackPolicy().getTtlHours());
+                RollbackCaptureState capture = new RollbackCaptureState();
+                capture.setExpiresAt(expires.getTime());
+                config.setCapture(capture);
+            }
+        }
+
+        jobDO.setStatus(AutoExecJobStatus.WAIT_EXEC);
+        jobDO.setLastReportTime(DmTime.now());
+        jobDO.setWorkerSeqNumber(sendDTO.getWorkerSeqNumber());
+        execDal.autoJobMapper().updateById(jobDO);
+        return new AbstractMap.SimpleImmutableEntry<>(sendDTO, autoExecJob);
+    }
+
+    private void insertTasks(List<DmExecAutoTaskDO> tasks) {
+        if (this.execDal.autoTaskMapper().batchInsert(tasks) != tasks.size()) {
+            throw new IllegalStateException("Batch insert auto execution tasks failed.");
+        }
+    }
+
+    private void hashTask(Hasher digest, DmExecAutoTaskDO task) {
+        String query = task.getQueryId();
+        String sql = task.getExecSql();
+        digest.putInt(task.getExecOrder());
+        digest.putInt(query.length()).putString(query, StandardCharsets.UTF_8);
+        digest.putInt(sql.length()).putString(sql, StandardCharsets.UTF_8);
     }
 
     @Override
@@ -370,19 +477,18 @@ public class AutoExecServiceImpl implements AutoExecService {
         levels.addAll(job.getLevels());
 
         Map<UmiTypes, Object> levelsParam = this.configService.parseLevels(levels).levelsParam();
+        SqlParserParameters parserParameters = this.configService.fetchSqlParserParameters(dsConfig, levelsParam);
         AnalysisQueryOptions options = AnalysisQueryOptions.builder()
             .currentUid(job.getUid())
             .dataSourceId(dsDO.getId())
-            .levels(levelsParam)
-            .parameters(this.configService.fetchSqlParserParameters(dsConfig, levelsParam))
+            .levels(levelsParam) //
+            .parameters(parserParameters) //
             .skip(QueryAnalysisFeature.REWRITE)
             .build();
 
         QueryRequest template = DmDsUtils.createRequestCtx(dsConfig);
         template.setRequester(Requester.TICKET);
         DmDsUtils.fillRequestConfig(Collections.singletonList(template), dsDO.getId());
-        Long requestDsId = template.getDsId();
-        QueryResultConf requestResultConf = template.getResultConf();
 
         String packageFileName = jobId + ".tasks.zip";
         Path writingFile = Path.of(GlobalConfUtils.getTempDataHome(), "exec", packageFileName + ".tmp");
@@ -391,82 +497,21 @@ public class AutoExecServiceImpl implements AutoExecService {
             Files.deleteIfExists(writingFile);
             Files.createFile(writingFile);
 
-            int maxExecOrder = this.execDal.autoTaskMapper().queryNeedExecTaskMaxOrder(jobId);
-            int totalTaskCount = this.execDal.autoTaskMapper().queryNeedExecTaskCount(jobId);
-            int processedTaskCount = 0;
-            this.approvalStateService.reportExecutionPreparationProgress(job.getDependOnBizId(), 0, totalTaskCount);
-            int fileNameWidth = Math.max(1, String.valueOf(maxExecOrder).length());
             MessageDigest digest = MessageDigest.getInstance("MD5");
 
-            try (DigestOutputStream digestOutput = new DigestOutputStream(Files.newOutputStream(writingFile, StandardOpenOption.TRUNCATE_EXISTING, StandardOpenOption.WRITE),
-                digest); ZipOutputStream zipOutput = new ZipOutputStream(digestOutput, StandardCharsets.UTF_8)) {
+            try (OutputStream fileOutput = Files.newOutputStream(writingFile, StandardOpenOption.TRUNCATE_EXISTING, StandardOpenOption.WRITE);
+                    DigestOutputStream digestOutput = new DigestOutputStream(fileOutput, digest);
+                    BufferedOutputStream buffered = new BufferedOutputStream(digestOutput, 64 * 1024);
+                    ZipOutputStream zipOutput = new ZipOutputStream(buffered, StandardCharsets.UTF_8)) {
                 zipOutput.setLevel(Deflater.BEST_SPEED);
 
-                int afterExecOrder = 0;
-                while (true) {
-                    List<Long> taskIds = this.execDal.autoTaskMapper().queryNeedExecTaskIdsBatch(jobId, afterExecOrder, TASK_FETCH_BATCH_SIZE);
-                    if (taskIds.isEmpty()) {
-                        break;
-                    }
-
-                    List<DmExecAutoTaskDO> tasks = this.execDal.autoTaskMapper().queryNeedExecTasksByIds(jobId, taskIds);
-                    if (tasks.size() != taskIds.size()) {
-                        throw new IllegalStateException("Auto execution tasks changed while creating package.");
-                    }
-
-                    ZipEntry entry = new ZipEntry(String.format(Locale.ROOT, "%0" + fileNameWidth + "d", tasks.get(0).getExecOrder()));
-                    entry.setTime(0L);
-                    zipOutput.putNextEntry(entry);
-                    try (JsonGenerator jsonOutput = JsonUtils.defaultObjectMapper().getFactory().createGenerator(zipOutput)) {
-                        jsonOutput.disable(JsonGenerator.Feature.AUTO_CLOSE_TARGET);
-                        jsonOutput.setRootValueSeparator(null);
-                        for (DmExecAutoTaskDO task : tasks) {
-                            if (this.execDal.autoJobMapper().heartbeatPackaging(jobId) != 1) {
-                                throw new IllegalStateException("Auto execution job stopped while creating task package.");
-                            }
-                            try (StringReader reader = new StringReader(task.getExecSql());
-                                    Stream<QueryRequest> analyzed = this.analysisService.analysisRequestsStream(dsConfig, reader, Collections.emptyList(), 1, 0, options)) {
-                                Iterator<QueryRequest> iterator = analyzed.iterator();
-                                if (!iterator.hasNext()) {
-                                    throw new IllegalStateException("Auto execution task must contain exactly one SQL statement.");
-                                }
-
-                                QueryRequest source = iterator.next();
-                                if (iterator.hasNext()) {
-                                    throw new IllegalStateException("Auto execution task must contain exactly one SQL statement.");
-                                }
-
-                                QueryRequest request = DmDsUtils.createRequestCtx(dsConfig);
-                                request.setQueryId(task.getQueryId());
-                                request.setQueryBody(source.getQueryBody());
-                                request.setQueryArgs(source.getQueryArgs());
-                                request.setQueryTypes(source.getQueryTypes());
-                                request.setDsId(requestDsId);
-                                request.setDsType(source.getDsType());
-                                request.setRelations(source.getRelations());
-                                request.setColumnList(source.getColumnList());
-                                request.setUsingValueProcess(source.isUsingValueProcess());
-                                request.setRequester(Requester.TICKET);
-                                request.setRequestTime(Timestamp.valueOf(task.getGmtCreate()));
-                                request.setResultConf(requestResultConf.clone());
-                                this.auditService.prepareAudit(dsDO.getId(), job.getUid(), request);
-                                JsonUtils.defaultObjectMapper().writeValue(jsonOutput, request);
-                                jsonOutput.writeRaw('\n');
-                            }
-                            processedTaskCount++;
-                            if (processedTaskCount == totalTaskCount || processedTaskCount % 10 == 0) {
-                                this.approvalStateService.reportExecutionPreparationProgress(job.getDependOnBizId(), processedTaskCount, totalTaskCount);
-                            }
-                        }
-                    }
-                    zipOutput.closeEntry();
-                    afterExecOrder = tasks.get(tasks.size() - 1).getExecOrder();
-                }
+                writeTaskEntries(job, zipOutput, dsConfig, options, template);
             }
 
             String md5 = HexFormat.of().formatHex(digest.digest());
             long fileSize = Files.size(writingFile);
             long attachmentId = this.localFileService.addAsEditing(job.getUid(), writingFile, packageFileName, SysAttachmentType.SQL_FILE_TASK);
+
             AutoExecTaskPackageInfo info = new AutoExecTaskPackageInfo();
             info.setAttachmentId(attachmentId);
             info.setFileSize(fileSize);
@@ -476,9 +521,141 @@ public class AutoExecServiceImpl implements AutoExecService {
             try {
                 Files.deleteIfExists(writingFile);
             } catch (Exception deleteError) {
-                log.warn("delete incomplete auto execution task package failed: {}", writingFile, deleteError);
+                log.warn("Delete incomplete auto execution task package failed: {}", writingFile, deleteError);
             }
+
             throw new IllegalStateException("Create auto execution task package failed, jobId: " + jobId, e);
+        }
+    }
+
+    private void writeTaskEntries(DmExecAutoJobDO job, ZipOutputStream zipOutput, DataSourceConfig dsConfig, AnalysisQueryOptions options, QueryRequest template) throws Exception {
+        long jobId = job.getId();
+        RsExecAutoJobConfigObj config = job.getConfig();
+        boolean complete = config != null && config.requiresCompleteExecution();
+        Hasher taskDigest = null;
+        if (complete) {
+            requireCompleteReplay(job);
+            taskDigest = Hashing.sha256().newHasher();
+        }
+
+        if (config != null && Boolean.TRUE.equals(config.getEnableRollbackBackup())) {
+            config.requireRollbackPolicy();
+        }
+
+        int maxExecOrder = this.execDal.autoTaskMapper().queryNeedExecTaskMaxOrder(jobId);
+        int totalTaskCount = this.execDal.autoTaskMapper().queryNeedExecTaskCount(jobId);
+        if (complete && totalTaskCount == 0) {
+            throw new IllegalStateException("Cannot execute an empty rollback package.");
+        }
+
+        int processedTaskCount = 0;
+        reportPackageProgress(job, 0, totalTaskCount);
+        int fileNameWidth = Math.max(1, String.valueOf(maxExecOrder).length());
+
+        int afterExecOrder = 0;
+        while (true) {
+            List<DmExecAutoTaskDO> tasks = this.execDal.autoTaskMapper().queryPackageTasks(jobId, afterExecOrder, TASK_FETCH_BATCH_SIZE);
+            if (tasks.isEmpty()) {
+                break;
+            }
+
+            ZipEntry entry = new ZipEntry(String.format(Locale.ROOT, "%0" + fileNameWidth + "d", tasks.get(0).getExecOrder()));
+            entry.setTime(0L);
+            zipOutput.putNextEntry(entry);
+            try (JsonGenerator jsonOutput = JsonUtils.defaultObjectMapper().getFactory().createGenerator(zipOutput)) {
+                jsonOutput.disable(JsonGenerator.Feature.AUTO_CLOSE_TARGET);
+                jsonOutput.setRootValueSeparator(null);
+                for (DmExecAutoTaskDO task : tasks) {
+                    checkPackageTask(jobId, task, taskDigest, processedTaskCount + 1);
+                    QueryRequest request = buildTaskRequest(task, dsConfig, options, template, config);
+                    this.auditService.prepareAudit(job.getDataSourceId(), job.getUid(), request);
+                    JsonUtils.defaultObjectMapper().writeValue(jsonOutput, request);
+                    jsonOutput.writeRaw('\n');
+
+                    processedTaskCount++;
+                    reportPackageProgress(job, processedTaskCount, totalTaskCount);
+                }
+            }
+
+            zipOutput.closeEntry();
+            afterExecOrder = tasks.get(tasks.size() - 1).getExecOrder();
+        }
+
+        String digest = complete ? taskDigest.hash().toString() : null;
+        if (complete && !digest.equals(config.getReplayTaskDigest())) {
+            throw new IllegalStateException("Rollback tasks differ from the approved SQL or execution order.");
+        }
+
+        if (processedTaskCount != totalTaskCount) {
+            throw new IllegalStateException("Auto execution tasks changed while creating package.");
+        }
+    }
+
+    private void reportPackageProgress(DmExecAutoJobDO job, int processed, int total) {
+        if (processed == total || processed % 10 == 0) {
+            approvalStateService.reportExecutionPreparationProgress(job.getDependOnBizId(), processed, total);
+        }
+    }
+
+    private void checkPackageTask(long jobId, DmExecAutoTaskDO task, Hasher digest, int expectedOrder) {
+        if (execDal.autoJobMapper().heartbeatPackaging(jobId) != 1) {
+            throw new IllegalStateException("Auto execution job stopped while creating task package.");
+        }
+
+        if (digest == null) {
+            return;
+        }
+
+        if (task.getExecOrder() != expectedOrder) {
+            throw new IllegalStateException("Incomplete rollback task sequence.");
+        }
+
+        hashTask(digest, task);
+    }
+
+    private QueryRequest buildTaskRequest(DmExecAutoTaskDO task, DataSourceConfig dsConfig, AnalysisQueryOptions options, QueryRequest template,
+                                          RsExecAutoJobConfigObj config) throws Exception {
+        try (Stream<QueryRequest> analyzed = this.analysisService.analysisRequestsStream( //
+                dsConfig, //
+                new StringReader(task.getExecSql()), //
+                Collections.emptyList(), //
+                1, //
+                0, //
+                options //
+        )) {
+            Iterator<QueryRequest> iterator = analyzed.iterator();
+            if (!iterator.hasNext()) {
+                throw new IllegalStateException("Auto execution task must contain exactly one SQL statement.");
+            }
+
+            QueryRequest source = iterator.next();
+            if (iterator.hasNext()) {
+                throw new IllegalStateException("Auto execution task must contain exactly one SQL statement.");
+            }
+
+            if (config != null && config.requiresCompleteExecution()) {
+                RollbackSqlValidator.requireDml(source.getQueryTypes(), Boolean.TRUE.equals(config.getRollbackReplay()));
+            }
+
+            QueryRequest request = DmDsUtils.createRequestCtx(dsConfig);
+            request.setQueryId(task.getQueryId());
+            request.setIndex(task.getExecOrder());
+            if (task.getSourceLine() != null) {
+                request.setBodyStartCodeLine(task.getSourceLine());
+            }
+
+            request.setQueryBody(source.getQueryBody());
+            request.setQueryArgs(source.getQueryArgs());
+            request.setQueryTypes(source.getQueryTypes());
+            request.setDsId(template.getDsId());
+            request.setDsType(source.getDsType());
+            request.setRelations(source.getRelations());
+            request.setColumnList(source.getColumnList());
+            request.setUsingValueProcess(source.isUsingValueProcess());
+            request.setRequester(Requester.TICKET);
+            request.setRequestTime(task.getGmtCreate());
+            request.setResultConf(template.getResultConf().clone());
+            return request;
         }
     }
 
@@ -487,6 +664,7 @@ public class AutoExecServiceImpl implements AutoExecService {
         if (offset < 0 || length <= 0) {
             throw new IllegalArgumentException("Invalid auto execution task package read range.");
         }
+
         DmExecAutoJobDO job = this.requireJob(jobId);
         return this.localFileService.consumeEditing(job.getUid(), attachmentId, packageFile -> {
             try (FileChannel channel = FileChannel.open(packageFile, StandardOpenOption.READ)) {
@@ -511,6 +689,7 @@ public class AutoExecServiceImpl implements AutoExecService {
                     buffer.flip();
                     buffer.get(result);
                 }
+
                 this.localFileService.renewEditing(job.getUid(), attachmentId);
                 return result;
             }
@@ -530,38 +709,171 @@ public class AutoExecServiceImpl implements AutoExecService {
         return job;
     }
 
+    private SessionContextDTO createSessionContext(DataSourceConfig dsConfig, Map<UmiTypes, Object> levelsParam) {
+        Map<String, Object> params = new HashMap<>();
+        params.put(SessionSpi.PARAMS_DEFAULT_DB, StringUtils.toString(levelsParam.get(UmiTypes.Catalog)));
+        params.put(SessionSpi.PARAMS_DEFAULT_SCHEMA, StringUtils.toString(levelsParam.get(UmiTypes.Schema)));
+        SessionSpi sessionSpi = PluginManager.findSessionSpi(dsConfig.getDataSourceType());
+        return sessionSpi.createSessionContext(dsConfig, params);
+    }
+
     private AutoExecJobDTO prepareJobData(DmExecAutoJobDO job, AutoExecTaskPackageInfo taskPackage) {
+        RsExecAutoJobConfigObj config = job.getConfig();
         AutoExecJobDTO job4Auto = new AutoExecJobDTO();
-        job4Auto.setErrorStrategy(job.getConfig().getErrorStrategy());
-        job4Auto.setRetryCount(job.getConfig().getRetryCount());
-        job4Auto.setRetryWaitTime(job.getConfig().getRetryWaitTime());
-        job4Auto.setEnableTransactional(job.getConfig().isEnableTransactional());
+        job4Auto.setErrorStrategy(config.getErrorStrategy());
+        job4Auto.setRetryCount(config.getRetryCount());
+        job4Auto.setRetryWaitTime(config.getRetryWaitTime());
+        job4Auto.setEnableTransactional(config.isEnableTransactional());
+        job4Auto.setEnableRollbackBackup(config.getEnableRollbackBackup());
+        job4Auto.setRollbackReplay(config.getRollbackReplay());
         DmDsDO dsDO = this.dsDal.dsMapper().queryDsIdentityById(job.getDataSourceId());
         DataSourceConfig dsConfig = this.configService.fetchDsConfigFromExists(dsDO.getId());
 
+        job4Auto.setContextDTO(createJobSession(job, dsDO, dsConfig));
+        job4Auto.setDsId(dsDO.getId());
+        job4Auto.setJobId(job.getId());
+        job4Auto.setTaskPackage(taskPackage);
+        if (Boolean.TRUE.equals(config.getEnableRollbackBackup())) {
+            job4Auto.setEnableTransactional(true);
+            job4Auto.setRollbackPolicy(config.requireRollbackPolicy());
+        }
+        return job4Auto;
+    }
+
+    private SessionContextDTO createJobSession(DmExecAutoJobDO job, DmDsDO dsDO, DataSourceConfig dsConfig) {
         List<String> levels = new ArrayList<>();
         levels.add(dsDO.getDsEnvId().toString());
         levels.add(dsDO.getId().toString());
         levels.addAll(job.getLevels());
         Map<UmiTypes, Object> levelsParam = this.configService.parseLevels(levels).levelsParam();
 
-        Map<String, Object> params = new HashMap<>();
-        params.put(SessionSpi.PARAMS_DEFAULT_DB, StringUtils.toString(levelsParam.get(UmiTypes.Catalog)));
-        params.put(SessionSpi.PARAMS_DEFAULT_SCHEMA, StringUtils.toString(levelsParam.get(UmiTypes.Schema)));
-        SessionSpi sessionSpi = PluginManager.findSessionSpi(dsDO.getDataSourceType());
-        SessionContextDTO contextDTO = sessionSpi.createSessionContext(dsConfig, params);
+        return createSessionContext(dsConfig, levelsParam);
+    }
 
-        job4Auto.setContextDTO(contextDTO);
-        job4Auto.setDsId(dsDO.getId());
-        job4Auto.setJobId(job.getId());
-        job4Auto.setTaskPackage(taskPackage);
-        return job4Auto;
+    @Override
+    public RollbackCaptureDTO pollRollbackCapture(String worker, List<Long> runningJobIds) {
+        DmExecAutoJobDO candidate = nextCaptureJob(worker, new HashSet<>(runningJobIds), DmTime.now());
+        if (candidate == null) {
+            return null;
+        }
+
+        // Load the source and checkpoint outside the job lock. Only a ready task consumes a capture attempt.
+        RollbackCaptureDTO task = prepareCapture(candidate);
+        return new TransactionTemplate(txManager).execute(status -> claimCapture(candidate, worker, task));
+    }
+
+    private RollbackCaptureDTO prepareCapture(DmExecAutoJobDO candidate) {
+        RsExecAutoJobConfigObj config = candidate.getConfig();
+        if (config.getCapture().retriesExhausted()) {
+            return null;
+        }
+
+        try {
+            RollbackCaptureDTO task = new RollbackCaptureDTO();
+            task.setJobId(candidate.getId());
+            task.setAttachmentId(Objects.requireNonNull(config.getRollbackAttemptId(), "Missing rollback attempt."));
+            task.setRollbackPolicy(config.requireRollbackPolicy());
+            task.setDsConfig(Objects.requireNonNull(configService.fetchDsConfigFromExists(candidate.getDataSourceId()), "Missing rollback data source."));
+            task.setCheckpoint(dataRollbackConsoleService.readCheckpoint(candidate));
+            return task;
+        } catch (RuntimeException e) {
+            log.error("Failed to prepare rollback capture, jobId: {}.msg:{}", candidate.getId(), ExceptionUtils.getRootCauseMessage(e), e);
+            return null;
+        }
+    }
+
+    private DmExecAutoJobDO nextCaptureJob(String worker, Set<Long> runningJobIds, Date now) {
+        Date staleBefore = DateTimeUtils.plusMinuteDate(now, -5);
+        DmExecAutoJobDO next = null;
+        long afterJobId = 0;
+        while (true) {
+            List<Long> jobIds = execDal.rollbackBackupMapper().listPendingCaptureJobIds(now, afterJobId, TASK_FETCH_BATCH_SIZE);
+            if (jobIds.isEmpty()) {
+                return next;
+            }
+
+            List<DmExecAutoJobDO> candidates = execDal.autoJobMapper().listCaptureCandidates(worker, staleBefore, jobIds);
+            next = earliestCapture(candidates, next, runningJobIds, now);
+            // A full backup page may contain no jobs assigned to this worker.
+            if (jobIds.size() < TASK_FETCH_BATCH_SIZE) {
+                return next;
+            }
+
+            afterJobId = jobIds.get(jobIds.size() - 1);
+        }
+    }
+
+    private DmExecAutoJobDO earliestCapture(List<DmExecAutoJobDO> page, DmExecAutoJobDO next, Set<Long> runningJobIds, Date now) {
+        long earliest = next == null ? Long.MAX_VALUE : next.getConfig().getCapture().getRetryAt();
+        for (DmExecAutoJobDO job : page) {
+            if (runningJobIds.contains(job.getId())) {
+                continue;
+            }
+
+            RollbackCaptureState capture = dueCapture(job.getConfig(), now);
+            if (capture != null && capture.getRetryAt() < earliest) {
+                next = job;
+                earliest = capture.getRetryAt();
+            }
+        }
+        return next;
+    }
+
+    private RollbackCaptureState dueCapture(RsExecAutoJobConfigObj config, Date now) {
+        if (config == null || !Boolean.TRUE.equals(config.getEnableRollbackBackup())) {
+            return null;
+        }
+
+        RollbackCaptureState capture = config.getCapture();
+        if (capture == null || !capture.retryDue(now)) {
+            return null;
+        }
+        return capture;
+    }
+
+    private RollbackCaptureDTO claimCapture(DmExecAutoJobDO candidate, String worker, RollbackCaptureDTO task) {
+        DmExecAutoJobDO job = execDal.autoJobMapper().queryByIdForUpdate(candidate.getId());
+        if (job == null || !Objects.equals(worker, job.getWorkerSeqNumber()) || !Objects.equals(candidate.getDataSourceId(), job.getDataSourceId())) {
+            return null;
+        }
+
+        Date now = DmTime.now();
+        if (job.getStatus() != AutoExecJobStatus.FINISH && (job.getLastReportTime() == null || !job.getLastReportTime().before(DateTimeUtils.plusMinuteDate(now, -5)))) {
+            return null;
+        }
+
+        RsExecAutoJobConfigObj config = job.getConfig();
+        RollbackCaptureState capture = dueCapture(config, now);
+        Long attemptId = candidate.getConfig().getRollbackAttemptId();
+        if (capture == null || !Objects.equals(config.getRollbackAttemptId(), attemptId)) {
+            return null;
+        }
+
+        if (capture.retriesExhausted()) {
+            capture.setStatus(BackupStatus.CAPTURE_FAILED);
+            task = null;
+            capture.setErrorMessage("Rollback capture timed out after the final attempt.");
+            capture.setRetryAt(null);
+        } else if (task == null) {
+            capture.failPreparation("Cannot prepare rollback capture. Check the data source, policy and checkpoint.", DateTimeUtils.plusMinuteDate(now, 5).getTime());
+        } else {
+            capture.claim(DateTimeUtils.plusMinuteDate(now, 5).getTime());
+            task.setCaptureAttempt(capture.getAttempts());
+        }
+
+        dataRollbackConsoleService.saveCaptureState(job);
+        return task;
+    }
+
+    private boolean canChangeTaskSelection(DmExecAutoJobDO job) {
+        boolean stopped = job.getStatus() == AutoExecJobStatus.PAUSE || job.getStatus() == AutoExecJobStatus.FAILED;
+        return stopped && (job.getConfig() == null || !job.getConfig().requiresCompleteExecution());
     }
 
     @Override
     public void continueTask(String bizId, long taskId) {
         DmExecAutoJobDO job = requireJob(bizId);
-        if (job.getStatus() != AutoExecJobStatus.PAUSE && job.getStatus() != AutoExecJobStatus.FAILED) {
+        if (!canChangeTaskSelection(job)) {
             throw new ErrorMessageException(DmI18nUtils.getMessage(I18nDmMsgKeys.AUTO_EXEC_WRONG_OPERATE_ERROR_MESSAGE.name()));
         }
 
@@ -569,6 +881,7 @@ public class AutoExecServiceImpl implements AutoExecService {
         if (execTaskDO == null || !execTaskDO.getAutoExecJobId().equals(job.getId())) {
             throw new ErrorMessageException(DmI18nUtils.getMessage(I18nDmMsgKeys.AUTO_EXEC_TASK_JOB_NOT_MATCH_ERROR_MESSAGE.name()));
         }
+
         if (execTaskDO.getStatus() != AutoExecTaskStatus.CANCELED) {
             throw new ErrorMessageException(DmI18nUtils.getMessage(I18nDmMsgKeys.AUTO_EXEC_TASK_NOT_SKIPPED.name()));
         }
@@ -579,9 +892,10 @@ public class AutoExecServiceImpl implements AutoExecService {
     @Override
     public boolean skipTask(String bizId, long taskId) {
         DmExecAutoJobDO job = requireJob(bizId);
-        if (job.getStatus() != AutoExecJobStatus.PAUSE && job.getStatus() != AutoExecJobStatus.FAILED) {
+        if (!canChangeTaskSelection(job)) {
             throw new ErrorMessageException(DmI18nUtils.getMessage(I18nDmMsgKeys.AUTO_EXEC_WRONG_OPERATE_ERROR_MESSAGE.name()));
         }
+
         DmExecAutoTaskDO execTaskDO = execDal.autoTaskMapper().selectById(taskId);
         if (execTaskDO == null || !Objects.equals(execTaskDO.getAutoExecJobId(), job.getId())) {
             throw new ErrorMessageException(DmI18nUtils.getMessage(I18nDmMsgKeys.AUTO_EXEC_TASK_JOB_NOT_MATCH_ERROR_MESSAGE.name()));
@@ -617,6 +931,7 @@ public class AutoExecServiceImpl implements AutoExecService {
         } else {
             vo.setStatus(job.getStatus());
         }
+
         vo.setExecTime(DateFormatType.s_yyyyMMdd_HHmmss.format(job.getScheduleTime()));
         vo.setQueryId(job.getQueryId());
         vo.setId(job.getId());
@@ -672,8 +987,12 @@ public class AutoExecServiceImpl implements AutoExecService {
     }
 
     private boolean isExecutionUnknown(DmExecAutoJobDO job) {
+        if (job.getStatus() == AutoExecJobStatus.FAILED || job.getStatus() == AutoExecJobStatus.PAUSE) {
+            RsExecAutoJobConfigObj config = job.getConfig();
+            return config != null && Boolean.TRUE.equals(config.getRollbackCommitPending());
+        }
         return (job.getStatus() == AutoExecJobStatus.EXECUTING || job.getStatus() == AutoExecJobStatus.PAUSING)
-               && job.getLastReportTime().before(new Date(System.currentTimeMillis() - 5 * 60 * 1000));
+               && job.getLastReportTime().before(new Date(DmTime.now().getTime() - 5 * 60 * 1000));
     }
 
     @Transactional(rollbackFor = Throwable.class, propagation = Propagation.REQUIRED)
@@ -715,9 +1034,26 @@ public class AutoExecServiceImpl implements AutoExecService {
     @Override
     @Transactional(rollbackFor = Throwable.class, propagation = Propagation.REQUIRED)
     public void retryJob(String bizId) {
-        DmExecAutoJobDO job = requireJob(bizId);
-        if (job.getStatus() != AutoExecJobStatus.FAILED && job.getStatus() != AutoExecJobStatus.PAUSE) {
+        DmExecAutoJobDO job = this.execDal.autoJobMapper().queryByIdForUpdate(requireJob(bizId).getId());
+        if (job == null || (job.getStatus() != AutoExecJobStatus.FAILED && job.getStatus() != AutoExecJobStatus.PAUSE)) {
             throw new ErrorMessageException(DmI18nUtils.getMessage(I18nDmMsgKeys.AUTO_EXEC_RETRY_JOB_ERROR_MESSAGE.name()));
+        }
+
+        RsExecAutoJobConfigObj config = job.getConfig();
+        if (config != null && Boolean.TRUE.equals(config.getRollbackCommitPending())) {
+            throw new ErrorMessageException("Cannot retry a rollback transaction with an unconfirmed commit.");
+        }
+
+        if (config != null && Boolean.TRUE.equals(config.getRollbackReplay())) {
+            requireCompleteReplay(job);
+        }
+
+        if (config != null && Boolean.TRUE.equals(config.getEnableRollbackBackup())) {
+            this.dataRollbackConsoleService.requirePlugin();
+            RollbackCaptureState capture = config.getCapture();
+            if (capture != null && capture.getStatus() != BackupStatus.DISCARDED && capture.getStatus() != BackupStatus.PREPARING) {
+                throw new ErrorMessageException("Cannot retry job while database commit status is unconfirmed. Please verify target database state manually.");
+            }
         }
 
         job.setStatus(AutoExecJobStatus.INIT);
@@ -725,7 +1061,20 @@ public class AutoExecServiceImpl implements AutoExecService {
         if (updateCount <= 0) {
             return;
         }
+
         execDal.autoTaskMapper().retryTask(job.getId());
+    }
+
+    private void requireCompleteReplay(DmExecAutoJobDO job) {
+        RsExecAutoJobConfigObj config = job.getConfig();
+        String digest = config.getReplayTaskDigest();
+        if (StringUtils.isBlank(digest)) {
+            throw new ErrorMessageException("Missing approved rollback task digest.");
+        }
+
+        if (Boolean.TRUE.equals(config.getRollbackCommitPending()) || this.execDal.autoTaskMapper().countUnsafeReplayTasks(job.getId()) != 0) {
+            throw new ErrorMessageException("Cannot replay an incomplete or unconfirmed rollback. Verify the target database first.");
+        }
     }
 
     @Override
@@ -735,6 +1084,7 @@ public class AutoExecServiceImpl implements AutoExecService {
         if (job == null) {
             return new DmPageVO<>(page);
         }
+
         IPage<DmExecAutoTaskDO> iPage = this.execDal.autoTaskMapper().querySummaryListByJobId(page, job.getId(), status, sqlSummaryLength);
         return this.convertTaskPage(job, canOperate, iPage);
     }
@@ -750,15 +1100,16 @@ public class AutoExecServiceImpl implements AutoExecService {
             vo.setAffectLine(taskDO.getAffectRow() != null ? taskDO.getAffectRow() : 0L);
             vo.setExecCount(taskDO.getExecCount());
             vo.setExecuteOrder(taskDO.getExecOrder());
+            vo.setSourceLine(taskDO.getSourceLine());
             vo.setActualStartTime(DateFormatType.s_yyyyMMdd_HHmmss.format(taskDO.getGmtLastStart()));
             vo.setActualEndTime(DateFormatType.s_yyyyMMdd_HHmmss.format(taskDO.getGmtLastEnd()));
-            if (canOperate) {
-                boolean jobPause = job.getStatus() == AutoExecJobStatus.PAUSE || job.getStatus() == AutoExecJobStatus.FAILED;
-                boolean canSkip = jobPause && taskDO.getStatus() != AutoExecTaskStatus.FINISH && taskDO.getStatus() != AutoExecTaskStatus.CANCELED;
-                boolean canCancelSkip = jobPause && taskDO.getStatus() == AutoExecTaskStatus.CANCELED;
-                vo.setCanSkip(canSkip);
-                vo.setCanCancelSkip(canCancelSkip);
+            if (canOperate && canChangeTaskSelection(job)) {
+                AutoExecTaskStatus status = taskDO.getStatus();
+                boolean canceled = status == AutoExecTaskStatus.CANCELED;
+                vo.setCanSkip(!canceled && status != AutoExecTaskStatus.FINISH && status != AutoExecTaskStatus.WAIT_CONFIRM);
+                vo.setCanCancelSkip(canceled);
             }
+
             result.getRecords().add(vo);
         }
         return result;
@@ -794,7 +1145,7 @@ public class AutoExecServiceImpl implements AutoExecService {
         }
 
         if (status == AutoExecJobStatus.PAUSE || status == AutoExecJobStatus.FAILED || status == AutoExecJobStatus.FINISH || status == AutoExecJobStatus.TERMINATION) {
-            log.warn("{} was already stop", jobId);
+            log.warn("Job {} was already stopped", jobId);
             return;
         }
 

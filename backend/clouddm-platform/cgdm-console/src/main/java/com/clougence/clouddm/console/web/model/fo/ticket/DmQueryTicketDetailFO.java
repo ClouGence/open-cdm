@@ -29,6 +29,9 @@ import lombok.Setter;
 public class DmQueryTicketDetailFO {
 
     private Long    ticketId;
+
+    private Long    backupId;
+
     private boolean refreshCache;
     @JsonIgnore
     private String  uid;

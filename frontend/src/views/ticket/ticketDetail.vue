@@ -118,7 +118,10 @@
           <div
             :class="[
               'ticket-overview__secondary-grid',
-              { 'ticket-overview__secondary-grid--with-target-database': ['DM_QUERY', 'DM_CHANGE'].includes(ticketDetail.approBiz) }
+              {
+                'ticket-overview__secondary-grid--with-target-database': ['DM_QUERY', 'DM_CHANGE'].includes(ticketDetail.approBiz),
+                'ticket-overview__secondary-grid--with-backup': hasLinkedBackup
+              }
             ]"
           >
             <div class="ticket-meta-item">
@@ -150,6 +153,15 @@
               >
                 <span class="ticket-meta-item__description">{{ ticketDetail.description || '-' }}</span>
               </Poptip>
+            </div>
+            <div v-if="hasLinkedBackup" class="ticket-meta-item ticket-meta-item--backup">
+              <span class="ticket-meta-item__label ticket-meta-item__label--with-icon">
+                <Icon type="ios-filing-outline" />
+                {{ $t('data-rollback.linked-backup') }}
+              </span>
+              <span>
+                <router-link class="ticket-meta-item__link" :to="linkedBackupRoute">{{ linkedBackupText }}</router-link>
+              </span>
             </div>
           </div>
           <div
@@ -349,7 +361,7 @@
           </div>
 
           <div
-            v-if="['CONFIRM', 'EXECUTION'].includes(selectedTicketStep.stage) && ticketDetail.canExecute"
+            v-if="['CONFIRM', 'EXECUTION'].includes(selectedTicketStep.stage) && ticketDetail.canExecute && !sqlRetryBlocked"
             class="analysis-summary-list ticket-execute-config"
           >
             <div class="analysis-summary-item">
@@ -396,6 +408,24 @@
                           :placeholder="$t('qing-xuan-ze-zhi-hang-shi-jian')"
                         />
                       </FormItem>
+                      <FormItem prop="enableRollbackBackup" v-if="showRollbackBackup">
+                        <template #label>
+                          <span class="ticket-transaction-label">
+                            {{ $t('data-rollback.switch-label') }}
+                            <Poptip trigger="hover" transfer popper-class="description-popup" :content="$t('data-rollback.switch-tip')">
+                              <Icon type="ios-help-circle-outline" :size="16" role="img" :aria-label="$t('shuo-ming')" />
+                            </Poptip>
+                          </span>
+                        </template>
+                        <RadioGroup
+                          class="ticket-execute-mode-options"
+                          :model-value="Number(confirmInfo.autoExecConfig.enableRollbackBackup)"
+                          @on-change="handleRollbackBackupToggle($event === 1)"
+                        >
+                          <Radio :label="1">{{ $t('kai-qi-0') }}</Radio>
+                          <Radio :label="0">{{ $t('guan-bi') }}</Radio>
+                        </RadioGroup>
+                      </FormItem>
                       <FormItem
                         prop="enableTransactional"
                         v-if="
@@ -422,8 +452,8 @@
                           :model-value="Number(confirmInfo.autoExecConfig.enableTransactional)"
                           @on-change="confirmInfo.autoExecConfig.enableTransactional = $event === 1"
                         >
-                          <Radio :label="1">{{ $t('kai-qi-0') }}</Radio>
-                          <Radio :label="0">{{ $t('guan-bi') }}</Radio>
+                          <Radio :label="1" :disabled="confirmInfo.autoExecConfig.enableRollbackBackup">{{ $t('kai-qi-0') }}</Radio>
+                          <Radio :label="0" :disabled="confirmInfo.autoExecConfig.enableRollbackBackup">{{ $t('guan-bi') }}</Radio>
                         </RadioGroup>
                       </FormItem>
                       <FormItem :label="$t('bei-zhu')">
@@ -431,16 +461,7 @@
                       </FormItem>
                     </Form>
                     <div class="ticket-execute-config__actions">
-                      <Button
-                        type="primary"
-                        :loading="confirmSubmitting"
-                        :disabled="confirmSubmitting"
-                        @click="handleFinishTicket"
-                        v-if="confirmInfo.autoExecConfig.autoExecType === 'MANUAL_EXEC'"
-                      >
-                        {{ $t('ticket-execution-confirm') }}
-                      </Button>
-                      <Button type="primary" :loading="confirmSubmitting" :disabled="confirmSubmitting" @click="handleConfirmTicket" v-else>
+                      <Button type="primary" :loading="confirmSubmitting" :disabled="confirmSubmitting" @click="handleConfirmTicket">
                         {{ $t('ticket-execution-confirm') }}
                       </Button>
                       <Button
@@ -674,17 +695,17 @@
                     <span v-if="autoExecJobInfo.workerIp">{{ $t('ji-qi-ip-0') }} {{ autoExecJobInfo.workerIp }}</span>
                     <span v-if="autoExecJobInfo.workerStatus">{{ $t('ji-qi-zhuang-tai-0') }} {{ autoExecJobInfo.workerStatus }}</span>
                   </div>
-                  <div class="ticket-execution-actions" @click.stop>
+                  <div class="ticket-execution-actions table-row-actions" @click.stop>
                     <Button v-if="autoExecJobInfo.canEnd" type="text" size="small" @click="handleShowEndAutoExecJobModal">
                       {{ $t('ticket-execution-action-terminate') }}
                     </Button>
                     <Button v-if="autoExecJobInfo.canPause" type="text" size="small" @click="handleShowStopAutoExecJobModal">
                       {{ $t('zan-ting') }}
                     </Button>
-                    <Button v-if="autoExecJobInfo.canRestart" type="text" size="small" @click="handleShowRetryAutoExecJobModal">
+                    <Button v-if="autoExecJobInfo.canRestart && !sqlRetryBlocked" type="text" size="small" @click="handleShowRetryAutoExecJobModal">
                       {{ $t('hui-fu') }}
                     </Button>
-                    <Button v-if="autoExecJobInfo.canRetry" type="text" size="small" @click="handleShowRetryAutoExecJobModal">
+                    <Button v-if="autoExecJobInfo.canRetry && !sqlRetryBlocked" type="text" size="small" @click="handleShowRetryAutoExecJobModal">
                       {{ $t('zhong-shi') }}
                     </Button>
                     <Button type="text" size="small" @click="handleAutoExecLog(null)">
@@ -707,25 +728,27 @@
                   <div class="analysis-result-collapse__content">
                     <div class="analysis-result-details analysis-result-details--table">
                       <div class="ticket-execution-table">
-                        <Table :columns="autoExecTaskColumns" :data="autoExecTaskList" border size="small">
+                        <Table :columns="visibleAutoExecTaskColumns" :data="autoExecTaskList" border size="small">
                           <template #status="{ row }">
                             <span :class="['ticket-task-status', `is-${row.status}`]">
                               {{ autoExecTaskStatusText(row.status) }}
                             </span>
                           </template>
                           <template #action="{ row }">
-                            <Button type="text" size="small" @click="handleAutoExecSQL(row)">
-                              {{ $t('cha-kan') }}
-                            </Button>
-                            <Button type="text" size="small" @click="handleAutoExecLog(row)">
-                              {{ $t('ticket-execution-action-log') }}
-                            </Button>
-                            <Button v-if="row.canSkip" type="text" size="small" @click="handleShowSkipAutoExecTaskModal(row)">
-                              {{ $t('ticket-execution-action-skip') }}
-                            </Button>
-                            <Button v-if="row.canCancelSkip" type="text" size="small" @click="handleShowContinueAutoExecTaskModal(row)">
-                              {{ $t('qu-xiao-tiao-guo') }}
-                            </Button>
+                            <div class="table-row-actions">
+                              <Button type="text" size="small" @click="handleAutoExecSQL(row)">
+                                {{ $t('cha-kan') }}
+                              </Button>
+                              <Button type="text" size="small" @click="handleAutoExecLog(row)">
+                                {{ $t('ticket-execution-action-log') }}
+                              </Button>
+                              <Button v-if="row.canSkip" type="text" size="small" @click="handleShowSkipAutoExecTaskModal(row)">
+                                {{ $t('ticket-execution-action-skip') }}
+                              </Button>
+                              <Button v-if="row.canCancelSkip" type="text" size="small" @click="handleShowContinueAutoExecTaskModal(row)">
+                                {{ $t('qu-xiao-tiao-guo') }}
+                              </Button>
+                            </div>
                           </template>
                         </Table>
                       </div>
@@ -743,7 +766,7 @@
             v-else-if="
               selectedTicketStep.activities.length &&
               !approvalProgressSteps.length &&
-              !(['CONFIRM', 'EXECUTION'].includes(selectedTicketStep.stage) && ticketDetail.canExecute)
+              !(['CONFIRM', 'EXECUTION'].includes(selectedTicketStep.stage) && ticketDetail.canExecute && !sqlRetryBlocked)
             "
             class="ticket-activity-list"
           >
@@ -799,7 +822,7 @@
             </span>
             <span v-if="ticketDetail.ticketMessage" class="parse-error-msgContent">{{ ticketDetail.ticketMessage }}</span>
           </div>
-          <div class="ticket-sql-toolbar__actions">
+          <div class="ticket-sql-toolbar__actions table-row-actions">
             <Button type="text" @click="handleShowTicketContentModal">
               <Icon type="ios-eye-outline" />
               {{ $t('ticket-view-content') }}
@@ -811,9 +834,6 @@
             <Button type="text" :loading="sqlContentAction === 'download'" @click="handleDownloadTicketSql">
               <Icon type="ios-download-outline" />
               {{ $t('xia-zai') }}
-            </Button>
-            <Button v-if="ticketDetail.rollBackSql" type="text" @click="handleShowRollbackSqlModal">
-              {{ $t('cha-kan-hui-gun-sql') }}
             </Button>
           </div>
         </div>
@@ -893,15 +913,6 @@
       <template #footer>
         <Button type="primary" @click="cancelTicket">{{ $t('que-ding') }}</Button>
         <Button @click="handleCloseModal">{{ $t('qu-xiao') }}</Button>
-      </template>
-    </CCModal>
-    <CCModal v-model="showRollbackSqlModal" :title="$t('cha-kan-hui-gun-sql')" :width="1000">
-      <read-only-editor :text="ticketDetail.rollBackSql" key="rollback" :max-height="500" :ds-type="ticketDetail.dataSourceType" />
-      <template #footer>
-        <Button type="primary" @click="copyText(ticketDetail.rollBackSql)">
-          {{ $t('fu-zhi-sql') }}
-        </Button>
-        <Button @click="handleCloseModal">{{ $t('guan-bi') }}</Button>
       </template>
     </CCModal>
     <CCModal v-model="showTicketContentModal" :title="$t('gong-dan-nei-rong')" width="80vw" centered :draggable="false" class="responsive-sql-modal">
@@ -1024,9 +1035,13 @@ import { TICKET_PROCESS_STATUS } from '@/const';
 import { APPROVAL_PARTICIPANT_TYPES, APPROVAL_TASK_STATUSES } from '@/views/system/approval/constant';
 import ReadOnlyEditor from '@/components/editor/ReadOnlyEditor';
 import copyMixin from '@/mixins/copyMixin';
+import { hasLinkedRollbackBackup, rollbackStatuses, shouldRefreshRollback } from './rollbackBackup';
 import { formatTime, isCk, isMongoDB, RULE_WARN_LEVEL } from '@/utils';
 
 const TICKET_AUTO_REFRESH_INTERVAL_MS = 5000;
+const ROLLBACK_DETAIL_MAX_RETRIES = 2;
+// Bound automatic refresh across all retries, including preparation failures.
+const ROLLBACK_REFRESH_TIMEOUT_MS = 20 * 60 * 1000;
 const TICKET_TERMINAL_STATUSES = new Set(['REJECTED', 'FINISHED', 'CLOSED', 'CANCELED', 'FAILED']);
 
 const dmlExplainChange = (row) => ({
@@ -1262,7 +1277,11 @@ export default {
       activeSqlTab: 'raw',
       executionConfigExpanded: true,
       showManualExecuteModal: false,
-      showRollbackSqlModal: false,
+      rollbackBackup: {},
+      rollbackRequestId: 0,
+      rollbackDetailFailures: 0,
+      rollbackRefreshDeadline: null,
+      rollbackRefreshTimedOut: false,
       showTicketContentModal: false,
       showAiDetailModal: false,
       activeAiSqlGroup: null,
@@ -1322,6 +1341,7 @@ export default {
     this.ticketId = this.$route.params.id;
     this.ticketAutoRefreshActive = true;
     await this.getTicketDetail('init');
+    if (!this.ticketAutoRefreshActive) return;
     this.scheduleTicketAutoRefresh();
     this.durationTimer = window.setInterval(() => {
       this.durationNow = Date.now();
@@ -1334,6 +1354,36 @@ export default {
     }
   },
   computed: {
+    showRollbackBackup() {
+      const { pluginAvailable, enabled, supported } = this.rollbackBackup;
+      return Boolean(this.confirmInfo.autoExecConfig?.autoExecType !== 'MANUAL_EXEC' && pluginAvailable && enabled && supported);
+    },
+    rollbackStatus() {
+      return rollbackStatuses[this.rollbackBackup.status];
+    },
+    hasLinkedBackup() {
+      return hasLinkedRollbackBackup(this.rollbackBackup);
+    },
+    linkedBackupRoute() {
+      const keyword = this.rollbackBackup.ticketBizId || this.ticketDetail.bizId || String(this.ticketId);
+      return { path: '/data-access/backups', query: { keyword } };
+    },
+    linkedBackupText() {
+      return this.rollbackBackup.id != null
+        ? this.$t('data-rollback.backup-file-link', [this.rollbackBackup.id])
+        : this.$t('data-rollback.view-backup');
+    },
+    sqlRetryBlocked() {
+      return Boolean(this.rollbackStatus?.blockRetry);
+    },
+    visibleAutoExecTaskColumns() {
+      if (!this.autoExecTaskList.some((task) => task.sourceLine > 0)) {
+        return this.autoExecTaskColumns;
+      }
+      const columns = [...this.autoExecTaskColumns];
+      columns.splice(1, 0, { title: this.$t('hang-hao'), key: 'sourceLine', width: 100 });
+      return columns;
+    },
     ...mapState(['userInfo', 'myAuth', 'dmGlobalSetting']),
     ticketProgressSteps() {
       const steps = [
@@ -1578,6 +1628,11 @@ export default {
     }
   },
   watch: {
+    rollbackBackup(backup) {
+      if (TICKET_TERMINAL_STATUSES.has(this.ticketDetail.ticketStatus) && (!this.ticketAutoRefreshTimer || !shouldRefreshRollback(backup))) {
+        this.scheduleTicketAutoRefresh();
+      }
+    },
     'ticketDetail.canExecute'(canExecute) {
       if (canExecute) {
         this.resetExecutionConfig();
@@ -2145,6 +2200,7 @@ export default {
         this.ticketSqlNextStartLine = Math.min(this.ticketSqlTotalLines + 1, startLine + lineCount);
         if (!append) {
           this.ticketSqlContent = content;
+          this.ticketSqlContentInitialized = true;
           return;
         }
         this.ticketSqlContent += `\n${content}`;
@@ -2153,7 +2209,9 @@ export default {
       }
     },
     async loadNextTicketSqlContent() {
-      await this.loadTicketSqlContent(true);
+      if (this.ticketSqlContentInitialized) {
+        await this.loadTicketSqlContent(true);
+      }
     },
     formatFileSize(size) {
       if (size < 1024) {
@@ -2177,8 +2235,20 @@ export default {
         this.ticketAutoRefreshTimer = null;
       }
 
-      if (!this.ticketAutoRefreshActive || TICKET_TERMINAL_STATUSES.has(this.ticketDetail.ticketStatus)) {
-        return;
+      const terminal = TICKET_TERMINAL_STATUSES.has(this.ticketDetail.ticketStatus);
+      if (!this.ticketAutoRefreshActive) return;
+      if (terminal && shouldRefreshRollback(this.rollbackBackup)) {
+        const now = Date.now();
+        if (!this.rollbackRefreshDeadline) this.rollbackRefreshDeadline = now + ROLLBACK_REFRESH_TIMEOUT_MS;
+        if (now >= this.rollbackRefreshDeadline) {
+          this.rollbackRefreshTimedOut = true;
+          return;
+        }
+      } else {
+        this.rollbackRefreshDeadline = null;
+        this.rollbackRefreshTimedOut = false;
+        const retryDetail = this.rollbackDetailFailures > 0 && this.rollbackDetailFailures <= ROLLBACK_DETAIL_MAX_RETRIES;
+        if (terminal && !retryDetail) return;
       }
 
       this.ticketAutoRefreshTimer = window.setTimeout(() => {
@@ -2193,7 +2263,11 @@ export default {
       }
 
       try {
-        await this.getTicketDetail('auto');
+        if (TICKET_TERMINAL_STATUSES.has(this.ticketDetail.ticketStatus)) {
+          await this.queryRollbackBackupDetail();
+        } else {
+          await this.getTicketDetail('auto');
+        }
       } finally {
         this.scheduleTicketAutoRefresh();
       }
@@ -2230,6 +2304,10 @@ export default {
       }
     },
     async handleRetryAutoExecJob() {
+      if (this.sqlRetryBlocked) {
+        this.showRetryAutoExecJobModal = false;
+        return;
+      }
       const res = await this.$services.dmTicketRetryAutoExecJob({
         data: {
           ticketId: this.ticketId
@@ -2329,7 +2407,7 @@ export default {
     handleRefreshTaskList() {
       this.queryAutoExecJobInfo();
       this.queryAutoExecTaskList();
-      this.queryAutoExecJobInfo();
+      this.queryRollbackBackupDetail();
     },
     async handleAutoExecLog(task = null) {
       const res = await this.$services.dmTicketAutoExecLog({
@@ -2403,6 +2481,7 @@ export default {
         noneDdlSqlExecType: 'DIRECT',
         autoExecConfig: {
           enableTransactional: false,
+          enableRollbackBackup: false,
           errorStrategy: 'NONE',
           retryWaitTime: 111, // Unit seconds
           retryCount: 2, // Number of retries
@@ -2411,8 +2490,31 @@ export default {
         }
       };
     },
-    handleShowRollbackSqlModal() {
-      this.showRollbackSqlModal = true;
+    handleRollbackBackupToggle(enabled) {
+      this.confirmInfo.autoExecConfig.enableRollbackBackup = enabled;
+      if (enabled) {
+        this.confirmInfo.autoExecConfig.enableTransactional = true;
+      }
+    },
+    async queryRollbackBackupDetail() {
+      const ticketId = this.ticketId;
+      if (!ticketId) {
+        return;
+      }
+      const requestId = ++this.rollbackRequestId;
+      const res = await this.$services.dmTicketRollbackDetail({ data: { ticketId } }).catch(() => null);
+      if (ticketId !== this.ticketId || requestId !== this.rollbackRequestId) {
+        return;
+      }
+      if (res?.success) {
+        this.rollbackDetailFailures = 0;
+        this.rollbackBackup = res.data?.pluginAvailable ? res.data : {};
+      } else {
+        this.rollbackDetailFailures++;
+      }
+      if (this.sqlRetryBlocked) {
+        this.showRetryAutoExecJobModal = false;
+      }
     },
     handleShowTicketContentModal() {
       this.showTicketContentModal = true;
@@ -2487,6 +2589,7 @@ export default {
       };
       try {
         const res = await this.$services.rdpTicketQueryTicketBaseInfo({ data, modal: showLoading });
+        if (!this.ticketAutoRefreshActive) return;
 
         if (res.success) {
           this.ticketType = res.data?.approBiz;
@@ -2530,7 +2633,7 @@ export default {
                   ticketId: this.ticketId
                 }
               });
-              if (!resQuery.success) {
+              if (!resQuery.success || !this.ticketAutoRefreshActive) {
                 return;
               }
               this.noPassedRuleList = resQuery.data.checkedList || [];
@@ -2541,8 +2644,9 @@ export default {
                 await this.queryAutoExecJobInfo();
                 await this.queryAutoExecTaskList();
               }
+              this.rollbackDetailFailures = 0;
+              await this.queryRollbackBackupDetail();
               ticketDetail.ticketMessage = resQuery.data?.ticketMessage || '';
-              ticketDetail.rollBackSql = resQuery.data?.rollBackSql || '';
               ticketDetail.contentType = resQuery.data?.contentType || 'INLINE';
               ticketDetail.attachmentId = resQuery.data?.attachmentId;
               ticketDetail.attachmentFileName = resQuery.data?.attachmentFileName || '';
@@ -2551,7 +2655,11 @@ export default {
             default:
               break;
           }
+          if (!this.ticketAutoRefreshActive) return;
           this.ticketDetail = ticketDetail;
+          if (this.rollbackDetailFailures && !this.ticketAutoRefreshTimer) {
+            this.scheduleTicketAutoRefresh();
+          }
           const validStepKeys = new Set(this.ticketProgressSteps.map((step) => step.key));
           if (!this.ticketStepManuallySelected || !validStepKeys.has(this.selectedStepKey)) {
             const currentStep = this.ticketProgressSteps.find((step) => ['active', 'failed'].includes(step.state));
@@ -2562,7 +2670,6 @@ export default {
 
           if (['DM_QUERY', 'DM_CHANGE'].includes(ticketDetail.approBiz) && !this.ticketSqlContentInitialized) {
             await this.loadTicketSqlContent();
-            this.ticketSqlContentInitialized = true;
           }
         }
       } finally {
@@ -2585,7 +2692,10 @@ export default {
       }
     },
     async handleConfirmTicket() {
-      if (this.confirmSubmitting) {
+      if (this.confirmSubmitting || this.sqlRetryBlocked || !this.ticketDetail.canExecute) {
+        return;
+      }
+      if (this.$route.params.id !== this.ticketId || String(this.ticketDetail.id) !== this.ticketId || this.confirmInfo.ticketId !== this.ticketId) {
         return;
       }
       this.confirmSubmitting = true;
@@ -2593,31 +2703,14 @@ export default {
       try {
         if (!this.confirmInfo.requestId) this.confirmInfo.requestId = `confirm_${Date.now()}_${Math.random().toString(36).slice(2)}`;
         const data = { ...this.confirmInfo, autoExecConfig: { ...this.confirmInfo.autoExecConfig } };
-        if (this.confirmInfo.confirmActionType === 'CONFIRM') {
+        if (data.autoExecConfig.autoExecType === 'MANUAL_EXEC') {
+          data.confirmActionType = 'CONFIRM';
+          data.autoExecConfig.execTime = null;
+        } else if (data.confirmActionType === 'CONFIRM') {
           data.autoExecConfig.execTime = data.autoExecConfig.execTime?.valueOf() ?? null;
         }
         const res = await this.$services.dmTicketConfirm({ data });
-        if (res.success) {
-          this.$Message.success(this.$t('cao-zuo-cheng-gong'));
-          this.handleCloseModal();
-          await this.getTicketDetail();
-        }
-      } finally {
-        this.confirmSubmitting = false;
-      }
-    },
-    async handleFinishTicket() {
-      if (this.confirmSubmitting) {
-        return;
-      }
-      this.confirmSubmitting = true;
-      this.confirmInfo.confirmActionType = 'CONFIRM';
-      try {
-        if (!this.confirmInfo.requestId) this.confirmInfo.requestId = `confirm_${Date.now()}_${Math.random().toString(36).slice(2)}`;
-        const data = { ...this.confirmInfo, autoExecConfig: { ...this.confirmInfo.autoExecConfig } };
-        data.autoExecConfig.execTime = null;
-        const res = await this.$services.dmTicketConfirm({ data });
-        if (res.success) {
+        if (res.success && this.ticketAutoRefreshActive) {
           this.$Message.success(this.$t('cao-zuo-cheng-gong'));
           this.handleCloseModal();
           await this.getTicketDetail();
@@ -2665,7 +2758,6 @@ export default {
       };
       this.showApprovalModal = false;
       this.showCancelTicketModal = false;
-      this.showRollbackSqlModal = false;
       this.showTicketContentModal = false;
       this.showAiDetailModal = false;
       this.activeAiSqlGroup = null;
@@ -3647,6 +3739,16 @@ export default {
   grid-template-columns: minmax(180px, 1fr) minmax(180px, 1fr) minmax(320px, 2fr);
 }
 
+.ticket-overview__secondary-grid--with-target-database.ticket-overview__secondary-grid--with-backup {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+.ticket-meta-item__link {
+  color: var(--primary-color);
+  font-size: 14px;
+  line-height: 20px;
+}
+
 .ticket-overview__secondary-grid {
   padding-bottom: 0;
 }
@@ -4168,31 +4270,12 @@ export default {
   flex: none;
   flex-wrap: nowrap;
   justify-content: flex-end;
-  gap: 4px;
+  gap: 12px;
   white-space: nowrap;
 }
 
-.ticket-execution-actions :deep(.ivu-btn) {
-  min-height: 30px;
-  padding: 0 8px;
-  border: 0;
-  border-radius: 6px;
-  color: var(--text-secondary);
-  background: transparent;
-  box-shadow: none;
-  transition:
-    color 0.2s ease,
-    background-color 0.2s ease,
-    transform 0.2s ease;
-}
-
-.ticket-execution-actions :deep(.ivu-btn:hover) {
-  color: var(--primary-color);
-  background: color-mix(in srgb, var(--primary-color) 8%, var(--bg-card));
-}
-
-.ticket-execution-actions :deep(.ivu-btn:active) {
-  transform: translateY(1px);
+.ticket-execution-actions :deep(.ivu-icon) {
+  margin-right: 4px;
 }
 
 .ticket-execution-actions :deep(.ant-btn-link:focus-visible) {
@@ -4248,16 +4331,6 @@ export default {
 .ticket-execution-table :deep(.ivu-table td:nth-child(4) .ivu-table-cell) {
   font-family: ui-monospace, Menlo, Monaco, Consolas, 'Liberation Mono', monospace;
   font-size: 13px;
-}
-
-.ticket-execution-table :deep(.ivu-btn-text) {
-  padding: 0 4px;
-  color: var(--text-secondary);
-}
-
-.ticket-execution-table :deep(.ivu-btn-text:hover) {
-  color: var(--primary-color);
-  background: transparent;
 }
 
 .ticket-execution-pagination {
@@ -4496,21 +4569,10 @@ export default {
 }
 
 .ticket-sql-toolbar__actions {
+  max-width: 100%;
   flex: none;
   justify-content: flex-end;
-}
-
-.ticket-sql-toolbar__actions :deep(.ivu-btn) {
-  height: 32px;
-  padding: 0 4px;
-  border: 0;
-  color: var(--text-secondary);
-  background: transparent;
-  box-shadow: none;
-}
-
-.ticket-sql-toolbar__actions :deep(.ivu-btn:hover) {
-  color: var(--primary-color);
+  gap: 16px;
 }
 
 .ticket-sql-toolbar__actions :deep(.ivu-icon) {
@@ -4518,6 +4580,7 @@ export default {
 }
 
 .parse-error-msgContent {
+  overflow-wrap: anywhere;
   margin-left: 0;
   color: var(--error-color);
 }
@@ -4542,6 +4605,15 @@ export default {
 
   .ticket-overview__secondary-grid .ticket-meta-item--description {
     grid-column: 1 / span 2;
+    padding-left: 0;
+    border-left: 0;
+  }
+
+  .ticket-overview__secondary-grid--with-backup .ticket-meta-item--description {
+    grid-column: auto;
+  }
+
+  .ticket-overview__secondary-grid--with-backup .ticket-meta-item:nth-child(odd) {
     padding-left: 0;
     border-left: 0;
   }
@@ -4720,8 +4792,7 @@ export default {
 @media (prefers-reduced-motion: reduce) {
   .analysis-result-collapse,
   .analysis-result-details,
-  .analysis-summary-row__expand :deep(.ivu-icon),
-  .ticket-execution-actions :deep(.ivu-btn) {
+  .analysis-summary-row__expand :deep(.ivu-icon) {
     transition-duration: 0.01ms;
   }
 }

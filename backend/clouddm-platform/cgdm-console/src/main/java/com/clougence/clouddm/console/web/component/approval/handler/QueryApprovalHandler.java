@@ -15,9 +15,11 @@
  */
 package com.clougence.clouddm.console.web.component.approval.handler;
 
+import java.io.IOException;
 import java.io.Reader;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -88,6 +90,7 @@ public class QueryApprovalHandler implements ApprovalHandler {
         if (ticketDO == null || ticketDO.getDeleted() || ApprovalStatus.isEndStatus(ticketDO.getTicketStatus())) {
             return;
         }
+
         DmExecAutoJobDO jobDO = this.execDal.autoJobMapper().queryByDependOnBizId(ticketDO.getBizId());
         if (jobDO == null) {
             return;
@@ -103,6 +106,7 @@ public class QueryApprovalHandler implements ApprovalHandler {
         if (ticketDO == null || ticketDO.getDeleted() || ApprovalStatus.isEndStatus(ticketDO.getTicketStatus())) {
             return;
         }
+
         DmExecAutoJobDO jobDO = this.execDal.autoJobMapper().queryByDependOnBizId(ticketDO.getBizId());
         this.updateExecutionStatus(ticketDO, jobDO.getStatus());
     }
@@ -118,6 +122,7 @@ public class QueryApprovalHandler implements ApprovalHandler {
                 if (ticketDO.getTicketStatus() == ApprovalStatus.EXEC_FAIL) {
                     return;
                 }
+
                 this.approvalStateService.updateProcessStatus(approvalId, ApprovalStage.EXECUTION, ApprovalProcessStatus.FAIL, null);
                 this.approvalStateService.updateApprovalStatus(approvalId, ApprovalStatus.EXEC_FAIL, null);
             }
@@ -125,6 +130,7 @@ public class QueryApprovalHandler implements ApprovalHandler {
                 if (ticketDO.getTicketStatus() == ApprovalStatus.EXEC_PAUSE) {
                     return;
                 }
+
                 this.approvalStateService.updateProcessStatus(approvalId, ApprovalStage.EXECUTION, ApprovalProcessStatus.PAUSE, null);
                 this.approvalStateService.updateApprovalStatus(approvalId, ApprovalStatus.EXEC_PAUSE, null);
             }
@@ -186,17 +192,27 @@ public class QueryApprovalHandler implements ApprovalHandler {
                 log.error(DmI18nUtils.getMessage(e.getMessageKey()));
                 return;
             }
+
             throw e;
         }
 
         for (ApprovalActivityInfo activity : createInstance.getActivityList()) {
-            this.approvalStateService
-                .initializeActivity(ticketDO.getId(), ApprovalStage.APPROVAL, activity.getActivityId(), activity.getActivityName(), activity.getOrder(), null, null);
+            this.approvalStateService.initializeActivity( //
+                    ticketDO.getId(), //
+                    ApprovalStage.APPROVAL, //
+                    activity.getActivityId(), //
+                    activity.getActivityName(), //
+                    activity.getOrder(), //
+                    null, //
+                    null //
+            );
         }
+
         String url = null;
         if (createInstance.getApprovalUrl() != null) {
             url = JsonUtils.toJson(createInstance.getApprovalUrl());
         }
+
         approvalDal.approvalMapper().updateThirdApprovalInfo(ticketDO.getId(), createInstance.getApprovalIdentity(), url);
     }
 
@@ -230,82 +246,8 @@ public class QueryApprovalHandler implements ApprovalHandler {
 
         DmAuthUserDO userDO = this.authDal.userMapper().queryByUid(approvalDO.getOwnerUid());
         form.setTicketUserPhone(userDO.getPhone());
-        form.setExecuteSql(this.approvalService.consumeSqlFile(approvalDO.getId(), sqlFile -> {
-            String language = this.userConfigService.defaultLanguage();
-            Locale locale = I18nUtils.getLocale(language);
-            StringBuilder prefix = new StringBuilder(EXTERNAL_APPROVAL_SQL_MAX_CHARS);
-            long totalChars = 0;
-            int totalLines = 0;
-            boolean hasContent = false;
-            boolean previousWasCr = false;
-            char lastChar = 0;
-            char[] buffer = new char[8192];
-            try (Reader reader = Files.newBufferedReader(sqlFile, StandardCharsets.UTF_8)) {
-                int readLength;
-                while ((readLength = reader.read(buffer)) >= 0) {
-                    if (readLength == 0) {
-                        continue;
-                    }
-                    hasContent = true;
-                    totalChars += readLength;
-                    int appendLength = Math.min(readLength, EXTERNAL_APPROVAL_SQL_MAX_CHARS - prefix.length());
-                    if (appendLength > 0) {
-                        prefix.append(buffer, 0, appendLength);
-                    }
-                    for (int i = 0; i < readLength; i++) {
-                        char current = buffer[i];
-                        if (current == '\r') {
-                            totalLines++;
-                            previousWasCr = true;
-                        } else {
-                            if (current == '\n' && !previousWasCr) {
-                                totalLines++;
-                            }
-                            previousWasCr = false;
-                        }
-                    }
-                    lastChar = buffer[readLength - 1];
-                }
-            }
-            if (hasContent && lastChar != '\r' && lastChar != '\n') {
-                totalLines++;
-            }
-            if (totalChars <= EXTERNAL_APPROVAL_SQL_MAX_CHARS) {
-                return prefix.toString();
-            }
+        form.setExecuteSql(approvalService.consumeSqlFile(approvalDO.getId(), this::externalApprovalSql));
 
-            String separator = "\n\n";
-            int contentLength = EXTERNAL_APPROVAL_SQL_MAX_CHARS;
-            String truncatedMessage;
-            while (true) {
-                int displayedLines = 0;
-                boolean displayedPreviousWasCr = false;
-                for (int i = 0; i < contentLength; i++) {
-                    char current = prefix.charAt(i);
-                    if (current == '\r') {
-                        displayedLines++;
-                        displayedPreviousWasCr = true;
-                    } else {
-                        if (current == '\n' && !displayedPreviousWasCr) {
-                            displayedLines++;
-                        }
-                        displayedPreviousWasCr = false;
-                    }
-                }
-                int hiddenLines = Math.max(1, totalLines - displayedLines);
-                truncatedMessage = DmI18nUtils.getMessage(I18nDmMsgKeys.TICKET_EXTERNAL_APPROVAL_SQL_TRUNCATED_MESSAGE.name(), locale, hiddenLines);
-                int nextContentLength = Math.max(0, EXTERNAL_APPROVAL_SQL_MAX_CHARS - separator.length() - truncatedMessage.length());
-                if (nextContentLength == contentLength) {
-                    break;
-                }
-                contentLength = nextContentLength;
-            }
-            if (contentLength > 0 && Character.isHighSurrogate(prefix.charAt(contentLength - 1))) {
-                contentLength--;
-            }
-            return prefix.substring(0, contentLength) + separator + truncatedMessage;
-        }));
-        form.setRollBackSql(approvalDO.getRollBackSql());
         form.setAffectCount(approvalDO.getExpectedAffectedRows());
         form.setTargetDs(approvalDO.getTargetInfo());
         form.setTicketDesc(approvalDO.getDescription());
@@ -313,5 +255,77 @@ public class QueryApprovalHandler implements ApprovalHandler {
         form.setTemplateIdentity(templateId);
 
         return form;
+    }
+
+    private String externalApprovalSql(Path sqlFile) throws IOException {
+        String language = userConfigService.defaultLanguage();
+        Locale locale = I18nUtils.getLocale(language);
+        StringBuilder prefix = new StringBuilder(EXTERNAL_APPROVAL_SQL_MAX_CHARS);
+        long totalChars = 0;
+        int totalLines = 0;
+        char previous = 0;
+        char[] buffer = new char[8192];
+        try (Reader reader = Files.newBufferedReader(sqlFile, StandardCharsets.UTF_8)) {
+            int length;
+            while ((length = reader.read(buffer)) >= 0) {
+                totalChars += length;
+                int remaining = EXTERNAL_APPROVAL_SQL_MAX_CHARS - prefix.length();
+                prefix.append(buffer, 0, Math.min(length, remaining));
+
+                for (int i = 0; i < length; i++) {
+                    totalLines += lineBreak(buffer[i], previous);
+                    previous = buffer[i];
+                }
+            }
+        }
+
+        if (totalChars <= EXTERNAL_APPROVAL_SQL_MAX_CHARS) {
+            return prefix.toString();
+        }
+
+        if (previous != '\r' && previous != '\n') {
+            totalLines++;
+        }
+        return truncatedApprovalSql(prefix, totalLines, locale);
+    }
+
+    // Count a CRLF pair once, even across reader buffers.
+    private int lineBreak(char current, char previous) {
+        if (current == '\r') {
+            return 1;
+        }
+
+        boolean newline = current == '\n' && previous != '\r';
+        return newline ? 1 : 0;
+    }
+
+    private String truncatedApprovalSql(StringBuilder prefix, int totalLines, Locale locale) {
+        String separator = "\n\n";
+        int contentLength = EXTERNAL_APPROVAL_SQL_MAX_CHARS;
+        String truncatedMessage;
+        while (true) {
+            int displayedLines = 0;
+            char previous = 0;
+            for (int i = 0; i < contentLength; i++) {
+                char current = prefix.charAt(i);
+                displayedLines += lineBreak(current, previous);
+                previous = current;
+            }
+
+            int hiddenLines = Math.max(1, totalLines - displayedLines);
+            truncatedMessage = DmI18nUtils.getMessage(I18nDmMsgKeys.TICKET_EXTERNAL_APPROVAL_SQL_TRUNCATED_MESSAGE.name(), locale, hiddenLines);
+            int suffixLength = separator.length() + truncatedMessage.length();
+            int nextContentLength = Math.max(0, EXTERNAL_APPROVAL_SQL_MAX_CHARS - suffixLength);
+            if (nextContentLength == contentLength) {
+                break;
+            }
+
+            contentLength = nextContentLength;
+        }
+
+        if (contentLength > 0 && Character.isHighSurrogate(prefix.charAt(contentLength - 1))) {
+            contentLength--;
+        }
+        return prefix.substring(0, contentLength) + separator + truncatedMessage;
     }
 }

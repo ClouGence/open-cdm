@@ -63,4 +63,4 @@ OpenSearch 的类型路由、`include_type_name`、ES 向量接口、顶层 `knn
 
 第 8 步补齐独立图标、REST 语言映射和多地址处理，并将当前请求选择的 ES 专用判断收敛为共享 REST 编辑行为。名称、分类、连接字段及中英文说明复用插件下发的配置；命令模板、结果与导出沿用已有接口。共享语言 ID 不改变请求的会话、产品和版本。未修改后端公共类或数据库结构。
 
-长期浏览器流程维护于[OpenSearch 入口与 REST 工作台](../../frontend/datasource/opensearch_datasource.md)，浏览器由维护者统一验收；不以单元测试或构建通过代替页面验证。
+长期 Web 验证流程维护于[OpenSearch 验证条目](../../../skills/verify-clouddm/features/query/ds-opensearch.md)，浏览器由维护者统一验收；不以单元测试或构建通过代替页面验证。

@@ -59,6 +59,7 @@ import CustomIcon from '@/components/function/CustomIcon';
 import DataSourceIcon from '@/components/function/DataSourceIcon';
 import '@imengyu/vue3-context-menu/lib/vue3-context-menu.css';
 import ContextMenu from '@imengyu/vue3-context-menu';
+import { confirmAction, confirmDelete } from '@/components/modal/confirm';
 import CCModal from '@/components/ui/CCModal';
 import { installGlobalOverlayScrollbars } from '@/utils/globalOverlayScrollbar';
 import CCPasswordInput from '@/components/widgets/CCPasswordInput';
@@ -163,22 +164,8 @@ const iviewComponents = {
 Object.keys(iviewComponents).forEach((key) => {
   app.component(key, iviewComponents[key]);
 });
-// Extend Modal.confirm to honor a className option by tagging the freshly
-// mounted modal wrap. View UI Plus does not pass className through to the
-// modal wrap on its own, but we want destructive confirms (deletes) to be
-// able to opt their OK button into the error color via styles/modal.less.
-const originalModalConfirm = Modal.confirm.bind(Modal);
-Modal.confirm = function patchedConfirm(props = {}) {
-  const result = originalModalConfirm(props);
-  if (props.className) {
-    requestAnimationFrame(() => {
-      const wraps = document.body.querySelectorAll('.ivu-modal-wrap');
-      const latest = wraps[wraps.length - 1];
-      if (latest) latest.classList.add(props.className);
-    });
-  }
-  return result;
-};
+app.config.globalProperties.$confirmAction = confirmAction;
+app.config.globalProperties.$confirmDelete = confirmDelete;
 app.config.globalProperties.$Modal = Modal;
 app.config.globalProperties.$Message = Message;
 app.config.globalProperties.$Spin = Spin;

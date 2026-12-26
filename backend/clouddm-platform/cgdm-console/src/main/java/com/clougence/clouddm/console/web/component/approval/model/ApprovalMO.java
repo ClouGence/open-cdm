@@ -25,6 +25,8 @@ import lombok.Setter;
 @JsonIgnoreProperties(ignoreUnknown = true)
 public class ApprovalMO {
 
+    private Long    rollbackBackupId;
+
     private String  message;
     private boolean autoExec;
     private String  changeOwnerUid;

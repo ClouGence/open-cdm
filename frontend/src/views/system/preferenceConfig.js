@@ -309,6 +309,39 @@ export const PREFERENCE_TABS = [
         ]
       },
       {
+        name: 'data-rollback',
+        titleKey: 'preference-section-data-rollback',
+        pluginStatusField: 'dataRollbackEnabled',
+        fields: [
+          {
+            key: 'dataRollbackEnabled',
+            labelKey: 'qi-yong',
+            widget: 'switch',
+            defaultValue: false
+          },
+          {
+            key: 'dataRollbackMaxPayloadMb',
+            labelKey: 'preference-rollback-max-payload',
+            widget: 'number',
+            defaultValue: 500,
+            min: 1,
+            max: 2048,
+            unitKey: 'preference-unit-mb',
+            dependsOnToggle: 'dataRollbackEnabled'
+          },
+          {
+            key: 'dataRollbackTtlHours',
+            labelKey: 'preference-rollback-ttl',
+            widget: 'number',
+            defaultValue: 168,
+            min: 1,
+            max: 8760,
+            unitKey: 'preference-unit-hours',
+            dependsOnToggle: 'dataRollbackEnabled'
+          }
+        ].map((field) => ({ ...field, requiresPlugin: true }))
+      },
+      {
         name: 'approval-analysis',
         titleKey: 'preference-section-approval-analysis',
         fields: [

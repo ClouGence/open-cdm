@@ -18,6 +18,7 @@ package com.clougence.clouddm.platform.dal.model.system;
 import java.util.Date;
 
 import com.baomidou.mybatisplus.annotation.IdType;
+import com.baomidou.mybatisplus.annotation.TableField;
 import com.baomidou.mybatisplus.annotation.TableId;
 import com.baomidou.mybatisplus.annotation.TableName;
 
@@ -38,4 +39,6 @@ public class DmSysAttachmentDO {
     private String              fileName;
     private Long                fileSize;
     private String              fileHash;
+    @TableField(exist = false)
+    private boolean             editingExpired;
 }

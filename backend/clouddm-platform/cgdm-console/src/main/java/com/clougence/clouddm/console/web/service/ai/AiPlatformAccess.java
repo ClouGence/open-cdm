@@ -15,11 +15,11 @@
  */
 package com.clougence.clouddm.console.web.service.ai;
 
-import java.time.Instant;
 import java.util.*;
 
 import org.springframework.stereotype.Component;
 
+import com.clougence.clouddm.api.common.DmTime;
 import com.clougence.clouddm.api.common.exception.ErrorMessageException;
 import com.clougence.clouddm.base.metadata.ds.DataSourceType;
 import com.clougence.clouddm.console.web.component.auth.DmAuthServiceForBiz;
@@ -219,7 +219,7 @@ public class AiPlatformAccess {
             primaryKey,
             List.of(),
             false,
-            Instant.now());
+            DmTime.now().toInstant());
         return result;
     }
 

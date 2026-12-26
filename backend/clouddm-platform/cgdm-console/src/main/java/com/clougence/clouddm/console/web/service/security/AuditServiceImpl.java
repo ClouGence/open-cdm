@@ -15,7 +15,6 @@
  */
 package com.clougence.clouddm.console.web.service.security;
 
-import java.text.SimpleDateFormat;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.*;
@@ -29,6 +28,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.clougence.clouddm.api.common.DmTime;
 import com.clougence.clouddm.api.common.boot.UnifiedPostConstruct;
 import com.clougence.clouddm.api.console.sqlaudit.SqlExecNotifyDTO;
 import com.clougence.clouddm.api.console.sqlaudit.SqlStatus;
@@ -61,7 +61,6 @@ import com.clougence.utils.StringUtils;
 import com.clougence.utils.ThreadUtils;
 
 import jakarta.annotation.Resource;
-import lombok.Setter;
 
 /**
  * @author mode 2020-01-20 21:04
@@ -95,13 +94,16 @@ public class AuditServiceImpl implements AuditService, DmWorkerRegisterNotify, U
         if (request == null) {
             return;
         }
+
         DmExecSqlAuditDO exists = this.execDal.sqlAuditMapper().queryByQueryId(request.getQueryId());
         if (exists != null && request.getRequester() == Requester.CONSOLE) {
             throw new IllegalStateException("Duplicate SQL audit ACK: " + request.getQueryId());
         }
+
         if (exists != null) {
             return;
         }
+
         DmAuthUserDO user = this.userService.getUserByUid(auditUid);
         String userName = auditUid;
         if (user != null) {
@@ -161,7 +163,7 @@ public class AuditServiceImpl implements AuditService, DmWorkerRegisterNotify, U
             audit.getDataSourceType(),
             audit.getDsDesc(),
             audit.getRequester(),
-            Instant.now(),
+            DmTime.now().toInstant(),
             sql,
             objects,
             false);
@@ -182,36 +184,36 @@ public class AuditServiceImpl implements AuditService, DmWorkerRegisterNotify, U
         if (primaryUser == null || !Boolean.TRUE.equals(primaryUser.getAuditExportValid())) {
             return Optional.empty();
         }
-
         return Optional.of(primaryUser.getUid());
     }
 
     @Override
     @Transactional(rollbackFor = Throwable.class, propagation = Propagation.REQUIRED)
     public void recordAudit(SqlExecNotifyDTO audit, String wsn) {
-        LogInfo logInfo = recodeSql(audit, wsn);
+        AuditLogInfo logInfo = recodeSql(audit, wsn);
         if (logInfo != null) {
             logger.info(logInfo.toString());
         }
     }
 
-    private LogInfo recodeSql(SqlExecNotifyDTO dto, String wsn) {
+    private AuditLogInfo recodeSql(SqlExecNotifyDTO dto, String wsn) {
         DmExecSqlAuditMapper auditMapper = this.execDal.sqlAuditMapper();
         if (dto.getType() == Type.COMMIT) {
-            finalizeLockedAudits(auditMapper.lockWaitConfirmBySessionId(dto.getSessionId(), dto.getTime()), SqlAuditFinalStatus.SUCCESS);
-            return LogInfo.getCommitLogInfo(dto);
+            finalizeSession(dto, SqlAuditFinalStatus.SUCCESS);
+            return AuditLogInfo.getCommitLogInfo(dto);
         } else if (dto.getType() == Type.ROLLBACK) {
-            finalizeLockedAudits(auditMapper.lockWaitConfirmBySessionId(dto.getSessionId(), dto.getTime()), SqlAuditFinalStatus.ROLLBACK);
-            return LogInfo.getRollbackLogInfo(dto);
+            finalizeSession(dto, SqlAuditFinalStatus.ROLLBACK);
+            return AuditLogInfo.getRollbackLogInfo(dto);
         } else if (dto.getType() == Type.START_TRANSACTION) {
-            return LogInfo.getStartTransaction(dto);
+            return AuditLogInfo.getStartTransaction(dto);
         } else if (dto.getType() == Type.SQL_START) {
             if (StringUtils.isBlank(dto.getQueryId())) {
                 return null;
             }
+
             DmExecSqlAuditDO auditDO = this.startPreparedAudit(dto, wsn);
             if (auditDO != null) {
-                return LogInfo.getStartLogInfo(auditDO, dto);
+                return AuditLogInfo.getStartLogInfo(auditDO, dto);
             }
             return null;
         }
@@ -220,8 +222,18 @@ public class AuditServiceImpl implements AuditService, DmWorkerRegisterNotify, U
         if (StringUtils.isBlank(dto.getQueryId())) {
             return null;
         }
-        int updated = auditMapper
-            .completeByQueryId(dto.getQueryId(), dto.getSessionId(), dto.getStatus().name(), dto.getAffectLine(), dto.getQueryCount(), message, dto.getTime(), wsn);
+
+        int updated = auditMapper.completeByQueryId( //
+                dto.getQueryId(), //
+                dto.getSessionId(), //
+                dto.getStatus().name(), //
+                dto.getAffectLine(), //
+                dto.getQueryCount(), //
+                message, //
+                dto.getTime(), //
+                wsn //
+        );
+
         if (updated == 0) {
             return null;
         }
@@ -234,7 +246,26 @@ public class AuditServiceImpl implements AuditService, DmWorkerRegisterNotify, U
         if (finalStatus != null) {
             enqueueFinalEvents(List.of(auditDO), finalStatus);
         }
-        return LogInfo.getEndLogInfo(dto, auditDO);
+        return AuditLogInfo.getEndLogInfo(dto, auditDO);
+    }
+
+    private void finalizeSession(SqlExecNotifyDTO dto, SqlAuditFinalStatus status) {
+        DmExecSqlAuditMapper mapper = execDal.sqlAuditMapper();
+        boolean details = sqlAuditExportPluginConfigService.isPluginAvailable();
+        long afterId = 0;
+        while (true) {
+            List<DmExecSqlAuditDO> rows = mapper.lockWaitConfirmBySessionId(dto.getSessionId(), dto.getTime(), afterId, details);
+            if (rows.isEmpty()) {
+                return;
+            }
+
+            afterId = rows.get(rows.size() - 1).getId();
+            if (details) {
+                finalizeLockedAudits(rows, status);
+            } else {
+                mapper.finalizeByIds(rows.stream().map(DmExecSqlAuditDO::getId).toList(), status.name());
+            }
+        }
     }
 
     private void finalizeLockedAudits(List<DmExecSqlAuditDO> audits, SqlAuditFinalStatus status) {
@@ -248,6 +279,7 @@ public class AuditServiceImpl implements AuditService, DmWorkerRegisterNotify, U
             int end = Math.min(start + FINAL_UPDATE_BATCH_SIZE, ids.size());
             auditMapper.finalizeByIds(ids.subList(start, end), status.name());
         }
+
         enqueueFinalEvents(audits, status);
     }
 
@@ -256,7 +288,7 @@ public class AuditServiceImpl implements AuditService, DmWorkerRegisterNotify, U
             return;
         }
 
-        Instant finalizedAt = Instant.now();
+        Instant finalizedAt = DmTime.now().toInstant();
         Map<String, Optional<String>> primaryUids = new HashMap<>();
         for (DmExecSqlAuditDO audit : audits) {
             if (StringUtils.isBlank(audit.getQueryId())) {
@@ -327,6 +359,7 @@ public class AuditServiceImpl implements AuditService, DmWorkerRegisterNotify, U
         if (!this.inited.compareAndSet(false, true)) {
             return;
         }
+
         this.scheduledThreadPoolExecutor = new ScheduledThreadPoolExecutor(1, ThreadUtils.daemonThreadFactory(this.getClass().getClassLoader(), "Sql-audit-delete-%s"));
         this.scheduledThreadPoolExecutor.scheduleWithFixedDelay(this::deleteTimeoutLog, 1, 30, TimeUnit.MINUTES);
         this.scheduledThreadPoolExecutor.scheduleWithFixedDelay(this::cleanupSentOutbox, 1, 30, TimeUnit.MINUTES);
@@ -349,7 +382,7 @@ public class AuditServiceImpl implements AuditService, DmWorkerRegisterNotify, U
 
     private void deleteTimeoutLog() {
         for (DmAuthUserDO rdpUserDO : userService.listPrimaryUser()) {
-            Date now = new Date();
+            Date now = DmTime.now();
             DmSysUserConfDO configDO = systemDal.userConfMapper().queryByUidAndConfigName(rdpUserDO.getUid(), RootUserConfig.Fields.sqlAuditRetentionDays);
             int day = 30;
             String configValue = configDO.getConfigValue();
@@ -374,103 +407,5 @@ public class AuditServiceImpl implements AuditService, DmWorkerRegisterNotify, U
                 deleteCount = execDal.sqlAuditMapper().deleteAuditBeforeDate(rdpUserDO.getUid(), date);
             } while (deleteCount > 0);
         }
-    }
-
-    @Setter
-    private static class LogInfo {
-
-        // all
-        private Type      type;
-
-        private String    sql;
-        private String    uid;
-        private String    username;
-        private String    clientIp;
-        private String    sessionId;
-        private Requester requester;
-        private Long      dsId;
-        private String    wsn;
-
-        private String    message;
-        private Date      time;
-
-        private long      affectLine;
-
-        private SqlStatus sqlStatus;
-
-        public static LogInfo getStartLogInfo(DmExecSqlAuditDO auditDO, SqlExecNotifyDTO dto) {
-            LogInfo logInfo = new LogInfo();
-            logInfo.setType(Type.SQL_START);
-            logInfo.setSql(auditDO.getExecSql());
-            logInfo.setUid(auditDO.getUid());
-            logInfo.setDsId(auditDO.getDsId());
-            logInfo.setUsername(auditDO.getUserName());
-            logInfo.setClientIp(auditDO.getClientIp());
-            logInfo.setSessionId(auditDO.getSessionId());
-            logInfo.setRequester(auditDO.getRequester());
-            logInfo.setMessage(auditDO.getMessage());
-            logInfo.setWsn(auditDO.getWorkSeqNumber());
-            logInfo.setTime(dto.getTime());
-            return logInfo;
-        }
-
-        public static LogInfo getEndLogInfo(SqlExecNotifyDTO dto, DmExecSqlAuditDO auditDO) {
-            LogInfo logInfo = new LogInfo();
-            logInfo.setType(Type.SQL_END);
-            logInfo.setSql(auditDO.getExecSql());
-            logInfo.setAffectLine(dto.getAffectLine());
-            logInfo.setMessage(dto.getMessage());
-            logInfo.setTime(dto.getTime());
-            logInfo.setSessionId(dto.getSessionId());
-            logInfo.setSqlStatus(dto.getStatus());
-            logInfo.setAffectLine(dto.getAffectLine());
-            return logInfo;
-        }
-
-        public static LogInfo getCommitLogInfo(SqlExecNotifyDTO dto) {
-            LogInfo logInfo = new LogInfo();
-            logInfo.setType(Type.COMMIT);
-            logInfo.setTime(dto.getTime());
-            logInfo.setSessionId(dto.getSessionId());
-            return logInfo;
-        }
-
-        public static LogInfo getRollbackLogInfo(SqlExecNotifyDTO dto) {
-            LogInfo logInfo = new LogInfo();
-            logInfo.setType(Type.ROLLBACK);
-            logInfo.setTime(dto.getTime());
-            logInfo.setSessionId(dto.getSessionId());
-            return logInfo;
-        }
-
-        public static LogInfo getStartTransaction(SqlExecNotifyDTO dto) {
-            LogInfo logInfo = new LogInfo();
-            logInfo.setType(Type.START_TRANSACTION);
-            logInfo.setTime(dto.getTime());
-            logInfo.setSessionId(dto.getSessionId());
-            return logInfo;
-        }
-
-        @Override
-        public String toString() {
-            String result = "";
-            String formatTime = new SimpleDateFormat("yyyy-MM-dd HH:mm:ss.SSS").format(this.time);
-            if (type == Type.SQL_START) {
-                result = String
-                    .format("%s sessionId: %s, [START] uid: %s, username:%s, clientIp: %s, wsn: %s, requester: %s, dsId: %3s, sql: %s", formatTime, this.sessionId, this.uid, this.username, this.clientIp, this.wsn, this.requester, this.dsId, this.sql);
-            } else if (type == Type.SQL_END) {
-                result = String
-                    .format("%s sessionId: %s, [%s] affectLine: %d, sql: %s, message: %s", formatTime, this.sessionId, this.sqlStatus, this.affectLine, this.sql, this.message);
-            } else if (type == Type.COMMIT) {
-                result = String.format("%s sessionId: %s, [COMMIT]", formatTime, this.sessionId);
-            } else if (type == Type.ROLLBACK) {
-                result = String.format("%s sessionId: %s, [ROLLBACK]", formatTime, this.sessionId);
-            } else if (type == Type.START_TRANSACTION) {
-                result = String.format("%s sessionId: %s, [START_TRANSACTION]", formatTime, this.sessionId);
-            }
-
-            return result;
-        }
-
     }
 }

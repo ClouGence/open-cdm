@@ -23,6 +23,7 @@ import java.util.concurrent.TimeUnit;
 
 import org.springframework.stereotype.Service;
 
+import com.clougence.clouddm.api.common.DmTime;
 import com.clougence.clouddm.api.common.boot.UnifiedPostConstruct;
 import com.clougence.clouddm.api.common.exception.ErrorMessageException;
 import com.clougence.clouddm.api.sidecar.session.execute.ResultColDTO;
@@ -106,9 +107,7 @@ public class RemoteFileServiceImpl implements RemoteFileService, UnifiedPostCons
                 connectedWorkers.put(worker.getWorkerSeqNumber(), worker);
             }
 
-            Calendar calendar = Calendar.getInstance();
-            calendar.add(Calendar.MINUTE, -ACTIVE_FILE_PROTECTION_MINUTES);
-            Date activeFileSafePoint = calendar.getTime();
+            Date activeFileSafePoint = new Date(DmTime.now().getTime() - TimeUnit.MINUTES.toMillis(ACTIVE_FILE_PROTECTION_MINUTES));
 
             for (Map.Entry<String, List<DmExecFileDO>> entry : filesByWorker.entrySet()) {
                 if (!connectedWorkers.containsKey(entry.getKey())) {

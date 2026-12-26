@@ -20,7 +20,7 @@ function group(key, labelKey, iconName, children) {
   };
 }
 
-export function buildSidebarMenu({ myCatLog, myAuth, isDesktop, accountType, canManageAi = false }) {
+export function buildSidebarMenu({ myCatLog, myAuth, isDesktop, accountType, pluginAvailability, canManageAi = false }) {
   const primary = [];
 
   if (myCatLog.includes('CAT_RDP_DS')) {
@@ -60,6 +60,9 @@ export function buildSidebarMenu({ myCatLog, myAuth, isDesktop, accountType, can
   }
   if (myCatLog.includes('CAT_DM_SYS') && myCatLog.includes('CAT_DM_SECRULES')) {
     dataAccessChildren.push(linkItem('/data-access/rules', '/#/data-access/rules', 'an-quan-gui-fan', 'icon-v2-audit'));
+  }
+  if (pluginAvailability?.['data-rollback'] === true && !isDesktop && myAuth.includes('RDP_WORKER_ORDER_READ')) {
+    dataAccessChildren.push(linkItem('/data-access/backups', '/#/data-access/backups', 'backup-management.title', 'icon-v2-DataBase2'));
   }
   if (dataAccessChildren.length) {
     groups.push(group('data-access', 'nav-shu-ju-fang-wen', 'icon-v2-MyAuth', dataAccessChildren));

@@ -20,14 +20,14 @@ import java.nio.ByteBuffer;
 import java.nio.channels.FileChannel;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.*;
+import java.util.ArrayList;
 import java.util.Collections;
-import java.util.Date;
-import java.util.LinkedList;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 import org.springframework.stereotype.Service;
 
+import com.clougence.clouddm.api.common.DmTime;
 import com.clougence.clouddm.api.common.GlobalConfUtils;
 import com.clougence.clouddm.api.common.boot.UnifiedPostConstruct;
 import com.clougence.clouddm.api.console.sqlaudit.SqlAuditRService;
@@ -37,6 +37,7 @@ import com.clougence.clouddm.api.console.sqlaudit.Type;
 import com.clougence.clouddm.comm.model.auth.WorkerIdentity;
 import com.clougence.clouddm.sdk.execute.session.QueryRequest;
 import com.clougence.clouddm.worker.component.report.ReportUtils;
+import com.clougence.utils.ExceptionUtils;
 import com.clougence.utils.HostUtil;
 import com.clougence.utils.JsonUtils;
 import com.clougence.utils.ThreadUtils;
@@ -75,7 +76,7 @@ public class SidecarSqlNotifyServiceImpl implements SidecarSqlNotifyService, Uni
         SqlExecNotifyDTO sqlExecNotifyDTO = new SqlExecNotifyDTO();
         sqlExecNotifyDTO.setSessionId(sessionId);
         sqlExecNotifyDTO.setType(Type.COMMIT);
-        sqlExecNotifyDTO.setTime(new Date());
+        sqlExecNotifyDTO.setTime(DmTime.now());
         this.cache(sqlExecNotifyDTO);
     }
 
@@ -84,7 +85,7 @@ public class SidecarSqlNotifyServiceImpl implements SidecarSqlNotifyService, Uni
         SqlExecNotifyDTO sqlExecNotifyDTO = new SqlExecNotifyDTO();
         sqlExecNotifyDTO.setSessionId(sessionId);
         sqlExecNotifyDTO.setType(Type.ROLLBACK);
-        sqlExecNotifyDTO.setTime(new Date());
+        sqlExecNotifyDTO.setTime(DmTime.now());
         this.cache(sqlExecNotifyDTO);
     }
 
@@ -93,7 +94,7 @@ public class SidecarSqlNotifyServiceImpl implements SidecarSqlNotifyService, Uni
         SqlExecNotifyDTO sqlExecNotifyDTO = new SqlExecNotifyDTO();
         sqlExecNotifyDTO.setSessionId(sessionId);
         sqlExecNotifyDTO.setType(Type.START_TRANSACTION);
-        sqlExecNotifyDTO.setTime(new Date());
+        sqlExecNotifyDTO.setTime(DmTime.now());
         this.cache(sqlExecNotifyDTO);
     }
 
@@ -106,7 +107,7 @@ public class SidecarSqlNotifyServiceImpl implements SidecarSqlNotifyService, Uni
         dto.setStatus(status);
         dto.setAffectLine(affectLine);
         dto.setQueryCount(queryCount);
-        dto.setTime(new Date());
+        dto.setTime(DmTime.now());
         dto.setType(Type.SQL_END);
         this.cache(dto);
     }
@@ -114,7 +115,7 @@ public class SidecarSqlNotifyServiceImpl implements SidecarSqlNotifyService, Uni
     @Override
     public void beginForQuery(QueryRequest query, String sessionId) {
         SqlExecNotifyDTO dto = new SqlExecNotifyDTO();
-        dto.setTime(new Date());
+        dto.setTime(DmTime.now());
         dto.setSessionId(sessionId);
         dto.setQueryId(query.getQueryId());
         dto.setClientIp(HostUtil.getHostIp());
@@ -153,12 +154,13 @@ public class SidecarSqlNotifyServiceImpl implements SidecarSqlNotifyService, Uni
                 try {
                     doReport();
                     if (!this.running.get()) {
-                        log.warn("[SQL RECODE TASK] thread exit, (" + Thread.currentThread().getName() + ")");
+                        log.warn("[SQL RECODE TASK] Thread exit, ({})", Thread.currentThread().getName());
                         return;
                     }
+
                     ThreadUtils.sleep(1000);
                 } catch (Throwable e) {
-                    log.error("[Sql RECODE TASK] error " + e.getMessage(), e);
+                    log.error("[Sql RECODE TASK] Error.msg:{}", ExceptionUtils.getRootCauseMessage(e), e);
                     ThreadUtils.sleep(5000);
                 }
             }
@@ -169,7 +171,7 @@ public class SidecarSqlNotifyServiceImpl implements SidecarSqlNotifyService, Uni
                         this.cacheChannel.force(false);
                         this.cacheChannel.close();
                     } catch (IOException e) {
-                        log.warn("close SQL audit cache failed", e);
+                        log.warn("Close SQL audit cache failed", e);
                     }
                 }
             }
@@ -184,28 +186,26 @@ public class SidecarSqlNotifyServiceImpl implements SidecarSqlNotifyService, Uni
                     return;
                 }
             }
-            this.auditRService.reportSqlAudit(identity(), new Date(), this.pendingReport);
+
+            this.auditRService.reportSqlAudit(identity(), DmTime.now(), this.pendingReport);
             this.confirmPendingReport();
         }
     }
 
     private void cache(SqlExecNotifyDTO dto) {
         byte[] data = JsonUtils.toJson(dto).getBytes(StandardCharsets.UTF_8);
+        ByteBuffer content = ByteBuffer.allocate(Integer.BYTES + data.length);
+        content.putInt(data.length).put(data).flip();
         synchronized (this.cacheLock) {
             try {
                 this.cacheChannel.position(this.cacheChannel.size());
-                ByteBuffer length = ByteBuffer.allocate(Integer.BYTES);
-                length.putInt(data.length).flip();
-                while (length.hasRemaining()) {
-                    this.cacheChannel.write(length);
-                }
-                ByteBuffer content = ByteBuffer.wrap(data);
                 while (content.hasRemaining()) {
                     this.cacheChannel.write(content);
                 }
+
                 this.cacheChannel.force(false);
             } catch (IOException e) {
-                throw new IllegalStateException("cache SQL audit event failed", e);
+                throw new IllegalStateException("Cache SQL audit event failed", e);
             }
         }
     }
@@ -214,25 +214,29 @@ public class SidecarSqlNotifyServiceImpl implements SidecarSqlNotifyService, Uni
         synchronized (this.cacheLock) {
             long position = this.confirmedOffset;
             long fileSize = this.cacheChannel.size();
-            List<SqlExecNotifyDTO> batch = new LinkedList<>();
+            List<SqlExecNotifyDTO> batch = new ArrayList<>(REPORT_BATCH_SIZE);
             while (batch.size() < REPORT_BATCH_SIZE && position + Integer.BYTES <= fileSize) {
                 ByteBuffer length = ByteBuffer.allocate(Integer.BYTES);
-                if (!readFully(this.cacheChannel, length, position)) {
+                if (readIncomplete(this.cacheChannel, length, position)) {
                     break;
                 }
+
                 length.flip();
                 int dataLength = length.getInt();
                 long nextPosition = position + Integer.BYTES + dataLength;
                 if (dataLength < 0 || nextPosition > fileSize) {
                     break;
                 }
+
                 ByteBuffer content = ByteBuffer.allocate(dataLength);
-                if (!readFully(this.cacheChannel, content, position + Integer.BYTES)) {
+                if (readIncomplete(this.cacheChannel, content, position + Integer.BYTES)) {
                     break;
                 }
+
                 batch.add(JsonUtils.toObj(new String(content.array(), StandardCharsets.UTF_8), SqlExecNotifyDTO.class));
                 position = nextPosition;
             }
+
             this.pendingReport = batch;
             this.pendingReportEndOffset = position;
         }
@@ -259,17 +263,20 @@ public class SidecarSqlNotifyServiceImpl implements SidecarSqlNotifyService, Uni
         long validLength = 0;
         while (validLength + Integer.BYTES <= fileSize) {
             ByteBuffer length = ByteBuffer.allocate(Integer.BYTES);
-            if (!readFully(this.cacheChannel, length, validLength)) {
+            if (readIncomplete(this.cacheChannel, length, validLength)) {
                 break;
             }
+
             length.flip();
             int dataLength = length.getInt();
             long nextPosition = validLength + Integer.BYTES + dataLength;
             if (dataLength < 0 || nextPosition > fileSize) {
                 break;
             }
+
             validLength = nextPosition;
         }
+
         if (validLength != fileSize) {
             this.cacheChannel.truncate(validLength);
             fileSize = validLength;
@@ -280,12 +287,14 @@ public class SidecarSqlNotifyServiceImpl implements SidecarSqlNotifyService, Uni
             try {
                 this.confirmedOffset = Long.parseLong(Files.readString(this.offsetFile, StandardCharsets.UTF_8).trim());
             } catch (Exception e) {
-                log.warn("read SQL audit cache offset failed, report from beginning", e);
+                log.warn("Read SQL audit cache offset failed, report from beginning", e);
             }
         }
+
         if (this.confirmedOffset < 0 || this.confirmedOffset > fileSize) {
             this.confirmedOffset = 0;
         }
+
         this.writeConfirmedOffset();
     }
 
@@ -297,8 +306,10 @@ public class SidecarSqlNotifyServiceImpl implements SidecarSqlNotifyService, Uni
             while (content.hasRemaining()) {
                 channel.write(content);
             }
+
             channel.force(false);
         }
+
         try {
             Files.move(writingFile, this.offsetFile, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
         } catch (AtomicMoveNotSupportedException e) {
@@ -306,17 +317,19 @@ public class SidecarSqlNotifyServiceImpl implements SidecarSqlNotifyService, Uni
         }
     }
 
-    private static boolean readFully(FileChannel channel, ByteBuffer buffer, long position) throws IOException {
+    private static boolean readIncomplete(FileChannel channel, ByteBuffer buffer, long position) throws IOException {
         while (buffer.hasRemaining()) {
             int read = channel.read(buffer, position);
             if (read < 0) {
-                return false;
+                return true;
             }
+
             if (read == 0) {
                 continue;
             }
+
             position += read;
         }
-        return true;
+        return false;
     }
 }

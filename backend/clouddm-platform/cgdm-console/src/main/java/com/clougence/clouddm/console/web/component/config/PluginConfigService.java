@@ -16,12 +16,19 @@
 package com.clougence.clouddm.console.web.component.config;
 
 import java.util.Collection;
+import java.util.List;
 import java.util.Optional;
 
 import com.clougence.clouddm.console.web.model.vo.RdpUserConfigVO;
 import com.clougence.clouddm.platform.dal.model.auth.DmAuthUserDO;
 
 public interface PluginConfigService<C> {
+
+    /** Stable, unique key for plugin availability in the console settings. */
+    String pluginName();
+
+    /** Configuration keys managed by this plugin. */
+    List<String> configNames();
 
     /** Applies plugin status to the account's displayed settings. */
     void applyStatus(DmAuthUserDO owner, Collection<RdpUserConfigVO> configs);

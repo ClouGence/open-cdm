@@ -17,6 +17,7 @@ package com.clougence.clouddm.api.sidecar.autoexec;
 
 import java.util.Date;
 
+import com.clougence.clouddm.api.common.DmTime;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 
 import lombok.Getter;
@@ -28,7 +29,7 @@ import lombok.Setter;
 public class AutoExecMessageDTO {
 
     private AutoExecMessageType type;
-    private Date                time       = new Date();
+    private Date                time       = DmTime.now();
 
     private Long                jobId;
 

@@ -24,16 +24,19 @@ import java.util.concurrent.atomic.AtomicBoolean;
 
 import org.springframework.stereotype.Service;
 
+import com.clougence.clouddm.api.common.DmTime;
 import com.clougence.clouddm.api.common.boot.UnifiedPostConstruct;
 import com.clougence.clouddm.console.web.component.approval.ApprovalStateService;
 import com.clougence.clouddm.console.web.component.cluster.ConsoleClusterService;
 import com.clougence.clouddm.console.web.component.config.ConsoleConfig;
 import com.clougence.clouddm.console.web.component.execute.AutoExecService;
+import com.clougence.clouddm.console.web.component.execute.rollback.RollbackBackupService;
 import com.clougence.clouddm.console.web.global.i18n.DmI18nUtils;
 import com.clougence.clouddm.console.web.global.i18n.I18nDmMsgKeys;
 import com.clougence.clouddm.platform.dal.access.ExecutionDal;
 import com.clougence.clouddm.platform.dal.model.execution.AutoExecJobStatus;
 import com.clougence.clouddm.platform.dal.model.execution.DmExecAutoJobDO;
+import com.clougence.clouddm.platform.dal.model.execution.DmExecRollbackBackupDO;
 import com.clougence.utils.ExceptionUtils;
 import com.clougence.utils.ThreadUtils;
 
@@ -44,21 +47,34 @@ import lombok.extern.slf4j.Slf4j;
 @Service
 public class AutoExecScheduleService implements UnifiedPostConstruct {
 
+    private static final int            BACKUP_CLEANUP_BATCH_SIZE = 50;
+
     @Resource
     private ConsoleClusterService       cluster;
+
     @Resource
     private ApprovalStateService        approvalStateService;
+
     @Resource
     private ExecutionDal                executionDal;
+
     @Resource
     private ConsoleConfig               config;
+
     @Resource
     private AutoExecService             autoExecService;
 
+    @Resource
+    private RollbackBackupService       rollbackBackupService;
+
     private ThreadPoolExecutor          threadPoolExecutor;
+
     private ScheduledThreadPoolExecutor scheduledThreadPoolExecutor;
+
     private Set<Long>                   taskInQueueSet;
-    private final AtomicBoolean         inited = new AtomicBoolean();
+
+    private final AtomicBoolean         inited                    = new AtomicBoolean();
+
     private boolean                     stopped;
 
     @Override
@@ -77,6 +93,7 @@ public class AutoExecScheduleService implements UnifiedPostConstruct {
             this.scheduledThreadPoolExecutor = new ScheduledThreadPoolExecutor(2, threadFactory);
             this.scheduledThreadPoolExecutor.scheduleWithFixedDelay(this::scanPendingJob, 5, 5, TimeUnit.SECONDS);
             this.scheduledThreadPoolExecutor.scheduleWithFixedDelay(this::updateOverOutJob, 0, 1, TimeUnit.MINUTES);
+            this.scheduledThreadPoolExecutor.scheduleWithFixedDelay(this::cleanupExpiredBackups, 2, 60, TimeUnit.MINUTES);
             log.info("TicketTaskScheduleServiceImpl started");
         } catch (RuntimeException | Error e) {
             this.stop();
@@ -101,13 +118,38 @@ public class AutoExecScheduleService implements UnifiedPostConstruct {
         }
     }
 
+    private void cleanupExpiredBackups() {
+        try {
+            if (!this.cluster.isSchedulerLeader()) {
+                return;
+            }
+
+            Date now = DmTime.now();
+            this.executionDal.rollbackBackupMapper().deleteExpiredPending(now, BACKUP_CLEANUP_BATCH_SIZE);
+            List<DmExecRollbackBackupDO> expired = this.executionDal.rollbackBackupMapper().listExpiredBackups(now, BACKUP_CLEANUP_BATCH_SIZE);
+            if (expired == null || expired.isEmpty()) {
+                return;
+            }
+
+            for (DmExecRollbackBackupDO item : expired) {
+                try {
+                    this.rollbackBackupService.expire(item, now);
+                } catch (Exception e) {
+                    log.warn("[Data Rollback Console] Cleanup expired backup failed, id={}", item.getId(), e);
+                }
+            }
+        } catch (Exception e) {
+            log.warn("[Data Rollback Console] Cleanup expired backups task failed", e);
+        }
+    }
+
     private void updateOverOutJob() {
         try {
             if (!this.cluster.isSchedulerLeader()) {
                 return;
             }
 
-            Date date = new Date(new Date().getTime() - 5 * 60 * 1000);
+            Date date = new Date(DmTime.now().getTime() - 5 * 60 * 1000);
             List<AutoExecJobStatus> statuses = List.of(AutoExecJobStatus.PACKAGING, AutoExecJobStatus.WAIT_EXEC);
             for (DmExecAutoJobDO job : this.executionDal.autoJobMapper().queryByStatusesAndLastReportTimeBefore(statuses, date)) {
                 if (this.executionDal.autoJobMapper().updateStatusByIdAndLastReportTimeBefore(job.getId(), AutoExecJobStatus.FAILED, statuses, date) == 1) {
@@ -115,13 +157,12 @@ public class AutoExecScheduleService implements UnifiedPostConstruct {
                 }
             }
         } catch (Exception e) {
-            log.error("updateOverOutJob failed, msg:" + ExceptionUtils.getRootCauseMessage(e), e);
+            log.error("Failed to run updateOverOutJob, msg:{}", ExceptionUtils.getRootCauseMessage(e), e);
         }
     }
 
     private void scanPendingJob() {
-        Date date = new Date();
-        date = new Date(date.getTime() - 5 * 1000);
+        Date date = new Date(DmTime.now().getTime() - TimeUnit.SECONDS.toMillis(5));
 
         try {
             if (!this.cluster.isSchedulerLeader()) {
@@ -135,7 +176,7 @@ public class AutoExecScheduleService implements UnifiedPostConstruct {
                 submitTask(id);
             }
         } catch (Exception e) {
-            log.warn("scan and submit failed,msg:" + ExceptionUtils.getRootCauseMessage(e), e);
+            log.warn("Scan and submit failed,msg:{}", ExceptionUtils.getRootCauseMessage(e), e);
         }
     }
 
@@ -145,6 +186,7 @@ public class AutoExecScheduleService implements UnifiedPostConstruct {
             if (!this.taskInQueueSet.add(id)) {
                 return;
             }
+
             threadPoolExecutor.execute(() -> {
                 try {
                     autoExecService.dispatchJob(id);
@@ -154,7 +196,7 @@ public class AutoExecScheduleService implements UnifiedPostConstruct {
             });
         } catch (RejectedExecutionException e) {
             // queue full
-            log.warn("reject job id:" + id + ", msg:" + ExceptionUtils.getRootCauseMessage(e));
+            log.warn("Reject job id:{}, msg:{}", id, ExceptionUtils.getRootCauseMessage(e));
             this.taskInQueueSet.remove(id);
         }
     }

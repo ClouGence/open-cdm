@@ -25,6 +25,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+import com.clougence.clouddm.api.common.DmTime;
 import com.clougence.clouddm.api.common.GlobalConfUtils;
 import com.clougence.clouddm.api.common.exception.ErrorMessageException;
 import com.clougence.clouddm.console.web.component.cicd.ImMessageType;
@@ -676,7 +677,7 @@ public class DmChangeFlowServiceImpl implements DmChangeFlowService {
         changeDO.setRefFlowId(gitOpsFlowDO.getId());
         changeDO.setChangeName(DmI18nUtils.getMessage(I18nDmMsgKeys.CICD_CHANGE_INIT_SNAPSHOT_NAME.name()));
         changeDO.setChangeBranch(branch.getBranch());
-        changeDO.setChangeTime(new Date());
+        changeDO.setChangeTime(DmTime.now());
         changeDO.setCurrentStep(ChangeStep.INIT_SNAPSHOT);
         changeDO.setCurrentStatus(ChangeStatus.READY);
         changeDO.setVersion(0);
@@ -698,7 +699,7 @@ public class DmChangeFlowServiceImpl implements DmChangeFlowService {
         changeDO.setRefFlowId(gitOpsFlowDO.getId());
         changeDO.setChangeName(DmI18nUtils.getMessage(I18nDmMsgKeys.CICD_CHANGE_INIT_CHANGE_NAME.name()));
         changeDO.setChangeBranch(branch.getBranch());
-        changeDO.setChangeTime(new Date());
+        changeDO.setChangeTime(DmTime.now());
         changeDO.setCurrentStep(ChangeStep.INIT);
         changeDO.setCurrentStatus(ChangeStatus.READY);
         changeDO.setVersion(0);

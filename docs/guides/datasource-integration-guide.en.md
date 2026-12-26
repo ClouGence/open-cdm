@@ -1,6 +1,6 @@
 # open-cdm Data Source Integration Guide
 
-Use this guide to add a data source or complete an existing implementation. It covers shared steps and considerations only. Keep database-specific versions, differences, development progress, and acceptance results in `tests/datasource/<name>/`, and UI test procedures in `tests/frontend/`. This guide has not been converted into a skill.
+Use this guide to add a data source or complete an existing implementation. It covers shared steps and considerations only. Keep database-specific versions, differences, development progress, and acceptance results in `tests/datasource/<name>/`, and UI verification procedures in `skills/verify-clouddm/`. This guide has not been converted into a skill.
 
 The steps below are organized around relational data sources. For non-relational sources, reuse the scope, plugin, connection, permission, UI, and delivery steps. Adapt the SQL, schema, transaction, and editing sections to the actual protocol instead of forcing a JDBC model. Explain why any capability is excluded.
 
@@ -104,7 +104,7 @@ The steps below are organized around relational data sources. For non-relational
 
 - Record PASS, PARTIAL, FAIL, NOT RUN, or BLOCKED in the dedicated matrix, with supporting evidence. `NO-SOURCE` does not mean tests passed. State implementation/product boundaries for unsupported capabilities; do not classify missing implementation as “not applicable.”
 - Reuse and extend existing samples and tests; do not add test classes without an explicit user request. Expand regression coverage to callers of changed shared modules instead of testing only the new data source.
-- Keep reusable UI procedures limited to actions, assertions, and cleanup steps; put results in the dedicated matrix. Agents use @Browser according to `frontend/AGENTS.md`; record the handoff when the user arranges manual acceptance testing.
+- Keep reusable UI verification steps, assertions, and cleanup in `skills/verify-clouddm/`; put results in the dedicated matrix. Agents use `verify-clouddm` and `$maintain-verification-skill` according to `frontend/AGENTS.md`; record the handoff when the user arranges manual acceptance testing.
 - Deliver the support scope, deployment/driver-preparation instructions, capability matrix, and repeatable test procedures. Do not commit credentials, vendor binaries, runtime data, or generated logs. Adding a data source does not automatically require new application tables or changes to historical migrations.
 
 Common commands are shown below. Replace `<name>` and run each command independently from the repository root. Repository rules govern any additional requirements:
@@ -126,4 +126,4 @@ cd package && ./package.sh --build       # Release packaging; not a substitute f
 | Types and structure conversion | [cg-schema](../../backend/clouddm-utils/cg-schema/) |
 | UI data source lists and editor capabilities | [DmHomeController](../../backend/clouddm-platform/cgdm-console/src/main/java/com/clougence/clouddm/console/web/controller/system/DmHomeController.java), [QueryEditorController](../../backend/clouddm-platform/cgdm-console/src/main/java/com/clougence/clouddm/console/web/controller/editor/query/QueryEditorController.java) |
 | Packaging and bundled drivers | [Plugin build conventions](../../backend/buildSrc/src/main/groovy/com.clougence.plugin-conventions.gradle), [package/pkg](../../package/pkg/), [built-in-drivers.xml](../../package/pkg/builtin-drivers/built-in-drivers.xml) |
-| Testing and engineering rules | [Data source test conventions](../../tests/datasource/README.md), [Frontend test procedure index](../../tests/frontend/README.md), [AGENTS.md](../../AGENTS.md), [frontend/AGENTS.md](../../frontend/AGENTS.md) |
+| Testing and engineering rules | [Data source test conventions](../../tests/datasource/README.md), [Web verification map](../../skills/verify-clouddm/features/README.md), [AGENTS.md](../../AGENTS.md), [frontend/AGENTS.md](../../frontend/AGENTS.md) |
