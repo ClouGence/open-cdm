@@ -44,6 +44,8 @@ const adminPassword = 'Aa7' + randomBytes(9).toString('hex');
 const dbPassword = randomBytes(16).toString('hex');
 const db = 'clouddm-verify-' + id;
 const local = '127.0.0.1';
+const rollbackPluginJar = process.env.CLOUDDM_ROLLBACK_PLUGIN_JAR ? path.resolve(process.env.CLOUDDM_ROLLBACK_PLUGIN_JAR) : '';
+if (rollbackPluginJar) assert(fs.existsSync(rollbackPluginJar), 'Missing CLOUDDM_ROLLBACK_PLUGIN_JAR: ' + rollbackPluginJar);
 let java, browser, page, container, port, rpc, origin, dbPort;
 const labPassword = 'Lab9' + randomBytes(10).toString('hex');
 
@@ -63,6 +65,14 @@ function docker(...args) {
 function query(sql) {
   return docker('exec', container, 'sh', '-c',
     'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" exec mysql -h127.0.0.1 -uroot -NB cdmgr -e "$1"', 'sh', sql);
+}
+
+function mysqlExec(sql, database = 'codex_lab') {
+  return execFileSync('docker', ['exec', '-i', container, 'sh', '-c',
+    'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" exec mysql -h127.0.0.1 -uroot -NB --default-character-set=utf8mb4 ' + database], {
+    input: sql, encoding: 'utf8', env: { ...process.env, MYSQL_ROOT_PASSWORD: dbPassword },
+    stdio: ['pipe', 'pipe', 'pipe']
+  }).trim();
 }
 
 async function freePort() {
@@ -108,8 +118,12 @@ async function launch(route, expected) {
 }
 
 async function start() {
-  container = docker('run', '-d', '--name', db, '-p', '127.0.0.1::3306',
-    '-e', 'MYSQL_ROOT_PASSWORD', '-e', 'MYSQL_DATABASE=cdmgr', 'mysql:8.0');
+  const mysqlArgs = ['run', '-d', '--name', db, '-p', '127.0.0.1::3306',
+    '-e', 'MYSQL_ROOT_PASSWORD', '-e', 'MYSQL_DATABASE=cdmgr', 'mysql:8.0'];
+  if (rollbackPluginJar) {
+    mysqlArgs.push('--server-id=1', '--binlog-format=ROW', '--binlog-row-image=FULL', '--binlog-rows-query-log-events=ON');
+  }
+  container = docker(...mysqlArgs);
   dbPort = docker('port', container, '3306/tcp').split(':')[1];
   record('mysql', { db, dbPort });
   await waitFor('empty cdmgr via TCP', () => {
@@ -144,6 +158,9 @@ async function start() {
   for (const name of ['inner-auth-define', 'inner-driver-loader', 'ds-mysql']) {
     assert(fs.existsSync(path.join(plugins, name + '-lib.jar')), 'Rebuild plugins with prepare: ' + name);
   }
+  if (rollbackPluginJar) {
+    fs.copyFileSync(rollbackPluginJar, path.join(plugins, path.basename(rollbackPluginJar)));
+  }
   const driver = 'MySQL Connector J/8.4.0';
   const bundle = process.env.CLOUDDM_DRIVERS || path.resolve(root, '../data/alone/drivers');
   if ([...selected].some(key => cases.get(key).type && targets[cases.get(key).type]) && fs.existsSync(bundle)) {
@@ -151,7 +168,7 @@ async function start() {
   } else if (fs.existsSync(path.join(bundle, driver, 'files.idx'))) {
     fs.cpSync(path.join(bundle, driver), path.join(home, 'built-in-drivers', driver), {recursive: true});
   }
-  record('plugins', {count: fs.readdirSync(plugins).length});
+  record('plugins', {count: fs.readdirSync(plugins).length, rollbackPlugin: Boolean(rollbackPluginJar)});
   await launch('/', 'index.');
   browser = await chromium.launch();
   const context = await browser.newContext({locale: 'zh-CN', colorScheme: 'light', viewport: {width: 1440, height: 900}});
@@ -365,7 +382,11 @@ async function drive(name, action) {
     record(label);
   };
   try {
-    const ctx = {page:tab, open, capture:save, requireState, id:name, runId:id, target, record, proofOfConnection};
+    const ctx = {
+      page:tab, open, capture:save, requireState, id:name, runId:id, target, record, proofOfConnection,
+      rollbackPlugin: Boolean(rollbackPluginJar),
+      mysqlExec: rollbackPluginJar ? mysqlExec : null
+    };
     if (operations && type) {
       const lookup = instanceName => {
         assert(/^[a-z0-9_]+$/.test(instanceName));
@@ -399,7 +420,8 @@ async function addMysql({page: tab, open, capture: save}) {
   }
   const sql = "create database codex_lab; create table codex_lab.probe(id int primary key, label varchar(50)); " +
     "insert into codex_lab.probe values (1,'cloudcheck'); create user 'lab'@'%' identified by '" + labPassword +
-    "'; grant all on codex_lab.* to 'lab'@'%';";
+    "'; grant all on codex_lab.* to 'lab'@'%';" +
+    (rollbackPluginJar ? " grant replication slave, replication client on *.* to 'lab'@'%';" : '');
   execFileSync('docker', ['exec', '-i', container, 'sh','-c',
     'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" exec mysql -uroot'], {input: sql, stdio:['pipe','ignore','ignore']});
   await open('/datasource/add?dsType=MySQL');
@@ -435,7 +457,7 @@ async function exercise() {
   }
   if (selected.has('sql-start')) await drive('sql-start', cases.get('sql-start').run);
   const extra = [...selected].filter(name => cases.get(name).group !== 'core' && name !== 'sql-start');
-  const needsMysql = name => cases.get(name).mysql;
+  const needsMysql = name => cases.get(name).mysql || (name === 'rollback-backups' && Boolean(rollbackPluginJar));
   if (extra.some(needsMysql)) await drive('mysql-setup', addMysql);
   const mysql = results.find(row => row.id === 'mysql-setup');
   for (const name of extra) {

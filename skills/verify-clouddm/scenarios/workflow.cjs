@@ -302,7 +302,8 @@ module.exports = {
   },
   'rollback-backups': {
     routes: ['/data-access/backups'],
-    async run({page, open, requireState, capture, runId}) {
+    async run(ctx) {
+      const {page, open, requireState, capture, runId, rollbackPlugin, mysqlExec, record} = ctx;
       let listRequests = 0;
       page.on('request', request => {
         if (new URL(request.url()).pathname === '/api/entry/approval/rollback/list') listRequests++;
@@ -327,15 +328,253 @@ module.exports = {
       await successfulAction(page, 'approval/rollback/list', () => search.press('Enter'));
       await list.getByText('没有符合筛选条件的备份').waitFor();
       await capture('empty');
-      await search.fill('codex_ticket_');
-      await successfulAction(page, 'approval/rollback/list', () => search.press('Enter'));
-      const preview = button(list, '预览').first();
-      await requireState(preview, '缺少 codex_ticket_ 开头、已提交且未过期的隔离备份');
-      await successfulAction(page, 'approval/rollback/preview', () => preview.click());
-      await page.locator('.preview-meta').filter({hasText: '备份编号'}).waitFor();
+      if (!rollbackPlugin || !mysqlExec) {
+        await search.fill('codex_ticket_');
+        await successfulAction(page, 'approval/rollback/list', () => search.press('Enter'));
+        const preview = button(list, '预览').first();
+        await requireState(preview, '缺少 codex_ticket_ 开头、已提交且未过期的隔离备份');
+        await successfulAction(page, 'approval/rollback/preview', () => preview.click());
+        await page.locator('.preview-meta').filter({hasText: '备份编号'}).waitFor();
+        await capture('preview');
+        await button(page.getByRole('dialog'), '关闭').click();
+        await page.locator('.preview-meta').waitFor({state: 'hidden'});
+        return;
+      }
+
+      // 1. Enable data rollback in Preferences -> Approval and verify 3-state status + dependent inputs.
+      await open('/settings/preferences?tab=approval');
+      const rollbackSection = page.locator('.preference-section').filter({hasText: '数据回滚'});
+      await rollbackSection.waitFor();
+      const statusBanner = rollbackSection.locator('.preference-section-status');
+      const maxPayloadInput = rollbackSection.locator('#dataRollbackMaxPayloadMb');
+      const ttlInput = rollbackSection.locator('#dataRollbackTtlHours');
+      if ((await statusBanner.innerText()).includes('未生效')) {
+        assert(await maxPayloadInput.isDisabled(), '回滚未启用时大小上限应禁用');
+        assert(await ttlInput.isDisabled(), '回滚未启用时保留时长应禁用');
+        await rollbackSection.getByRole('switch').click();
+        assert(await maxPayloadInput.isEnabled(), '启用回滚后大小上限应解锁');
+        assert(await ttlInput.isEnabled(), '启用回滚后保留时长应解锁');
+        await successfulAction(page, 'user/config/upsertUserConfigs', () => button(page.locator('.preference-page'), '保存').click());
+      }
+      await statusBanner.filter({hasText: '当前配置已生效。'}).waitFor();
+      await capture('pref-enabled');
+
+      // 2. Seed exact 3-row baseline in isolated codex_lab.demo_rollback_orders.
+      const readOrders = () => mysqlExec(
+        'SELECT id, amount, IFNULL(remark, "<NULL>") FROM demo_rollback_orders ORDER BY id;'
+      );
+      mysqlExec([
+        'DROP TABLE IF EXISTS demo_rollback_orders;',
+        'CREATE TABLE demo_rollback_orders (id BIGINT PRIMARY KEY, amount DECIMAL(10, 2) NOT NULL, remark VARCHAR(50)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;',
+        "INSERT INTO demo_rollback_orders (id, amount, remark) VALUES (101, 100.00, NULL), (102, 200.00, '原始订单'), (103, 300.00, '对照订单');"
+      ].join('\n'));
+      const baseline = readOrders();
+      assert.equal(baseline, '101\t100.00\t<NULL>\n102\t200.00\t原始订单\n103\t300.00\t对照订单');
+
+      async function createDmlTicket(title, sql) {
+        await open('/ticket');
+        const submit = button(page.locator('.ticket-container .option'), '提交工单');
+        await submit.click();
+        const dialog = page.getByRole('dialog').filter({hasText: '选择工单类型'});
+        await dialog.locator('.ticket-type-card.is-disabled').filter({hasText: '权限工单'}).waitFor();
+        const sqlCard = dialog.locator('.ticket-type-card').filter({hasText: 'SQL 工单'});
+        await sqlCard.click();
+        assert.match(await sqlCard.getAttribute('class'), /\bis-selected\b/);
+        await button(dialog, '提交工单').click();
+        await page.waitForURL('**/#/ticket_create');
+        await page.locator('.ticket-create-container .sql-editor-content .monaco-editor').waitFor();
+        await page.getByRole('textbox', {name: /标题$/}).fill(title);
+        await page.getByRole('textbox', {name: /需求描述$/}).fill('CloudDM rollback e2e ' + runId);
+        const target = page.locator('.ticket-ds-select');
+        await target.getByPlaceholder('请选择数据源实例').click();
+        await page.locator('.ticket-ds-select__option').filter({hasText: 'codex_mysql'}).click();
+        const db = target.locator('.ivu-select-selection').nth(1);
+        await db.waitFor();
+        await db.click();
+        await page.getByText('codex_lab', {exact: true}).filter({visible: true}).click();
+        await page.locator('.sql-editor-content .view-lines').click();
+        await page.keyboard.insertText(sql);
+        const [res] = await Promise.all([
+          page.waitForResponse('**/api/entry/approval/create'),
+          button(page.locator('.create-ticket-form-btn'), '校验并提交').click()
+        ]);
+        const result = await res.json();
+        assert(result.success && result.data?.ticketId && !result.data.failure && !result.data.confirm,
+          '创建回滚测试工单失败：' + JSON.stringify(result));
+        await page.waitForURL('**/#/ticket/' + result.data.ticketId);
+        return result.data.ticketId;
+      }
+
+      async function approveAndExecute(ticketId, {enableRollback}) {
+        await open('/ticket/' + ticketId);
+        const detail = page.locator('.ticket-detail-page');
+        const bizIdEl = detail.locator('.ticket-meta-item__ticket-id strong').filter({hasText: /^ticket\w+$/});
+        await bizIdEl.waitFor({timeout: 15000});
+        const bizId = (await bizIdEl.innerText()).trim();
+        const approveStep = detail.locator('.ticket-progress-step').filter({hasText: '审批'});
+        const approveBtn = detail.locator('.ticket-approval-action').first();
+        // Wait for analysis to finish and approval button to appear.
+        const deadline = Date.now() + 90000;
+        while (Date.now() < deadline) {
+          if (await approveBtn.isVisible()) break;
+          if (await approveStep.isVisible()) await approveStep.click().catch(() => {});
+          await page.waitForTimeout(1000);
+          await button(detail, '刷新').click().catch(() => {});
+        }
+        await approveBtn.waitFor({timeout: 5000});
+        await approveBtn.click();
+        const approvalDialog = page.getByRole('dialog').filter({hasText: '审批'});
+        await successfulAction(page, 'approval/approval', () => button(approvalDialog, '提交').click());
+
+        // Wait for confirm step to activate, select it (in case manual approval pinned the previous step), and confirm execution.
+        const confirmStep = detail.locator('.ticket-progress-step').filter({hasText: '确认'});
+        const execForm = detail.locator('.ticket-execute-form');
+        const confirmDeadline = Date.now() + 30000;
+        while (Date.now() < confirmDeadline) {
+          if (await execForm.isVisible()) break;
+          if (await confirmStep.isVisible()) await confirmStep.click().catch(() => {});
+          if (await execForm.isVisible()) break;
+          await page.waitForTimeout(1000);
+          await button(detail, '刷新').click().catch(() => {});
+        }
+        await execForm.waitFor({timeout: 5000});
+        await execForm.locator('.ivu-radio-wrapper').filter({hasText: '立即执行'}).click();
+        if (enableRollback) {
+          const rbItem = execForm.locator('.ivu-form-item').filter({hasText: '数据回滚备份'});
+          await rbItem.waitFor();
+          await rbItem.locator('.ivu-radio-wrapper').filter({hasText: '开启'}).click();
+          const txItem = execForm.locator('.ivu-form-item').filter({hasText: '事务'});
+          assert.equal(await txItem.locator('input[type=radio]').first().isDisabled(), true, '开启数据回滚备份后事务单选应禁用');
+        } else {
+          const txItem = execForm.locator('.ivu-form-item').filter({hasText: '事务'});
+          if (await txItem.isVisible() && await txItem.locator('input[type=radio]').first().isEnabled()) {
+            await txItem.locator('.ivu-radio-wrapper').filter({hasText: '开启'}).click();
+          }
+        }
+        await successfulAction(page, 'approval/confirm', () => button(detail.locator('.ticket-execute-config__actions'), '确认').click());
+
+        // Poll until execution step reaches finished state.
+        const finishDeadline = Date.now() + 90000;
+        while (Date.now() < finishDeadline) {
+          const execStep = detail.locator('.ticket-progress-step--finished').filter({hasText: '执行'});
+          if (await execStep.isVisible()) break;
+          await page.waitForTimeout(1500);
+          await button(detail, '刷新').click().catch(() => {});
+        }
+        await detail.locator('.ticket-progress-step--finished').filter({hasText: '执行'}).waitFor({timeout: 5000});
+        assert.equal(await detail.locator('.ticket-sql-section .ivu-alert').count(), 0, '原工单 SQL 区不应再显示回滚警告横幅');
+        return bizId;
+      }
+
+      // 3. Normal 3-statement DML ticket -> linked backup header -> preview with source SQL -> rollback execution -> exact restoration.
+      const dmlSql = [
+        "UPDATE demo_rollback_orders SET amount = amount + 10.00, remark = '已加运费' WHERE id IN (101, 102);",
+        'DELETE FROM demo_rollback_orders WHERE id = 102;',
+        "INSERT INTO demo_rollback_orders (id, amount, remark) VALUES (104, 88.00, '新增订单');"
+      ].join('\n');
+      const sourceTicketId = await createDmlTicket('codex_ticket_' + runId, dmlSql);
+      const sourceBizId = await approveAndExecute(sourceTicketId, {enableRollback: true});
+      const detail = page.locator('.ticket-detail-page');
+      const backupLink = detail.locator('.ticket-meta-item--backup .ticket-meta-item__link');
+      const linkDeadline = Date.now() + 30000;
+      while (Date.now() < linkDeadline && !await backupLink.isVisible()) {
+        await page.waitForTimeout(1000);
+        await button(detail, '刷新').click().catch(() => {});
+      }
+      await backupLink.waitFor({timeout: 5000});
+      assert.match((await backupLink.innerText()).trim(), /^备份 #\d+$/);
+      await capture('ticket-backup-link');
+
+      await backupLink.click();
+      await page.waitForURL('**/#/data-access/backups?keyword=' + sourceBizId);
+      assert.equal(await search.inputValue(), sourceBizId);
+      const row = list.locator('tbody tr').filter({hasText: sourceBizId}).first();
+      await row.locator('.ant-tag-success').filter({hasText: '已提交'}).waitFor({timeout: 30000});
+      await row.getByText('4', {exact: true}).waitFor();
+      await capture('committed');
+
+      await successfulAction(page, 'approval/rollback/preview', () => button(row, '预览').click());
+      const previewDialog = page.getByRole('dialog').filter({hasText: '自动生成的回滚 SQL'});
+      await previewDialog.locator('.preview-meta').filter({hasText: '备份编号'}).waitFor();
+      const previewLines = previewDialog.locator('.monaco-editor .view-lines');
+      await previewLines.filter({hasText: /Rollback\s+for\s+statement\s+#3/}).waitFor();
+      const previewText = (await previewLines.innerText()).replace(/\u00a0/g, ' ');
+      assert(previewText.includes('-- Rollback for statement #3 (INSERT): INSERT INTO demo_rollback_orders'), '预览缺少 #3 原 SQL 注释头：' + previewText.slice(0, 200));
+      assert(previewText.includes('-- Rollback for statement #2 (DELETE): DELETE FROM demo_rollback_orders'), '预览缺少 #2 原 SQL 注释头');
+      assert(previewText.includes('-- Rollback for statement #1 (UPDATE): UPDATE demo_rollback_orders'), '预览缺少 #1 原 SQL 注释头');
       await capture('preview');
-      await button(page.getByRole('dialog'), '关闭').click();
-      await page.locator('.preview-meta').waitFor({state: 'hidden'});
+
+      const [createRbRes] = await Promise.all([
+        page.waitForResponse('**/api/entry/approval/rollback/createTicket'),
+        button(previewDialog, '创建回滚工单').click()
+      ]);
+      const createRbBody = await createRbRes.json();
+      assert(createRbBody.success && createRbBody.data?.ticketId, '创建回滚工单失败');
+      const rollbackTicketId = createRbBody.data.ticketId;
+      record('rollback-ticket-created', {sourceTicketId, rollbackTicketId});
+
+      // Verify delete is disabled while rollback ticket is still active.
+      await open('/data-access/backups?keyword=' + sourceBizId);
+      const activeRow = list.locator('tbody tr').filter({hasText: sourceBizId}).first();
+      await activeRow.locator('a[href*="#/ticket/' + rollbackTicketId + '"]').waitFor();
+      assert.equal(await button(activeRow, '删除').isDisabled(), true, '关联回滚工单未结束时删除按钮应禁用');
+
+      // Approve and execute rollback ticket, then verify exact 3-row restoration including NULL.
+      await approveAndExecute(rollbackTicketId, {enableRollback: false});
+      assert.equal(readOrders(), baseline, '回滚后 demo_rollback_orders 未精确恢复三行基线');
+      record('rollback-restored', {rows: 3});
+
+      // Return to backup list: re-preview hides create button; delete cancel keeps row; delete confirm marks DELETED.
+      await open('/data-access/backups?keyword=' + sourceBizId);
+      const finishedRow = list.locator('tbody tr').filter({hasText: sourceBizId}).first();
+      await finishedRow.locator('.ant-tag-success').filter({hasText: '已提交'}).waitFor();
+      assert.equal(await button(finishedRow, '删除').isEnabled(), true, '回滚工单结束后应恢复可删除');
+      await successfulAction(page, 'approval/rollback/preview', () => button(finishedRow, '预览').click());
+      const secondPreview = page.getByRole('dialog').filter({hasText: '自动生成的回滚 SQL'});
+      await secondPreview.locator('.preview-meta').waitFor();
+      assert.equal(await button(secondPreview, '创建回滚工单').count(), 0, '已有回滚工单后预览不应再显示创建按钮');
+      await button(secondPreview, '关闭').click();
+      await secondPreview.waitFor({state: 'hidden'});
+
+      await button(finishedRow, '删除').click();
+      const deleteDialog = page.getByRole('dialog').filter({hasText: '删除备份'});
+      await deleteDialog.waitFor();
+      await button(deleteDialog, '取消').click();
+      await deleteDialog.waitFor({state: 'hidden'});
+      await finishedRow.locator('.ant-tag-success').filter({hasText: '已提交'}).waitFor();
+
+      await button(finishedRow, '删除').click();
+      await deleteDialog.waitFor();
+      await successfulAction(page, 'approval/rollback/delete', () => button(deleteDialog, '删除备份').click());
+      await finishedRow.locator('.ant-tag-default').filter({hasText: '已删除'}).waitFor({timeout: 15000});
+      assert.equal(await button(finishedRow, '预览').count(), 0);
+      await capture('deleted');
+
+      // 4. Controlled CAPTURE_FAILED -> View Error modal -> Manual Retry -> auto-poll recovery to COMMITTED.
+      mysqlExec("REVOKE REPLICATION SLAVE ON *.* FROM 'lab'@'%'; FLUSH PRIVILEGES;");
+      try {
+        const failTicketId = await createDmlTicket('codex_ticket_retry_' + runId, "UPDATE demo_rollback_orders SET remark = 'retry-check' WHERE id = 103;");
+        const failBizId = await approveAndExecute(failTicketId, {enableRollback: true});
+        await open('/data-access/backups?keyword=' + failBizId);
+        const failRow = list.locator('tbody tr').filter({hasText: failBizId}).first();
+        await failRow.locator('.ant-tag-error').filter({hasText: '采集失败'}).waitFor({timeout: 30000});
+        await capture('capture-failed');
+
+        await button(failRow, '查看报错').click();
+        const errDialog = page.getByRole('dialog').filter({hasText: '采集失败原因'});
+        await errDialog.locator('.backup-error-detail').waitFor();
+        assert((await errDialog.locator('.backup-error-detail').innerText()).trim().length > 0, '报错弹窗内容不应为空');
+        await capture('capture-error-modal');
+        await button(errDialog, '关闭').click();
+        await errDialog.waitFor({state: 'hidden'});
+
+        mysqlExec("GRANT REPLICATION SLAVE ON *.* TO 'lab'@'%'; FLUSH PRIVILEGES;");
+        await successfulAction(page, 'approval/rollback/retryCapture', () => button(failRow, '重试').click());
+        await failRow.locator('.ant-tag-success').filter({hasText: '已提交'}).waitFor({timeout: 35000});
+        await capture('retry-recovered');
+      } finally {
+        mysqlExec("GRANT REPLICATION SLAVE ON *.* TO 'lab'@'%'; FLUSH PRIVILEGES;");
+      }
     }
   },
   'cicd-list': {
