@@ -71,6 +71,7 @@ export default {
           borderRadius: 8,
           borderRadiusSM: 6,
           borderRadiusLG: 12,
+          fontFamily: "-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', Helvetica, Arial, sans-serif",
           fontSize: 14,
           colorBgContainer: dark ? '#171717' : '#ffffff',
           colorBorder: dark ? '#363636' : '#dfdfdf',

@@ -1296,13 +1296,14 @@
 
   // Label
   .ivu-tag,
-  .ant-tag {
+  .ant-tag.ant-tag-default,
+  .ant-tag:not(.ant-tag-has-color):not(.ant-tag-success):not(.ant-tag-error):not(.ant-tag-warning):not(.ant-tag-processing):not(.ant-tag-blue):not(.ant-tag-green):not(.ant-tag-red):not(.ant-tag-orange) {
     background-color: var(--bg-tertiary);
     border-color: var(--border-primary);
-    color: var(--text-primary);
+    color: var(--text-secondary);
   }
 
-  .ivu-tag.ivu-tag-checked,
+  .ivu-tag.ivu-tag-checked:not(.ivu-tag-default),
   .ivu-tag.ivu-tag-primary {
     background-color: var(--success-bg) !important;
     border-color: color-mix(in srgb, var(--primary-color) 25%, var(--border-primary)) !important;
@@ -1310,6 +1311,16 @@
 
     .ivu-tag-text,
     .ivu-icon-ios-close {
+      color: inherit !important;
+    }
+  }
+
+  .ivu-tag.ivu-tag-default {
+    background-color: var(--bg-tertiary) !important;
+    border-color: var(--border-primary) !important;
+    color: var(--text-secondary) !important;
+
+    .ivu-tag-text {
       color: inherit !important;
     }
   }

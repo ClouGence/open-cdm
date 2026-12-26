@@ -893,8 +893,8 @@ export default {
 
     .license-set-url {
       cursor: pointer;
-      font-family: PingFangSC-Medium, serif;
-      font-weight: 500;
+      font-family: inherit;
+      font-weight: 400;
       margin-bottom: 30px;
 
       &:hover {

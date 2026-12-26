@@ -40,7 +40,7 @@
                 </div>
               </template>
               <template #action="{ row }">
-                <div class="action flow-actions">
+                <div class="action flow-actions table-row-actions">
                   <Button type="text" @click="showSqlContent(row, 'sql')">{{ $t('sql-bian-geng') }}</Button>
                   <Button v-if="row.flowType !== 'BUILT_IN'" type="text" @click="showSqlContent(row, 'diff')">
                     {{ $t('bian-geng-diff') }}
@@ -368,31 +368,10 @@ export default {
 }
 
 .flow-actions {
-  display: flex;
+  display: inline-flex;
   align-items: center;
-  gap: 8px;
+  gap: 12px;
   white-space: nowrap;
-
-  :deep(.ivu-btn-text) {
-    height: 22px;
-    padding: 0 2px;
-    border: 0;
-    background: transparent;
-    box-shadow: none;
-    line-height: 20px;
-  }
-
-  :deep(.ivu-btn-text:hover),
-  :deep(.ivu-btn-text:focus),
-  :deep(.ivu-btn-text:active) {
-    border: 0;
-    background: transparent;
-    box-shadow: none;
-  }
-
-  :deep(.ivu-btn-text span:hover) {
-    border-bottom: 0;
-  }
 }
 
 .flow-table-container {

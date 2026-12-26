@@ -2292,7 +2292,9 @@ export default {
   padding: 0;
   border: 0;
   color: var(--primary-color);
+  font-family: inherit;
   font-size: 12px;
+  font-weight: 400;
   background: transparent;
   cursor: pointer;
 }
@@ -2563,8 +2565,9 @@ export default {
   padding: 0;
   border: 0;
   color: #20c967;
+  font-family: inherit;
   font-size: 12px;
-  font-weight: 800;
+  font-weight: 400;
   background: transparent;
   cursor: pointer;
 
@@ -2736,8 +2739,9 @@ export default {
   padding: 0;
   border: 0;
   color: #0fac69;
+  font-family: inherit;
   font-size: 14px;
-  font-weight: 700;
+  font-weight: 400;
   background: transparent;
   cursor: pointer;
 

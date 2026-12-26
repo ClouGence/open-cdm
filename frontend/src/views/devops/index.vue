@@ -213,11 +213,6 @@ export default {
     align-items: center;
     gap: 12px;
   }
-
-  .action a:hover {
-    border-bottom: none;
-    box-shadow: inset 0 -1px 0 currentColor;
-  }
 }
 
 .provider-cell {
