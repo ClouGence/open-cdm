@@ -16,6 +16,7 @@
 package com.clougence.clouddm.platform.dal.model.execution;
 
 import com.clougence.clouddm.api.console.autoexec.ErrorStrategy;
+import com.clougence.clouddm.api.console.autoexec.ExportFormat;
 import com.clougence.clouddm.sdk.rollback.RollbackPolicyConfig;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 
@@ -28,6 +29,8 @@ import lombok.Setter;
 public class RsExecAutoJobConfigObj {
 
     private boolean              enableTransactional;
+
+    private ExportFormat         exportFormat;
 
     private ErrorStrategy        errorStrategy;
 

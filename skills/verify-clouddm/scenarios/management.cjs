@@ -99,6 +99,12 @@ function preference(key, name, sections, field) {
         const original = await value.inputValue();
         assert.match(original, /^\d+$/);
         await capture('original');
+        if (key === 'data-export') {
+          assert.equal(original, '7');
+          assert.equal(await form.locator('#exportConcurrency').inputValue(), '2');
+          assert.equal(await form.locator('#exportDownloadConcurrency').inputValue(), '4');
+          assert.equal(await form.locator('#exportStorageCapacityMegaByte').inputValue(), '10240');
+        }
         if (key === 'query') {
           assert.equal(original, '1024');
           await text(form.locator('.preference-setting-field__number').filter({has: page.locator('#' + field)}), 'MB').waitFor();
@@ -428,6 +434,7 @@ module.exports = {
   },
   'preference-account': preference('account', '账号安全', ['密码策略'], 'accountPwdMinLength'),
   'preference-cicd': preference('cicd', 'CI/CD', ['默认设置'], 'cicdMaxFailedTimes'),
+  'preference-export': preference('data-export', '数据导出', ['工单导出文件'], 'exportRetentionDays'),
   'preference-query': preference('query', '数据查询', ['编辑器行为', '语言服务', '在线查询结果限制', '后台任务结果限制'], 'onlineResultCacheCapacityMegaByte'),
   'preference-approval': preference('approval', '工单', ['工单附件', '数据回滚', '工单分析', 'AI 工单分析', '状态同步'], 'approvalSqlFileMaxMegaByte'),
   'preference-audit': preference('sql-audit', 'SQL 审计', ['Kafka 投递']),

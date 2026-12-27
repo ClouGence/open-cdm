@@ -27,7 +27,7 @@
   "ui-menu-title-menu-browse-table-faker": "数据生成",
   "ui-menu-title-menu-browse-table-faker-increment": "压力测试",
   "ui-menu-title-menu-browse-table-import": "数据导入",
-  "ui-menu-title-menu-browse-table-export": "数据导出",
+  "ui-menu-title-menu-browse-table-export": "导出数据",
   "ui-menu-title-menu-browse-table-request": "获取DDL语句",
   "ui-menu-title-menu-browse-table-generate": "生成DDL语句",
   "ui-menu-title-menu-browse-table-get-ddl": "获取DDL语句",

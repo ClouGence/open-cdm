@@ -27,7 +27,7 @@
   "ui-menu-title-menu-browse-table-faker": "Generate Data",
   "ui-menu-title-menu-browse-table-faker-increment": "Generate Data for Increment",
   "ui-menu-title-menu-browse-table-import": "Import...",
-  "ui-menu-title-menu-browse-table-export": "Export...",
+  "ui-menu-title-menu-browse-table-export": "Export Data",
   "ui-menu-title-menu-browse-table-request": "Request DDL...",
   "ui-menu-title-menu-browse-table-generate": "Generate DDL...",
   "ui-menu-title-menu-browse-table-get-ddl": "Fetch DDL",

@@ -228,6 +228,16 @@ module.exports = {
     async run(ctx) {
       const {page, capture} = ctx;
       await ticketEditor(ctx);
+      const purpose = page.locator('.ticket-purpose-radio-group');
+      const format = page.locator('.ticket-export-format-label');
+      assert.equal(await format.count(), 0);
+      await purpose.getByText('数据导出', {exact: true}).click();
+      await format.waitFor();
+      const selection = page.locator('.ant-form-item').filter({has: format}).locator('.ant-select-selection-item');
+      assert.equal((await selection.innerText()).trim(), 'CSV');
+      await capture('export-format');
+      await purpose.getByText('执行变更', {exact: true}).click();
+      await format.waitFor({state: 'hidden'});
       const name = 'codex_ticket_' + ctx.runId;
       const title = page.getByRole('textbox', {name: /标题$/});
       const description = page.getByRole('textbox', {name: /需求描述$/});

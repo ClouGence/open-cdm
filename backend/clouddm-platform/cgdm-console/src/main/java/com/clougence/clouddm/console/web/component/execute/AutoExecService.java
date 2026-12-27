@@ -22,9 +22,13 @@ import com.clougence.clouddm.api.console.autoexec.AutoExecTaskPackageInfo;
 import com.clougence.clouddm.api.console.rollback.RollbackCaptureDTO;
 import com.clougence.clouddm.console.web.component.execute.model.AutoExecCreateMO;
 import com.clougence.clouddm.console.web.model.vo.DmPageVO;
+import com.clougence.clouddm.console.web.model.vo.ticket.DmAutoExecExportFileVO;
 import com.clougence.clouddm.console.web.model.vo.ticket.DmAutoExecJobVO;
+import com.clougence.clouddm.console.web.model.vo.ticket.DmAutoExecProgressVO;
 import com.clougence.clouddm.console.web.model.vo.ticket.DmAutoExecTaskVO;
+import com.clougence.clouddm.platform.dal.model.execution.AutoExecTaskFileStatus;
 import com.clougence.clouddm.platform.dal.model.execution.AutoExecTaskStatus;
+import com.clougence.clouddm.platform.dal.model.execution.DmExecAutoTaskFileDO;
 import com.clougence.clouddm.platform.dal.util.PageObj;
 import com.clougence.clouddm.sdk.sql.parser.SplitScript;
 
@@ -53,9 +57,21 @@ public interface AutoExecService {
 
     DmAutoExecJobVO queryAutoExecJob(String bizId, boolean canOperate);
 
+    DmAutoExecProgressVO queryAutoExecProgress(String bizId);
+
+    List<DmAutoExecExportFileVO> queryAutoExecExportFiles(String bizId, boolean canDownload);
+
     DmPageVO<DmAutoExecTaskVO> queryAutoExecTaskSummaryList(String bizId, boolean canOperate, AutoExecTaskStatus status, PageObj page, int sqlSummaryLength);
 
     String queryAutoExecTaskSql(String bizId, long taskId);
+
+    static AutoExecTaskFileStatus effectiveFileStatus(DmExecAutoTaskFileDO file, long nowMs) {
+        if (file.getStatus() == AutoExecTaskFileStatus.READY && (file.getExpireTimeMs() == null || file.getExpireTimeMs() <= nowMs)) {
+            return AutoExecTaskFileStatus.EXPIRED;
+        }
+
+        return file.getStatus();
+    }
 
     //
 

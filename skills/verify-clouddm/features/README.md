@@ -140,6 +140,7 @@
 | query-parameters | [旧版查询参数配置](management/query-parameters.md) | `/system/user/config` |
 | preference-account | [账号安全偏好](management/preference-account.md) | `/settings/preferences`、`/system/preference` |
 | preference-cicd | [CI/CD 偏好](management/preference-cicd.md) | `/settings/preferences`、`/system/preference` |
+| preference-export | [数据导出偏好](management/preference-export.md) | `/settings/preferences`、`/system/preference` |
 | preference-query | [数据查询偏好](management/preference-query.md) | `/settings/preferences`、`/system/preference` |
 | preference-approval | [工单偏好](management/preference-approval.md) | `/settings/preferences`、`/system/preference` |
 | preference-audit | [SQL 审计投递偏好](management/preference-audit.md) | `/settings/preferences`、`/system/preference` |

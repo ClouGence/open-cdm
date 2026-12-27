@@ -97,9 +97,14 @@ public class ChStructuredValueFetcher extends StringAsClobFetcher {
             boolean[] truncatedFlag = { false };
             if (value.getClass().isArray()) {
                 for (int i = 0; i < Array.getLength(value); i++) {
+                    ctx.getOptions().checkCanceled();
                     String eleText = boundedText(Array.get(value, i), elementBytesLimit, truncatedFlag);
                     boolean eleTruncated = truncatedFlag[0];
                     truncatedFlag[0] = false;
+                    if (!ctx.getOptions().acceptsElement(eleText, eleTruncated, dfout.getByteCount())) {
+                        complete = false;
+                        break;
+                    }
 
                     // check before writing so the cell never exceeds the limit; the marker
                     // signals that the current and following elements were skipped
@@ -119,7 +124,7 @@ public class ChStructuredValueFetcher extends StringAsClobFetcher {
                 String eleText = boundedText(value, elementBytesLimit, truncatedFlag);
                 out.write(eleText);
                 dataReadSize += eleText.length();
-                complete = !truncatedFlag[0];
+                complete = !truncatedFlag[0] && ctx.getOptions().acceptsElement(eleText, false, dfout.getByteCount());
             }
             out.write(closing);
             out.flush();

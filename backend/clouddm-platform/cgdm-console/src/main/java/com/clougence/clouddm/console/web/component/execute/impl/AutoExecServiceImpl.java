@@ -49,12 +49,14 @@ import com.clougence.clouddm.api.console.autoexec.AutoExecTaskPackageInfo;
 import com.clougence.clouddm.api.console.autoexec.ErrorStrategy;
 import com.clougence.clouddm.api.console.rollback.RollbackCaptureDTO;
 import com.clougence.clouddm.api.sidecar.autoexec.AutoExecJobDTO;
+import com.clougence.clouddm.api.sidecar.autoexec.AutoExecProgress;
 import com.clougence.clouddm.api.sidecar.autoexec.AutoExecRService;
 import com.clougence.clouddm.api.sidecar.autoexec.RollbackSqlValidator;
 import com.clougence.clouddm.base.metadata.ds.DataSourceConfig;
 import com.clougence.clouddm.comm.model.RSocketSendDTO;
 import com.clougence.clouddm.comm.model.RSocketSendType;
 import com.clougence.clouddm.console.web.component.analysis.AnalysisQueryOptions;
+import com.clougence.clouddm.console.web.component.analysis.ExportQueryValidator;
 import com.clougence.clouddm.console.web.component.analysis.QueryAnalysisFeature;
 import com.clougence.clouddm.console.web.component.analysis.QueryAnalysisService;
 import com.clougence.clouddm.console.web.component.approval.ApprovalStateService;
@@ -68,8 +70,7 @@ import com.clougence.clouddm.console.web.component.file.LocalFileService;
 import com.clougence.clouddm.console.web.global.i18n.DmI18nUtils;
 import com.clougence.clouddm.console.web.global.i18n.I18nDmMsgKeys;
 import com.clougence.clouddm.console.web.model.vo.DmPageVO;
-import com.clougence.clouddm.console.web.model.vo.ticket.DmAutoExecJobVO;
-import com.clougence.clouddm.console.web.model.vo.ticket.DmAutoExecTaskVO;
+import com.clougence.clouddm.console.web.model.vo.ticket.*;
 import com.clougence.clouddm.console.web.service.security.AuditService;
 import com.clougence.clouddm.console.web.util.CallUtils;
 import com.clougence.clouddm.console.web.util.DmDsUtils;
@@ -96,6 +97,7 @@ import com.clougence.clouddm.sdk.rollback.DataRollbackSpi;
 import com.clougence.clouddm.sdk.rollback.RollbackPolicyConfig;
 import com.clougence.clouddm.sdk.service.secrules.Requester;
 import com.clougence.clouddm.sdk.sql.SqlParserParameters;
+import com.clougence.clouddm.sdk.sql.parser.SplitQueryType;
 import com.clougence.clouddm.sdk.sql.parser.SplitScript;
 import com.clougence.schema.umi.struts.UmiTypes;
 import com.clougence.utils.DateTimeUtils;
@@ -229,7 +231,11 @@ public class AutoExecServiceImpl implements AutoExecService {
 
         boolean replay = dataRollbackConsoleService.isRollbackReplay(request.getRollbackBackupId(), dataSourceId);
         jobConfig.setRollbackReplay(replay);
-        jobConfig.setEnableTransactional(enableRollback || replay || request.isTransactional());
+        jobConfig.setExportFormat(request.getExportFormat());
+        if (request.getExportFormat() != null && (enableRollback || replay)) {
+            throw new ErrorMessageException(DmI18nUtils.getMessage(I18nDmMsgKeys.TICKET_EXPORT_EXECUTION_INVALID.name()));
+        }
+        jobConfig.setEnableTransactional(request.getExportFormat() == null && (enableRollback || replay || request.isTransactional()));
         jobConfig.setErrorStrategy(replay ? ErrorStrategy.NONE : request.getErrorStrategy());
 
         jobConfig.setRetryWaitTime(request.getRetryWaitTime());
@@ -478,13 +484,27 @@ public class AutoExecServiceImpl implements AutoExecService {
 
         Map<UmiTypes, Object> levelsParam = this.configService.parseLevels(levels).levelsParam();
         SqlParserParameters parserParameters = this.configService.fetchSqlParserParameters(dsConfig, levelsParam);
+
+        // Approved exports use the primary account for execution and masking. Keep the actual operator
+        // in job.uid for SQL audit, the execution history and task package ownership.
+        boolean export = job.getConfig() != null && job.getConfig().getExportFormat() != null;
+        String executionUid = job.getUid();
+        if (export) {
+            executionUid = AuthDal.ROOT_USER_UID;
+        }
+
         AnalysisQueryOptions options = AnalysisQueryOptions.builder()
-            .currentUid(job.getUid())
+            .currentUid(executionUid)
             .dataSourceId(dsDO.getId())
             .levels(levelsParam) //
             .parameters(parserParameters) //
             .skip(QueryAnalysisFeature.REWRITE)
             .build();
+
+        ExportQueryValidator exportValidator = null;
+        if (export) {
+            exportValidator = new ExportQueryValidator(this.configService, dsConfig, options.getParameters().version());
+        }
 
         QueryRequest template = DmDsUtils.createRequestCtx(dsConfig);
         template.setRequester(Requester.TICKET);
@@ -505,7 +525,7 @@ public class AutoExecServiceImpl implements AutoExecService {
                     ZipOutputStream zipOutput = new ZipOutputStream(buffered, StandardCharsets.UTF_8)) {
                 zipOutput.setLevel(Deflater.BEST_SPEED);
 
-                writeTaskEntries(job, zipOutput, dsConfig, options, template);
+                writeTaskEntries(job, zipOutput, dsConfig, options, template, exportValidator);
             }
 
             String md5 = HexFormat.of().formatHex(digest.digest());
@@ -528,7 +548,8 @@ public class AutoExecServiceImpl implements AutoExecService {
         }
     }
 
-    private void writeTaskEntries(DmExecAutoJobDO job, ZipOutputStream zipOutput, DataSourceConfig dsConfig, AnalysisQueryOptions options, QueryRequest template) throws Exception {
+    private void writeTaskEntries(DmExecAutoJobDO job, ZipOutputStream zipOutput, DataSourceConfig dsConfig, AnalysisQueryOptions options, QueryRequest template,
+                                  ExportQueryValidator exportValidator) throws Exception {
         long jobId = job.getId();
         RsExecAutoJobConfigObj config = job.getConfig();
         boolean complete = config != null && config.requiresCompleteExecution();
@@ -567,7 +588,7 @@ public class AutoExecServiceImpl implements AutoExecService {
                 jsonOutput.setRootValueSeparator(null);
                 for (DmExecAutoTaskDO task : tasks) {
                     checkPackageTask(jobId, task, taskDigest, processedTaskCount + 1);
-                    QueryRequest request = buildTaskRequest(task, dsConfig, options, template, config);
+                    QueryRequest request = buildTaskRequest(task, dsConfig, options, template, config, exportValidator);
                     this.auditService.prepareAudit(job.getDataSourceId(), job.getUid(), request);
                     JsonUtils.defaultObjectMapper().writeValue(jsonOutput, request);
                     jsonOutput.writeRaw('\n');
@@ -613,8 +634,8 @@ public class AutoExecServiceImpl implements AutoExecService {
         hashTask(digest, task);
     }
 
-    private QueryRequest buildTaskRequest(DmExecAutoTaskDO task, DataSourceConfig dsConfig, AnalysisQueryOptions options, QueryRequest template,
-                                          RsExecAutoJobConfigObj config) throws Exception {
+    private QueryRequest buildTaskRequest(DmExecAutoTaskDO task, DataSourceConfig dsConfig, AnalysisQueryOptions options, QueryRequest template, RsExecAutoJobConfigObj config,
+                                          ExportQueryValidator exportValidator) throws Exception {
         try (Stream<QueryRequest> analyzed = this.analysisService.analysisRequestsStream( //
                 dsConfig, //
                 new StringReader(task.getExecSql()), //
@@ -631,6 +652,10 @@ public class AutoExecServiceImpl implements AutoExecService {
             QueryRequest source = iterator.next();
             if (iterator.hasNext()) {
                 throw new IllegalStateException("Auto execution task must contain exactly one SQL statement.");
+            }
+
+            if (exportValidator != null) {
+                exportValidator.validate(source);
             }
 
             if (config != null && config.requiresCompleteExecution()) {
@@ -655,6 +680,9 @@ public class AutoExecServiceImpl implements AutoExecService {
             request.setRequester(Requester.TICKET);
             request.setRequestTime(task.getGmtCreate());
             request.setResultConf(template.getResultConf().clone());
+            if (request.hasQueryType(SplitQueryType.SELECT)) {
+                request.getResultConf().setFileOnly(true);
+            }
             return request;
         }
     }
@@ -726,6 +754,7 @@ public class AutoExecServiceImpl implements AutoExecService {
         job4Auto.setEnableTransactional(config.isEnableTransactional());
         job4Auto.setEnableRollbackBackup(config.getEnableRollbackBackup());
         job4Auto.setRollbackReplay(config.getRollbackReplay());
+        job4Auto.setExportFormat(config.getExportFormat());
         DmDsDO dsDO = this.dsDal.dsMapper().queryDsIdentityById(job.getDataSourceId());
         DataSourceConfig dsConfig = this.configService.fetchDsConfigFromExists(dsDO.getId());
 
@@ -747,7 +776,13 @@ public class AutoExecServiceImpl implements AutoExecService {
         levels.addAll(job.getLevels());
         Map<UmiTypes, Object> levelsParam = this.configService.parseLevels(levels).levelsParam();
 
-        return createSessionContext(dsConfig, levelsParam);
+        SessionContextDTO context = createSessionContext(dsConfig, levelsParam);
+        if (job.getConfig() != null && job.getConfig().getExportFormat() != null) {
+            context.setMaxIdleTimeSec(0);
+            context.setRdbReadOnly(true);
+            context.setRdbAutoCommit(true);
+        }
+        return context;
     }
 
     @Override
@@ -993,6 +1028,140 @@ public class AutoExecServiceImpl implements AutoExecService {
         }
         return (job.getStatus() == AutoExecJobStatus.EXECUTING || job.getStatus() == AutoExecJobStatus.PAUSING)
                && job.getLastReportTime().before(new Date(DmTime.now().getTime() - 5 * 60 * 1000));
+    }
+
+    @Override
+    public DmAutoExecProgressVO queryAutoExecProgress(String bizId) {
+        DmExecAutoJobDO job = this.execDal.autoJobMapper().queryByDependOnBizId(bizId);
+        if (job == null) {
+            return null;
+        }
+
+        int total = 0;
+        int finished = 0;
+        int failed = 0;
+        int skipped = 0;
+        List<AutoExecTaskStatusCountDO> statusCounts = this.execDal.autoTaskMapper().countByStatus(job.getId());
+        if (statusCounts != null) {
+            for (AutoExecTaskStatusCountDO count : statusCounts) {
+                total += count.getTaskCount();
+                if (count.getStatus() == AutoExecTaskStatus.FINISH) {
+                    finished += count.getTaskCount();
+                } else if (count.getStatus() == AutoExecTaskStatus.FAILED) {
+                    failed += count.getTaskCount();
+                } else if (count.getStatus() == AutoExecTaskStatus.CANCELED) {
+                    skipped += count.getTaskCount();
+                }
+            }
+        }
+
+        DmAutoExecStatementProgressVO currentTask = null;
+        if (job.getStatus() == AutoExecJobStatus.EXECUTING || job.getStatus() == AutoExecJobStatus.PAUSING) {
+            currentTask = queryCurrentStatementProgress(job);
+        }
+
+        DmAutoExecProgressVO vo = new DmAutoExecProgressVO();
+        vo.setJobId(job.getId());
+        if (job.getStatus() == AutoExecJobStatus.PACKAGING) {
+            vo.setJobStatus(AutoExecJobStatus.INIT);
+        } else {
+            vo.setJobStatus(job.getStatus());
+        }
+
+        vo.setTotalTaskCount(total);
+        vo.setFinishedTaskCount(finished);
+        vo.setFailedTaskCount(failed);
+        vo.setSkippedTaskCount(skipped);
+        vo.setCurrentTask(currentTask);
+        return vo;
+    }
+
+    private DmAutoExecStatementProgressVO queryCurrentStatementProgress(DmExecAutoJobDO job) {
+        AutoExecProgress live = queryWorkerProgress(job);
+        if (live != null && StringUtils.isNotBlank(live.queryId())) {
+            DmExecAutoTaskDO task = this.execDal.autoTaskMapper().queryByQueryId(live.queryId());
+            if (task != null && job.getId().equals(task.getAutoExecJobId()) && task.getStatus() != AutoExecTaskStatus.FINISH && task.getStatus() != AutoExecTaskStatus.CANCELED
+                && task.getStatus() != AutoExecTaskStatus.FAILED) {
+                DmAutoExecStatementProgressVO current = new DmAutoExecStatementProgressVO();
+                current.setTaskId(task.getId());
+                current.setExecuteOrder(task.getExecOrder());
+                current.setPhase(live.phase());
+                current.setUnit(live.unit());
+                current.setProcessedCount(live.processedCount());
+                current.setTotalCount(live.totalCount());
+                current.setEstimated(live.estimated());
+                return current;
+            }
+        }
+
+        DmExecAutoTaskDO executing = this.execDal.autoTaskMapper().queryFirstExecutingByJobId(job.getId());
+        if (executing == null) {
+            return null;
+        }
+
+        DmAutoExecStatementProgressVO current = new DmAutoExecStatementProgressVO();
+        current.setTaskId(executing.getId());
+        current.setExecuteOrder(executing.getExecOrder());
+        return current;
+    }
+
+    private AutoExecProgress queryWorkerProgress(DmExecAutoJobDO job) {
+        if (StringUtils.isBlank(job.getWorkerSeqNumber()) || isExecutionUnknown(job)) {
+            return null;
+        }
+
+        DmSysWorkerDO worker = this.systemDal.workerMapper().queryConnectedByWsn(job.getWorkerSeqNumber());
+        if (worker == null) {
+            return null;
+        }
+
+        RSocketSendDTO sendDTO = new RSocketSendDTO();
+        sendDTO.setClusterId(worker.getClusterId());
+        sendDTO.setWorkerSeqNumber(worker.getWorkerSeqNumber());
+        sendDTO.setWorkerIP(worker.getWorkerIp());
+        sendDTO.setUid(worker.getUid());
+        sendDTO.setRSocketSendType(RSocketSendType.SPECIFIED);
+        try {
+            return this.execRService.queryProgress(sendDTO, job.getId());
+        } catch (Exception e) {
+            // Fall back to persisted task state when the Worker cannot report a live snapshot.
+            log.error("Failed to query auto execution progress, jobId={}, wsn={}", job.getId(), job.getWorkerSeqNumber(), e);
+            return null;
+        }
+    }
+
+    @Override
+    public List<DmAutoExecExportFileVO> queryAutoExecExportFiles(String bizId, boolean canDownload) {
+        DmExecAutoJobDO job = this.execDal.autoJobMapper().queryByDependOnBizId(bizId);
+        if (job == null) {
+            return List.of();
+        }
+
+        List<DmExecAutoTaskFileDO> records = this.execDal.autoTaskFileMapper().queryListByJobId(job.getId());
+        if (records == null || records.isEmpty()) {
+            return List.of();
+        }
+
+        long nowMs = System.currentTimeMillis();
+        List<DmAutoExecExportFileVO> result = new ArrayList<>(records.size());
+        for (DmExecAutoTaskFileDO file : records) {
+            AutoExecTaskFileStatus effectiveStatus = AutoExecService.effectiveFileStatus(file, nowMs);
+
+            DmAutoExecExportFileVO vo = new DmAutoExecExportFileVO();
+            vo.setFileId(file.getId());
+            vo.setTaskId(file.getAutoExecTaskId());
+            vo.setExecuteOrder(file.getExecOrder());
+            vo.setFileName(file.getFileName());
+            vo.setFileFormat(file.getFileFormat());
+            vo.setFileSize(file.getFileSize());
+            vo.setRowCount(file.getRowCount());
+            vo.setStatus(effectiveStatus);
+            vo.setExpireTimeMs(file.getExpireTimeMs());
+            vo.setDownloadable(canDownload && effectiveStatus == AutoExecTaskFileStatus.READY);
+            result.add(vo);
+        }
+
+        return result;
     }
 
     @Transactional(rollbackFor = Throwable.class, propagation = Propagation.REQUIRED)
