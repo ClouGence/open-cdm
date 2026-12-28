@@ -22,6 +22,14 @@ package com.clougence.clouddm.base.metadata.ds;
  */
 public interface ConfigI18nKey {
 
+    String CONFIG_STREAM_LOAD_PORT_LABEL                = "CONFIG_STREAM_LOAD_PORT_LABEL";
+
+    String CONFIG_STREAM_LOAD_PORT_DESC                 = "CONFIG_STREAM_LOAD_PORT_DESC";
+
+    String CONFIG_STREAM_LOAD_HTTPS_LABEL               = "CONFIG_STREAM_LOAD_HTTPS_LABEL";
+
+    String CONFIG_STREAM_LOAD_HTTPS_DESC                = "CONFIG_STREAM_LOAD_HTTPS_DESC";
+
     String CONFIG_DESCRIPTION_EMPTY                     = "CONFIG_DESCRIPTION_EMPTY";
 
     String CONFIG_DS_INSTANCE_ID_LABEL                  = "CONFIG_DS_INSTANCE_ID_LABEL";

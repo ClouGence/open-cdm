@@ -24,6 +24,7 @@ import com.clougence.clouddm.base.metadata.ds.DsConfigGroup;
 import com.clougence.clouddm.ds.starrocks.i18n.SrConfigI18nKeys;
 import com.clougence.clouddm.sdk.execute.dsconf.Serialization;
 import com.clougence.clouddm.sdk.execute.dsconf.capability.ClientTimeZoneExtProperties;
+import com.clougence.clouddm.sdk.execute.dsconf.capability.StreamLoadProperties;
 import com.clougence.drivers.DsConfigKeys;
 import com.clougence.utils.StringUtils;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
@@ -38,7 +39,7 @@ import lombok.experimental.FieldNameConstants;
 @Serialization(provider = SrSqlSerializationSpi.PROVIDER_NAME)
 @JsonIgnoreProperties(ignoreUnknown = true)
 public class SrConfig extends DataSourceConfig implements//
-        ClientTimeZoneExtProperties {
+        ClientTimeZoneExtProperties, StreamLoadProperties {
     // ------------------------------------------------------------------------------------------------------------------------ GENERAL
     @ConfigDef(name = Fields.defaultSchema, //
             group = DsConfigGroup.GENERAL, labelKey = SrConfigI18nKeys.CONFIG_RDB_DEFAULT_SCHEMA_LABEL, descKey = SrConfigI18nKeys.CONFIG_RDB_DEFAULT_SCHEMA_DESC, readOnly = false)
@@ -57,6 +58,12 @@ public class SrConfig extends DataSourceConfig implements//
     @ConfigDef(name = Fields.connectionCharset, defaultValue = "utf8", //
             group = DsConfigGroup.ADVANCED, labelKey = SrConfigI18nKeys.CONFIG_STARROCKS_CONN_CHARSET_LABEL, descKey = SrConfigI18nKeys.CONFIG_STARROCKS_CONN_CHARSET_DESC, readOnly = false)
     private String  connectionCharset;
+
+    @ConfigDef(name = Fields.streamLoadPort, defaultValue = "8030", group = DsConfigGroup.ADVANCED, labelKey = SrConfigI18nKeys.CONFIG_STREAM_LOAD_PORT_LABEL, descKey = SrConfigI18nKeys.CONFIG_STREAM_LOAD_PORT_DESC, readOnly = false)
+    private Integer streamLoadPort;
+
+    @ConfigDef(name = Fields.streamLoadHttps, defaultValue = "false", group = DsConfigGroup.ADVANCED, labelKey = SrConfigI18nKeys.CONFIG_STREAM_LOAD_HTTPS_LABEL, descKey = SrConfigI18nKeys.CONFIG_STREAM_LOAD_HTTPS_DESC, readOnly = false)
+    private Boolean streamLoadHttps;
 
     public SrConfig(){
         setDataSourceType(DataSourceType.StarRocks);

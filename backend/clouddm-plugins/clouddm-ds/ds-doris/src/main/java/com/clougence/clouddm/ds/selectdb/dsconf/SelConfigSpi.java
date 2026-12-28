@@ -49,6 +49,8 @@ public class SelConfigSpi extends AbstractDsConfigSpi {
         config.setSoTimeoutSec(soTimeoutSec == null ? 10 : soTimeoutSec);
         config.setClientTimeZone(StringUtils.defaultIfBlank(defaultConfig.get(ClientTimeZoneExtProperties.CLIENT_TIME_ZONE_FIELD), "Asia/Shanghai"));
         config.setConnectionCharset(StringUtils.defaultIfBlank(defaultConfig.get(SelConfig.Fields.connectionCharset), "utf8"));
+        config.setStreamLoadPort(Integer.valueOf(StringUtils.defaultIfBlank(defaultConfig.get(SelConfig.Fields.streamLoadPort), "8030")));
+        config.setStreamLoadHttps(Boolean.valueOf(defaultConfig.get(SelConfig.Fields.streamLoadHttps)));
         return dsConfig;
     }
 
