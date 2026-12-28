@@ -24,16 +24,23 @@ import com.clougence.clouddm.sdk.sql.analysis.security.SecDomainResolveSpi;
 import com.clougence.clouddm.sdk.sql.editor.rewrite.RewriteSpi;
 import com.clougence.clouddm.sdk.sql.parser.SplitAnalysisSpi;
 import com.clougence.dslpaser.antlr.DslProvider;
+import com.clougence.sql.snowflake.editor.rewrite.SfRewriteSpi;
+import com.clougence.sql.snowflake.parser.SfDslProvider;
+import com.clougence.sql.snowflake.parser.SfSplitAnalysisSpi;
 
-/** Snowflake SQL engine SPI (parser and analyzers are wired in Steps 5-7). */
+/** Snowflake SQL engine SPI (behavior, security, and lineage analyzers are wired in Steps 6-7). */
 public class SfSqlEngineSpi implements SqlEngineSpi {
 
-    public static final String NAME = "Snowflake SQL";
+    public static final String     NAME = "Snowflake SQL";
 
-    private final MetaService  metaService;
+    private final MetaService      metaService;
+    private final SplitAnalysisSpi splitAnalysisSpi;
+    private final RewriteSpi       rewriteSpi;
 
     public SfSqlEngineSpi(MetaService metaService){
         this.metaService = metaService;
+        this.splitAnalysisSpi = new SfSplitAnalysisSpi();
+        this.rewriteSpi = new SfRewriteSpi();
     }
 
     @Override
@@ -45,12 +52,12 @@ public class SfSqlEngineSpi implements SqlEngineSpi {
 
     @Override
     public DslProvider dslProvider(SqlParserParameters parameters) {
-        return null;
+        return SfDslProvider.INSTANCE;
     }
 
     @Override
     public SplitAnalysisSpi splitAnalysisSpi(SqlParserParameters parameters) {
-        throw new UnsupportedOperationException("Snowflake SQL split analysis is not initialized yet");
+        return this.splitAnalysisSpi;
     }
 
     @Override
@@ -60,7 +67,7 @@ public class SfSqlEngineSpi implements SqlEngineSpi {
 
     @Override
     public BehaviorAnalysisSpi behaviorAnalysisSpi(SqlParserParameters parameters) {
-        throw new UnsupportedOperationException("Snowflake SQL behavior analysis is not initialized yet");
+        throw new UnsupportedOperationException("Snowflake SQL behavior analysis is wired in Step 6");
     }
 
     @Override
@@ -70,6 +77,6 @@ public class SfSqlEngineSpi implements SqlEngineSpi {
 
     @Override
     public RewriteSpi rewriteSpi(SqlParserParameters parameters) {
-        return null;
+        return this.rewriteSpi;
     }
 }

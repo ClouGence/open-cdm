@@ -2,7 +2,7 @@
 
 基线说明、环境组合（`E1`/`E2`）与 `F1`–`F6` 样本定义见 [README.md](README.md)。
 
-**产品验收总体状态：PARTIAL（Step 1–4 进行中：已完成驱动/三认证/会话/事务/取消/全类型/零 Credit 元数据与 `GET_DDL` 实库验证，SQL 引擎/治理/数据编辑与 Console/Sidecar 端到端链路尚未执行）。**
+**产品验收总体状态：PARTIAL（Step 1–5 进行中：已完成驱动/三认证/会话/事务/取消/全类型/零 Credit 元数据与 `GET_DDL`、以及 ANTLR4 词法语法/拆句/改写/补全/前端格式化验证，内置函数治理/行为分析/列血缘/数据编辑与 Console/Sidecar 端到端链路尚未执行）。**
 
 ## 状态定义
 
@@ -30,8 +30,8 @@
 | SF-009 | 手写 DDL 自动刷新对象树 | `SfSession` (`ResultPhaseType.MetadataChanged`) | 在工作台执行已支持 `CREATE`/`ALTER`/`DROP`/`UNDROP`，确认生效后自动刷新对象树与详情；失败/未知结果不误刷 | Step 3、10 | PARTIAL / NOT RUN |
 | SF-010 | Cloud Services 零 Credit 对象树与权限过滤 | `SfMetaProviderDm`、`SfUmiServiceDm`、`SfDsBrowseSpi` | F2/F4；全 `SHOW` 采集且支持 10,000 行翻页；挂起 Warehouse 仍可浏览 6 类对象；跨库/跨 Schema 同名与引号名不串；RO 受限可见性准确 | Step 4 | PARTIAL / PARTIAL |
 | SF-011 | 列、约束元数据与原生 `GET_DDL` | `SfMetaProviderDm`、`SfMetaService` | F1/F2/F4；`SHOW COLUMNS` JSON 精度/自增/虚拟列准确；复合 PK/UK/FK 顺序与三段式归属正确；重载函数/过程签名与 `GET_DDL` 回放等价 | Step 4 | PARTIAL / PARTIAL |
-| SF-012 | SQL 拆句与语言服务（补全/校验/格式化） | `sql-snowflake`、`SfLanguageSpi`、`sqlFormat.js` | F5；`$$...$$`、`BEGIN...END`、`//` 与嵌套 `/* */` 不误切；Unicode/UTF-16 位置准确；3 级授权补全；`sql-formatter` 保留语义可撤销 | Step 5 | NOT RUN / NOT RUN |
-| SF-013 | 查询限制与 Explain 改写 | `SfRewriteSpi` | F5；保留已有更小 `TOP`/`LIMIT`/`FETCH FIRST`；兼容 CTE/集合/`QUALIFY`；不改写 `SHOW`/`COPY`/`CALL`/`SELECT INTO`；正确改写 `EXPLAIN USING JSON` | Step 5 | NOT RUN / NOT RUN |
+| SF-012 | SQL 拆句与语言服务（补全/校验/格式化） | `sql-snowflake`、`SfLanguageSpi`、`sqlFormat.js` | F5；`$$...$$`、`BEGIN...END`、`//` 与嵌套 `/* */` 不误切；Unicode/UTF-16 位置准确；3 级授权补全；`sql-formatter` 保留语义可撤销 | Step 5 | PARTIAL / PARTIAL |
+| SF-013 | 查询限制与 Explain 改写 | `SfRewriteSpi` | F5；保留已有更小 `TOP`/`LIMIT`/`FETCH FIRST`；兼容 CTE/集合/`QUALIFY`；不改写 `SHOW`/`COPY`/`CALL`/`SELECT INTO`；正确改写 `EXPLAIN USING JSON` | Step 5 | PARTIAL / PARTIAL |
 | SF-014 | 内置函数与高危管理函数管控 | `SnowflakeVersion`、`SfResourceRegistry`、`SfSysObjectRegistrySpi` | 覆盖版本边界、未知版本、普通内置函数豁免、UDF/限定名/引号名鉴权、`SYSTEM$*` 管理函数不豁免 | Step 6 | NOT RUN / NOT RUN |
 | SF-015 | SQL 行为分析与权限防绕过 | `SfBehaviorAnalysisSpi` | F5；普通只读账号不能经别名、子查询、`db..tbl`、跨库、`MERGE`、`CLONE` 源表、`COPY INTO` 双向、`PUT/GET/REMOVE`、`CALL` 绕过；动态 SQL `EXECUTE IMMEDIATE` 不放行 | Step 6 | NOT RUN / NOT RUN |
 | SF-016 | SQL 审核规则与安全域 | `SfSecDomainResolveSpi`、`SfSecRulesSupportSpi` | F5；`Catalog`/`Schema`/`Table`/`View`/`Materialized` 范围匹配与内置规则命中/阻断生效；不可解析语句不自动通过 | Step 6 | NOT RUN / NOT RUN |
@@ -85,3 +85,13 @@
     - `SfDsBrowseSpi`（已裁剪无用菜单无假按钮）、`SfCmdTemplateSpi`（含重载 `DROP FUNCTION/PROCEDURE` 模板与示例 SQL）、`SfDetermineExceptionSpi`（认证与网络策略分类）契约全部通过。
   - **未覆盖项（留待后续补齐）**：Console/Sidecar 前端对象树与右键菜单端到端 `@Browser` 验证（Step 10）。
   - **清理结果**：测试结束已在 `finally` 清理全部 `CDM_S4_*` 临时对象（跨越 `CDM_TEST_DB_A.SCHEMA_A/B` 与 `CDM_TEST_DB_B.SCHEMA_A`）。
+- **Step 5 SQL 语法、拆句、改写、补全与前端格式化验证（SF-012 / SF-013，`PARTIAL`）**
+  - **版本**：Snowflake 服务端 `10.44.109`；`:sql-snowflake:build`（ANTLR4 零警告）、`:ds-snowflake:build`、`:ds-snowflake:customFatJar`（`ds-snowflake-lib.jar` 仅内嵌 `dsc-common`、`sql-snowflake`、`sqlc-common`，未打入 `antlr4` 生成器或驱动）；前端 `npm run lint`、`npm run check-i18n`、`npm run test:unit`（5/5 suites, 36/36 tests）、`cd package && ./all_build.sh web` 均退出码 0。
+  - **已通过断言**：
+    - 拆句与语句分类（`SfSplitAnalysisSpi` / `SnowflakeLexer.g4` / `SnowflakeParser.g4`）：18 条混合脚本（`//`、嵌套 `/* /* */ */`、反斜杠与双写转义单引号字符串、单句 `BEGIN;` / `BEGIN TRANSACTION NAME` 事务 vs Snowflake Scripting `BEGIN...END;` 与 `DECLARE...BEGIN...END;` 块、`$$...$$` 过程体、`COPY INTO` 双向、`CREATE TABLE ... CLONE`、`EXECUTE IMMEDIATE`、`UNDROP TABLE`、`USE DATABASE/SCHEMA/ROLE`）切分与 `SplitQueryType` 全对；未闭合嵌套注释、未闭合 `$$`、未闭合单引号正确抛语法错误。
+    - 严格语句语法 `statementRoot`：19 类 Snowflake 特色语法（`db..tbl`、`* EXCLUDE/RENAME`、`col:a.b[0]::VARCHAR`、`LATERAL FLATTEN(INPUT => ...)`、`QUALIFY`、`TABLE(RESULT_SCAN(...))`、`GENERATOR`、`TOP`/`FETCH FIRST`、`CLONE AT(OFFSET => ...)`、`MERGE`、`COPY INTO`、`PUT`/`GET`/`REMOVE`、`EXECUTE IMMEDIATE`、`EXPLAIN USING JSON` 等）全部零语法错误解析通过。
+    - 改写（`SfRewriteSpi`）：`LIMIT` / `LIMIT NULL` / `TOP` / `FETCH FIRST/NEXT`（保留更小、截断更大）、CTE + `QUALIFY`、`UNION ALL` 均正确改写；`SHOW` / `DESCRIBE` / `COPY` / `CALL` / `SELECT INTO` / `INSERT` / 多语句保持原样；`rewriteToExplain` 规范化输出 `EXPLAIN USING JSON` 且对不可解释语句返回 `null`。实库执行改写后的 `QUALIFY + LIMIT 5` 返回 5 行，执行 `EXPLAIN USING JSON` 返回含 `GlobalStats` 与 `Operations` 的 JSON 计划。
+    - 语言服务与编辑器资源（`SfLanguageSpi` / `SfCompletionStrategyCenter` / `SfEditorResourceSpi`）：有效 SQL 返回空诊断，含中文与 emoji（`🚀`）错误位置正确折算 UTF-16 列号；授权 `FROM` 表与小写未加引号别名列补全生效、`CALL`（裸名/前缀/当前 Schema 限定）保留签名展示并剥离签名插入；未授权表、跨 Schema 对象、`$$...$$` 与 `//` 注释内不泄漏任何补全项；`sf-completion.keywords` 资源正常加载。
+    - 前端 `sqlFormat.js`：`sql-formatter@15.8.2` 的 `snowflake` 方言正确格式化 `payload:user.name[0]::VARCHAR`、`* EXCLUDE`、`LATERAL FLATTEN(input => ...)`、`QUALIFY`、`$$...$$`；对 `sql-formatter` 暂不支持的 `db..tbl` 由 `try/catch` 安全降级返回 `null` 不破坏编辑器内容。
+  - **未覆盖项（留待后续补齐）**：Monaco 编辑器实机快捷键格式化/撤销、补全下拉与错误波浪线端到端 `@Browser` 验证（Step 10）。
+  - **清理结果**：实库仅执行无副作用的 `GENERATOR` 只读查询与 `EXPLAIN USING JSON`，无残留对象。

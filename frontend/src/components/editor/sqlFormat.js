@@ -38,7 +38,8 @@ const DIALECTS = {
   StarRocks: 'mysql',
   Doris: 'mysql',
   SelectDB: 'mysql',
-  MaxCompute: 'hive'
+  MaxCompute: 'hive',
+  Snowflake: 'snowflake'
 };
 
 export function canFormatSql(tab) {

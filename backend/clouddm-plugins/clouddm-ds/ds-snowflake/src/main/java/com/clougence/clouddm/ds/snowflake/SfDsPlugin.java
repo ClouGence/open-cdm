@@ -28,10 +28,13 @@ import com.clougence.clouddm.ds.snowflake.execute.SfSessionSpi;
 import com.clougence.clouddm.ds.snowflake.execute.SfSupportSpi;
 import com.clougence.clouddm.ds.snowflake.i18n.SfConfigI18nKeys;
 import com.clougence.clouddm.ds.snowflake.i18n.SfDsI18nKeys;
+import com.clougence.clouddm.ds.snowflake.language.SfLanguageSpi;
+import com.clougence.clouddm.ds.snowflake.resource.SfEditorResourceSpi;
 import com.clougence.clouddm.dsfamily.definition.TypeMapUtils;
 import com.clougence.clouddm.sdk.DsPlugin;
 import com.clougence.clouddm.sdk.DsPluginBinder;
 import com.clougence.clouddm.sdk.Plugin;
+import com.clougence.clouddm.sdk.service.execute.MetaService;
 import com.clougence.schema.DsType;
 import com.clougence.schema.SchemaBinder;
 import com.clougence.schema.SchemaFramework;
@@ -71,5 +74,7 @@ public class SfDsPlugin implements DsPlugin, SchemaPlugin {
         dsPlugin.addPluginSpi(new SfDsBrowseSpi());
         dsPlugin.addPluginSpi(new SfCmdTemplateSpi());
         dsPlugin.addPluginSpi(new SfDetermineExceptionSpi());
+        dsPlugin.addPluginSpi(new SfLanguageSpi(dsPlugin.findGlobalService(MetaService.class)));
+        dsPlugin.addPluginSpi(new SfEditorResourceSpi(dsPlugin.getPluginClassLoader()));
     }
 }

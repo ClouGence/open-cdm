@@ -16,11 +16,21 @@
 
 plugins {
     id 'com.clougence.java-conventions'
+    id 'antlr'
 }
 
 dependencies {
+    antlr "org.antlr:antlr4:${ANTLR_VERSION}"
+    api "org.antlr:antlr4-runtime:${ANTLR_VERSION}"
     api project(':cg-dslparser')
     api project(':sqlc-common')
 }
 
 description = 'sql-snowflake'
+
+// Keep the grammar generator out of datasource plugin runtime dependencies.
+configurations.api.extendsFrom = configurations.api.extendsFrom - configurations.antlr
+
+tasks.named('generateGrammarSource') {
+    arguments += ['-visitor', '-package', 'com.clougence.sql.snowflake.parser.antlr']
+}
