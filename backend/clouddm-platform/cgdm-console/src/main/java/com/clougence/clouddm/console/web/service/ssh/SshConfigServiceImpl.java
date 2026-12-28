@@ -20,6 +20,7 @@ import java.util.stream.Collectors;
 
 import org.springframework.stereotype.Service;
 
+import com.clougence.clouddm.api.common.DmTime;
 import com.clougence.clouddm.api.common.exception.ErrorMessageException;
 import com.clougence.clouddm.api.sidecar.session.ssh.SshRService;
 import com.clougence.clouddm.api.sidecar.session.ssh.TestResultDTO;
@@ -132,7 +133,7 @@ public class SshConfigServiceImpl implements SshConfigService {
         boolean strictHostKeyChecking = testConfig.strictHostKeyChecking();
 
         // test connection
-        long start = System.currentTimeMillis();
+        long start = DmTime.millis();
         log.info("start test ssh connection, sshConfigId={}, workerSeqNumber={}, host={}, port={}, username={}, authType={}, proxyType={}, strictHostKeyChecking={}",//
                 fo.getSshConfigId(), workerSeqNumber, sshConfig.getHost(), sshConfig.getPort(), sshConfig.getUsername(),//
                 sshConfig.getAuthType(), sshConfig.getProxyType(), strictHostKeyChecking);
@@ -148,7 +149,7 @@ public class SshConfigServiceImpl implements SshConfigService {
             return result;
         } catch (RuntimeException e) {
             log.warn("test ssh connection request failed, sshConfigId={}, workerSeqNumber={}, host={}, port={}, costMs={}",//
-                    fo.getSshConfigId(), workerSeqNumber, sshConfig.getHost(), sshConfig.getPort(), System.currentTimeMillis() - start, e);
+                    fo.getSshConfigId(), workerSeqNumber, sshConfig.getHost(), sshConfig.getPort(), DmTime.millis() - start, e);
             throw e;
         }
     }

@@ -2362,7 +2362,7 @@ public class DmConvertUtils {
     public static WsQueryFO convertToWsQueryFO(DmApiDsQueryFO fo, String clientIp) {
         WsQueryFO q = new WsQueryFO();
         q.setQueryType(fo.getQueryType());
-        q.setRequestTime(DmTime.now().getTime());
+        q.setRequestTime(DmTime.millis());
         q.setClientIp(clientIp);
         q.setLevels(fo.getLevels());
         q.setQueryString(fo.getQueryString());

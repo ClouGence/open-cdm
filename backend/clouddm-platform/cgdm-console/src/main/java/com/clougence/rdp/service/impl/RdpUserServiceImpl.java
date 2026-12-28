@@ -698,7 +698,7 @@ public class RdpUserServiceImpl implements RdpUserService, DmUserService {
     @Transactional(rollbackFor = Throwable.class, propagation = Propagation.REQUIRED)
     @Override
     public AddSubAccountMO addSubAccountForBind(String puid, AccountBindType bindType, DmAuthUserDO bindUser) {
-        String generatePwd = Long.toHexString(System.currentTimeMillis()) + "!@#";
+        String generatePwd = Long.toHexString(DmTime.millis()) + "!@#";
         DmAuthUserDO primaryUser = this.authDal.userMapper().queryByUid(puid);
 
         try {

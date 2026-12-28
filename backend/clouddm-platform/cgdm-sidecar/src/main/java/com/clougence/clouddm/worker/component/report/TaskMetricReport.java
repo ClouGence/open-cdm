@@ -75,10 +75,10 @@ public class TaskMetricReport implements Runnable {
 
     protected void requestAndHandle() throws Exception {
         long timeoutMs = this.lastMetricReportMs + (60 * 1000L);
-        if (System.currentTimeMillis() > timeoutMs) {
+        if (DmTime.millis() > timeoutMs) {
             log.info("report metric to console. count=" + (this.lastMetricReportCounts + 1));
             this.lastMetricReportCounts = 0;
-            this.lastMetricReportMs = System.currentTimeMillis();
+            this.lastMetricReportMs = DmTime.millis();
         }
 
         this.statusRService.reportMetric(this.identity(), DmTime.now(), this.buildMetricStats());

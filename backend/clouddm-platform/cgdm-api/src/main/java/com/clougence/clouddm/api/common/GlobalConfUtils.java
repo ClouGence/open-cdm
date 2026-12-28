@@ -188,7 +188,7 @@ public class GlobalConfUtils {
         connAuthDTO.setWsn(workerSequenceNumber);
         connAuthDTO.setConsoleHost(consoleHost);
         connAuthDTO.setConsolePort(consolePort);
-        connAuthDTO.setSendAuthTimeMs(System.currentTimeMillis());
+        connAuthDTO.setSendAuthTimeMs(DmTime.millis());
         connAuthDTO.setGlobalConfResource(globalConfResource);
         cacheAuth = connAuthDTO;
         return connAuthDTO;

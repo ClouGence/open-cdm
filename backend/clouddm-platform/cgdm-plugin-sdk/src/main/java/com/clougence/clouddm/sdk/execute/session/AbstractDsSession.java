@@ -22,6 +22,7 @@ import java.util.Objects;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 
+import com.clougence.clouddm.api.common.DmTime;
 import com.clougence.clouddm.base.metadata.ds.DataSourceConfig;
 import com.clougence.clouddm.sdk.execute.meta.DsMetaService;
 import com.clougence.clouddm.sdk.execute.resource.DsResourceManager;
@@ -50,7 +51,7 @@ public abstract class AbstractDsSession implements Session {
         this.newSessionId = Objects.requireNonNull(newSessionId, "newSessionId is null.");
         this.dsConfig = Objects.requireNonNull(dsConfig, "dsConfig is null.");
         this.sessionHook = Objects.requireNonNull(sessionHook, "sessionHook is null.");
-        this.lastRequestTime = System.currentTimeMillis();
+        this.lastRequestTime = DmTime.millis();
         this.executing.set(false);
         this.closeListenerList = new ArrayList<>();
     }
@@ -92,7 +93,7 @@ public abstract class AbstractDsSession implements Session {
         }
 
         try {
-            this.lastRequestTime = System.currentTimeMillis();
+            this.lastRequestTime = DmTime.millis();
             return callback.doCallback(this.currentResource());
         } finally {
             this.executing.set(false);
@@ -104,7 +105,7 @@ public abstract class AbstractDsSession implements Session {
             return;
         }
 
-        long passedTimeMs = System.currentTimeMillis() - startTime;
+        long passedTimeMs = DmTime.millis() - startTime;
         String messageString;
         if (passedTimeMs < 1000) {
             messageString = passedTimeMs + " ms";
@@ -140,8 +141,8 @@ public abstract class AbstractDsSession implements Session {
             throw new RuntimeException("previous COMMAND is not finish yet.");
         }
 
-        final long beginTime = System.currentTimeMillis();
-        this.lastRequestTime = System.currentTimeMillis();
+        final long beginTime = DmTime.millis();
+        this.lastRequestTime = DmTime.millis();
         // wait receive message.
         final AtomicBoolean receiveSignal = new AtomicBoolean(false);
         try {

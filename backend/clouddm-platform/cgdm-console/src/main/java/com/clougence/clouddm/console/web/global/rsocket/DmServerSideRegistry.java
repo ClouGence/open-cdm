@@ -120,7 +120,7 @@ public class DmServerSideRegistry implements ServerSideRegistry {
             worker.setConnectionGeneration(info.getConnectionGeneration());
             worker.setWorkerIp(info.getWorkerIp());
             worker.setConnStatus(WorkerConnStatus.CONNECTED);
-            worker.setLastHeartbeatReportMs(DmTime.now().getTime());
+            worker.setLastHeartbeatReportMs(DmTime.millis());
             systemDal.workerMapper().updateConnectionByWsn(worker);
             executionDal.sessionMapper().updateActiveBatchIdByWsn(info.getWorkerSeqNumber(), DmExecSessionDO.INTERRUPTED_BATCH_ID);
             notifyServices.forEach(notify -> notify.notifyRegister(info.getWorkerSeqNumber()));

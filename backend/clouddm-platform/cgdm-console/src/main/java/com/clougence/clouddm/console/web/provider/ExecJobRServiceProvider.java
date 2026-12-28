@@ -25,6 +25,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.clougence.clouddm.api.common.DmTime;
 import com.clougence.clouddm.api.console.autoexec.ExecJobRService;
 import com.clougence.clouddm.api.console.autoexec.ExpiredExportFile;
 import com.clougence.clouddm.api.sidecar.autoexec.AutoExecExportFile;
@@ -116,7 +117,7 @@ public class ExecJobRServiceProvider extends AbstractBasicProvider implements Ex
         }
 
         String worker = identity.getWorkerSeqNumber();
-        long nowMs = System.currentTimeMillis();
+        long nowMs = DmTime.millis();
         var mapper = execDal.autoTaskFileMapper();
         List<DmExecAutoTaskFileDO> files = mapper.queryExpired(worker, afterId, nowMs);
         if (files.isEmpty()) {

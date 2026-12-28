@@ -29,6 +29,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 
 import org.slf4j.Logger;
 
+import com.clougence.clouddm.api.common.DmTime;
 import com.google.common.cache.Cache;
 import com.google.common.cache.CacheBuilder;
 import com.lark.oapi.core.enums.BaseUrlEnum;
@@ -320,7 +321,7 @@ public class WsClient {
         log.debug(fmtLog("receive message, message_type: %s, message_id: %s, trace_id: %s, payload: %s", mt.getName(), msgId, traceId, new String(pl, StandardCharsets.UTF_8)));
 
         com.lark.oapi.ws.model.Response response = new com.lark.oapi.ws.model.Response(200);
-        long start = System.currentTimeMillis();
+        long start = DmTime.millis();
         try {
             switch (mt) {
                 case EVENT:
@@ -336,7 +337,7 @@ public class WsClient {
             log.error(fmtLog("handle message failed, message_type: %s, message_id: %s, trace_id: %s,", mt.getName(), msgId, traceId), e);
             response = new com.lark.oapi.ws.model.Response(500);
         }
-        long end = System.currentTimeMillis();
+        long end = DmTime.millis();
 
         byte[] resp = Jsons.DEFAULT.toJson(response).getBytes(StandardCharsets.UTF_8);
         byte[] bs = frame.toBuilder()

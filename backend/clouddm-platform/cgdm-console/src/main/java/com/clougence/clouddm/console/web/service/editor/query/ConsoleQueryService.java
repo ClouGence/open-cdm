@@ -296,7 +296,7 @@ public class ConsoleQueryService implements UnifiedPostConstruct, ConsoleQueryAp
 
         // 4.5. async query
         ctx.setQueryStatus(QueryStatus.Prepare);
-        ctx.setStartTime(System.currentTimeMillis());
+        ctx.setStartTime(DmTime.millis());
         String message = DmI18nUtils.getMessage(I18nDmMsgKeys.CONSOLE_QUERY_STAGE_PREPARE_MESSAGE.name());
         consumer.accept(BuildResMsgUtils.buildCost(queryDTO, ctx, false));
         consumer.accept(BuildResMsgUtils.buildHintMsg(queryDTO, message, MessageLevel.Info));
@@ -520,7 +520,7 @@ public class ConsoleQueryService implements UnifiedPostConstruct, ConsoleQueryAp
             }
 
             ctx.setQueryStatus(QueryStatus.Query);
-            ctx.setPrepareCost(System.currentTimeMillis() - ctx.getStartTime());
+            ctx.setPrepareCost(DmTime.millis() - ctx.getStartTime());
             consumer.accept(BuildResMsgUtils.buildCost(queryDTO, ctx, false));
 
             for (QueryRequest request : requests) {
@@ -694,7 +694,7 @@ public class ConsoleQueryService implements UnifiedPostConstruct, ConsoleQueryAp
         ctx.getCtxDTO().setSqlParameters(status.getSqlParameters());
 
         ctx.setQueryStatus(QueryStatus.Finish);
-        ctx.setReceiveCost(System.currentTimeMillis() - ctx.getStartTime() - ctx.getPrepareCost() - ctx.getQueryCost());
+        ctx.setReceiveCost(DmTime.millis() - ctx.getStartTime() - ctx.getPrepareCost() - ctx.getQueryCost());
         consumer.accept(BuildResMsgUtils.buildCost(queryDTO, ctx, true));
         consumer.accept(BuildResMsgUtils.buildClearHint(queryDTO));
 
@@ -721,7 +721,7 @@ public class ConsoleQueryService implements UnifiedPostConstruct, ConsoleQueryAp
         // receive result
         if (ctx.getQueryStatus() == QueryStatus.Query) {
             ctx.setQueryStatus(QueryStatus.Receive);
-            ctx.setQueryCost(System.currentTimeMillis() - ctx.getStartTime() - ctx.getPrepareCost());
+            ctx.setQueryCost(DmTime.millis() - ctx.getStartTime() - ctx.getPrepareCost());
             consumer.accept(BuildResMsgUtils.buildCost(queryDTO, ctx, false));
         }
 

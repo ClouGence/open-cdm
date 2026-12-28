@@ -28,6 +28,7 @@ import java.util.stream.Stream;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.stereotype.Service;
 
+import com.clougence.clouddm.api.common.DmTime;
 import com.clougence.clouddm.console.web.component.analysis.*;
 import com.clougence.clouddm.console.web.component.approval.ApprovalService;
 import com.clougence.clouddm.console.web.component.approval.model.*;
@@ -329,9 +330,9 @@ public class AiAnalysisPreInitHandler extends AbstractPreInitHandler {
         }
 
         List<Map<String, Object>> schemas = new ArrayList<>();
-        long deadline = System.currentTimeMillis() + SCHEMA_BUDGET_MILLIS;
+        long deadline = DmTime.millis() + SCHEMA_BUDGET_MILLIS;
         for (String tableName : tableNames) {
-            if (System.currentTimeMillis() > deadline) {
+            if (DmTime.millis() > deadline) {
                 break;
             }
 

@@ -22,6 +22,7 @@ import java.util.function.Predicate;
 import java.util.stream.Collectors;
 
 import com.clougence.adapter.ob.obfororacle.ObForOracleTypes;
+import com.clougence.clouddm.api.common.DmTime;
 import com.clougence.schema.DsType;
 import com.clougence.schema.editor.TableEditor;
 import com.clougence.schema.editor.domain.EColumn;
@@ -37,7 +38,7 @@ import com.clougence.utils.format.DateFormatType;
  */
 public class ObForOracleTableImporter extends AbstractRdbTableImporter {
 
-    private static final Random random     = new Random(System.currentTimeMillis());
+    private static final Random random     = new Random(DmTime.millis());
     private static final int    multiplier = 3;
 
     @Override

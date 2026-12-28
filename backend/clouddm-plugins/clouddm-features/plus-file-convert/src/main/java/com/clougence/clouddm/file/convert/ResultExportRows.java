@@ -19,6 +19,7 @@ import java.io.IOException;
 import java.io.InterruptedIOException;
 import java.util.*;
 
+import com.clougence.clouddm.api.common.DmTime;
 import com.clougence.clouddm.base.metadata.ds.ColMetaData;
 import com.clougence.clouddm.file.convert.config.ExportOption;
 import com.clougence.clouddm.sdk.execute.resultset.echo.ResultSetValue;
@@ -160,7 +161,7 @@ public final class ResultExportRows implements AutoCloseable {
         }
 
         count++;
-        long now = System.currentTimeMillis();
+        long now = DmTime.millis();
         if (count < total && now - lastReport >= 1000) {
             lastReport = now;
             report.reportProcess("Processing[" + exportId + "] " + count + " rows", 0, total, count);

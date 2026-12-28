@@ -24,6 +24,10 @@ public class DmTime {
     }
 
     public static Date now() {
-        return new Date();
+        return new Date(millis());
+    }
+
+    public static long millis() {
+        return System.currentTimeMillis();
     }
 }

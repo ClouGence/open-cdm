@@ -36,6 +36,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
+import com.clougence.clouddm.api.common.DmTime;
 import com.clougence.clouddm.api.common.GlobalConfUtils;
 import com.clougence.clouddm.api.common.boot.UnifiedPostConstruct;
 import com.clougence.clouddm.api.common.exception.ErrorMessageException;
@@ -81,7 +82,7 @@ public class LocalFileServiceImpl implements LocalFileService, UnifiedPostConstr
     private void cleanExpiredFiles() {
         try {
             cleanExpiredAttachments();
-            long before = System.currentTimeMillis() - LOCAL_FILE_TTL_MS;
+            long before = DmTime.millis() - LOCAL_FILE_TTL_MS;
             cleanUploadDirectory(before);
             cleanExecutionDirectory(before);
             cleanSqlCache(before);

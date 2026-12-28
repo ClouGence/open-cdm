@@ -1027,7 +1027,7 @@ public class AutoExecServiceImpl implements AutoExecService {
             return config != null && Boolean.TRUE.equals(config.getRollbackCommitPending());
         }
         return (job.getStatus() == AutoExecJobStatus.EXECUTING || job.getStatus() == AutoExecJobStatus.PAUSING)
-               && job.getLastReportTime().before(new Date(DmTime.now().getTime() - 5 * 60 * 1000));
+               && job.getLastReportTime().before(new Date(DmTime.millis() - 5 * 60 * 1000));
     }
 
     @Override
@@ -1142,7 +1142,7 @@ public class AutoExecServiceImpl implements AutoExecService {
             return List.of();
         }
 
-        long nowMs = System.currentTimeMillis();
+        long nowMs = DmTime.millis();
         List<DmAutoExecExportFileVO> result = new ArrayList<>(records.size());
         for (DmExecAutoTaskFileDO file : records) {
             AutoExecTaskFileStatus effectiveStatus = AutoExecService.effectiveFileStatus(file, nowMs);
@@ -1334,7 +1334,7 @@ public class AutoExecServiceImpl implements AutoExecService {
             throw new ErrorMessageException(DmErrorCode.CLUSTER_HAVE_NO_WORKS_ERROR.code(), MessageUtils.getClusterHaveNoWorksErrorMessage(bindClusterId));
         }
 
-        DmSysWorkerDO worker = workers.get(new Random(System.currentTimeMillis()).nextInt(workers.size()));
+        DmSysWorkerDO worker = workers.get(new Random(DmTime.millis()).nextInt(workers.size()));
 
         RSocketSendDTO sendDTO = new RSocketSendDTO();
         sendDTO.setClusterId(worker.getClusterId());

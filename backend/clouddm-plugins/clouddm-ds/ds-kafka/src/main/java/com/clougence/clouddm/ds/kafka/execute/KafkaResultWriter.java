@@ -20,6 +20,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
+import com.clougence.clouddm.api.common.DmTime;
 import com.clougence.clouddm.base.metadata.ds.ColMetaData;
 import com.clougence.clouddm.ds.kafka.i18n.KafkaDsI18nKeys;
 import com.clougence.clouddm.sdk.execute.resultset.echo.ReceiveMode;
@@ -47,7 +48,7 @@ public class KafkaResultWriter {
     }
 
     public void table(List<KafkaResultColumn> columns, Iterator<Object[]> data, Runnable checkActive) throws Exception {
-        long start = System.currentTimeMillis();
+        long start = DmTime.millis();
         Map<String, ResultColMeta> metadata = new LinkedHashMap<>();
         for (KafkaResultColumn column : columns) {
             ColMetaData meta = new ColMetaData();
@@ -64,7 +65,7 @@ public class KafkaResultWriter {
             meta.finishRecord(true);
             writeRows(rows, columns, data, checkActive, start);
         } catch (Exception e) {
-            rows.collectCost(System.currentTimeMillis() - start);
+            rows.collectCost(DmTime.millis() - start);
             rows.finishRecord(false, e.getMessage(), e);
             throw e;
         }
@@ -98,7 +99,7 @@ public class KafkaResultWriter {
             }
 
             // Publish counts without emitting partial result pages or changing the configured receive mode.
-            long now = System.currentTimeMillis();
+            long now = DmTime.millis();
             if (consuming && now - progressTime >= 1000) {
                 rows.flushData();
                 var progress = rows.newRowCountUpdate();
@@ -114,7 +115,7 @@ public class KafkaResultWriter {
 
             if (limits.getReceiveMode() == ReceiveMode.STREAM || (!silent && limits.getFetchPageSize() > 0 && pageCount >= limits.getFetchPageSize())) {
                 rows.collectMetric(count);
-                rows.collectCost(System.currentTimeMillis() - start);
+                rows.collectCost(DmTime.millis() - start);
                 rows.flushData();
                 rows.finishAndContinue();
                 pageCount = 0;
@@ -123,12 +124,12 @@ public class KafkaResultWriter {
         }
         checkActive.run();
         rows.collectMetric(count);
-        rows.collectCost(System.currentTimeMillis() - start);
+        rows.collectCost(DmTime.millis() - start);
         rows.flushData();
         if (silent) {
             var update = rows.newRowCountUpdate();
             update.collectMetric(count);
-            update.collectCost(System.currentTimeMillis() - start);
+            update.collectCost(DmTime.millis() - start);
             update.finishRecord(true);
             rows.finishAndSilent(true);
         } else {

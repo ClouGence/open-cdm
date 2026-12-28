@@ -25,6 +25,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 import org.springframework.web.bind.annotation.RestController;
 
+import com.clougence.clouddm.api.common.DmTime;
 import com.clougence.clouddm.api.common.exception.ErrorMessageException;
 import com.clougence.clouddm.api.common.rpc.ResWebData;
 import com.clougence.clouddm.api.common.rpc.ResWebDataUtils;
@@ -356,7 +357,7 @@ public class QueryEditorController {
         response.setContentLengthLong(fileSize);
 
         this.executionDal.fileMapper().updateAccessTimeByUniqueId(fileDO.getUniqueId(), "download 0% of " + fileSizeStr);
-        long t = System.currentTimeMillis();
+        long t = DmTime.millis();
         try (ServletOutputStream outputStream = response.getOutputStream()) {
             long readOffset = 0;
             while (readOffset < fileSize) {
@@ -365,8 +366,8 @@ public class QueryEditorController {
                     break;
                 }
 
-                if (System.currentTimeMillis() >= (t + 3000)) {
-                    t = System.currentTimeMillis();
+                if (DmTime.millis() >= (t + 3000)) {
+                    t = DmTime.millis();
                     int percent = (int) ((((double) readOffset) + binaryData.length) / ((double) fileSize)) * 100;
                     this.executionDal.fileMapper().updateAccessTimeByUniqueId(fileDO.getUniqueId(), "download " + percent + "% of " + fileSizeStr);
                 }

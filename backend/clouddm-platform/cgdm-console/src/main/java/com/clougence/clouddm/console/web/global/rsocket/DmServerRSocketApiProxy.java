@@ -22,6 +22,7 @@ import java.lang.reflect.Type;
 import org.slf4j.MDC;
 import org.springframework.context.ApplicationContext;
 
+import com.clougence.clouddm.api.common.DmTime;
 import com.clougence.clouddm.api.common.exception.ErrorMessageException;
 import com.clougence.clouddm.comm.RSocketSerialization;
 import com.clougence.clouddm.comm.component.RSocketApiProxy;
@@ -76,7 +77,7 @@ public class DmServerRSocketApiProxy implements RSocketApiProxy {
             }
             RSocketRespDTO<?> dto;
             RSocketServerSender rSocketServerSender = applicationContext.getBean(RSocketServerSender.class);
-            long atTime = System.currentTimeMillis();
+            long atTime = DmTime.millis();
             if (RSocketSendType.SPECIFIED == sendDTO.getRSocketSendType()) {
                 dto = rSocketServerSender.requestNonBlock(methodFullName, sendDTO.getWorkerSeqNumber(), args);
             } else {
@@ -84,7 +85,7 @@ public class DmServerRSocketApiProxy implements RSocketApiProxy {
             }
 
             if (RSocketRespUtil.isFailed(dto)) {
-                atTime = System.currentTimeMillis() - atTime;
+                atTime = DmTime.millis() - atTime;
                 throw new ErrorMessageException(MessageUtils
                     .getRpcInvokeTimeoutErrorMessage(sendDTO.getRSocketSendType(), sendDTO.getClusterId(), sendDTO.getWorkerIP(), atTime, dto.getMsg(), dto.getRequestId()));
             }

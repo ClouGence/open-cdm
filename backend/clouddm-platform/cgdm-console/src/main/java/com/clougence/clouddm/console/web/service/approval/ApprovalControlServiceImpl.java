@@ -1142,7 +1142,7 @@ public class ApprovalControlServiceImpl implements ApprovalControlService {
             }
 
             if (fo.getAutoExecConfig().getAutoExecType() == AutoExecType.SPECIFY_TIME
-                && (fo.getAutoExecConfig().getExecTime() == null || fo.getAutoExecConfig().getExecTime() <= DmTime.now().getTime())) {
+                && (fo.getAutoExecConfig().getExecTime() == null || fo.getAutoExecConfig().getExecTime() <= DmTime.millis())) {
                 throw new ErrorMessageException(DmI18nUtils.getMessage(I18nDmMsgKeys.CUSTOM_APPROVAL_CONFIG_INVALID.name()));
             }
 
@@ -1200,7 +1200,7 @@ public class ApprovalControlServiceImpl implements ApprovalControlService {
             }
 
             if (current.getStatus() == ApprovalExecutionAttemptStatus.PREPARING) {
-                if (DmTime.now().getTime() - current.getClaimedAt() < EXECUTION_PREPARATION_TIMEOUT_MILLIS) {
+                if (DmTime.millis() - current.getClaimedAt() < EXECUTION_PREPARATION_TIMEOUT_MILLIS) {
                     return null;
                 }
 
@@ -1211,7 +1211,7 @@ public class ApprovalControlServiceImpl implements ApprovalControlService {
 
             current.setStatus(ApprovalExecutionAttemptStatus.PREPARING);
             current.setRunId(UUID.randomUUID().toString());
-            current.setClaimedAt(DmTime.now().getTime());
+            current.setClaimedAt(DmTime.millis());
             approvalDal.processMapper().updateContextById(confirm.getId(), CustomApprovalConfigService.serializeContext(summary));
             return current;
         });
@@ -1543,7 +1543,7 @@ public class ApprovalControlServiceImpl implements ApprovalControlService {
             throw exportFileError(I18nDmMsgKeys.TICKET_EXPORT_DOWNLOAD_NO_PERMISSION);
         }
 
-        AutoExecTaskFileStatus effectiveStatus = AutoExecService.effectiveFileStatus(file, System.currentTimeMillis());
+        AutoExecTaskFileStatus effectiveStatus = AutoExecService.effectiveFileStatus(file, DmTime.millis());
         if (effectiveStatus == AutoExecTaskFileStatus.EXPIRED) {
             throw exportFileError(I18nDmMsgKeys.TICKET_EXPORT_FILE_EXPIRED);
         }

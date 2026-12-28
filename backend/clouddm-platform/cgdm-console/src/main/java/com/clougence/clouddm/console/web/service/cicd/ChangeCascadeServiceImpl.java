@@ -376,7 +376,7 @@ public class ChangeCascadeServiceImpl implements ChangeCascadeService {
             this.changeFlowDal.transferMapper().markFailed(transfer.getId(), errorMessage);
             notifyTransferFailure(transfer, errorMessage);
         } else {
-            Date retryAt = new Date(DmTime.now().getTime() + RETRY_DELAY_MILLIS);
+            Date retryAt = new Date(DmTime.millis() + RETRY_DELAY_MILLIS);
             this.changeFlowDal.transferMapper().markRetry(transfer.getId(), retryAt, errorMessage);
         }
     }

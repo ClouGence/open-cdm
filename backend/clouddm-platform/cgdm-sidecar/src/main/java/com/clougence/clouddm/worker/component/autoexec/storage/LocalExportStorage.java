@@ -24,6 +24,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.function.Supplier;
 import java.util.regex.Pattern;
 
+import com.clougence.clouddm.api.common.DmTime;
 import com.clougence.clouddm.api.console.autoexec.ExportSettings;
 import com.clougence.clouddm.api.console.autoexec.ExportStorageType;
 
@@ -123,7 +124,7 @@ public class LocalExportStorage implements ExportStorage {
         }
 
         // Persist the deadline in the opaque key so even a crash before reporting cannot orphan the file.
-        long expires = System.currentTimeMillis() + TimeUnit.DAYS.toMillis(retentionDays);
+        long expires = DmTime.millis() + TimeUnit.DAYS.toMillis(retentionDays);
         String name = UUID.randomUUID().toString().replace("-", "") + "-" + expires;
         Files.move(staging, directory.resolve(name), StandardCopyOption.ATOMIC_MOVE);
         writers.remove(staging);
@@ -153,7 +154,7 @@ public class LocalExportStorage implements ExportStorage {
         Path file = resolve(fileKey);
         int limit = settings.get().downloadConcurrency();
         synchronized (this) {
-            if (expiresAt(file) <= System.currentTimeMillis()) {
+            if (expiresAt(file) <= DmTime.millis()) {
                 throw new NoSuchFileException(fileKey);
             }
 

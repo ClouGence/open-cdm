@@ -26,6 +26,7 @@ import java.util.stream.Collectors;
 import org.slf4j.MDC;
 import org.springframework.context.i18n.LocaleContextHolder;
 
+import com.clougence.clouddm.api.common.DmTime;
 import com.clougence.clouddm.api.common.exception.DmErrorCode;
 import com.clougence.clouddm.api.common.exception.ErrorMessageException;
 import com.clougence.clouddm.comm.RSocketSerialization;
@@ -148,7 +149,7 @@ public class DmServerSender implements RSocketServerSender {
         request.setConnectionGeneration(worker.getConnectionGeneration());
         request.setRoute(route);
         request.setParams(params);
-        request.setDeadline(System.currentTimeMillis() + 60000);
+        request.setDeadline(DmTime.millis() + 60000);
         request.setLocale(LocaleContextHolder.getLocale().toLanguageTag());
         if (cluster.getInstanceId().equals(worker.getOwnerInstanceId())) {
             request.setForwardCount(0);
@@ -193,7 +194,7 @@ public class DmServerSender implements RSocketServerSender {
 
     public RSocketRespDTO<?> sendLocal(ConsoleForwardRequest request) {
         long started = System.nanoTime();
-        if (request.getDeadline() <= System.currentTimeMillis()) {
+        if (request.getDeadline() <= DmTime.millis()) {
             log.warn("Worker RPC deadline expired before dispatch: route={}, wsn={}, owner={}", request.getRoute(), request.getWorkerSeqNumber(), request.getTargetConsoleId());
             return RSocketRespUtil.buildError("worker request deadline exceeded before dispatch");
         }
@@ -251,7 +252,7 @@ public class DmServerSender implements RSocketServerSender {
     }
 
     private RSocketRespDTO<?> awaitLocalResponse(ConsoleForwardRequest request, AsyncRequestFuture future, long started) throws Exception {
-        long remaining = request.getDeadline() - System.currentTimeMillis();
+        long remaining = request.getDeadline() - DmTime.millis();
         if (remaining <= 0) {
             MDC.put("module", RSocketLogNames.RSOCKET_SEND_RECV_ERROR_LOG_NAME);
             log.error("Worker RPC deadline exceeded after dispatch: route={}, request_id={}, wsn={}, owner={}", request.getRoute(), future.getRequestId(), request

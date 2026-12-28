@@ -21,6 +21,7 @@ import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.Executor;
 import java.util.concurrent.atomic.AtomicBoolean;
 
+import com.clougence.clouddm.api.common.DmTime;
 import com.clougence.clouddm.api.console.sqlaudit.SqlStatus;
 import com.clougence.clouddm.api.sidecar.session.execute.AsyncWaitResult;
 import com.clougence.clouddm.api.sidecar.session.execute.StatusDTO;
@@ -70,7 +71,7 @@ public class SessionAgent implements Session {
         this.queryExecutor = rm.getExecutor(session.getDsConfig());
         this.maxIdleTimeSec = maxIdleTimeSec;
         this.statusMap = new StatusDTO();
-        this.statusMap.setCreateTime(System.currentTimeMillis());
+        this.statusMap.setCreateTime(DmTime.millis());
         this.statusMap.setMaxIdleTimeSec(maxIdleTimeSec);
         this.recycling = false;
         this.running = new AtomicBoolean(false);
@@ -124,7 +125,7 @@ public class SessionAgent implements Session {
         synchronized (this.activeQueue) {
             long lastTime = Math.max(this.statusMap.getCreateTime(), this.statusMap.getLastRequestTime());
             long timeout = lastTime + (this.maxIdleTimeSec * 1000L);
-            if (timeout > System.currentTimeMillis() || this.statusMap.isExecuting()) {
+            if (timeout > DmTime.millis() || this.statusMap.isExecuting()) {
                 return false;
             }
 
@@ -270,7 +271,7 @@ public class SessionAgent implements Session {
                 this.statusMap.setWaitBatchSize(this.activeQueue.size());
                 this.statusMap.setWaitQuerySize(nextBatch.getRequests().size());
                 this.current = nextBatch;
-                nextBatch.setBeginTime(System.currentTimeMillis());
+                nextBatch.setBeginTime(DmTime.millis());
                 this.batchPhase(this.current.getBatchId(), ResultPhaseType.Before, 0, null);
             } else if (this.current.getRequests().isEmpty()) {
                 this.current = null;
@@ -301,7 +302,7 @@ public class SessionAgent implements Session {
             return;
         }
 
-        long time = System.currentTimeMillis();
+        long time = DmTime.millis();
         this.activeQueryAudit = audit;
         try {
             this.queryPhase(request, ResultPhaseType.Before, 0);
@@ -309,7 +310,7 @@ public class SessionAgent implements Session {
 
             this.statusMap.setCurBatchId(request.getBatchId());
             this.statusMap.setCurQueryId(request.getQueryId());
-            this.statusMap.setLastRequestTime(System.currentTimeMillis());
+            this.statusMap.setLastRequestTime(DmTime.millis());
             this.session.executeQuery(request, this.resultBuilder);
         } catch (Throwable e) {
             audit.recordFailure(QueryFailure.fromException(e), ExceptionUtils.getRootCauseMessage(e));
@@ -327,7 +328,7 @@ public class SessionAgent implements Session {
     }
 
     private void finishAndContinue(QueryBatch batch, QueryRequest request, long time, ResultPhaseType phase, QueryAudit audit) {
-        long endTime = System.currentTimeMillis();
+        long endTime = DmTime.millis();
         this.statusMap.setCurBatchId(null);
         this.statusMap.setCurQueryId(null);
         this.statusMap.setWaitQuerySize(this.statusMap.getWaitQuerySize() - 1);

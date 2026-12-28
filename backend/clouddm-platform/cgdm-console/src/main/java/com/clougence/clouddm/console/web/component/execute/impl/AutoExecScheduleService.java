@@ -149,7 +149,7 @@ public class AutoExecScheduleService implements UnifiedPostConstruct {
                 return;
             }
 
-            Date date = new Date(DmTime.now().getTime() - 5 * 60 * 1000);
+            Date date = new Date(DmTime.millis() - 5 * 60 * 1000);
             List<AutoExecJobStatus> statuses = List.of(AutoExecJobStatus.PACKAGING, AutoExecJobStatus.WAIT_EXEC);
             for (DmExecAutoJobDO job : this.executionDal.autoJobMapper().queryByStatusesAndLastReportTimeBefore(statuses, date)) {
                 if (this.executionDal.autoJobMapper().updateStatusByIdAndLastReportTimeBefore(job.getId(), AutoExecJobStatus.FAILED, statuses, date) == 1) {
@@ -162,7 +162,7 @@ public class AutoExecScheduleService implements UnifiedPostConstruct {
     }
 
     private void scanPendingJob() {
-        Date date = new Date(DmTime.now().getTime() - TimeUnit.SECONDS.toMillis(5));
+        Date date = new Date(DmTime.millis() - TimeUnit.SECONDS.toMillis(5));
 
         try {
             if (!this.cluster.isSchedulerLeader()) {

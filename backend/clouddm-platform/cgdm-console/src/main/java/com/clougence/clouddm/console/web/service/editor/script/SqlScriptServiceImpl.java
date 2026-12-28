@@ -168,7 +168,7 @@ public class SqlScriptServiceImpl implements SqlScriptService, UnifiedPostConstr
 
     private void cleanup() {
         try {
-            Date expireBefore = new Date(DmTime.now().getTime() - FILE_GRACE_MS);
+            Date expireBefore = new Date(DmTime.millis() - FILE_GRACE_MS);
             IPage<DmExecSqlScriptDO> deleting = this.executionDal.sqlScriptMapper().listDeleting(new Page<>(1, CLEAN_BATCH), expireBefore);
             for (DmExecSqlScriptDO script : deleting.getRecords()) {
                 this.executionDal.sqlScriptMapper().deleteDeleting(script.getId());

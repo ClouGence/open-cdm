@@ -37,6 +37,8 @@ import java.math.BigDecimal;
 import java.math.BigInteger;
 import java.util.Random;
 
+import com.clougence.clouddm.api.common.DmTime;
+
 /**
  * <p>Utility library that supplements the standard {@link Random} class.</p>
  *
@@ -56,7 +58,7 @@ public class RandomUtils {
      * Random object used by random method. This has to be not local to the
      * random method so as to not return the same value in the same millisecond.
      */
-    private static final Random RANDOM = new Random(System.currentTimeMillis());
+    private static final Random RANDOM = new Random(DmTime.millis());
 
     /**
      * <p>

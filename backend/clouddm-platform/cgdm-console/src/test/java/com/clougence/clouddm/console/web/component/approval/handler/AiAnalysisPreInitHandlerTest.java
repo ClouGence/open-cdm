@@ -24,6 +24,7 @@ import org.junit.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.test.util.ReflectionTestUtils;
 
+import com.clougence.clouddm.api.common.DmTime;
 import com.clougence.clouddm.base.metadata.ds.DataSourceConfig;
 import com.clougence.clouddm.console.web.component.approval.PreInitHandler;
 import com.clougence.clouddm.console.web.component.approval.model.*;
@@ -187,9 +188,9 @@ public class AiAnalysisPreInitHandlerTest {
         when(activityMapper.claimPreInitTask(eq(202L), eq(ApprovalAnalysisStateMO.TYPE_AI_ANALYSIS), anyLong(), anyString())).thenReturn(1);
 
         PreInitContext context = new PreInitContext(approval, mock(DataSourceConfig.class), mock(DsLevels.class), ApprovalAnalysisStateMO.TYPE_AI_ANALYSIS, approvalDal);
-        long before = System.currentTimeMillis();
+        long before = DmTime.millis();
         assertTrue(context.claim());
-        long now = System.currentTimeMillis();
+        long now = DmTime.millis();
 
         ArgumentCaptor<Long> expiredBeforeCaptor = ArgumentCaptor.forClass(Long.class);
         verify(activityMapper).claimPreInitTask(eq(202L), eq(ApprovalAnalysisStateMO.TYPE_AI_ANALYSIS), expiredBeforeCaptor.capture(), anyString());

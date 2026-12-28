@@ -268,7 +268,7 @@ public class DsQueryEditorServiceImpl implements DsQueryEditorService {
 
             String suffix = this.remoteFileService.fetchFileExtensionByFormatName(dstFormatName);
             String srcFileId = fileDO.getUniqueId();
-            String exportId = ("e_" + resultId.substring(2) + "_" + StringUtils.leftPad(Long.toString(System.currentTimeMillis(), 16), 11, '0')).toLowerCase();
+            String exportId = ("e_" + resultId.substring(2) + "_" + StringUtils.leftPad(Long.toString(DmTime.millis(), 16), 11, '0')).toLowerCase();
             String exportFile = "export" + File.separator + exportId + "." + suffix;
             String exportFileUri = this.remoteFileService
                 .submitFileConvert(puid, uid, wsn, srcFileId, exportId, DmFileType.ResultSet, fileUri.getPath(), exportFile, dstFormatName, option);

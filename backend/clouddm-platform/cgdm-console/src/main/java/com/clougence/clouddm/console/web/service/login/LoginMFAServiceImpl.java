@@ -268,7 +268,7 @@ public class LoginMFAServiceImpl implements LoginMFAService {
             return;
         }
 
-        if (DmTime.now().getTime() - modified.getTime() > MFA_SETTING_EXPIRE_MS) {
+        if (DmTime.millis() - modified.getTime() > MFA_SETTING_EXPIRE_MS) {
             throw new ErrorMessageException(DmI18nUtils.getMessage(MFA_SETTING_EXPIRED.name()));
         }
     }

@@ -34,6 +34,7 @@ import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.SimpleTransactionStatus;
 
+import com.clougence.clouddm.api.common.DmTime;
 import com.clougence.clouddm.api.common.boot.UnifiedPostConstruct;
 import com.clougence.clouddm.api.common.boot.UnifiedPostConstructUtils;
 import com.clougence.clouddm.api.common.exception.ErrorMessageException;
@@ -321,7 +322,7 @@ public class ApprovalFlowServiceImplTest {
         ReflectionTestUtils.setField(control, "approvalDal", approvalDal);
         ReflectionTestUtils.setField(control, "executionDal", executionDal);
 
-        long futureExpire = System.currentTimeMillis() + 60_000L;
+        long futureExpire = DmTime.millis() + 60_000L;
         DmExecAutoTaskFileDO file = new DmExecAutoTaskFileDO();
         file.setId(50L);
         file.setAutoExecTaskId(30L);
@@ -382,7 +383,7 @@ public class ApprovalFlowServiceImplTest {
         assertTicketErrorCode(I18nDmMsgKeys.TICKET_EXPORT_FILE_NOT_FOUND, () -> control.authorizeExportFileDownload("other-primary", "applicant", 11L, 50L));
 
         // Non-applicants in the same primary account are denied even if the file is expired.
-        file.setExpireTimeMs(System.currentTimeMillis() - 1_000L);
+        file.setExpireTimeMs(DmTime.millis() - 1_000L);
         for (String viewer : List.of("approver", "executor", "primary")) {
             assertTicketErrorCode(I18nDmMsgKeys.TICKET_EXPORT_DOWNLOAD_NO_PERMISSION, () -> control.authorizeExportFileDownload("primary", viewer, 11L, 50L));
         }
@@ -954,7 +955,7 @@ public class ApprovalFlowServiceImplTest {
         verify(approvalMapper).listScheduleTicketIds(40, 45, false, 20);
         assertEquals(0L, ReflectionTestUtils.getField(scan, "afterId"));
         assertEquals(0L, ReflectionTestUtils.getField(scan, "upperId"));
-        assertTrue((long) ReflectionTestUtils.getField(scan, "nextScanTime") > System.currentTimeMillis());
+        assertTrue((long) ReflectionTestUtils.getField(scan, "nextScanTime") > DmTime.millis());
         verifyNoMoreInteractions(approvalMapper);
     }
 
@@ -1086,7 +1087,7 @@ public class ApprovalFlowServiceImplTest {
         ticket.setId(11L);
         ticket.setPrimaryUid("primary");
         DmApprovalProcessDO process = new DmApprovalProcessDO();
-        process.setGmtModified(new Date(System.currentTimeMillis() - 10000));
+        process.setGmtModified(new Date(DmTime.millis() - 10000));
 
         ReflectionTestUtils.invokeMethod(processor, "getLastInfoIfNecessary", process, ticket);
         DmSysUserConfDO config = new DmSysUserConfDO();

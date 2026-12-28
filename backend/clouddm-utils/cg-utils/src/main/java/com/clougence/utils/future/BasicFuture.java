@@ -17,6 +17,8 @@ package com.clougence.utils.future;
 
 import java.util.concurrent.*;
 
+import com.clougence.clouddm.api.common.DmTime;
+
 /**
  * Basic implementation of the {@link Future} interface. <tt>BasicFuture<tt>
  * can be put into a completed state by invoking any of the following methods:
@@ -74,7 +76,7 @@ public class BasicFuture<T> implements Future<T>, Cancellable {
             throw new NullPointerException("Time unit");
         }
         final long msecs = unit.toMillis(timeout);
-        final long startTime = (msecs <= 0) ? 0 : System.currentTimeMillis();
+        final long startTime = (msecs <= 0) ? 0 : DmTime.millis();
         long waitTime = msecs;
         if (this.completed) {
             return getResult();
@@ -86,7 +88,7 @@ public class BasicFuture<T> implements Future<T>, Cancellable {
                 if (this.completed) {
                     return getResult();
                 } else {
-                    waitTime = msecs - (System.currentTimeMillis() - startTime);
+                    waitTime = msecs - (DmTime.millis() - startTime);
                     if (waitTime <= 0) {
                         throw new TimeoutException();
                     }

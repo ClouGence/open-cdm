@@ -23,6 +23,7 @@ import java.net.URLEncoder;
 import java.util.*;
 import java.util.stream.Collectors;
 
+import com.clougence.clouddm.api.common.DmTime;
 import com.clougence.clouddm.sdk.model.exception.ThirdPartyApiException;
 import com.clougence.clouddm.sdk.scm.*;
 import com.clougence.clouddm.team.provider.gitee.constants.GiteeI18nKeys;
@@ -569,7 +570,7 @@ public class GiteeDevopsScmProviderSpi implements ScmProviderSpi {
                 throw ThirdPartyApiException.as().with(GiteeI18nKeys.GITEE_SCM_DOWNLOAD_REPOS_ERROR, "compressed archive exceeds 1 GiB");
             }
 
-            long time = System.currentTimeMillis();
+            long time = DmTime.millis();
             long bytesReadTotal = 0;
             try (InputStream inputStream = response.body().byteStream(); FileOutputStream outputStream = new FileOutputStream(saveTo)) {
                 byte[] buffer = new byte[2048];
@@ -581,7 +582,7 @@ public class GiteeDevopsScmProviderSpi implements ScmProviderSpi {
                         throw ThirdPartyApiException.as().with(GiteeI18nKeys.GITEE_SCM_DOWNLOAD_REPOS_ERROR, "compressed archive exceeds 1 GiB");
                     }
 
-                    if ((time + 2000) > System.currentTimeMillis()) {
+                    if ((time + 2000) > DmTime.millis()) {
                         continue;
                     }
 
@@ -591,7 +592,7 @@ public class GiteeDevopsScmProviderSpi implements ScmProviderSpi {
                         FileUtils.deleteQuietly(saveTo);
                         return false;
                     } else {
-                        time = System.currentTimeMillis();
+                        time = DmTime.millis();
                         log.info("watchdog: the " + FileUtils.readableFileSize(bytesReadTotal) + " data has been accepted.");
                     }
                 }
