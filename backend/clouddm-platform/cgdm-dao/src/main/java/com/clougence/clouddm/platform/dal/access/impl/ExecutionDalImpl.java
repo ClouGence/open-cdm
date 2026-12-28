@@ -42,10 +42,8 @@ public class ExecutionDalImpl implements ExecutionDal {
     private DmExecSqlAuditMapper       sqlAuditMapper;
     @Resource
     private DmExecSqlAuditOutboxMapper sqlAuditOutboxMapper;
-
     @Resource
     private DmExecSqlAuditStatMapper   sqlAuditStatMapper;
-
     @Resource
     private DmExecSqlScriptMapper      sqlScriptMapper;
 

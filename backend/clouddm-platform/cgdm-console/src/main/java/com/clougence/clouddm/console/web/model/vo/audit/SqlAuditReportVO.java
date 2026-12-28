@@ -24,10 +24,8 @@ import lombok.Setter;
 @Setter
 public class SqlAuditReportVO {
 
-    /** Accounts that used the system, in the SQL audit or in the operation audit. */
     private long                        userCount;
 
-    /** Accounts of userCount that executed SQL. */
     private long                        sqlUserCount;
 
     private long                        sqlCount;
@@ -38,7 +36,6 @@ public class SqlAuditReportVO {
 
     private long                        queryRows;
 
-    /** Daily for multiple days, hourly for one day. Both can have 24 points. */
     private boolean                     daily;
 
     private List<SqlAuditReportTrendVO> trends;

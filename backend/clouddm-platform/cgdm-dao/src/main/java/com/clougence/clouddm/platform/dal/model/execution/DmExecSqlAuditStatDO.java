@@ -15,14 +15,11 @@
  */
 package com.clougence.clouddm.platform.dal.model.execution;
 
-import java.util.Date;
-
-import com.baomidou.mybatisplus.annotation.IdType;
-import com.baomidou.mybatisplus.annotation.TableId;
-import com.baomidou.mybatisplus.annotation.TableName;
-
+import com.baomidou.mybatisplus.annotation.*;
 import lombok.Getter;
 import lombok.Setter;
+
+import java.util.Date;
 
 /**
  * The report statistics of one primary account: the SQL usage of one account on one data source within one hour of one day.
@@ -35,9 +32,14 @@ public class DmExecSqlAuditStatDO {
     @TableId(type = IdType.AUTO)
     private Long   id;
 
+    @TableField(insertStrategy = FieldStrategy.NOT_NULL, updateStrategy = FieldStrategy.NOT_NULL)
+    private Date   gmtCreate;
+
+    @TableField(insertStrategy = FieldStrategy.NOT_NULL, updateStrategy = FieldStrategy.NOT_NULL)
+    private Date   gmtModified;
+
     private String puid;
 
-    /** The start of the hour, so the value tells the day and the hour of the statistics. */
     private Date   statTime;
 
     private String uid;

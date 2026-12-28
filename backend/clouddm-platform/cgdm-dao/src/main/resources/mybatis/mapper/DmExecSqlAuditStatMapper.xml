@@ -5,6 +5,8 @@
 
     <resultMap id="statDO" type="com.clougence.clouddm.platform.dal.model.execution.DmExecSqlAuditStatDO">
         <id column="id" property="id"/>
+        <result column="gmt_create" property="gmtCreate"/>
+        <result column="gmt_modified" property="gmtModified"/>
         <result column="puid" property="puid"/>
         <result column="stat_time" property="statTime"/>
         <result column="uid" property="uid"/>
@@ -18,6 +20,8 @@
 
     <sql id="statColumns">
         id,
+        gmt_create,
+        gmt_modified,
         puid,
         stat_time,
         uid,

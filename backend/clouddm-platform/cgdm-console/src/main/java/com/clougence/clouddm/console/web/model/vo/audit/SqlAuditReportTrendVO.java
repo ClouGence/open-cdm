@@ -22,10 +22,8 @@ import lombok.Setter;
 @Setter
 public class SqlAuditReportTrendVO {
 
-    /** Start of the hour or day in epoch milliseconds. */
     private Long statTime;
 
-    /** Accounts of the time period, in the SQL audit or in the operation audit. */
     private long userCount;
 
     private long sqlCount;

@@ -26,7 +26,6 @@ public class SqlAuditReportDsVO {
 
     private Long           dsId;
 
-    /** Instance id, or the stored name snapshot when the data source does not exist anymore. */
     private String         dsName;
 
     private DataSourceType dsType;

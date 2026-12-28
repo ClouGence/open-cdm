@@ -90,7 +90,6 @@ public class AuditServiceImpl implements AuditService, DmWorkerRegisterNotify, U
     private SqlAuditExportPluginConfigService sqlAuditExportPluginConfigService;
     @Resource
     private SqlAuditOutboxStore               sqlAuditOutboxStore;
-
     @Resource
     private SqlAuditReportService             sqlAuditReportService;
 
