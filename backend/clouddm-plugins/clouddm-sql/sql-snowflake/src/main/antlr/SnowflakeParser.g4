@@ -114,12 +114,13 @@ tableFunctionCall
     | IDENTIFIER LPAREN expression RPAREN
     ;
 
+// Adjacent tokens only so stage paths stop cleanly before whitespace-separated SQL clauses.
 stageRef
-    : AT_SIGN stagePathPart+
+    : AT_SIGN stagePathAtom ({ _input.LT(1).getStartIndex() == _input.LT(-1).getStopIndex() + 1 }? stagePathAtom)*
     ;
 
-stagePathPart
-    : ~(SEMI | LPAREN | RPAREN | COMMA | WS | INVALID_CHARACTER | UNTERMINATED_COMMENT | UNTERMINATED_DOLLAR_STRING)
+stagePathAtom
+    : ~(SEMI | LPAREN | RPAREN | COMMA | INVALID_CHARACTER | UNTERMINATED_COMMENT | UNTERMINATED_DOLLAR_STRING)
     ;
 
 timeTravelClause
@@ -313,7 +314,9 @@ createOtherObject
 alterStatement
     : ALTER (TABLE | VIEW | MATERIALIZED VIEW | DATABASE | SCHEMA | SEQUENCE | FUNCTION | PROCEDURE
             | WAREHOUSE | USER | ROLE | SESSION | ACCOUNT | STAGE | STREAM | TASK | PIPE | FILE FORMAT | POLICY | TAG)
-      (IF EXISTS)? qualifiedName? opaqueClauseItem*
+      (IF EXISTS)? qualifiedName?
+      (RENAME TO renameTarget=qualifiedName | SWAP WITH swapTarget=qualifiedName)?
+      opaqueClauseItem*
     ;
 
 dropStatement
@@ -339,7 +342,7 @@ commentStatement
 // Data Transfer, Stage Files, Calls, Dynamic SQL, Session, Security, Explain
 // ---------------------------------------------------------------------------
 copyIntoStatement
-    : COPY INTO (stageRef | qualifiedName) FROM (stageRef | LPAREN query RPAREN | qualifiedName) opaqueClauseItem*
+    : COPY INTO (stageRef | STRING | qualifiedName) FROM (stageRef | STRING | LPAREN query RPAREN | qualifiedName) opaqueClauseItem*
     ;
 
 stageFileStatement

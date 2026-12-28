@@ -20,5 +20,7 @@ import com.clougence.utils.i18n.I18nResource;
 @I18nResource("/META-INF/clougence/i18n/sql-snowflake")
 public interface SfSqlI18nKeys {
 
-    String SQL_ENGINE_SNOWFLAKE_SQL = "SQL_ENGINE_SNOWFLAKE_SQL";
+    String SQL_ENGINE_SNOWFLAKE_SQL     = "SQL_ENGINE_SNOWFLAKE_SQL";
+    String SF_SQL_ANALYSIS_UNSUPPORTED  = "SF_SQL_ANALYSIS_UNSUPPORTED";
+    String SF_SQL_LINEAGE_UNSUPPORTED   = "SF_SQL_LINEAGE_UNSUPPORTED";
 }

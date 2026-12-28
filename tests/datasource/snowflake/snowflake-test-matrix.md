@@ -2,7 +2,7 @@
 
 基线说明、环境组合（`E1`/`E2`）与 `F1`–`F6` 样本定义见 [README.md](README.md)。
 
-**产品验收总体状态：PARTIAL（Step 1–5 进行中：已完成驱动/三认证/会话/事务/取消/全类型/零 Credit 元数据与 `GET_DDL`、以及 ANTLR4 词法语法/拆句/改写/补全/前端格式化验证，内置函数治理/行为分析/列血缘/数据编辑与 Console/Sidecar 端到端链路尚未执行）。**
+**产品验收总体状态：PARTIAL（Step 1–6 进行中：已完成驱动/三认证/会话/事务/取消/全类型/零 Credit 元数据与 `GET_DDL`、ANTLR4 词法语法/拆句/改写/补全/前端格式化、以及内置函数目录/高危管理函数管控/行为分析防绕过/审核安全域验证，列血缘/原生执行计划/数据编辑导出与 Console/Sidecar 端到端链路尚未执行）。**
 
 ## 状态定义
 
@@ -32,9 +32,9 @@
 | SF-011 | 列、约束元数据与原生 `GET_DDL` | `SfMetaProviderDm`、`SfMetaService` | F1/F2/F4；`SHOW COLUMNS` JSON 精度/自增/虚拟列准确；复合 PK/UK/FK 顺序与三段式归属正确；重载函数/过程签名与 `GET_DDL` 回放等价 | Step 4 | PARTIAL / PARTIAL |
 | SF-012 | SQL 拆句与语言服务（补全/校验/格式化） | `sql-snowflake`、`SfLanguageSpi`、`sqlFormat.js` | F5；`$$...$$`、`BEGIN...END`、`//` 与嵌套 `/* */` 不误切；Unicode/UTF-16 位置准确；3 级授权补全；`sql-formatter` 保留语义可撤销 | Step 5 | PARTIAL / PARTIAL |
 | SF-013 | 查询限制与 Explain 改写 | `SfRewriteSpi` | F5；保留已有更小 `TOP`/`LIMIT`/`FETCH FIRST`；兼容 CTE/集合/`QUALIFY`；不改写 `SHOW`/`COPY`/`CALL`/`SELECT INTO`；正确改写 `EXPLAIN USING JSON` | Step 5 | PARTIAL / PARTIAL |
-| SF-014 | 内置函数与高危管理函数管控 | `SnowflakeVersion`、`SfResourceRegistry`、`SfSysObjectRegistrySpi` | 覆盖版本边界、未知版本、普通内置函数豁免、UDF/限定名/引号名鉴权、`SYSTEM$*` 管理函数不豁免 | Step 6 | NOT RUN / NOT RUN |
-| SF-015 | SQL 行为分析与权限防绕过 | `SfBehaviorAnalysisSpi` | F5；普通只读账号不能经别名、子查询、`db..tbl`、跨库、`MERGE`、`CLONE` 源表、`COPY INTO` 双向、`PUT/GET/REMOVE`、`CALL` 绕过；动态 SQL `EXECUTE IMMEDIATE` 不放行 | Step 6 | NOT RUN / NOT RUN |
-| SF-016 | SQL 审核规则与安全域 | `SfSecDomainResolveSpi`、`SfSecRulesSupportSpi` | F5；`Catalog`/`Schema`/`Table`/`View`/`Materialized` 范围匹配与内置规则命中/阻断生效；不可解析语句不自动通过 | Step 6 | NOT RUN / NOT RUN |
+| SF-014 | 内置函数与高危管理函数管控 | `SnowflakeVersion`、`SfResourceRegistry`、`SfSysObjectRegistrySpi` | 覆盖版本边界、未知版本、普通内置函数豁免、UDF/限定名/引号名鉴权、`SYSTEM$*` 管理函数不豁免 | Step 6 | PARTIAL / PARTIAL |
+| SF-015 | SQL 行为分析与权限防绕过 | `SfBehaviorAnalysisSpi` | F5；普通只读账号不能经别名、子查询、`db..tbl`、跨库、`MERGE`、`CLONE` 源表、`COPY INTO` 双向、`PUT/GET/REMOVE`、`CALL` 绕过；动态 SQL `EXECUTE IMMEDIATE` 不放行 | Step 6 | PARTIAL / PARTIAL |
+| SF-016 | SQL 审核规则与安全域 | `SfSecDomainResolveSpi`、`SfSecRulesSupportSpi` | F5；`Catalog`/`Schema`/`Table`/`View`/`Materialized` 范围匹配与内置规则命中/阻断生效；不可解析语句不自动通过 | Step 6 | PARTIAL / PARTIAL |
 | SF-017 | 列血缘与敏感脱敏防绕过 | `SfLineageAnalysisSpi` | F5；别名、JOIN、CTE、`SELECT *`、`EXCLUDE/RENAME`、视图边界、`col:path`、`LATERAL FLATTEN` 正确溯源；`RESULT_SCAN` 等未知来源不解除脱敏 | Step 7 | NOT RUN / NOT RUN |
 | SF-018 | 原生 `EXPLAIN USING JSON` 执行计划 | `SfExplainPlanSpi`、`SfSession` | 正确解析 `GlobalStats` 与 `Operations` 算子树；不执行原写入；并发不串；无权限或不可解释明确区分 `STATEMENT` 降级与未知估算 | Step 7 | NOT RUN / NOT RUN |
 | SF-019 | 工单与 CI/CD 变更流 | 公共工单链路 + `sql-snowflake` | F1/F5；提交 → 审核 → 执行计划 → 执行 → 结果闭环；DDL 隐式提交边界清晰 | Step 7、10 | NOT RUN / NOT RUN |
@@ -95,3 +95,11 @@
     - 前端 `sqlFormat.js`：`sql-formatter@15.8.2` 的 `snowflake` 方言正确格式化 `payload:user.name[0]::VARCHAR`、`* EXCLUDE`、`LATERAL FLATTEN(input => ...)`、`QUALIFY`、`$$...$$`；对 `sql-formatter` 暂不支持的 `db..tbl` 由 `try/catch` 安全降级返回 `null` 不破坏编辑器内容。
   - **未覆盖项（留待后续补齐）**：Monaco 编辑器实机快捷键格式化/撤销、补全下拉与错误波浪线端到端 `@Browser` 验证（Step 10）。
   - **清理结果**：实库仅执行无副作用的 `GENERATOR` 只读查询与 `EXPLAIN USING JSON`，无残留对象。
+- **Step 6 内置函数目录、高危管理函数管控、行为分析与安全域验证（SF-014 / SF-015 / SF-016，`PARTIAL`）**
+  - **版本**：基于实库 Snowflake `10.44.109` 零 Credit `SHOW BUILTIN FUNCTIONS` 与官方文档（Snowflake 7/8/9/10 Release Notes & SQL Function Reference）；`:sql-snowflake:build`（ANTLR4 零警告）、`:ds-snowflake:build`、`:ds-snowflake:customFatJar` 通过（胖包仅含 `dsc-common`/`sql-snowflake`/`sqlc-common`，且 `sql-snowflake` 已打包两份 JSON 资源）。
+  - **已通过断言**：
+    - `SF-014`（`SnowflakeVersion` / `SfResourceRegistry` / `SfSysObjectRegistrySpi` / `SfSplitAnalysisSpi`）：解析 `7`/`8`/`9`/`10` 与 `null`/未知版本回退 `LATEST` 准确；版本边界准确区分 `VECTOR_COSINE_SIMILARITY`（8+）、`AI_COMPLETE`/`TO_DECFLOAT`（9+）、`AI_COUNT_TOKENS`（10 专属）与 v7+ 核心函数；普通裸名内置函数 `CALL` 豁免生效；带双引号（`"ABS"`）、限定名（`PUBLIC.ABS`）、自定义 UDF（`MY_CUSTOM_UDF`）、非 `CALL` 动作均不豁免；全部 `SYSTEM$*`（含未来未登记 `SYSTEM$*` 前缀兜底）及 `GET_PRESIGNED_URL`/`BUILD_STAGE_FILE_URL`/`TO_FILE`/`RESULT_SCAN`/`INFER_SCHEMA`/`GET_DDL`/`GENERATE_POSTGRES_ACCESS_TOKEN_FOR_USER` 等特权函数均不豁免；仅 `INFORMATION_SCHEMA` 只读豁免，`ACCOUNT_USAGE` 不豁免；拆句共用 `SfResourceRegistry` 并按版本准确合并 `ADMIN`/`DATA_EXPORT`/`UNSAFE`/`CALL_PROG_OBJ`。
+    - `SF-015`（`SfBehaviorAnalysisSpi` + Console 真实 `BehaviorRelations.flattenResource()`）：普通查询仅需目标表 `READ` 且普通内置函数免鉴权；别名、子查询、递归 CTE、`db..tbl` 跨库省略 Schema、3 段式跨库、`CREATE TABLE ... CLONE` 源表 `READ`、`COPY INTO` 双向（含 `@stage` 与 `'s3://...'`）、`PUT`/`GET`/`REMOVE`、`SELECT $1 FROM @stage ... WHERE`、`MERGE`、`UPDATE` 别名（含拒绝派生表别名）、`INSERT OVERWRITE`（`INSERT + DELETE`）、`ALTER TABLE ... SWAP WITH` 双表 `ALTER`、`CALL`、`SYSTEM$CANCEL_QUERY`、引号/限定名函数、`RESULT_SCAN`、静态与动态 `IDENTIFIER(...)`、`EXECUTE IMMEDIATE`、`BEGIN ... END` 匿名块（强制 `UNSAFE` 且透出内部 `INSERT`）以及 `EXPLAIN` 降级 `READ` 均全部通过；Step 5 `SfStep5Probe` 回归零回退。
+    - `SF-016`（`SfSecRulesSupportSpi` / `SfSecDomainResolveSpi`）：支持 `Catalog`/`Schema`/`Table`/`View`/`Materialized`（敏感数据含 `Column`）范围配置；`SELECT *`、无 `WHERE` 的 `UPDATE`/`DELETE`、未指定列 `INSERT`、无主键 `CREATE TABLE` 均产出准确安全域与三段式资源定位；不可解析语句在行为分析与安全域两条链路均抛 `ThirdPartyApiException` 阻断，不自动放行。
+  - **未覆盖项（留待后续补齐）**：Console 真实权限中心/SQL 审核规则引擎端到端配置与工单/工作台阻断验证（Step 10）。
+  - **清理结果**：实库仅执行只读 `SHOW BUILTIN FUNCTIONS` 采集目录，无写入或残留对象。

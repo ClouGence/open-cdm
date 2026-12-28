@@ -17,11 +17,13 @@ package com.clougence.sql.snowflake.parser;
 
 import java.util.Set;
 
+import org.antlr.v4.runtime.CharStreams;
 import org.antlr.v4.runtime.Parser;
 import org.antlr.v4.runtime.ParserRuleContext;
 import org.antlr.v4.runtime.Token;
 import org.antlr.v4.runtime.tree.AbstractParseTreeVisitor;
 
+import com.clougence.clouddm.sdk.sql.SqlParserParameters;
 import com.clougence.clouddm.sdk.sql.parser.SplitQueryType;
 import com.clougence.dslpaser.antlr.DslProvider;
 import com.clougence.dslpaser.parse.AntlrStatementParser;
@@ -29,6 +31,17 @@ import com.clougence.sql.common.parser.AbstractSplitAnalysisSpi;
 import com.clougence.sql.snowflake.parser.antlr.SnowflakeParser;
 
 public class SfSplitAnalysisSpi extends AbstractSplitAnalysisSpi {
+
+    private final SnowflakeVersion version;
+
+    public SfSplitAnalysisSpi(){
+        this(SqlParserParameters.empty());
+    }
+
+    public SfSplitAnalysisSpi(SqlParserParameters parameters){
+        SqlParserParameters safe = SqlParserParameters.nullToEmpty(parameters);
+        this.version = SnowflakeVersion.parse(safe.version());
+    }
 
     @Override
     protected DslProvider dslProvider() {
@@ -42,7 +55,17 @@ public class SfSplitAnalysisSpi extends AbstractSplitAnalysisSpi {
 
     @Override
     protected Set<SplitQueryType> collectTypes(ParserRuleContext context, String script) {
-        return SfSplitVisitor.INSTANCE.collectTypes((SnowflakeParser.SplitStatementContext) context);
+        Set<SplitQueryType> types = SfSplitVisitor.INSTANCE.collectTypes((SnowflakeParser.SplitStatementContext) context);
+        var lexer = dslProvider().createLexer(CharStreams.fromString(script));
+        lexer.removeErrorListeners();
+        SnowflakeParser parser = (SnowflakeParser) dslProvider().createParser(lexer);
+        parser.removeErrorListeners();
+        SnowflakeParser.StatementRootContext statement = parser.statementRoot();
+        // Structural splitting also accepts statements beyond the strict analysis grammar.
+        if (parser.getNumberOfSyntaxErrors() == 0) {
+            SfSplitVisitor.INSTANCE.collectFunctionTypes(statement, types, this.version);
+        }
+        return types;
     }
 
     @Override

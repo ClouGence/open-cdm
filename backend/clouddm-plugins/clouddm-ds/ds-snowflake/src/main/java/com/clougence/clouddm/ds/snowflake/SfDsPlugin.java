@@ -17,6 +17,7 @@ package com.clougence.clouddm.ds.snowflake;
 
 import com.clougence.adapter.snowflake.SfTypes;
 import com.clougence.clouddm.base.metadata.ds.DataSourceType;
+import com.clougence.clouddm.ds.snowflake.definition.secrules.SfSecRulesSupportSpi;
 import com.clougence.clouddm.ds.snowflake.definition.ui.browser.SfDsBrowseSpi;
 import com.clougence.clouddm.ds.snowflake.definition.ui.exception.SfDetermineExceptionSpi;
 import com.clougence.clouddm.ds.snowflake.definition.ui.template.SfCmdTemplateSpi;
@@ -76,5 +77,6 @@ public class SfDsPlugin implements DsPlugin, SchemaPlugin {
         dsPlugin.addPluginSpi(new SfDetermineExceptionSpi());
         dsPlugin.addPluginSpi(new SfLanguageSpi(dsPlugin.findGlobalService(MetaService.class)));
         dsPlugin.addPluginSpi(new SfEditorResourceSpi(dsPlugin.getPluginClassLoader()));
+        dsPlugin.addPluginSpi(new SfSecRulesSupportSpi());
     }
 }

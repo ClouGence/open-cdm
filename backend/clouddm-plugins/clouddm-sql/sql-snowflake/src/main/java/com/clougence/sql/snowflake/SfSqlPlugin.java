@@ -19,6 +19,7 @@ import com.clougence.clouddm.sdk.DsPlugin;
 import com.clougence.clouddm.sdk.DsPluginBinder;
 import com.clougence.clouddm.sdk.Plugin;
 import com.clougence.clouddm.sdk.service.execute.MetaService;
+import com.clougence.sql.snowflake.analysis.sysobj.SfSysObjectRegistrySpi;
 import com.clougence.sql.snowflake.i18n.SfSqlI18nKeys;
 
 @Plugin(name = "i18n::" + SfSqlI18nKeys.SQL_ENGINE_SNOWFLAKE_SQL, display = false)
@@ -26,6 +27,7 @@ public class SfSqlPlugin implements DsPlugin {
 
     @Override
     public void loadPlugin(DsPluginBinder dsPlugin) {
+        dsPlugin.addGlobalSpi(new SfSysObjectRegistrySpi());
         dsPlugin.bindGlobalI18n(SfSqlI18nKeys.class);
         dsPlugin.addGlobalSpi(new SfSqlEngineSpi(dsPlugin.findGlobalService(MetaService.class)));
     }

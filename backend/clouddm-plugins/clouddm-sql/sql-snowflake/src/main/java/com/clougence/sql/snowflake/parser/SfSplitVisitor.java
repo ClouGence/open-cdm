@@ -17,7 +17,11 @@ package com.clougence.sql.snowflake.parser;
 
 import java.util.*;
 
+import org.antlr.v4.runtime.Token;
+import org.antlr.v4.runtime.tree.ParseTree;
+
 import com.clougence.clouddm.sdk.sql.parser.SplitQueryType;
+import com.clougence.sql.snowflake.analysis.reference.SfResourceRegistry;
 import com.clougence.sql.snowflake.parser.antlr.SnowflakeParser;
 import com.clougence.sql.snowflake.parser.antlr.SnowflakeParserBaseVisitor;
 
@@ -29,6 +33,43 @@ final class SfSplitVisitor extends SnowflakeParserBaseVisitor<SplitQueryType> {
     private static final Set<String> DML_WORDS        = Set.of("SELECT", "INSERT", "UPDATE", "DELETE", "MERGE");
 
     private SfSplitVisitor(){
+    }
+
+    void collectFunctionTypes(ParseTree tree, Set<SplitQueryType> types, SnowflakeVersion version) {
+        if (tree instanceof SnowflakeParser.CreateRoutineContext || tree instanceof SnowflakeParser.CreateViewContext || tree instanceof SnowflakeParser.ExplainStatementContext) {
+            return;
+        }
+        SfResourceRegistry registry = SfResourceRegistry.instance();
+        if (tree instanceof SnowflakeParser.FunctionCallContext function) {
+            SnowflakeParser.QualifiedNameContext qualified = function.qualifiedName();
+            boolean bareUnquoted = qualified.identifier().size() == 1 && qualified.identifier(0).QUOTED_IDENTIFIER() == null;
+            if (bareUnquoted) {
+                String fnName = qualified.identifier(0).getText();
+                Set<SplitQueryType> fnTypes = registry.functionStatementTypes(fnName, version);
+                if (!fnTypes.isEmpty()) {
+                    types.addAll(fnTypes);
+                } else if (!registry.isBuiltInFunction(fnName, version)) {
+                    types.add(SplitQueryType.CALL_PROG_OBJ);
+                }
+            } else {
+                types.add(SplitQueryType.CALL_PROG_OBJ);
+            }
+        } else if (tree instanceof SnowflakeParser.TableFunctionCallContext tableFn) {
+            if (tableFn.RESULT_SCAN() != null) {
+                types.addAll(registry.functionStatementTypes("RESULT_SCAN", version));
+            } else if (tableFn.IDENTIFIER() != null) {
+                SnowflakeParser.ExpressionContext arg = tableFn.expression(0);
+                Token start = arg.getStart();
+                if (start != arg.getStop() || start.getType() != SnowflakeParser.STRING) {
+                    types.add(SplitQueryType.UNSAFE);
+                }
+            }
+        } else if (tree instanceof SnowflakeParser.ContextFunctionContext contextFn && tree.getParent() instanceof SnowflakeParser.PrimaryContext) {
+            types.addAll(registry.functionStatementTypes(contextFn.getText(), version));
+        }
+        for (int i = 0; i < tree.getChildCount(); i++) {
+            collectFunctionTypes(tree.getChild(i), types, version);
+        }
     }
 
     @Override
