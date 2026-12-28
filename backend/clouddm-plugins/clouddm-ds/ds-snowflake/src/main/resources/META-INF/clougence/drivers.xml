@@ -1,0 +1,14 @@
+<drivers>
+    <driver driverFamily="Snowflake JDBC" version="4.4.2" default="true">
+        <driverName>com.clougence.clouddm.ds.snowflake.execute.dsfactory.SfDsFactory</driverName>
+        <resource type="maven">net.snowflake:snowflake-jdbc:4.4.2</resource>
+    </driver>
+    <driver driverFamily="Snowflake JDBC" version="3.28.0">
+        <driverName>com.clougence.clouddm.ds.snowflake.execute.dsfactory.SfDsFactory</driverName>
+        <resource type="maven">net.snowflake:snowflake-jdbc:3.28.0</resource>
+    </driver>
+    <driver driverFamily="Snowflake JDBC" version="3.27.1">
+        <driverName>com.clougence.clouddm.ds.snowflake.execute.dsfactory.SfDsFactory</driverName>
+        <resource type="maven">net.snowflake:snowflake-jdbc:3.27.1</resource>
+    </driver>
+</drivers>

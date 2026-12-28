@@ -2,7 +2,7 @@
 
 基线说明、环境组合（`E1`/`E2`）与 `F1`–`F6` 样本定义见 [README.md](README.md)。
 
-**产品验收总体状态：NOT RUN（Step 1 基础注册建档阶段，插件与实库验收尚未执行）。**
+**产品验收总体状态：PARTIAL（Step 1–2 进行中：已完成 Step 2 驱动/配置/连接工厂实库探针验证，产品 Console/Sidecar 链路与后续步骤尚未执行）。**
 
 ## 状态定义
 
@@ -21,8 +21,8 @@
 | --- | --- | --- | --- | --- | --- |
 | SF-001 | 产品/云平台标识与 Schema 类型 | `DeployTypes`、`DataSourceType`、`DsType`、`adapter/snowflake`、`datasourceDeploy.js` | `INDEPENDENT_CLOUD_PLATFORM` 与 AWS/Azure/GCP 并列展示，Snowflake 仅出现在独立云平台且不影响存量数据源；Snowflake 类型完整无伪映射 | Step 1 | NOT RUN / NOT RUN |
 | SF-002 | 驱动发现、下载与隔离加载 | `ds-snowflake/drivers.xml`、`SfDsFactory` | `Snowflake JDBC`（3.24+/4.x）在线下载与离线包 `files.idx` 加载成功，无 ClassLoader 冲突 | Step 2、10 | NOT RUN / NOT RUN |
-| SF-003 | 新增/编辑/测试连接与多认证 | `SfConfig`、`SfConfigSpi`、`SfSerializationSpi`、`SfDsFactory` | PAT、Key-Pair（内存私钥不落盘）、账号密码往返一致；错误凭据/未授权角色/无网络策略报错清晰；日志与 URL 无凭据泄露 | Step 2 | NOT RUN / NOT RUN |
-| SF-004 | JDK 17+ Arrow/JSON 与超时/TLS/SSH | `setenv.sh`、`SfDsFactory` | 发行包 `--add-opens` 下 Arrow 正常，未开启时 `AUTO`/`JSON` 自动兼容；`loginTimeout`/`networkTimeout`/`STATEMENT_TIMEOUT_IN_SECONDS` 单位正确；失败释放连接 | Step 1、2 | NOT RUN / NOT RUN |
+| SF-003 | 新增/编辑/测试连接与多认证 | `SfConfig`、`SfConfigSpi`、`SfSerializationSpi`、`SfDsFactory` | PAT、Key-Pair（内存私钥不落盘）、账号密码往返一致；错误凭据/未授权角色/无网络策略报错清晰；日志与 URL 无凭据泄露 | Step 2 | PARTIAL / NOT RUN |
+| SF-004 | JDK 17+ Arrow/JSON 与超时/TLS/SSH | `setenv.sh`、`SfDsFactory` | 发行包 `--add-opens` 下 Arrow 正常，未开启时 `AUTO`/`JSON` 自动兼容；`loginTimeout`/`networkTimeout`/`STATEMENT_TIMEOUT_IN_SECONDS` 单位正确；失败释放连接 | Step 1、2 | PARTIAL / NOT RUN |
 | SF-005 | 多级上下文（Database/Schema/Warehouse/Role） | `SfHooks`、`SfSupportSpi`、`SfMetaService` | 连接内切换 `USE DATABASE` / `USE SCHEMA` 生效并回读一致；无 Warehouse 时 `SELECT 1`/元数据可用、普通表查询报错清晰 | Step 3 | NOT RUN / NOT RUN |
 | SF-006 | 事务边界、隔离级别与只读声明 | `SfSession`、`SfHooks`、`SfSupportSpi` | 仅声明 `READ COMMITTED`；`autoCommit` 提交/回滚生效；DDL 隐式提交后事务状态复位；`supportChangeReadOnly=No` 与 UI 一致 | Step 3 | NOT RUN / NOT RUN |
 | SF-007 | 精确取消、断网防计费与资源释放 | `SfSession`、`SfHooks` | F6 双会话取消 `SYSTEM$WAIT(30)` 仅中止目标查询；重复/迟到取消收敛；`ABORT_DETACHED_QUERY=TRUE` 生效；断网/中止释放连接与 Statement | Step 3 | NOT RUN / NOT RUN |
@@ -55,4 +55,12 @@
 
 ## 执行证据记录
 
-待后续步骤执行时按“用例 ID / 环境组合 / 版本与 SHA-256 / 断言与实际结果 / 清理结果”逐条回填。
+- **Step 2 驱动/配置/连接探针（SF-003 / SF-004，`PARTIAL`）**
+  - **版本**：Snowflake 服务端 `10.44.109`；驱动 `net.snowflake:snowflake-jdbc:4.4.2`；`:sql-snowflake:build`、`:ds-snowflake:build`、`:ds-snowflake:customFatJar` 通过（产物未打入 `snowflake-jdbc` 与 `cgdm-share-libs`）。
+  - **已通过断言**：
+    - `SfConfig` / `SfConfigSpi` / `SfSerializationSpi` 往返一致，`PAT` / `KEY_PAIR` 字段互斥清理正常，反序列化失败报错不含密钥原文。
+    - `SfDsFactory` 拦截 URL 内嵌 `user:pass@`、URL 查询参数、`customUrl + SSH`、非法 Base64 私钥。
+    - 实库直连：`PAT`（`CDM_TEST_RO` / `CDM_TEST_RO_ROLE`）与 `PASSWORD`（`CDM_TEST_PWD` / `CDM_TEST_RW_ROLE`）连接并读取 250 行均通过（613ms–2312ms，无 IMDS 阻塞）；无效 PAT、错误密码、未授权角色均返回明确错误。
+    - JDK 17+ `resultFormat=AUTO` 双模式：未加 `--add-opens` 时会话 `JDBC_QUERY_RESULT_FORMAT=JSON` 通过；加 `--add-opens=java.base/java.nio=ALL-UNNAMED` 时会话 `JDBC_QUERY_RESULT_FORMAT=ARROW` 通过；会话 `ABORT_DETACHED_QUERY=true`、`STATEMENT_TIMEOUT_IN_SECONDS=60` 回读一致。
+  - **未覆盖项（留待后续补齐）**：`KEY_PAIR` 实库连接（待提供私钥）、SSH 隧道建连、Console/Sidecar 完整产品链路新增/编辑/测试连接（Step 10 端到端验收）。
+  - **清理结果**：仅执行只读 `SELECT` 与 `SHOW PARAMETERS`，未写入测试库数据。
