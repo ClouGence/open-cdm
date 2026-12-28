@@ -19,20 +19,27 @@ import java.sql.Connection;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
+import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
+import com.clougence.clouddm.ds.snowflake.i18n.SfDsI18nKeys;
 import com.clougence.clouddm.sdk.execute.session.Session;
 import com.clougence.clouddm.sdk.execute.session.rdb.DefaultRdbMetaService;
 import com.clougence.clouddm.sdk.execute.session.rdb.DmRdbUmiService;
 import com.clougence.clouddm.sdk.model.exception.ThirdPartyApiException;
 import com.clougence.clouddm.sdk.sql.SqlParserParameters;
 import com.clougence.schema.editor.provider.SqlBuilder;
+import com.clougence.schema.umi.struts.UmiTypes;
 import com.clougence.utils.StringUtils;
 
 import lombok.extern.slf4j.Slf4j;
 
 @Slf4j
 public class SfMetaService extends DefaultRdbMetaService {
+
+    private static final Set<UmiTypes> SCRIPT_SUPPORTED_TYPES = Set
+        .of(UmiTypes.Table, UmiTypes.View, UmiTypes.Materialized, UmiTypes.Sequence, UmiTypes.Function, UmiTypes.Procedure);
 
     public SfMetaService(Session rdbSession){
         super(rdbSession);
@@ -106,8 +113,26 @@ public class SfMetaService extends DefaultRdbMetaService {
     }
 
     @Override
+    public List<String> requestObjectScript(Map<UmiTypes, Object> levelsParam, UmiTypes leafType, String leafName) {
+        if (!SCRIPT_SUPPORTED_TYPES.contains(leafType)) {
+            throw ThirdPartyApiException.as().with(SfDsI18nKeys.SF_SCRIPT_UNSUPPORTED, leafType);
+        }
+
+        String catalog = StringUtils.toString(levelsParam.get(UmiTypes.Catalog));
+        String schema = StringUtils.toString(levelsParam.get(UmiTypes.Schema));
+        try {
+            return this.rdbSession.executeQuery(conn -> new SfMetaProviderDm(conn).requestObjectScript(catalog, schema, leafType, leafName));
+        } catch (ThirdPartyApiException e) {
+            throw e;
+        } catch (Exception e) {
+            log.error("Read Snowflake object DDL failed: {}.{}.{} ({})", catalog, schema, leafName, leafType, e);
+            throw ThirdPartyApiException.as().with(e);
+        }
+    }
+
+    @Override
     protected DmRdbUmiService rdbUmiService(Connection con) {
-        throw new UnsupportedOperationException("Snowflake metadata browser is not yet registered");
+        return new SfUmiServiceDm(con);
     }
 
     @Override

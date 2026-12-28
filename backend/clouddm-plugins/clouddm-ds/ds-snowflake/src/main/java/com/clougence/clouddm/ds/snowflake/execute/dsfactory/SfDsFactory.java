@@ -203,11 +203,15 @@ public class SfDsFactory implements DsFactory<Connection> {
         if (authType == SfAuthType.KEY_PAIR) {
             String rawKey = dsConfig.getProperty(DsConfigKeys.SF_PRIVATE_KEY.getConfigKey());
             String passphrase = dsConfig.getProperty(DsConfigKeys.SF_PRIVATE_KEY_PASSPHRASE.getConfigKey());
-            String normalizedKey = normalizePrivateKeyBase64(rawKey, StringUtils.isNotBlank(passphrase));
+            boolean hasPassphrase = StringUtils.isNotBlank(passphrase);
+            String normalizedKey = normalizePrivateKeyBase64(rawKey, hasPassphrase);
             props.setProperty("authenticator", "SNOWFLAKE_JWT");
             props.setProperty("private_key_base64", normalizedKey);
-            if (StringUtils.isNotBlank(passphrase)) {
+            if (hasPassphrase) {
                 props.setProperty("private_key_file_pwd", passphrase);
+            } else if (isEncryptedPemBase64(normalizedKey)) {
+                // Support PKCS#8 encrypted keys created with an empty passphrase.
+                props.setProperty("private_key_file_pwd", "");
             }
             return;
         }
@@ -300,6 +304,11 @@ public class SfDsFactory implements DsFactory<Connection> {
 
         String normalizedPem = buildPem(header, compactBody, footer);
         return Base64.getEncoder().encodeToString(normalizedPem.getBytes(StandardCharsets.UTF_8));
+    }
+
+    private static boolean isEncryptedPemBase64(String normalizedBase64Pem) {
+        String pem = new String(Base64.getDecoder().decode(normalizedBase64Pem), StandardCharsets.UTF_8);
+        return pem.startsWith("-----BEGIN ENCRYPTED PRIVATE KEY-----");
     }
 
     private static String buildPem(String header, String base64Body, String footer) {

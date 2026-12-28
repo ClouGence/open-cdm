@@ -2,7 +2,7 @@
 
 基线说明、环境组合（`E1`/`E2`）与 `F1`–`F6` 样本定义见 [README.md](README.md)。
 
-**产品验收总体状态：PARTIAL（Step 1–3 进行中：已完成 Step 2–3 驱动/连接工厂/会话/事务/取消/全类型读取实库验证，对象浏览、SQL 引擎与 Console/Sidecar 端到端链路尚未执行）。**
+**产品验收总体状态：PARTIAL（Step 1–4 进行中：已完成驱动/三认证/会话/事务/取消/全类型/零 Credit 元数据与 `GET_DDL` 实库验证，SQL 引擎/治理/数据编辑与 Console/Sidecar 端到端链路尚未执行）。**
 
 ## 状态定义
 
@@ -21,15 +21,15 @@
 | --- | --- | --- | --- | --- | --- |
 | SF-001 | 产品/云平台标识与 Schema 类型 | `DeployTypes`、`DataSourceType`、`DsType`、`adapter/snowflake`、`datasourceDeploy.js` | `INDEPENDENT_CLOUD_PLATFORM` 与 AWS/Azure/GCP 并列展示，Snowflake 仅出现在独立云平台且不影响存量数据源；Snowflake 类型完整无伪映射 | Step 1 | NOT RUN / NOT RUN |
 | SF-002 | 驱动发现、下载与隔离加载 | `ds-snowflake/drivers.xml`、`SfDsFactory` | `Snowflake JDBC`（3.24+/4.x）在线下载与离线包 `files.idx` 加载成功，无 ClassLoader 冲突 | Step 2、10 | NOT RUN / NOT RUN |
-| SF-003 | 新增/编辑/测试连接与多认证 | `SfConfig`、`SfConfigSpi`、`SfSerializationSpi`、`SfDsFactory` | PAT、Key-Pair（内存私钥不落盘）、账号密码往返一致；错误凭据/未授权角色/无网络策略报错清晰；日志与 URL 无凭据泄露 | Step 2 | PARTIAL / NOT RUN |
-| SF-004 | JDK 17+ Arrow/JSON 与超时/TLS/SSH | `setenv.sh`、`SfDsFactory` | 发行包 `--add-opens` 下 Arrow 正常，未开启时 `AUTO`/`JSON` 自动兼容；`loginTimeout`/`networkTimeout`/`STATEMENT_TIMEOUT_IN_SECONDS` 单位正确；失败释放连接 | Step 1、2 | PARTIAL / NOT RUN |
-| SF-005 | 多级上下文（Database/Schema/Warehouse/Role） | `SfHooks`、`SfSupportSpi`、`SfMetaService` | 连接内切换 `USE DATABASE` / `USE SCHEMA` 生效并回读一致；无 Warehouse 时 `SELECT 1`/元数据可用、普通表查询报错清晰 | Step 3 | PARTIAL / NOT RUN |
+| SF-003 | 新增/编辑/测试连接与多认证 | `SfConfig`、`SfConfigSpi`、`SfSerializationSpi`、`SfDsFactory` | PAT、Key-Pair（内存私钥不落盘）、账号密码往返一致；错误凭据/未授权角色/无网络策略报错清晰；日志与 URL 无凭据泄露 | Step 2 | PARTIAL / PARTIAL |
+| SF-004 | JDK 17+ Arrow/JSON 与超时/TLS/SSH | `setenv.sh`、`SfDsFactory` | 发行包 `--add-opens` 下 Arrow 正常，未开启时 `AUTO`/`JSON` 自动兼容；`loginTimeout`/`networkTimeout`/`STATEMENT_TIMEOUT_IN_SECONDS` 单位正确；失败释放连接 | Step 1、2 | PARTIAL / PARTIAL |
+| SF-005 | 多级上下文（Database/Schema/Warehouse/Role） | `SfHooks`、`SfSupportSpi`、`SfMetaService` | 连接内切换 `USE DATABASE` / `USE SCHEMA` 生效并回读一致；无 Warehouse 时 `SELECT 1`/元数据可用、普通表查询报错清晰 | Step 3 | PARTIAL / PARTIAL |
 | SF-006 | 事务边界、隔离级别与只读声明 | `SfSession`、`SfHooks`、`SfSupportSpi` | 仅声明 `READ COMMITTED`；`autoCommit` 提交/回滚生效；DDL 隐式提交后事务状态复位；`supportChangeReadOnly=No` 与 UI 一致 | Step 3 | PARTIAL / NOT RUN |
 | SF-007 | 精确取消、断网防计费与资源释放 | `SfSession`、`SfHooks` | F6 双会话取消 `SYSTEM$WAIT(30)` 仅中止目标查询；重复/迟到取消收敛；`ABORT_DETACHED_QUERY=TRUE` 生效；断网/中止释放连接与 Statement | Step 3 | PARTIAL / NOT RUN |
 | SF-008 | 全数据类型查询与精度往返 | `SfColReader`、`SfTypes` | F3 全类型读取无精度/时区截断（`NUMBER(38,0)`、`TIMESTAMP_TZ/LTZ/NTZ(9)`、`VARIANT`/`OBJECT`/`ARRAY`/`BINARY`/`GEOGRAPHY`/`GEOMETRY`/`VECTOR`/`NULL`） | Step 3 | PARTIAL / NOT RUN |
 | SF-009 | 手写 DDL 自动刷新对象树 | `SfSession` (`ResultPhaseType.MetadataChanged`) | 在工作台执行已支持 `CREATE`/`ALTER`/`DROP`/`UNDROP`，确认生效后自动刷新对象树与详情；失败/未知结果不误刷 | Step 3、10 | PARTIAL / NOT RUN |
-| SF-010 | Cloud Services 零 Credit 对象树与权限过滤 | `SfMetaProviderDm`、`SfUmiServiceDm`、`SfDsBrowseSpi` | F2/F4；全 `SHOW` 采集且支持 10,000 行翻页；挂起 Warehouse 仍可浏览 6 类对象；跨库/跨 Schema 同名与引号名不串；RO 受限可见性准确 | Step 4 | NOT RUN / NOT RUN |
-| SF-011 | 列、约束元数据与原生 `GET_DDL` | `SfMetaProviderDm`、`SfMetaService` | F1/F2/F4；`SHOW COLUMNS` JSON 精度/自增/虚拟列准确；复合 PK/UK/FK 顺序与三段式归属正确；重载函数/过程签名与 `GET_DDL` 回放等价 | Step 4 | NOT RUN / NOT RUN |
+| SF-010 | Cloud Services 零 Credit 对象树与权限过滤 | `SfMetaProviderDm`、`SfUmiServiceDm`、`SfDsBrowseSpi` | F2/F4；全 `SHOW` 采集且支持 10,000 行翻页；挂起 Warehouse 仍可浏览 6 类对象；跨库/跨 Schema 同名与引号名不串；RO 受限可见性准确 | Step 4 | PARTIAL / PARTIAL |
+| SF-011 | 列、约束元数据与原生 `GET_DDL` | `SfMetaProviderDm`、`SfMetaService` | F1/F2/F4；`SHOW COLUMNS` JSON 精度/自增/虚拟列准确；复合 PK/UK/FK 顺序与三段式归属正确；重载函数/过程签名与 `GET_DDL` 回放等价 | Step 4 | PARTIAL / PARTIAL |
 | SF-012 | SQL 拆句与语言服务（补全/校验/格式化） | `sql-snowflake`、`SfLanguageSpi`、`sqlFormat.js` | F5；`$$...$$`、`BEGIN...END`、`//` 与嵌套 `/* */` 不误切；Unicode/UTF-16 位置准确；3 级授权补全；`sql-formatter` 保留语义可撤销 | Step 5 | NOT RUN / NOT RUN |
 | SF-013 | 查询限制与 Explain 改写 | `SfRewriteSpi` | F5；保留已有更小 `TOP`/`LIMIT`/`FETCH FIRST`；兼容 CTE/集合/`QUALIFY`；不改写 `SHOW`/`COPY`/`CALL`/`SELECT INTO`；正确改写 `EXPLAIN USING JSON` | Step 5 | NOT RUN / NOT RUN |
 | SF-014 | 内置函数与高危管理函数管控 | `SnowflakeVersion`、`SfResourceRegistry`、`SfSysObjectRegistrySpi` | 覆盖版本边界、未知版本、普通内置函数豁免、UDF/限定名/引号名鉴权、`SYSTEM$*` 管理函数不豁免 | Step 6 | NOT RUN / NOT RUN |
@@ -74,3 +74,14 @@
     - 双会话精确取消（`F6`）：`Session A` 执行 `CALL SYSTEM$WAIT(20)` 期间，`Session B` 执行 `SELECT 100` 不受影响；`Session A` 调用 `cancel()`（经独立连接执行 `SYSTEM$CANCEL_ALL_QUERIES(<session_id>)`）在约 2.3s 内中止，重复取消与迟到取消均幂等收敛，取消后 `Session A` 执行 `SELECT 42` 仍可用。
   - **未覆盖项（留待后续补齐）**：跨库切换 `USE DATABASE`（需 `CDM_TEST_OWNER` 多库账号验证 `E2`）、Console/Sidecar 完整产品工作台 UI 联动（Step 10）。
   - **清理结果**：临时表 `CDM_STEP3_TMP_*` 已在 `finally` 中 `DROP TABLE IF EXISTS` 清理。
+- **Step 4 零 Credit 元数据、对象浏览与 `E2` Key-Pair 实库验证（SF-003 / SF-005 / SF-010 / SF-011，`PARTIAL`）**
+  - **版本**：Snowflake 服务端 `10.44.109`；驱动 `net.snowflake:snowflake-jdbc:4.4.2`；`:ds-snowflake:build`、`:ds-snowflake:customFatJar` 通过（`ds-snowflake-lib.jar` 713K，未打入驱动或 Arrow 类）。
+  - **已通过断言**：
+    - `E2` Key-Pair 实库登录（`CDM_TEST_OWNER` / `CDM_TEST_OWNER_ROLE`，内存解析空口令加密 PKCS#8 PEM 不落盘）与跨库 `USE DATABASE "CDM_TEST_DB_B"` / `USE SCHEMA` 回读一致。
+    - 零 Credit 浏览（无 Warehouse 会话）：`listLevels`（含 `SNOWFLAKE_SAMPLE_DATA` 识别为 `IS_IMPORTED_DATABASE=true`）、`detailLevel`、`listLeaf` 全部 6 类对象（`Table`、`View` 排除物化视图不重复、`Materialized`、`Sequence`、`Function`、`Procedure`）。
+    - `detailLeaf` / `batchColumns` / `fetchSelectObject`：`SHOW COLUMNS` JSON 完整解析精度/标度/长度/排序规则 `en-ci`/自增 `AUTO_INCREMENT`/虚拟列 `GENERATED`/`TIMESTAMP_TZ(9)`/`VECTOR(FLOAT, 3)`；复合 PK (`PK_S4_PARENT`) 与复合 FK (`FK_S4_CHILD_PARENT`) 严格按 `key_sequence` 排序并保留三段式归属；跨库跨 Schema 同名表（`CDM_TEST_DB_A.SCHEMA_A` / `SCHEMA_B` / `CDM_TEST_DB_B.SCHEMA_A`）与双引号混合大小写表 `"MixedCase_S4"` 完全隔离；重载 Function（`CDM_S4_ADD(NUMBER)` / `CDM_S4_ADD(NUMBER, NUMBER)`）与 Procedure 准确区分参数与函数体。
+    - 原生 `GET_DDL` 与回放：`MixedCase_S4`、Secure View、Materialized View、Sequence、重载 Function 与 Procedure 均返回完整 DDL，且在实库重新执行通过。
+    - RO 权限隔离（`CDM_TEST_RO` 无 Warehouse）：`CDM_TEST_DB_B` 与 `SCHEMA_B` 不可见且不可越权枚举，已授权的 `CDM_TEST_DB_A.SCHEMA_A` 正常可见。
+    - `SfDsBrowseSpi`（已裁剪无用菜单无假按钮）、`SfCmdTemplateSpi`（含重载 `DROP FUNCTION/PROCEDURE` 模板与示例 SQL）、`SfDetermineExceptionSpi`（认证与网络策略分类）契约全部通过。
+  - **未覆盖项（留待后续补齐）**：Console/Sidecar 前端对象树与右键菜单端到端 `@Browser` 验证（Step 10）。
+  - **清理结果**：测试结束已在 `finally` 清理全部 `CDM_S4_*` 临时对象（跨越 `CDM_TEST_DB_A.SCHEMA_A/B` 与 `CDM_TEST_DB_B.SCHEMA_A`）。
