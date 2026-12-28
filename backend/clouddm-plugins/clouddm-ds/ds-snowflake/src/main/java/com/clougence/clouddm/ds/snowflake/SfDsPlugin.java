@@ -20,6 +20,9 @@ import com.clougence.clouddm.base.metadata.ds.DataSourceType;
 import com.clougence.clouddm.ds.snowflake.dialect.SfDialect;
 import com.clougence.clouddm.ds.snowflake.dsconf.SfConfigSpi;
 import com.clougence.clouddm.ds.snowflake.dsconf.SfSerializationSpi;
+import com.clougence.clouddm.ds.snowflake.execute.SfSessionFactory;
+import com.clougence.clouddm.ds.snowflake.execute.SfSessionSpi;
+import com.clougence.clouddm.ds.snowflake.execute.SfSupportSpi;
 import com.clougence.clouddm.ds.snowflake.i18n.SfConfigI18nKeys;
 import com.clougence.clouddm.ds.snowflake.i18n.SfDsI18nKeys;
 import com.clougence.clouddm.dsfamily.definition.TypeMapUtils;
@@ -53,11 +56,14 @@ public class SfDsPlugin implements DsPlugin, SchemaPlugin {
 
         dsPlugin.bindPluginI18n(SfDsI18nKeys.class);
         dsPlugin.bindPluginI18n(SfConfigI18nKeys.class);
+        dsPlugin.bindDsSessionFactory(SfSessionFactory.class);
         dsPlugin.bindDsDriverFamily(DRIVER_FAMILY);
         dsPlugin.bindSqlEngine(SfSqlEngineSpi.NAME);
         dsPlugin.bindDsDialect(SfDialect.INSTANCE);
 
         dsPlugin.addPluginSpi(new SfConfigSpi());
         dsPlugin.addPluginSpi(new SfSerializationSpi(dsPlugin.getPluginClassLoader()));
+        dsPlugin.addPluginSpi(new SfSessionSpi());
+        dsPlugin.addPluginSpi(new SfSupportSpi());
     }
 }

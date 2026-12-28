@@ -2,7 +2,7 @@
 
 基线说明、环境组合（`E1`/`E2`）与 `F1`–`F6` 样本定义见 [README.md](README.md)。
 
-**产品验收总体状态：PARTIAL（Step 1–2 进行中：已完成 Step 2 驱动/配置/连接工厂实库探针验证，产品 Console/Sidecar 链路与后续步骤尚未执行）。**
+**产品验收总体状态：PARTIAL（Step 1–3 进行中：已完成 Step 2–3 驱动/连接工厂/会话/事务/取消/全类型读取实库验证，对象浏览、SQL 引擎与 Console/Sidecar 端到端链路尚未执行）。**
 
 ## 状态定义
 
@@ -23,11 +23,11 @@
 | SF-002 | 驱动发现、下载与隔离加载 | `ds-snowflake/drivers.xml`、`SfDsFactory` | `Snowflake JDBC`（3.24+/4.x）在线下载与离线包 `files.idx` 加载成功，无 ClassLoader 冲突 | Step 2、10 | NOT RUN / NOT RUN |
 | SF-003 | 新增/编辑/测试连接与多认证 | `SfConfig`、`SfConfigSpi`、`SfSerializationSpi`、`SfDsFactory` | PAT、Key-Pair（内存私钥不落盘）、账号密码往返一致；错误凭据/未授权角色/无网络策略报错清晰；日志与 URL 无凭据泄露 | Step 2 | PARTIAL / NOT RUN |
 | SF-004 | JDK 17+ Arrow/JSON 与超时/TLS/SSH | `setenv.sh`、`SfDsFactory` | 发行包 `--add-opens` 下 Arrow 正常，未开启时 `AUTO`/`JSON` 自动兼容；`loginTimeout`/`networkTimeout`/`STATEMENT_TIMEOUT_IN_SECONDS` 单位正确；失败释放连接 | Step 1、2 | PARTIAL / NOT RUN |
-| SF-005 | 多级上下文（Database/Schema/Warehouse/Role） | `SfHooks`、`SfSupportSpi`、`SfMetaService` | 连接内切换 `USE DATABASE` / `USE SCHEMA` 生效并回读一致；无 Warehouse 时 `SELECT 1`/元数据可用、普通表查询报错清晰 | Step 3 | NOT RUN / NOT RUN |
-| SF-006 | 事务边界、隔离级别与只读声明 | `SfSession`、`SfHooks`、`SfSupportSpi` | 仅声明 `READ COMMITTED`；`autoCommit` 提交/回滚生效；DDL 隐式提交后事务状态复位；`supportChangeReadOnly=No` 与 UI 一致 | Step 3 | NOT RUN / NOT RUN |
-| SF-007 | 精确取消、断网防计费与资源释放 | `SfSession`、`SfHooks` | F6 双会话取消 `SYSTEM$WAIT(30)` 仅中止目标查询；重复/迟到取消收敛；`ABORT_DETACHED_QUERY=TRUE` 生效；断网/中止释放连接与 Statement | Step 3 | NOT RUN / NOT RUN |
-| SF-008 | 全数据类型查询与精度往返 | `SfColReader`、`SfTypes` | F3 全类型读取无精度/时区截断（`NUMBER(38,0)`、`TIMESTAMP_TZ/LTZ/NTZ(9)`、`VARIANT`/`OBJECT`/`ARRAY`/`BINARY`/`GEOGRAPHY`/`GEOMETRY`/`VECTOR`/`NULL`） | Step 3 | NOT RUN / NOT RUN |
-| SF-009 | 手写 DDL 自动刷新对象树 | `SfSession` (`ResultPhaseType.MetadataChanged`) | 在工作台执行已支持 `CREATE`/`ALTER`/`DROP`/`UNDROP`，确认生效后自动刷新对象树与详情；失败/未知结果不误刷 | Step 3、10 | NOT RUN / NOT RUN |
+| SF-005 | 多级上下文（Database/Schema/Warehouse/Role） | `SfHooks`、`SfSupportSpi`、`SfMetaService` | 连接内切换 `USE DATABASE` / `USE SCHEMA` 生效并回读一致；无 Warehouse 时 `SELECT 1`/元数据可用、普通表查询报错清晰 | Step 3 | PARTIAL / NOT RUN |
+| SF-006 | 事务边界、隔离级别与只读声明 | `SfSession`、`SfHooks`、`SfSupportSpi` | 仅声明 `READ COMMITTED`；`autoCommit` 提交/回滚生效；DDL 隐式提交后事务状态复位；`supportChangeReadOnly=No` 与 UI 一致 | Step 3 | PARTIAL / NOT RUN |
+| SF-007 | 精确取消、断网防计费与资源释放 | `SfSession`、`SfHooks` | F6 双会话取消 `SYSTEM$WAIT(30)` 仅中止目标查询；重复/迟到取消收敛；`ABORT_DETACHED_QUERY=TRUE` 生效；断网/中止释放连接与 Statement | Step 3 | PARTIAL / NOT RUN |
+| SF-008 | 全数据类型查询与精度往返 | `SfColReader`、`SfTypes` | F3 全类型读取无精度/时区截断（`NUMBER(38,0)`、`TIMESTAMP_TZ/LTZ/NTZ(9)`、`VARIANT`/`OBJECT`/`ARRAY`/`BINARY`/`GEOGRAPHY`/`GEOMETRY`/`VECTOR`/`NULL`） | Step 3 | PARTIAL / NOT RUN |
+| SF-009 | 手写 DDL 自动刷新对象树 | `SfSession` (`ResultPhaseType.MetadataChanged`) | 在工作台执行已支持 `CREATE`/`ALTER`/`DROP`/`UNDROP`，确认生效后自动刷新对象树与详情；失败/未知结果不误刷 | Step 3、10 | PARTIAL / NOT RUN |
 | SF-010 | Cloud Services 零 Credit 对象树与权限过滤 | `SfMetaProviderDm`、`SfUmiServiceDm`、`SfDsBrowseSpi` | F2/F4；全 `SHOW` 采集且支持 10,000 行翻页；挂起 Warehouse 仍可浏览 6 类对象；跨库/跨 Schema 同名与引号名不串；RO 受限可见性准确 | Step 4 | NOT RUN / NOT RUN |
 | SF-011 | 列、约束元数据与原生 `GET_DDL` | `SfMetaProviderDm`、`SfMetaService` | F1/F2/F4；`SHOW COLUMNS` JSON 精度/自增/虚拟列准确；复合 PK/UK/FK 顺序与三段式归属正确；重载函数/过程签名与 `GET_DDL` 回放等价 | Step 4 | NOT RUN / NOT RUN |
 | SF-012 | SQL 拆句与语言服务（补全/校验/格式化） | `sql-snowflake`、`SfLanguageSpi`、`sqlFormat.js` | F5；`$$...$$`、`BEGIN...END`、`//` 与嵌套 `/* */` 不误切；Unicode/UTF-16 位置准确；3 级授权补全；`sql-formatter` 保留语义可撤销 | Step 5 | NOT RUN / NOT RUN |
@@ -62,5 +62,15 @@
     - `SfDsFactory` 拦截 URL 内嵌 `user:pass@`、URL 查询参数、`customUrl + SSH`、非法 Base64 私钥。
     - 实库直连：`PAT`（`CDM_TEST_RO` / `CDM_TEST_RO_ROLE`）与 `PASSWORD`（`CDM_TEST_PWD` / `CDM_TEST_RW_ROLE`）连接并读取 250 行均通过（613ms–2312ms，无 IMDS 阻塞）；无效 PAT、错误密码、未授权角色均返回明确错误。
     - JDK 17+ `resultFormat=AUTO` 双模式：未加 `--add-opens` 时会话 `JDBC_QUERY_RESULT_FORMAT=JSON` 通过；加 `--add-opens=java.base/java.nio=ALL-UNNAMED` 时会话 `JDBC_QUERY_RESULT_FORMAT=ARROW` 通过；会话 `ABORT_DETACHED_QUERY=true`、`STATEMENT_TIMEOUT_IN_SECONDS=60` 回读一致。
-  - **未覆盖项（留待后续补齐）**：`KEY_PAIR` 实库连接（待提供私钥）、SSH 隧道建连、Console/Sidecar 完整产品链路新增/编辑/测试连接（Step 10 端到端验收）。
+  - **未覆盖项（留待后续补齐）**：`KEY_PAIR` 实库连接（已修复 `private_key_base64` PEM 编码并通过 BouncyCastle 解析，待提供加密私钥口令完成实库登录）、SSH 隧道建连、Console/Sidecar 完整产品链路新增/编辑/测试连接（Step 10 端到端验收）。
   - **清理结果**：仅执行只读 `SELECT` 与 `SHOW PARAMETERS`，未写入测试库数据。
+- **Step 3 会话生命周期与全类型读取探针（SF-005 ～ SF-009，`PARTIAL`）**
+  - **版本**：Snowflake 服务端 `10.44.109`；驱动 `net.snowflake:snowflake-jdbc:4.4.2`；`:ds-snowflake:build`、`:ds-snowflake:customFatJar` 通过（`ds-snowflake-lib.jar` 617K，未打入驱动或 Arrow 类）。
+  - **已通过断言（`ARROW` 与 `JSON` 双模式）**：
+    - `SfSupportSpi` / `SfSessionSpi` 契约准确：默认隔离级别归一化为 `READ_COMMITTED`、`readOnly` 强制为 `false`，尝试设置 `SERIALIZABLE` 或 `readOnly=true` 明确抛 `ThirdPartyApiException` 拒绝。
+    - 无 Warehouse 会话（`CDM_TEST_RO`）：`SfMetaService.testConnect()`、`getVersion()`（`10.44.109`）、`getCurrentCatalog()`、`getCurrentSchema()`、`getSqlParserParameters()` 均经 Cloud Services 正常通过。
+    - 全类型精度读取（`SfColReader` + `SfTimeValueFetcher` + `SfTimestampWithZoneValueFetcher`）：`NUMBER(38,0)`、`NUMBER(18,6)`、`DECFLOAT`、`FLOAT`、`BOOLEAN`、`VARCHAR`、`BINARY`（`getBytes`，避开驱动不支持的 `getBinaryStream`）、`DATE`、`TIME(9)`（完整纳秒 `12:34:56.123456789`）、`TIMESTAMP_NTZ(9)`、`TIMESTAMP_LTZ(9)`（含会话偏移 `-07:00` 与纳秒）、`TIMESTAMP_TZ(9)`（含 `+08:00` 与纳秒）、`VARIANT`/`OBJECT`/`ARRAY`/`GEOGRAPHY`/`GEOMETRY`/`VECTOR(FLOAT, 3)`（安全映射厂商 JDBC 码 `50003` 为 `JDBCType.OTHER`）及 `NULL` 均在 Arrow / JSON 双模式下通过。
+    - 事务与 DDL 隐式提交（`CDM_TEST_PWD` 临时表）：`autoCommit=false` 下 `rollback()`、`commit()` 状态一致；未提交 `INSERT` 后执行 `ALTER TABLE` 触发隐式提交并复位 `hasUnCommitted=false`；在线 `CREATE`/`ALTER` 发出 `ResultPhaseType.MetadataChanged`，失败 DDL 与 `EXPLAIN` 不误发。
+    - 双会话精确取消（`F6`）：`Session A` 执行 `CALL SYSTEM$WAIT(20)` 期间，`Session B` 执行 `SELECT 100` 不受影响；`Session A` 调用 `cancel()`（经独立连接执行 `SYSTEM$CANCEL_ALL_QUERIES(<session_id>)`）在约 2.3s 内中止，重复取消与迟到取消均幂等收敛，取消后 `Session A` 执行 `SELECT 42` 仍可用。
+  - **未覆盖项（留待后续补齐）**：跨库切换 `USE DATABASE`（需 `CDM_TEST_OWNER` 多库账号验证 `E2`）、Console/Sidecar 完整产品工作台 UI 联动（Step 10）。
+  - **清理结果**：临时表 `CDM_STEP3_TMP_*` 已在 `finally` 中 `DROP TABLE IF EXISTS` 清理。

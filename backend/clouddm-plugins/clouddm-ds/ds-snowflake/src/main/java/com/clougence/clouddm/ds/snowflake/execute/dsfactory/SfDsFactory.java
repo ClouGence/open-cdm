@@ -17,6 +17,7 @@ package com.clougence.clouddm.ds.snowflake.execute.dsfactory;
 
 import java.net.URI;
 import java.nio.ByteBuffer;
+import java.nio.charset.StandardCharsets;
 import java.sql.Connection;
 import java.sql.Driver;
 import java.util.Base64;
@@ -201,10 +202,10 @@ public class SfDsFactory implements DsFactory<Connection> {
 
         if (authType == SfAuthType.KEY_PAIR) {
             String rawKey = dsConfig.getProperty(DsConfigKeys.SF_PRIVATE_KEY.getConfigKey());
-            String normalizedKey = normalizePrivateKeyBase64(rawKey);
+            String passphrase = dsConfig.getProperty(DsConfigKeys.SF_PRIVATE_KEY_PASSPHRASE.getConfigKey());
+            String normalizedKey = normalizePrivateKeyBase64(rawKey, StringUtils.isNotBlank(passphrase));
             props.setProperty("authenticator", "SNOWFLAKE_JWT");
             props.setProperty("private_key_base64", normalizedKey);
-            String passphrase = dsConfig.getProperty(DsConfigKeys.SF_PRIVATE_KEY_PASSPHRASE.getConfigKey());
             if (StringUtils.isNotBlank(passphrase)) {
                 props.setProperty("private_key_file_pwd", passphrase);
             }
@@ -218,35 +219,98 @@ public class SfDsFactory implements DsFactory<Connection> {
         props.setProperty("password", password);
     }
 
-    protected static String normalizePrivateKeyBase64(String rawKey) {
+    /**
+     * Snowflake JDBC's {@code private_key_base64} decodes to full PEM file bytes (same as {@code private_key_file}).
+     * Accepts raw PEM text, already Base64-encoded PEM, or bare Base64 PKCS#8 DER.
+     */
+    protected static String normalizePrivateKeyBase64(String rawKey, boolean encrypted) {
         if (StringUtils.isBlank(rawKey)) {
             throw ThirdPartyApiException.as().with(SfConfigI18nKeys.CONFIG_SF_PRIVATE_KEY_ERROR);
         }
 
-        StringBuilder cleaned = new StringBuilder();
-        for (String line : rawKey.split("\\R")) {
-            String trimmed = line.trim();
-            if (trimmed.isEmpty() || trimmed.startsWith("-----BEGIN ") || trimmed.startsWith("-----END ")) {
-                continue;
-            }
-            cleaned.append(trimmed);
+        String trimmed = rawKey.trim();
+        if (trimmed.contains("-----BEGIN ")) {
+            return encodePemToBase64(trimmed);
         }
 
-        String base64 = cleaned.toString().replaceAll("\\s+", "");
-        if (base64.isEmpty()) {
+        String compact = trimmed.replaceAll("\\s+", "");
+        byte[] decoded;
+        try {
+            decoded = Base64.getDecoder().decode(compact);
+        } catch (IllegalArgumentException e) {
+            throw ThirdPartyApiException.as().with(SfConfigI18nKeys.CONFIG_SF_PRIVATE_KEY_ERROR);
+        }
+
+        if (decoded.length == 0) {
+            throw ThirdPartyApiException.as().with(SfConfigI18nKeys.CONFIG_SF_PRIVATE_KEY_ERROR);
+        }
+
+        String decodedText = new String(decoded, StandardCharsets.UTF_8).trim();
+        if (decodedText.startsWith("-----BEGIN ") && decodedText.contains("-----END ")) {
+            return encodePemToBase64(decodedText);
+        }
+
+        String header = "-----BEGIN PRIVATE KEY-----";
+        String footer = "-----END PRIVATE KEY-----";
+        if (encrypted) {
+            header = "-----BEGIN ENCRYPTED PRIVATE KEY-----";
+            footer = "-----END ENCRYPTED PRIVATE KEY-----";
+        }
+
+        String wrappedPem = buildPem(header, compact, footer);
+        return Base64.getEncoder().encodeToString(wrappedPem.getBytes(StandardCharsets.UTF_8));
+    }
+
+    private static String encodePemToBase64(String pemText) {
+        String header = null;
+        String footer = null;
+        StringBuilder body = new StringBuilder();
+        for (String line : pemText.split("\\R")) {
+            String trimmedLine = line.trim();
+            if (trimmedLine.isEmpty()) {
+                continue;
+            }
+
+            if (trimmedLine.startsWith("-----BEGIN ")) {
+                header = trimmedLine;
+                continue;
+            }
+
+            if (trimmedLine.startsWith("-----END ")) {
+                footer = trimmedLine;
+                continue;
+            }
+
+            body.append(trimmedLine);
+        }
+
+        String compactBody = body.toString().replaceAll("\\s+", "");
+        if (header == null || footer == null || compactBody.isEmpty()) {
             throw ThirdPartyApiException.as().with(SfConfigI18nKeys.CONFIG_SF_PRIVATE_KEY_ERROR);
         }
 
         try {
-            byte[] decoded = Base64.getDecoder().decode(base64);
-            if (decoded.length == 0) {
+            byte[] der = Base64.getDecoder().decode(compactBody);
+            if (der.length == 0) {
                 throw ThirdPartyApiException.as().with(SfConfigI18nKeys.CONFIG_SF_PRIVATE_KEY_ERROR);
             }
         } catch (IllegalArgumentException e) {
             throw ThirdPartyApiException.as().with(SfConfigI18nKeys.CONFIG_SF_PRIVATE_KEY_ERROR);
         }
 
-        return base64;
+        String normalizedPem = buildPem(header, compactBody, footer);
+        return Base64.getEncoder().encodeToString(normalizedPem.getBytes(StandardCharsets.UTF_8));
+    }
+
+    private static String buildPem(String header, String base64Body, String footer) {
+        StringBuilder pem = new StringBuilder(header.length() + base64Body.length() + footer.length() + 64);
+        pem.append(header).append('\n');
+        for (int i = 0; i < base64Body.length(); i += 64) {
+            int end = Math.min(i + 64, base64Body.length());
+            pem.append(base64Body, i, end).append('\n');
+        }
+        pem.append(footer).append('\n');
+        return pem.toString();
     }
 
     private static SfAuthType resolveAuthType(Properties dsConfig) {
