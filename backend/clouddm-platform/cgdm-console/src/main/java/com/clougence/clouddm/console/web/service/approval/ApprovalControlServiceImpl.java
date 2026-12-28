@@ -1759,20 +1759,29 @@ public class ApprovalControlServiceImpl implements ApprovalControlService {
             return true;
         }
 
-        if (ticketDO.getBindDsId() != null) {
-            List<RsAuthPersonObj> rdpTicketApproPersonDOS = this.authDal.userMapper()
-                .queryApproPerson(AccountType.SUB_ACCOUNT, rdpUserDO.getParentId(), ticketDO.getBindDsId(), ticketDO.getLevelPath());
-            for (RsAuthPersonObj rdpTicketApproPersonDO : rdpTicketApproPersonDOS) {
-                List<String> resAuthLabel = rdpTicketApproPersonDO.getResAuthLabel();
-                if (Objects.equals(rdpTicketApproPersonDO.getUid(), uid) && CollectionUtils.isNotEmpty(resAuthLabel) && resAuthLabel.contains(SecDataAuthLabel.DM_DAUTH_TICKET)) {
-                    return true;
-                }
-            }
+        if (hasDatasourceTicketGrant(ticketDO, rdpUserDO, uid)) {
+            return true;
         }
 
         // A global datasource grant (res_id = 0 and res_path = '/') covers every datasource when it carries
         // datasource ticket permission, and the role-level ticket execute permission has already been verified above.
         return this.authServiceForManage.hasGlobalAuth(uid, AuthKind.DataSource, SecDataAuthLabel.DM_DAUTH_TICKET);
+    }
+
+    private boolean hasDatasourceTicketGrant(DmApprovalDO ticket, DmAuthUserDO user, String uid) {
+        Long dsId = ticket.getBindDsId();
+        if (dsId == null) {
+            return false;
+        }
+
+        List<RsAuthPersonObj> approvers = this.authDal.userMapper().queryApproPerson(AccountType.SUB_ACCOUNT, user.getParentId(), dsId, ticket.getLevelPath());
+        for (RsAuthPersonObj approver : approvers) {
+            List<String> labels = approver.getResAuthLabel();
+            if (Objects.equals(approver.getUid(), uid) && CollectionUtils.isNotEmpty(labels) && labels.contains(SecDataAuthLabel.DM_DAUTH_TICKET)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     protected ApprovalStatus statusFromConfirmAction(DmConfirmActionType actionType, AutoExecType autoExecType) {

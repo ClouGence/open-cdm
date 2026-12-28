@@ -177,7 +177,7 @@ public class UploadService4CertificateImpl extends AbstractUploadService impleme
             this.localFileService.consumeEditing(uid, attachmentId, path -> null);
             this.localFileService.deleteRecord(attachmentId);
         } catch (Exception e) {
-            log.warn("delete temporary certificate failed, attachmentId: {}", attachmentId, e);
+            log.warn("Delete temporary certificate failed, attachmentId: {}", attachmentId, e);
         }
     }
 

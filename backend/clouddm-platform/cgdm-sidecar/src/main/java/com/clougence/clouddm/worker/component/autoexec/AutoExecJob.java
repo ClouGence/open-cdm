@@ -608,7 +608,8 @@ public class AutoExecJob implements Runnable {
         if (!this.pauseRequested.compareAndSet(false, true)) {
             return;
         }
-        log.warn("job start pause");
+
+        log.warn("Job start pause");
         // The export polling loop owns driver cancellation, including concurrent timeout and pause.
         if (job.getExportFormat() == null && this.sessionAgent != null && this.sessionAgent.isExecuting()) {
             sessionAgent.cancel();

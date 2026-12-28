@@ -37,6 +37,7 @@ import com.clougence.clouddm.console.web.service.upload.UploadService4SqlFile;
 import com.clougence.clouddm.console.web.service.upload.model.SqlFilePreviewVO;
 import com.clougence.clouddm.console.web.service.upload.model.SqlFileUploadVO;
 import com.clougence.clouddm.platform.dal.model.system.SysAttachmentType;
+import com.clougence.utils.ExceptionUtils;
 
 import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
@@ -80,7 +81,7 @@ public class UploadService4SqlFileImpl extends AbstractUploadService implements 
             throw e;
         } catch (Exception e) {
             this.deleteQuietly(staging);
-            log.error("upload SQL file failed", e);
+            log.error("Upload SQL file failed.msg:{}", ExceptionUtils.getRootCauseMessage(e), e);
             throw new ErrorMessageException(DmI18nUtils.getMessage(I18nDmMsgKeys.TICKET_SQL_FILE_SAVE_FAILED_ERROR.name(), e.getMessage()));
         }
     }

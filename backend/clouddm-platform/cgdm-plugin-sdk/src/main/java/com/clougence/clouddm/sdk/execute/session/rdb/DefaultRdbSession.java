@@ -27,7 +27,6 @@ import com.clougence.clouddm.api.common.DmTime;
 import com.clougence.clouddm.base.metadata.ds.ColMetaData;
 import com.clougence.clouddm.base.metadata.ds.DataSourceConfig;
 import com.clougence.clouddm.sdk.execute.meta.DsMetaService;
-import com.clougence.clouddm.sdk.model.exception.ThirdPartyApiException;
 import com.clougence.clouddm.sdk.execute.resource.DsResourceManager;
 import com.clougence.clouddm.sdk.execute.resultset.echo.ReceiveMode;
 import com.clougence.clouddm.sdk.execute.resultset.echo.ResultPhaseType;
@@ -35,6 +34,7 @@ import com.clougence.clouddm.sdk.execute.session.*;
 import com.clougence.clouddm.sdk.execute.session.ResultBuilder.*;
 import com.clougence.clouddm.sdk.execute.session.result.ColReader;
 import com.clougence.clouddm.sdk.execute.session.result.fetcher.ValueFetcher;
+import com.clougence.clouddm.sdk.model.exception.ThirdPartyApiException;
 import com.clougence.clouddm.sdk.sql.parser.SplitQueryType;
 import com.clougence.drivers.DsObject;
 import com.clougence.utils.CollectionUtils;
@@ -103,7 +103,7 @@ public class DefaultRdbSession extends AbstractDsSession implements Session, Kil
             rdbHook().commit(this.dsObject.getTarget());
             this.rdbHasUnCommitted = false;
         } catch (Exception e) {
-            log.error("commit failed", e);
+            log.error("Commit failed.msg:{}", ExceptionUtils.getRootCauseMessage(e), e);
             throw ThirdPartyApiException.as().with(e);
         }
     }
@@ -114,7 +114,7 @@ public class DefaultRdbSession extends AbstractDsSession implements Session, Kil
             rdbHook().rollback(this.dsObject.getTarget());
             this.rdbHasUnCommitted = false;
         } catch (Exception e) {
-            log.error("rollback failed", e);
+            log.error("Rollback failed.msg:{}", ExceptionUtils.getRootCauseMessage(e), e);
             throw ThirdPartyApiException.as().with(e);
         }
     }
@@ -124,7 +124,7 @@ public class DefaultRdbSession extends AbstractDsSession implements Session, Kil
         try {
             rdbHook().setCurrentCatalog(this.dsObject.getTarget(), catalog);
         } catch (Exception e) {
-            log.error("setCurrentSchema: " + e.getMessage(), e);
+            log.error("SetCurrentSchema: {}", e.getMessage(), e);
             throw ExceptionUtils.toRuntime(e);
         }
     }
@@ -134,7 +134,7 @@ public class DefaultRdbSession extends AbstractDsSession implements Session, Kil
         try {
             rdbHook().setCurrentSchema(this.dsObject.getTarget(), schemaName);
         } catch (Exception e) {
-            log.error("setCurrentSchema: " + e.getMessage(), e);
+            log.error("SetCurrentSchema: {}", e.getMessage(), e);
             throw ExceptionUtils.toRuntime(e);
         }
     }
@@ -151,7 +151,7 @@ public class DefaultRdbSession extends AbstractDsSession implements Session, Kil
                 this.rdbHasUnCommitted = false;
             }
         } catch (Exception e) {
-            log.error("setAutoCommit: " + e.getMessage(), e);
+            log.error("SetAutoCommit: {}", e.getMessage(), e);
             throw ExceptionUtils.toRuntime(e);
         }
     }
@@ -165,7 +165,7 @@ public class DefaultRdbSession extends AbstractDsSession implements Session, Kil
             rdbHook().setIsolation(this.dsObject.getTarget(), isolation);
             this.rdbIsolation = rdbHook().getIsolation(this.dsObject.getTarget());
         } catch (Exception e) {
-            log.error("setIsolation: " + e.getMessage(), e);
+            log.error("SetIsolation: {}", e.getMessage(), e);
             throw ExceptionUtils.toRuntime(e);
         }
     }
@@ -179,7 +179,7 @@ public class DefaultRdbSession extends AbstractDsSession implements Session, Kil
             rdbHook().setReadOnly(this.dsObject.getTarget(), readOnly);
             this.rdbReadOnly = rdbHook().isReadOnly(this.dsObject.getTarget());
         } catch (Exception e) {
-            log.error("setReadOnly: " + e.getMessage(), e);
+            log.error("SetReadOnly: {}", e.getMessage(), e);
             throw ExceptionUtils.toRuntime(e);
         }
     }
@@ -200,7 +200,7 @@ public class DefaultRdbSession extends AbstractDsSession implements Session, Kil
             this.rdbConnectionId = rdbSessionHook.getQueryID(this.dsObject.getTarget());
             return this.rdbConnectionId;
         } catch (Exception e) {
-            log.error("getCurrentQueryId: " + e.getMessage(), e);
+            log.error("GetCurrentQueryId: {}", e.getMessage(), e);
             throw ExceptionUtils.toRuntime(e);
         }
     }
@@ -216,13 +216,13 @@ public class DefaultRdbSession extends AbstractDsSession implements Session, Kil
             try {
                 killCurrentQuery();
             } catch (Exception e) {
-                log.error("cancel: " + e.getMessage(), e);
+                log.error("Cancel: {}", e.getMessage(), e);
                 throw ExceptionUtils.toRuntime(e);
             } finally {
                 this.rdbCancelSignal.set(false);
             }
         } else {
-            throw new IllegalStateException("the last cancel operation is in progress.");
+            throw new IllegalStateException("The last cancel operation is in progress.");
         }
     }
 
@@ -240,7 +240,7 @@ public class DefaultRdbSession extends AbstractDsSession implements Session, Kil
                 this.cancel();
             }
         } catch (Exception e) {
-            log.error("cancel session {} before close failed", this.getSessionId(), e);
+            log.error("Cancel session {} before close failed", this.getSessionId(), e);
         } finally {
             doClose();
         }
@@ -621,7 +621,7 @@ public class DefaultRdbSession extends AbstractDsSession implements Session, Kil
 
             this.finishResultRows(query, b, rb, fetchCount, beginFetchTimeMs, silentReceive);
             if (this.rdbCancelSignal.get()) {
-                log.warn("queryId " + query.getQueryId() + ", resultId " + resultId + ", cancel the query and block receive data.");
+                log.warn("QueryId {}, resultId {}, cancel the query and block receive data.", query.getQueryId(), resultId);
             }
         } catch (Exception e) {
             rb.collectCost(DmTime.millis() - beginFetchTimeMs);

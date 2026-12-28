@@ -87,7 +87,7 @@ public class ApprovalServiceImpl implements ApprovalService {
             } catch (ErrorMessageException e) {
                 throw e;
             } catch (Exception e) {
-                throw new IllegalStateException("consume approval SQL file failed, approvalId: " + approvalId, e);
+                throw new IllegalStateException("Consume approval SQL file failed, approvalId: " + approvalId, e);
             }
         }
     }
@@ -114,8 +114,8 @@ public class ApprovalServiceImpl implements ApprovalService {
             }
             return target;
         } catch (Exception e) {
-            log.error("prepare approval SQL file failed, approvalId: " + approval.getId(), e);
-            throw new IllegalStateException("prepare approval SQL file failed", e);
+            log.error("Prepare approval SQL file failed, approvalId: {}", approval.getId(), e);
+            throw new IllegalStateException("Prepare approval SQL file failed", e);
         }
     }
 
