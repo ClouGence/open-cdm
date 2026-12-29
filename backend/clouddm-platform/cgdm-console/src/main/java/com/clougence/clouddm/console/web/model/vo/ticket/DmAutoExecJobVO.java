@@ -48,6 +48,5 @@ public class DmAutoExecJobVO {
     private boolean           normal = true;
     private String            message;
     private boolean           enableTransactional;
-
     private DdlExecType       ddlExecType;
 }
