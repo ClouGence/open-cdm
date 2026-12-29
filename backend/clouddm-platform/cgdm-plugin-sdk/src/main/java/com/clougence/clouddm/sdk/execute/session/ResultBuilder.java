@@ -42,6 +42,11 @@ public interface ResultBuilder {
     default void reportQueryFailure(QueryRequest query, QueryFailure failure) {
     }
 
+    /** Remains true after a driver cancellation call has returned, until this batch ends. */
+    default boolean isCanceled() {
+        return false;
+    }
+
     void finished();
 
     interface ResultBuild {

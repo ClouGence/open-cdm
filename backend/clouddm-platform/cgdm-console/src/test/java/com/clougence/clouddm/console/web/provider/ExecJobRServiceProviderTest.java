@@ -40,8 +40,13 @@ import org.springframework.transaction.support.SimpleTransactionStatus;
 
 import com.clougence.clouddm.api.common.exception.ErrorMessageException;
 import com.clougence.clouddm.api.console.autoexec.AutoExecTaskPackageInfo;
+import com.clougence.clouddm.api.console.autoexec.ExportStorageType;
 import com.clougence.clouddm.api.sidecar.autoexec.AutoExecMessageDTO;
+import com.clougence.clouddm.api.sidecar.autoexec.AutoExecPhase;
+import com.clougence.clouddm.api.sidecar.autoexec.AutoExecProgress;
+import com.clougence.clouddm.api.sidecar.autoexec.AutoExecProgressUnit;
 import com.clougence.clouddm.api.sidecar.autoexec.AutoExecRService;
+import com.clougence.clouddm.comm.model.RSocketSendDTO;
 import com.clougence.clouddm.console.web.component.approval.ApprovalStateService;
 import com.clougence.clouddm.console.web.component.approval.CustomApprovalService;
 import com.clougence.clouddm.console.web.component.cluster.ConsoleClusterService;
@@ -55,7 +60,9 @@ import com.clougence.clouddm.console.web.component.execute.model.ConsoleTaskCont
 import com.clougence.clouddm.console.web.global.events.DmGlobalEventBus;
 import com.clougence.clouddm.console.web.global.i18n.DmI18nUtils;
 import com.clougence.clouddm.console.web.global.i18n.I18nDmMsgKeys;
+import com.clougence.clouddm.console.web.model.vo.ticket.DmAutoExecExportFileVO;
 import com.clougence.clouddm.console.web.model.vo.ticket.DmAutoExecJobVO;
+import com.clougence.clouddm.console.web.model.vo.ticket.DmAutoExecProgressVO;
 import com.clougence.clouddm.console.web.service.asyntask.AsyncTaskServiceServiceImpl;
 import com.clougence.clouddm.console.web.service.cluster.WorkerServiceImpl;
 import com.clougence.clouddm.console.web.service.faker.FakerService;
@@ -63,17 +70,21 @@ import com.clougence.clouddm.console.web.service.faker.asyntask.FakerAsyncTask;
 import com.clougence.clouddm.platform.dal.access.ApprovalDal;
 import com.clougence.clouddm.platform.dal.access.ExecutionDal;
 import com.clougence.clouddm.platform.dal.access.MonitorDal;
+import com.clougence.clouddm.platform.dal.access.SystemDal;
 import com.clougence.clouddm.platform.dal.mapper.approval.DmApprovalMapper;
 import com.clougence.clouddm.platform.dal.mapper.execution.DmExecAsyncTaskMapper;
 import com.clougence.clouddm.platform.dal.mapper.execution.DmExecAutoJobMapper;
+import com.clougence.clouddm.platform.dal.mapper.execution.DmExecAutoTaskFileMapper;
 import com.clougence.clouddm.platform.dal.mapper.execution.DmExecAutoTaskMapper;
 import com.clougence.clouddm.platform.dal.mapper.monitor.DmMonBizLogMapper;
+import com.clougence.clouddm.platform.dal.mapper.system.DmSysWorkerMapper;
 import com.clougence.clouddm.platform.dal.model.approval.ApprovalStatus;
 import com.clougence.clouddm.platform.dal.model.approval.DmApprovalDO;
 import com.clougence.clouddm.platform.dal.model.execution.*;
 import com.clougence.clouddm.platform.dal.model.monitor.DmMonBizLogDO;
 import com.clougence.clouddm.platform.dal.model.monitor.LogDependBizType;
 import com.clougence.clouddm.platform.dal.model.monitor.Loglevel;
+import com.clougence.clouddm.platform.dal.model.system.DmSysWorkerDO;
 import com.clougence.clouddm.sdk.model.faker.FakerRunStatus;
 import com.clougence.clouddm.sdk.model.faker.FakerStatusDTO;
 import com.clougence.utils.ThreadUtils;
@@ -888,6 +899,35 @@ public class ExecJobRServiceProviderTest {
     }
 
     @Test
+    public void shouldLocalizeExportTimeoutFailureInChinese() {
+        jobMapper.queryById(6L).getConfig().setLanguageTag("zh-CN");
+        String workerMessage = "Ticket export timed out (phase=QUERYING, elapsed=300s, timeout=300s, processedRows=350000). "
+                               + "You can adjust the datasource advanced option \"Task timeout\" (查询超时(任务)) and click \"Retry\".";
+        AutoExecMessageDTO message = AutoExecMessageDTO.taskFailMessage("task-query", workerMessage, 1);
+
+        ReflectionTestUtils.invokeMethod(provider, "taskFailed", message);
+
+        String expected = "数据导出执行超时（阶段：查询中，已耗时：300 秒，超时阈值：300 秒，已处理：350000 行）。可通过修改对应数据源高级选项参数“查询超时(任务)”，再点击“重试”。";
+        verify(bizLogMapper).insert(argThat((DmMonBizLogDO log) -> log.getLogLevel() == Loglevel.ERROR && log.getDependOnBizType() == LogDependBizType.AUTO_EXEC_TASK
+                                                                   && "ticket-task".equals(log.getDependOnBizId()) && expected.equals(log.getContent())));
+    }
+
+    @Test
+    public void shouldLocalizeExportTimeoutFailureInEnglish() {
+        jobMapper.queryById(6L).getConfig().setLanguageTag("en-US");
+        String workerMessage = "Ticket export timed out (phase=CONVERTING, elapsed=301s, timeout=300s, processedRows=120000). "
+                               + "You can adjust the datasource advanced option \"Task timeout\" (查询超时(任务)) and click \"Retry\".";
+        AutoExecMessageDTO message = AutoExecMessageDTO.taskFailMessage("task-query", workerMessage, 1);
+
+        ReflectionTestUtils.invokeMethod(provider, "taskFailed", message);
+
+        String expected = "Ticket export timed out (phase: Converting, elapsed: 301s, timeout limit: 300s, processed rows: 120000). "
+                          + "You can adjust the datasource advanced option \"Task timeout\", then click \"Retry\".";
+        verify(bizLogMapper).insert(argThat((DmMonBizLogDO log) -> log.getLogLevel() == Loglevel.ERROR && log.getDependOnBizType() == LogDependBizType.AUTO_EXEC_TASK
+                                                                   && "ticket-task".equals(log.getDependOnBizId()) && expected.equals(log.getContent())));
+    }
+
+    @Test
     public void shouldIgnoreDuplicateJobFailureAfterTerminalTransition() {
         when(jobMapper.markJobFailedIfActive(6L)).thenReturn(0);
 
@@ -1087,6 +1127,206 @@ public class ExecJobRServiceProviderTest {
         }
 
         verifyNoInteractions(router);
+    }
+
+    @Test
+    public void shouldAggregateJobProgressWithLiveWorkerSnapshot() {
+        DmExecAutoJobDO job = jobMapper.queryById(6L);
+        job.setStatus(AutoExecJobStatus.EXECUTING);
+        job.setWorkerSeqNumber("worker-1");
+
+        DmSysWorkerMapper workerMapper = mock(DmSysWorkerMapper.class);
+        DmSysWorkerDO worker = new DmSysWorkerDO();
+        worker.setClusterId(2L);
+        worker.setWorkerSeqNumber("worker-1");
+        worker.setWorkerIp("127.0.0.1");
+        worker.setUid("primary");
+        when(workerMapper.queryConnectedByWsn("worker-1")).thenReturn(worker);
+        SystemDal systemDal = mock(SystemDal.class);
+        when(systemDal.workerMapper()).thenReturn(workerMapper);
+        AutoExecRService execRService = mock(AutoExecRService.class);
+        ReflectionTestUtils.setField(dispatchService, "systemDal", systemDal);
+        ReflectionTestUtils.setField(dispatchService, "execRService", execRService);
+
+        when(taskMapper.countByStatus(6L)).thenReturn(List.of(
+            statusCount(AutoExecTaskStatus.FINISH, 2),
+            statusCount(AutoExecTaskStatus.EXECUTING, 1),
+            statusCount(AutoExecTaskStatus.FAILED, 1),
+            statusCount(AutoExecTaskStatus.CANCELED, 1),
+            statusCount(AutoExecTaskStatus.WAIT_EXEC, 3)));
+        DmExecAutoTaskDO runningTask = taskMapper.queryByQueryId("task-query");
+        runningTask.setId(9L);
+        runningTask.setExecOrder(4);
+        runningTask.setStatus(AutoExecTaskStatus.EXECUTING);
+
+        when(execRService.queryProgress(any(RSocketSendDTO.class), eq(6L)))
+            .thenReturn(new AutoExecProgress("task-query", "batch-1", AutoExecPhase.CONVERTING, AutoExecProgressUnit.ROWS, 12000L, 80000L, false))
+            .thenReturn(new AutoExecProgress("task-query", "batch-1", AutoExecPhase.CONVERTING, AutoExecProgressUnit.ROWS, 0L, 0L, false))
+            .thenReturn(new AutoExecProgress("task-query", "batch-1", AutoExecPhase.QUERYING, AutoExecProgressUnit.ROWS, 50000L, null, false))
+            .thenReturn(new AutoExecProgress("task-query", "batch-1", AutoExecPhase.EXECUTING, AutoExecProgressUnit.ROWS, 120000L, 100000L, true));
+
+        DmAutoExecProgressVO exact = dispatchService.queryAutoExecProgress("approval-biz");
+        assertEquals(Long.valueOf(6L), exact.getJobId());
+        assertEquals(AutoExecJobStatus.EXECUTING, exact.getJobStatus());
+        assertEquals(8, exact.getTotalTaskCount());
+        assertEquals(2, exact.getFinishedTaskCount());
+        assertEquals(1, exact.getFailedTaskCount());
+        assertEquals(1, exact.getSkippedTaskCount());
+        assertNotNull(exact.getCurrentTask());
+        assertEquals(Long.valueOf(9L), exact.getCurrentTask().getTaskId());
+        assertEquals(Integer.valueOf(4), exact.getCurrentTask().getExecuteOrder());
+        assertEquals(AutoExecPhase.CONVERTING, exact.getCurrentTask().getPhase());
+        assertEquals(AutoExecProgressUnit.ROWS, exact.getCurrentTask().getUnit());
+        assertEquals(Long.valueOf(12000L), exact.getCurrentTask().getProcessedCount());
+        assertEquals(Long.valueOf(80000L), exact.getCurrentTask().getTotalCount());
+        assertFalse(exact.getCurrentTask().isEstimated());
+
+        DmAutoExecProgressVO zeroTotal = dispatchService.queryAutoExecProgress("approval-biz");
+        assertEquals(Long.valueOf(0L), zeroTotal.getCurrentTask().getTotalCount());
+        assertFalse(zeroTotal.getCurrentTask().isEstimated());
+
+        DmAutoExecProgressVO unknownTotal = dispatchService.queryAutoExecProgress("approval-biz");
+        assertEquals(AutoExecPhase.QUERYING, unknownTotal.getCurrentTask().getPhase());
+        assertNull(unknownTotal.getCurrentTask().getTotalCount());
+        assertFalse(unknownTotal.getCurrentTask().isEstimated());
+
+        job.setStatus(AutoExecJobStatus.PAUSING);
+        DmAutoExecProgressVO exceededEstimate = dispatchService.queryAutoExecProgress("approval-biz");
+        assertEquals(AutoExecJobStatus.PAUSING, exceededEstimate.getJobStatus());
+        assertEquals(Long.valueOf(120000L), exceededEstimate.getCurrentTask().getProcessedCount());
+        assertEquals(Long.valueOf(100000L), exceededEstimate.getCurrentTask().getTotalCount());
+        assertTrue(exceededEstimate.getCurrentTask().isEstimated());
+    }
+
+    @Test
+    public void shouldFallbackToPersistedExecutingTaskWhenWorkerProgressUnavailable() {
+        assertNull(dispatchService.queryAutoExecProgress("missing-biz"));
+
+        DmExecAutoJobDO job = jobMapper.queryById(6L);
+        job.setStatus(AutoExecJobStatus.EXECUTING);
+        job.setWorkerSeqNumber("worker-1");
+
+        DmSysWorkerMapper workerMapper = mock(DmSysWorkerMapper.class);
+        DmSysWorkerDO worker = new DmSysWorkerDO();
+        worker.setClusterId(2L);
+        worker.setWorkerSeqNumber("worker-1");
+        worker.setWorkerIp("127.0.0.1");
+        worker.setUid("primary");
+        when(workerMapper.queryConnectedByWsn("worker-1")).thenReturn(worker);
+        SystemDal systemDal = mock(SystemDal.class);
+        when(systemDal.workerMapper()).thenReturn(workerMapper);
+        AutoExecRService execRService = mock(AutoExecRService.class);
+        ReflectionTestUtils.setField(dispatchService, "systemDal", systemDal);
+        ReflectionTestUtils.setField(dispatchService, "execRService", execRService);
+
+        DmExecAutoTaskDO persistedExecuting = new DmExecAutoTaskDO();
+        persistedExecuting.setId(15L);
+        persistedExecuting.setAutoExecJobId(6L);
+        persistedExecuting.setExecOrder(3);
+        persistedExecuting.setStatus(AutoExecTaskStatus.EXECUTING);
+        when(taskMapper.queryFirstExecutingByJobId(6L)).thenReturn(persistedExecuting);
+        when(taskMapper.countByStatus(6L)).thenReturn(List.of(statusCount(AutoExecTaskStatus.EXECUTING, 1)));
+
+        // Worker RPC failure falls back to persisted executing statement without live counters.
+        when(execRService.queryProgress(any(RSocketSendDTO.class), eq(6L))).thenThrow(new IllegalStateException("worker timeout"));
+        DmAutoExecProgressVO rpcFailed = dispatchService.queryAutoExecProgress("approval-biz");
+        assertNotNull(rpcFailed.getCurrentTask());
+        assertEquals(Long.valueOf(15L), rpcFailed.getCurrentTask().getTaskId());
+        assertEquals(Integer.valueOf(3), rpcFailed.getCurrentTask().getExecuteOrder());
+        assertNull(rpcFailed.getCurrentTask().getPhase());
+        assertNull(rpcFailed.getCurrentTask().getProcessedCount());
+
+        // Stale live snapshot for an already finished statement must be ignored.
+        DmExecAutoTaskDO finishedTask = taskMapper.queryByQueryId("task-query");
+        finishedTask.setStatus(AutoExecTaskStatus.FINISH);
+        reset(execRService);
+        when(execRService.queryProgress(any(RSocketSendDTO.class), eq(6L)))
+            .thenReturn(AutoExecProgress.rows("task-query", "batch-1", AutoExecPhase.PUBLISHING, 10L, 10L));
+        DmAutoExecProgressVO staleSnapshot = dispatchService.queryAutoExecProgress("approval-biz");
+        assertEquals(Long.valueOf(15L), staleSnapshot.getCurrentTask().getTaskId());
+        assertNull(staleSnapshot.getCurrentTask().getPhase());
+
+        // Stale heartbeat (unknown execution) skips Worker RPC.
+        reset(execRService);
+        job.setLastReportTime(new Date(System.currentTimeMillis() - 6 * 60 * 1000));
+        DmAutoExecProgressVO unknownExec = dispatchService.queryAutoExecProgress("approval-biz");
+        assertEquals(Long.valueOf(15L), unknownExec.getCurrentTask().getTaskId());
+        verifyNoInteractions(execRService);
+
+        // Non-active jobs skip Worker RPC and report no current executing statement.
+        job.setLastReportTime(new Date());
+        for (AutoExecJobStatus inactive : new AutoExecJobStatus[] { AutoExecJobStatus.PACKAGING, AutoExecJobStatus.PAUSE, AutoExecJobStatus.FAILED,
+                                                                    AutoExecJobStatus.FINISH, AutoExecJobStatus.TERMINATION }) {
+            job.setStatus(inactive);
+            DmAutoExecProgressVO progress = dispatchService.queryAutoExecProgress("approval-biz");
+            assertNull(progress.getCurrentTask());
+            if (inactive == AutoExecJobStatus.PACKAGING) {
+                assertEquals(AutoExecJobStatus.INIT, progress.getJobStatus());
+            } else {
+                assertEquals(inactive, progress.getJobStatus());
+            }
+        }
+        verifyNoInteractions(execRService);
+    }
+
+    @Test
+    public void shouldListExportFilesWithEffectiveExpiryAndDownloadFlag() {
+        ExecutionDal executionDal = (ExecutionDal) ReflectionTestUtils.getField(dispatchService, "execDal");
+        DmExecAutoTaskFileMapper fileMapper = mock(DmExecAutoTaskFileMapper.class);
+        when(executionDal.autoTaskFileMapper()).thenReturn(fileMapper);
+
+        long now = System.currentTimeMillis();
+        DmExecAutoTaskFileDO ready = exportFileRecord(101L, 9L, 1, "result-1.csv", "CSV", 512L, 20L, AutoExecTaskFileStatus.READY, now + 60_000L);
+        DmExecAutoTaskFileDO expiredByTime = exportFileRecord(102L, 10L, 2, "result-2.csv", "CSV", 0L, 0L, AutoExecTaskFileStatus.READY, now - 1_000L);
+        DmExecAutoTaskFileDO deleted = exportFileRecord(103L, 11L, 3, "result-3.csv", "CSV", 128L, 3L, AutoExecTaskFileStatus.DELETED, now - 60_000L);
+        when(fileMapper.queryListByJobId(6L)).thenReturn(List.of(ready, expiredByTime, deleted));
+
+        assertTrue(dispatchService.queryAutoExecExportFiles("missing-biz", true).isEmpty());
+
+        List<DmAutoExecExportFileVO> forApplicant = dispatchService.queryAutoExecExportFiles("approval-biz", true);
+        assertEquals(3, forApplicant.size());
+        assertEquals(Long.valueOf(101L), forApplicant.get(0).getFileId());
+        assertEquals(Integer.valueOf(1), forApplicant.get(0).getExecuteOrder());
+        assertEquals(AutoExecTaskFileStatus.READY, forApplicant.get(0).getStatus());
+        assertTrue(forApplicant.get(0).isDownloadable());
+
+        assertEquals(Long.valueOf(102L), forApplicant.get(1).getFileId());
+        assertEquals(AutoExecTaskFileStatus.EXPIRED, forApplicant.get(1).getStatus());
+        assertFalse(forApplicant.get(1).isDownloadable());
+
+        assertEquals(Long.valueOf(103L), forApplicant.get(2).getFileId());
+        assertEquals(AutoExecTaskFileStatus.DELETED, forApplicant.get(2).getStatus());
+        assertFalse(forApplicant.get(2).isDownloadable());
+
+        List<DmAutoExecExportFileVO> forOtherUser = dispatchService.queryAutoExecExportFiles("approval-biz", false);
+        assertEquals(AutoExecTaskFileStatus.READY, forOtherUser.get(0).getStatus());
+        assertFalse(forOtherUser.get(0).isDownloadable());
+    }
+
+    private AutoExecTaskStatusCountDO statusCount(AutoExecTaskStatus status, int count) {
+        AutoExecTaskStatusCountDO row = new AutoExecTaskStatusCountDO();
+        row.setStatus(status);
+        row.setTaskCount(count);
+        return row;
+    }
+
+    private DmExecAutoTaskFileDO exportFileRecord(long id, long taskId, int order, String name, String format, long size, long rows,
+                                                  AutoExecTaskFileStatus status, long expireTimeMs) {
+        DmExecAutoTaskFileDO file = new DmExecAutoTaskFileDO();
+        file.setId(id);
+        file.setAutoExecTaskId(taskId);
+        file.setExecOrder(order);
+        file.setBatchId("batch-" + id);
+        file.setWorkerSeqNumber("worker-1");
+        file.setStorageType(ExportStorageType.LOCAL);
+        file.setFileKey("ticket-export/key-" + id);
+        file.setFileName(name);
+        file.setFileFormat(format);
+        file.setFileSize(size);
+        file.setRowCount(rows);
+        file.setStatus(status);
+        file.setExpireTimeMs(expireTimeMs);
+        return file;
     }
 
     private AsyncTaskServiceImpl asyncControls(DmExecAsyncTaskMapper mapper, ConsoleTaskRouter router) {

@@ -15,43 +15,40 @@
  */
 package com.clougence.clouddm.file.convert.xlsx;
 
-import java.io.File;
-import java.io.FileOutputStream;
 import java.io.IOException;
-import java.util.*;
-import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.atomic.AtomicLong;
+import java.io.OutputStream;
+import java.util.HexFormat;
+import java.util.List;
+import java.util.regex.Pattern;
+import java.util.stream.IntStream;
+import java.util.zip.Deflater;
 
-import org.slf4j.Logger;
+import org.dhatim.fastexcel.Workbook;
+import org.dhatim.fastexcel.Worksheet;
 
-import com.clougence.clouddm.base.metadata.ds.ColMetaData;
-import com.clougence.clouddm.file.convert.config.xlsx.XlsxOption;
+import com.clougence.clouddm.file.convert.AbstractResultFileFormatConvert;
+import com.clougence.clouddm.file.convert.ResultExportRows;
+import com.clougence.clouddm.file.convert.config.ExportColumn;
+import com.clougence.clouddm.file.convert.config.ExportOption;
 import com.clougence.clouddm.file.convert.i18n.ConvertI18nKeys;
-import com.clougence.clouddm.sdk.execute.resultset.echo.ResultSetValue;
-import com.clougence.clouddm.sdk.execute.resultset.file.*;
-import com.clougence.clouddm.sdk.execute.session.QueryRequest;
-import com.clougence.clouddm.sdk.execute.session.result.ValueProcessService;
+import com.clougence.clouddm.sdk.execute.resultset.file.ResultType;
 import com.clougence.clouddm.sdk.service.execute.SessionService;
-import com.clougence.utils.CollectionUtils;
-import com.clougence.utils.JsonUtils;
-import com.clougence.utils.StringUtils;
-import com.clougence.utils.io.FileUtils;
-import com.fasterxml.jackson.core.type.TypeReference;
+import com.clougence.utils.i18n.I18nUtils;
 
-import cn.idev.excel.ExcelWriter;
-import cn.idev.excel.FastExcel;
-import cn.idev.excel.write.metadata.WriteSheet;
+public class MsExcelFileFormatConvert extends AbstractResultFileFormatConvert {
 
-/**
- * @author mode 2020-01-20 21:04
- * @since 1.1.3
- */
-public class MsExcelFileFormatConvert implements FileFormatConvert {
-
-    private final SessionService service;
+    private static final int       MAX_CELL_CHARS     = 32767;
+    // Reserve "0x" and keep complete hex byte pairs.
+    private static final int       MAX_HEX_CHARS      = (MAX_CELL_CHARS - 2) / 2 * 2;
+    private static final int       MAX_COMMENTS       = 1000;
+    private static final int       DATA_ROWS          = Worksheet.MAX_ROWS - 1;
+    private static final int       MAX_BUFFERED_CHARS = 2 * 1024 * 1024;
+    private static final int       MAX_BUFFERED_CELLS = 65536;
+    private static final I18nUtils I18N               = I18nUtils.initI18n(ConvertI18nKeys.class);
+    private static final Pattern   EXCEL_ESCAPES      = Pattern.compile("_(?=x[0-9A-Fa-f]{4}_)|[\\x00-\\x08\\x0B\\x0C\\x0E-\\x1F\\uFFFE\\uFFFF]");
 
     public MsExcelFileFormatConvert(SessionService service){
-        this.service = service;
+        super(service);
     }
 
     @Override
@@ -75,206 +72,100 @@ public class MsExcelFileFormatConvert implements FileFormatConvert {
     }
 
     @Override
-    public long convert(String exportId, DmFileType srcType, File srcFile, File dstFile, Logger logger, FileFormatConvertReport report, String optionStr) throws IOException {
-        logger.info("convert the " + srcFile + " file as " + dstFile + " using XLSX format.");
-
-        if (srcType != DmFileType.ResultSet) {
-            throw new IOException("Unsupported source file type: " + srcType);
+    protected void writeRows(OutputStream output, ResultExportRows rows, ExportOption option) throws IOException {
+        List<ExportColumn> columns = option.getColumns();
+        int[] selected = IntStream.range(0, columns.size()).filter(i -> columns.get(i).isExport()).toArray();
+        if (selected.length > Worksheet.MAX_COLS) {
+            throw new IOException("Excel supports at most " + Worksheet.MAX_COLS + " columns");
         }
 
-        try (ResultReader rr = service.getResultService().openReader(srcFile.getAbsoluteFile())) {
-            QueryRequest query = rr.getQueryInfo();
-            ColMetaData[] metaData = rr.getMetadataInfo();
-            Map<String, ColMetaData> rowMeta = readResultColumns(metaData);
+        try (Workbook workbook = new Workbook(output, "CloudDM", null)) {
+            workbook.setCompressionLevel(Deflater.BEST_SPEED);
+            int sheetNumber = 1;
+            int commentsLeft = MAX_COMMENTS;
 
-            long writeCnt = 0;
-            File dstExcelFile = dstFile.getAbsoluteFile();
-            FileUtils.mkdirs(dstExcelFile.getParentFile());
-            try (FileOutputStream fos = new FileOutputStream(dstExcelFile)) {
-                XlsxOption option = readXLSXOption(optionStr, metaData);
-                writeCnt += this.doExportToExcel(exportId, query, metaData, rowMeta, rr, fos, report, option);
-            }
-
-            logger.info("convert done.");
-            return writeCnt;
-        }
-    }
-
-    private long doExportToExcel(String trackId, QueryRequest query, ColMetaData[] columns, Map<String, ColMetaData> meta, ResultReader rr,//
-                                 FileOutputStream fos, FileFormatConvertReport report, XlsxOption option) throws IOException {
-        long rowCnt = rr.getRowCount();
-        long lastReport = 0;
-        AtomicLong lastFlashRowNumber = new AtomicLong(0);
-        List<MsExcelRowData> rowBatch = new ArrayList<>();
-
-        List<Integer> selectedColumns = new ArrayList<>();
-        List<String> header = new ArrayList<>();
-        for (int c = 0; c < columns.length; c++) {
-            XlsxOption.ColumnOption columnOption = option.getColumns().get(c);
-            if (columnOption.isExport()) {
-                selectedColumns.add(c);
-                header.add(columnOption.getColumnName());
-            }
-        }
-
-        if (selectedColumns.isEmpty()) {
-            throw new IOException("No columns selected for export.");
-        }
-
-        ExcelWriter writer = FastExcel.write(fos).build();
-        WriteSheet sheet = FastExcel.writerSheet("ResultSet").build();
-        sheet.setCustomWriteHandlerList(Collections.singletonList(new MsExcelCellWriteHandler(lastFlashRowNumber, rowBatch, selectedColumns)));
-
-        writer.write(Collections.singletonList(header), sheet);
-
-        long offset = option.getOffset();
-        long limit = option.getLimit() < 0 ? rowCnt : Math.max(1, option.getLimit());
-        long writeCnt = 0;
-        int colSize = columns.length;
-        List<String> tmpCache = new ArrayList<>(3);
-        for (int r = 0; r < rowCnt; r++) {
-            rr.nextRow();
-            if (r < offset) {
-                continue;
-            }
-
-            // The result reader consumes every source column in order.
-            MsExcelRowData rowData = new MsExcelRowData(writeCnt, colSize);
-            for (int c = 0; c < colSize; c++) {
-                String prefix;
-                int maxFetch;
-                if (rr.nextDataType() == ResultType.Bytes) {
-                    prefix = "0x";
-                    maxFetch = 32765;
-                } else {
-                    prefix = "";
-                    maxFetch = 32767; // cell max length
+            do {
+                String name = "ResultSet";
+                if (rows.getTotal() > DATA_ROWS) {
+                    name += "_" + sheetNumber++;
                 }
 
-                ResultSetValue value = rr.readAsString(columns[c], query.getResultConf(), 0, maxFetch);
-                this.readResultColumnValue(prefix, value, c, rowData, tmpCache);
-            }
-            rowBatch.add(rowData);
-            writeCnt++;
-
-            // check limit
-            if (writeCnt >= limit) {
-                break;
-            }
-
-            // monitoring report
-            if ((System.currentTimeMillis() - lastReport) > 1000) {
-                lastReport = System.currentTimeMillis();
-                report.reportProcess("Processing[" + trackId + "] " + writeCnt + " rows", 0, limit, writeCnt);
-            }
-
-            // try flash write
-            if (r % 500 == 0) {
-                this.doWriteExcel(query, meta, rowBatch, selectedColumns, writer, sheet);
-                lastFlashRowNumber.getAndAdd(rowBatch.size());
-                rowBatch.clear();
-            }
+                try (Worksheet sheet = workbook.newWorksheet(name)) {
+                    int dataRows = (int) Math.min(DATA_ROWS, rows.getTotal() - rows.getCount());
+                    sheet.setDimension(0, 0, dataRows, selected.length - 1);
+                    for (int c = selected.length - 1; c >= 0; c--) {
+                        String header = columns.get(selected[c]).getColumnName();
+                        sheet.width(c, Math.max(16, Math.min(40, header.length() + 2)));
+                        sheet.inlineString(0, c, cellText(header));
+                    }
+                    commentsLeft = writeSheet(sheet, rows, selected, commentsLeft);
+                }
+            } while (rows.getCount() < rows.getTotal());
         }
-
-        if (!rowBatch.isEmpty()) {
-            this.doWriteExcel(query, meta, rowBatch, selectedColumns, writer, sheet);
-            lastFlashRowNumber.getAndAdd(rowBatch.size());
-            rowBatch.clear();
-        }
-
-        report.reportProcess("Processing[" + trackId + "] " + writeCnt + " rows", 0, writeCnt, writeCnt);
-        writer.finish();
-        fos.flush();
-        return writeCnt;
     }
 
-    private void doWriteExcel(QueryRequest query, Map<String, ColMetaData> meta, List<MsExcelRowData> dataBatch, List<Integer> selectedColumns,//
-                              ExcelWriter writer, WriteSheet sheet) {
-        this.doMask(query, meta, dataBatch);
+    private int writeSheet(Worksheet sheet, ResultExportRows rows, int[] selected, int commentsLeft) throws IOException {
+        int batchRows = Math.min(500, MAX_BUFFERED_CELLS / selected.length);
+        long bufferedChars = 0;
+        boolean summarized = false;
+        for (int row = 1; row <= DATA_ROWS && rows.next(); row++) {
+            // Start at the last column so FastExcel allocates the row at its final width.
+            for (int c = selected.length - 1; c >= 0; c--) {
+                int index = selected[c];
+                String value = rows.getValues().get(index);
+                boolean cropped = rows.getCropped().get(index);
+                if (value != null) {
+                    if (rows.getTypes()[index] == ResultType.Bytes) {
+                        cropped |= value.length() > MAX_HEX_CHARS;
+                        value = "0x" + value.substring(0, Math.min(value.length(), MAX_HEX_CHARS));
+                    } else {
+                        cropped |= value.length() > MAX_CELL_CHARS;
+                        value = cellText(value);
+                    }
+                    bufferedChars += value.length();
+                }
 
-        List<List<String>> v = new ArrayList<>();
-        for (MsExcelRowData batch : dataBatch) {
-            List<String> rowData = new ArrayList<>(selectedColumns.size());
-            for (int column : selectedColumns) {
-                rowData.add(batch.getRowData().get(column));
-            }
-            v.add(rowData);
-        }
-
-        writer.write(v, sheet);
-    }
-
-    private void doMask(QueryRequest query, Map<String, ColMetaData> meta, List<MsExcelRowData> dataBatch) {
-        if (query.isUsingValueProcess()) {
-            ValueProcessService processSpi = this.service.getProcessSpi();
-            if (processSpi == null) {
-                throw new UnsupportedOperationException("plugin 'plus-sec-rules' is not exist.");
-            }
-
-            Map<String, Object> flash = new ConcurrentHashMap<>();
-
-            processSpi.begin(query, meta, flash);
-            dataBatch.parallelStream().forEach(row -> {
-                List<String> rowData = processSpi.processRow(query, meta, row.getRowData(), flash);
-                for (int i = 0; i < rowData.size(); i++) {
-                    String beforeData = row.getRowData().get(i);
-                    String afterData = rowData.get(i);
-
-                    row.getRowData().set(i, rowData.get(i));
-                    if (!StringUtils.equals(beforeData, afterData)) {
-                        String oldComment = row.getRowComment().get(i);
-                        String newComment = (StringUtils.isBlank(oldComment) ? "数据已脱敏" : oldComment + "; 数据已脱敏");
-                        row.getRowComment().set(i, newComment);
+                sheet.inlineString(row, c, value);
+                boolean masked = rows.getMasked().get(index);
+                if (cropped || masked) {
+                    // Comments stay in memory after flush. Summarize overflow on the header.
+                    if (commentsLeft > 0) {
+                        sheet.comment(row, c, comment(cropped, masked));
+                        commentsLeft--;
+                    } else if (!summarized) {
+                        sheet.comment(0, 0, I18N.getMessage(ConvertI18nKeys.XLSX_COMMENT_LIMIT));
+                        summarized = true;
                     }
                 }
-            });
-            processSpi.finish(query, flash);
-        }
-    }
+            }
 
-    // --- utils ---
-
-    private Map<String, ColMetaData> readResultColumns(ColMetaData[] col) {
-        Map<String, ColMetaData> columnMap = new LinkedHashMap<>();
-        for (ColMetaData m : col) {
-            columnMap.put(m.getColumn(), m);
-        }
-        return columnMap;
-    }
-
-    private void readResultColumnValue(String prefix, ResultSetValue value, int colNum, MsExcelRowData rowData, List<String> tmpCache) {
-        tmpCache.clear();
-        String valueStr = prefix + value.getValue();
-
-        if (!value.isComplete()) {
-            tmpCache.add("数据不完整");
-        }
-        if (value.isMask()) {
-            tmpCache.add("数据已脱敏");
-        }
-        if (value.isError()) {
-            valueStr = "-- ERROR ---";
-            tmpCache.add(StringUtils.isNotBlank(value.getValue()) ? value.getValue() : "读取错误");
-        }
-
-        String commentStr = tmpCache.isEmpty() ? "" : StringUtils.join(tmpCache.toArray(), "; ");
-        rowData.getRowData().set(colNum, valueStr);
-        rowData.getRowComment().set(colNum, commentStr);
-    }
-
-    private static XlsxOption readXLSXOption(String optionStr, ColMetaData[] metaData) {
-        XlsxOption option = StringUtils.isBlank(optionStr) ? new XlsxOption() : JsonUtils.toList(optionStr, new TypeReference<XlsxOption>() {});
-
-        if (CollectionUtils.isEmpty(option.getColumns())) {
-            option.setColumns(new ArrayList<>());
-            for (ColMetaData m : metaData) {
-                XlsxOption.ColumnOption co = new XlsxOption.ColumnOption();
-                co.setColumnName(m.getColumn());
-                co.setExport(true);
-                option.getColumns().add(co);
+            if (row % batchRows == 0 || bufferedChars >= MAX_BUFFERED_CHARS) {
+                sheet.flush();
+                bufferedChars = 0;
             }
         }
 
-        return option;
+        return commentsLeft;
+    }
+
+    private String cellText(String value) {
+        if (value.length() > MAX_CELL_CHARS) {
+            int end = MAX_CELL_CHARS;
+            if (Character.isHighSurrogate(value.charAt(end - 1))) {
+                end--;
+            }
+            value = value.substring(0, end);
+        }
+
+        // Encode XML control characters and protect literal Excel escape sequences.
+        return EXCEL_ESCAPES.matcher(value).replaceAll(match -> "_x" + HexFormat.of().withUpperCase().toHexDigits(match.group().charAt(0)) + "_");
+    }
+
+    private String comment(boolean cropped, boolean masked) {
+        if (cropped && masked) {
+            return I18N.getMessage(ConvertI18nKeys.XLSX_CROPPED_MASKED);
+        }
+
+        return I18N.getMessage(cropped ? ConvertI18nKeys.XLSX_CROPPED : ConvertI18nKeys.XLSX_MASKED);
     }
 }

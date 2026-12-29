@@ -17,6 +17,8 @@ package com.clougence.clouddm.console.web.model.vo.ticket;
 
 import java.util.List;
 
+import com.clougence.clouddm.api.console.autoexec.ExportFormat;
+import com.clougence.clouddm.api.console.autoexec.SqlTicketPurpose;
 import com.clougence.clouddm.console.web.component.approval.model.TicketRuleCheckResult;
 import com.clougence.clouddm.platform.dal.model.approval.ApprovalBehavior;
 import com.clougence.clouddm.platform.dal.model.approval.SqlContentType;
@@ -47,4 +49,6 @@ public class DmQueryTicketVO {
     private String                      ticketMessage;
     private boolean                     autoExec;
     private List<TicketRuleCheckResult> checkedList;
+    private SqlTicketPurpose            purpose;
+    private ExportFormat                exportFormat;
 }

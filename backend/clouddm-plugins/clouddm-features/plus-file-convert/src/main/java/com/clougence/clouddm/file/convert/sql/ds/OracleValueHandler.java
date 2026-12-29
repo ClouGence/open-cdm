@@ -15,31 +15,25 @@
  */
 package com.clougence.clouddm.file.convert.sql.ds;
 
-import com.clougence.clouddm.file.convert.sql.SqlRowData;
-import com.clougence.utils.io.result.EntityType;
+import com.clougence.clouddm.base.metadata.ds.DataSourceType;
+import com.clougence.clouddm.sdk.execute.resultset.file.ResultType;
 
 public class OracleValueHandler extends DefaultValueHandler {
 
     public static final OracleValueHandler HANDLER = new OracleValueHandler();
 
+    private OracleValueHandler(){
+        super(DataSourceType.Oracle);
+    }
+
     @Override
-    public void handle(SqlRowData row, String data, int i) {
-        Byte b = row.getEntityTypes().get(i);
-        switch (b) {
-            case EntityType.Date: {
-                row.getRowData().set(i, "DATE " + addQuotation(data));
-                break;
-            }
-            case EntityType.Time:
-            case EntityType.TimeZ:
-            case EntityType.DateTimeZ:
-            case EntityType.DateTime: {
-                row.getRowData().set(i, "TIMESTAMP " + addQuotation(data));
-                break;
-            }
-            default: {
-                super.handle(row, data, i);
-            }
-        }
+    public String literal(byte type, String data) {
+        return switch (type) {
+            case ResultType.Date -> "DATE " + addQuotation(data);
+            case ResultType.DateTimeZ, ResultType.DateTime -> "TIMESTAMP " + addQuotation(data);
+            case ResultType.Bytes -> "HEXTORAW(" + addQuotation(data) + ")";
+            case ResultType.Boolean -> Boolean.parseBoolean(data) ? "1" : "0";
+            default -> super.literal(type, data);
+        };
     }
 }

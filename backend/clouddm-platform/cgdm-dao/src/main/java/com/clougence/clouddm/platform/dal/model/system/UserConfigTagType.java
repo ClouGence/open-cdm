@@ -37,7 +37,6 @@ public enum UserConfigTagType {
     CC_IM_ALERT,
     CICD,
     QUERY_RESULT,
-    @Deprecated
     DATA_EXPORT,
     @Deprecated
     GH_OST

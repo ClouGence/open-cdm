@@ -42,6 +42,7 @@ import com.clougence.clouddm.sdk.service.file.FileService;
 import com.clougence.clouddm.worker.component.notify.SidecarSqlNotifyService;
 import com.clougence.clouddm.worker.component.session.ssh.SshTunnelHandle;
 import com.clougence.clouddm.worker.component.session.ssh.SshTunnelManager;
+import com.clougence.clouddm.worker.component.session.storage.ResultStorage;
 import com.clougence.clouddm.worker.global.config.DmSidecarConfig;
 import com.clougence.utils.ExceptionUtils;
 import com.clougence.utils.StringUtils;
@@ -72,6 +73,7 @@ public class SessionManagerImpl implements SessionManager, UnifiedPostConstruct 
     @Override
     public void init() throws Exception {
         if (inited.compareAndSet(false, true)) {
+            ResultStorage.cleanAbandonedTicketResults();
             this.sessionManagerThread = new Thread(this::checkAndClearSession);
             this.sessionManagerThread.setDaemon(true);
             this.sessionManagerThread.setName("SessionManager-Cleaner");

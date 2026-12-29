@@ -31,7 +31,6 @@ import com.clougence.clouddm.sdk.execute.session.SessionContextDTO;
 import com.clougence.clouddm.sdk.execute.session.rdb.RdbIsolation;
 import com.clougence.clouddm.sdk.execute.session.result.ColReader;
 import com.clougence.clouddm.sdk.model.exception.ThirdPartyApiException;
-import com.clougence.clouddm.sdk.service.secrules.Requester;
 import com.clougence.clouddm.sdk.sql.analysis.behavior.TargetType;
 import com.clougence.utils.i18n.I18nUtils;
 
@@ -71,7 +70,7 @@ final class GreptimeSessionHook extends MyHooks {
     }
 
     private void verifyQueryScope(Connection connection, QueryRequest query) throws SQLException {
-        if (query.getRequester() != Requester.CONSOLE) {
+        if (query.getRequester() == null || !query.getRequester().isOnline()) {
             return;
         }
 
