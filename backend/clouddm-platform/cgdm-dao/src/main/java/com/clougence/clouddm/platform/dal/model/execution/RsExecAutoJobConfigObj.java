@@ -15,6 +15,9 @@
  */
 package com.clougence.clouddm.platform.dal.model.execution;
 
+import java.util.Map;
+
+import com.clougence.clouddm.api.console.autoexec.DdlExecType;
 import com.clougence.clouddm.api.console.autoexec.ErrorStrategy;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 
@@ -26,10 +29,12 @@ import lombok.Setter;
 @JsonIgnoreProperties(ignoreUnknown = true)
 public class RsExecAutoJobConfigObj {
 
-    private boolean       enableTransactional;
-    private ErrorStrategy errorStrategy;
+    private boolean             enableTransactional;
+    private ErrorStrategy       errorStrategy;
 
-    private Long          retryWaitTime;
-    private Long          retryCount;
-    private String        languageTag;
+    private Long                retryWaitTime;
+    private Long                retryCount;
+    private String              languageTag;
+    private DdlExecType         ddlExecType;
+    private Map<String, Object> ddlExecOptions;
 }

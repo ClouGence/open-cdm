@@ -16,6 +16,7 @@
         <result column="exec_count" property="execCount"/>
         <result column="gmt_last_start" property="gmtLastStart"/>
         <result column="gmt_last_end" property="gmtLastEnd"/>
+        <result column="progress_info" property="progressInfo"/>
     </resultMap>
 
     <sql id="sqlTask">
@@ -31,7 +32,8 @@
         query_id,
         exec_count,
         gmt_last_start,
-        gmt_last_end
+        gmt_last_end,
+        progress_info
     </sql>
 
     <insert id="batchInsert">
@@ -73,6 +75,15 @@
             id = #{taskId}
     </update>
 
+    <update id="updateProgressInfo">
+        UPDATE
+            dm_exec_auto_task
+        SET
+            progress_info = #{progressInfo}
+        WHERE
+            query_id = #{queryId}
+    </update>
+
     <update id="transactionCommit">
         UPDATE
             dm_exec_auto_task
@@ -109,7 +120,8 @@
         UPDATE
             dm_exec_auto_task
         SET
-            status = 'WAIT_EXEC'
+            status        = 'WAIT_EXEC',
+            progress_info = NULL
         WHERE
             auto_exec_job_id = #{jobId}
             AND
@@ -217,7 +229,8 @@
             query_id,
             exec_count,
             gmt_last_start,
-            gmt_last_end
+            gmt_last_end,
+            progress_info
         FROM
             dm_exec_auto_task
         WHERE

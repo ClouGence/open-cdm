@@ -35,6 +35,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.clougence.clouddm.api.common.exception.ErrorMessageException;
+import com.clougence.clouddm.api.console.autoexec.DdlExecType;
 import com.clougence.clouddm.api.console.autoexec.ErrorStrategy;
 import com.clougence.clouddm.base.metadata.ds.DataSourceConfig;
 import com.clougence.clouddm.base.metadata.ds.DataSourceType;
@@ -45,6 +46,7 @@ import com.clougence.clouddm.console.web.component.approval.impl.ApprovalProvide
 import com.clougence.clouddm.console.web.component.approval.model.*;
 import com.clougence.clouddm.console.web.component.approval.schedule.ApprovalTaskScheduler;
 import com.clougence.clouddm.console.web.component.auth.DmAuthServiceForManage;
+import com.clougence.clouddm.console.web.component.config.UserConfigService;
 import com.clougence.clouddm.console.web.component.detectrule.SecRulesCheckResult;
 import com.clougence.clouddm.console.web.component.dsconfig.DmDsConfigService;
 import com.clougence.clouddm.console.web.component.dsconfig.mode.DsLevels;
@@ -116,6 +118,8 @@ public class ApprovalControlServiceImpl implements ApprovalControlService {
     private CustomApprovalService       customApprovalService;
     @Resource
     private SystemDal                   systemDal;
+    @Resource
+    private UserConfigService           userConfigService;
     @Resource
     private MonitorDal                  monitorDal;
     @Resource
@@ -1339,7 +1343,10 @@ public class ApprovalControlServiceImpl implements ApprovalControlService {
             .retryCount(config.getRetryCount())
             .execTime(config.getExecTime())
             .languageTag(locale.toLanguageTag())
+            .ddlExecType(config.getDdlExecType())
+            .ddlExecOptions(config.getDdlExecType() == DdlExecType.ONLINE_DDL ? this.userConfigService.onlineDdlOptions(ticket.getPrimaryUid()) : null)
             .build();
+
         this.approvalService.consumeSqlFile(ticket.getId(), sqlFile -> {
             try (Reader reader = Files.newBufferedReader(sqlFile, StandardCharsets.UTF_8);
                     Stream<SplitScript> scripts = this.queryAnalysisService.analysisSplitStream(dsConfig, reader, null, 1, 0)) {
@@ -1538,9 +1545,10 @@ public class ApprovalControlServiceImpl implements ApprovalControlService {
             return true;
         }
 
-        List<RsAuthPersonObj> rdpTicketApproPersonDOS = this.authDal.userMapper()
-            .queryApproPerson(AccountType.SUB_ACCOUNT, rdpUserDO.getParentId(), ticketDO.getBindDsId(), ticketDO.getTargetInfo());
-        for (RsAuthPersonObj rdpTicketApproPersonDO : rdpTicketApproPersonDOS) {
+        Long parentId = rdpUserDO.getParentId();
+        Long dsId = ticketDO.getBindDsId();
+        List<RsAuthPersonObj> approvers = this.authDal.userMapper().queryApproPerson(AccountType.SUB_ACCOUNT, parentId, dsId, ticketDO.getTargetInfo());
+        for (RsAuthPersonObj rdpTicketApproPersonDO : approvers) {
             if (rdpTicketApproPersonDO.getUid().equals(uid)) {
                 return true;
             }

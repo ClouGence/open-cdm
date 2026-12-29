@@ -21,6 +21,8 @@ public enum AutoExecMessageType {
     TASK_FAILED,
     TASK_WAIT_CONFIRM,
     TASK_RETRY,
+    TASK_PROGRESS,
+    TASK_LOG,
 
     TRANSACTION_FINISH,
     TRANSACTION_ROLLBACK,

@@ -42,6 +42,25 @@ public class AutoExecMessageDTO {
 
     private String              message;
 
+    // progress of a task run by a DDL execution plugin, serialized as JSON
+    private String              progressInfo;
+
+    public static AutoExecMessageDTO taskProgressMessage(String queryId, String progressInfo) {
+        AutoExecMessageDTO dto = new AutoExecMessageDTO();
+        dto.setType(AutoExecMessageType.TASK_PROGRESS);
+        dto.setQueryId(queryId);
+        dto.setProgressInfo(progressInfo);
+        return dto;
+    }
+
+    public static AutoExecMessageDTO taskLogMessage(String queryId, String log) {
+        AutoExecMessageDTO dto = new AutoExecMessageDTO();
+        dto.setType(AutoExecMessageType.TASK_LOG);
+        dto.setQueryId(queryId);
+        dto.setMessage(log);
+        return dto;
+    }
+
     public static AutoExecMessageDTO taskStartMessage(String queryId) {
         AutoExecMessageDTO dto = new AutoExecMessageDTO();
         dto.setType(AutoExecMessageType.TASK_START);

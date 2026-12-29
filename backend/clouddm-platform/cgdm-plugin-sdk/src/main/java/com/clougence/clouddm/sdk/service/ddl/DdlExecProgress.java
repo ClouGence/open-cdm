@@ -13,21 +13,27 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package com.clougence.clouddm.sdk.model.onlineddl;
+package com.clougence.clouddm.sdk.service.ddl;
+
+import lombok.Getter;
+import lombok.Setter;
 
 /**
- * @author bucketli 2022/6/1 16:30:16
+ * Progress of one running statement.
  */
-public enum GhostCutOverType {
+@Getter
+@Setter
+public class DdlExecProgress {
 
-    DEFAULT("default"),
-    ATOMIC("atomic");
+    private int    percent;
 
-    private final String val;
+    private String state;
 
-    GhostCutOverType(String val){
-        this.val = val;
-    }
+    private String reason;
 
-    public String getVal() { return val; }
+    private long   copiedRows;
+
+    private long   totalRows;
+
+    private long   etaSeconds;
 }

@@ -15,7 +15,10 @@
  */
 package com.clougence.clouddm.api.sidecar.autoexec;
 
+import java.util.Map;
+
 import com.clougence.clouddm.api.console.autoexec.AutoExecTaskPackageInfo;
+import com.clougence.clouddm.api.console.autoexec.DdlExecType;
 import com.clougence.clouddm.api.console.autoexec.ErrorStrategy;
 import com.clougence.clouddm.sdk.execute.session.SessionContextDTO;
 
@@ -34,5 +37,8 @@ public class AutoExecJobDTO {
     private ErrorStrategy           errorStrategy;
     private Long                    retryWaitTime;
     private Long                    retryCount;
+    private String                  languageTag;
+    private DdlExecType             ddlExecType;
+    private Map<String, Object>     ddlExecOptions;
 
 }

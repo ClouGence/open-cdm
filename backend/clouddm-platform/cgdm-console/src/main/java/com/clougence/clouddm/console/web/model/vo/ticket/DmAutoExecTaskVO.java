@@ -33,6 +33,7 @@ public class DmAutoExecTaskVO {
     private Integer            executeOrder;
     private String             actualStartTime;
     private String             actualEndTime;
+    private String             progressInfo;
 
     private boolean            canSkip;
     private boolean            canCancelSkip;

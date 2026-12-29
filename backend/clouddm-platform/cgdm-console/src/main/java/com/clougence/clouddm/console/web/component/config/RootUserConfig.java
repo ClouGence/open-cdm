@@ -263,6 +263,14 @@ public class RootUserConfig {
     private String        approvalAiAnalysisEngineId;
     @UserConfigDef(name = "approvalAiAnalysisTimeoutSec", defaultValue = "90", descKey = I18nUserConfigMsgKeys.APPROVAL_AI_ANALYSIS_TIMEOUT_SEC, valueRange = "15 ~ 300", configTagType = UserConfigTagType.COMMON, confBelong = ConfBelong.CloudDM)
     private Integer       approvalAiAnalysisTimeoutSec;
+    @UserConfigDef(name = "onlineDdlChunkSize", defaultValue = "1000", descKey = I18nUserConfigMsgKeys.ONLINE_DDL_CHUNK_SIZE, valueRange = "10 ~ 100000", configTagType = UserConfigTagType.COMMON, confBelong = ConfBelong.CloudDM)
+    private Integer       onlineDdlChunkSize;
+    @UserConfigDef(name = "onlineDdlCutOverLockTimeoutSeconds", defaultValue = "3", descKey = I18nUserConfigMsgKeys.ONLINE_DDL_CUT_OVER_LOCK_TIMEOUT_SECONDS, valueRange = "1 ~ 60", configTagType = UserConfigTagType.COMMON, confBelong = ConfBelong.CloudDM)
+    private Integer       onlineDdlCutOverLockTimeoutSeconds;
+    @UserConfigDef(name = "onlineDdlCutOverRetries", defaultValue = "5", descKey = I18nUserConfigMsgKeys.ONLINE_DDL_CUT_OVER_RETRIES, valueRange = "1 ~ 100", configTagType = UserConfigTagType.COMMON, confBelong = ConfBelong.CloudDM)
+    private Integer       onlineDdlCutOverRetries;
+    @UserConfigDef(name = "onlineDdlMaxLagMillis", defaultValue = "1500", descKey = I18nUserConfigMsgKeys.ONLINE_DDL_MAX_LAG_MILLIS, valueRange = "0 ~ 2147483647", configTagType = UserConfigTagType.COMMON, confBelong = ConfBelong.CloudDM)
+    private Integer       onlineDdlMaxLagMillis;
     @UserConfigDef(name = "defaultColumnDisplayChars", defaultValue = "250", valueRange = "10~500, default 250", descKey = I18nUserConfigMsgKeys.SQL_RESULT_COL_MAXIMUM_DISPLAY_SIZE, configTagType = UserConfigTagType.QUERY_RESULT, confBelong = ConfBelong.CloudDM)
     private Integer       defaultColumnDisplayChars;
     @UserConfigDef(name = "consoleMetadataCache", defaultValue = "true", valueRange = "true, false", descKey = I18nUserConfigMsgKeys.SQL_RESULT_METADATA_CACHE, configTagType = UserConfigTagType.QUERY_RESULT, confBelong = ConfBelong.CloudDM)

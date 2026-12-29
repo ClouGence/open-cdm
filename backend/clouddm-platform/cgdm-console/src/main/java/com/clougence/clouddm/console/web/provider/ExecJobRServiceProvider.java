@@ -100,6 +100,7 @@ public class ExecJobRServiceProvider extends AbstractBasicProvider implements Ex
         if (!checkAccessKey(identity) || CollectionUtils.isEmpty(messages)) {
             return;
         }
+
         for (AutoExecMessageDTO message : messages) {
             switch (message.getType()) {
                 // task
@@ -117,6 +118,14 @@ public class ExecJobRServiceProvider extends AbstractBasicProvider implements Ex
                 }
                 case TASK_WAIT_CONFIRM: {
                     taskWaitConfirm(message);
+                    break;
+                }
+                case TASK_PROGRESS: {
+                    this.execDal.autoTaskMapper().updateProgressInfo(message.getQueryId(), message.getProgressInfo());
+                    break;
+                }
+                case TASK_LOG: {
+                    taskLog(message);
                     break;
                 }
                 // job
@@ -291,6 +300,16 @@ public class ExecJobRServiceProvider extends AbstractBasicProvider implements Ex
             message.getMessage(),
             LogDependBizType.AUTO_EXEC_TASK, //
             taskDO.getBizId());
+        monitorDal.bizLogMapper().insert(logDO);
+    }
+
+    private void taskLog(AutoExecMessageDTO message) {
+        DmExecAutoTaskDO taskDO = execDal.autoTaskMapper().queryByQueryId(message.getQueryId());
+        if (taskDO == null) {
+            return;
+        }
+
+        DmMonBizLogDO logDO = new DmMonBizLogDO(Loglevel.INFO, message.getMessage(), LogDependBizType.AUTO_EXEC_TASK, taskDO.getBizId());
         monitorDal.bizLogMapper().insert(logDO);
     }
 

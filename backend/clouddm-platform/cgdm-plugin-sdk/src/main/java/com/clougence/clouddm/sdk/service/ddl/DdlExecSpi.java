@@ -13,24 +13,24 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
+package com.clougence.clouddm.sdk.service.ddl;
 
-plugins {
-    id 'com.clougence.plugin-conventions'
+import java.util.List;
+
+import com.clougence.clouddm.sdk.Spi;
+
+/**
+ * Runs one ticket statement through an external engine instead of the JDBC session.
+ * <p>
+ * A plugin registers one instance per execution type, named by {@link #name()}, e.g. {@link #ONLINE_DDL}.
+ */
+public interface DdlExecSpi extends Spi {
+
+    String ONLINE_DDL = "ONLINE_DDL";
+
+    String targetKey(DdlExecContext context);
+
+    List<DdlExecCheckResult> check(DdlExecContext context);
+
+    DdlExecHandle start(DdlExecContext context, DdlExecListener listener);
 }
-
-dependencies {
-    // project
-    implementation(project(':dsc-common-mysql'))
-
-    // sidecar libs (compileOnly)
-    compileOnly project(':clouddm-plugin-sdk')
-    //compileOnly 'com.alibaba:druid:1.2.23'
-
-    // third libs (implementation)
-
-    // driver libs (compileOnly)
-    // compileOnly 'mysql:mysql-connector-java:8.0.25'
-}
-
-description = 'plus-online-ddl'
-

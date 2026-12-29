@@ -13,14 +13,17 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package com.clougence.clouddm.sdk.model.onlineddl;
+package com.clougence.clouddm.sdk.service.ddl;
 
 /**
- * @author bucketli 2022/5/31 16:33:58
+ * A statement started by {@link DdlExecSpi#start}.
  */
-public enum ProviderExecType {
+public interface DdlExecHandle extends AutoCloseable {
 
-    DIRECT,
-    GH_OST,
-    PT
+    void await() throws Exception;
+
+    void stop() throws Exception;
+
+    @Override
+    void close();
 }

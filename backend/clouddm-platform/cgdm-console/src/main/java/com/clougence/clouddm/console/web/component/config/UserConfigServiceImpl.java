@@ -55,32 +55,33 @@ import lombok.extern.slf4j.Slf4j;
 @Slf4j
 public class UserConfigServiceImpl implements UserConfigService {
 
-    private static final int                  DEFAULT_LANGUAGE_MAX_REQUESTS         = 8;
-    private static final int                  DEFAULT_LANGUAGE_MAX_REQUESTS_BY_USER = 4;
-    private static final int                  DEFAULT_LANGUAGE_MAX_REQUEST_KB       = 1024;
-    private static final int                  DEFAULT_SQL_FILE_MAX_SIZE             = 20;
-    private static final int                  DEFAULT_DML_EXPLAIN_MAX_STATEMENTS    = 100;
-    private static final int                  DEFAULT_AI_ANALYSIS_TIMEOUT_SEC       = 90;
-    private static final String               DEFAULT_LANGUAGE                      = "zh_CN";
+    private static final Map<String, DdlOption> ONLINE_DDL_OPTIONS                    = onlineDdlDefinitions();
+    private static final int                    DEFAULT_LANGUAGE_MAX_REQUESTS         = 8;
+    private static final int                    DEFAULT_LANGUAGE_MAX_REQUESTS_BY_USER = 4;
+    private static final int                    DEFAULT_LANGUAGE_MAX_REQUEST_KB       = 1024;
+    private static final int                    DEFAULT_SQL_FILE_MAX_SIZE             = 20;
+    private static final int                    DEFAULT_DML_EXPLAIN_MAX_STATEMENTS    = 100;
+    private static final int                    DEFAULT_AI_ANALYSIS_TIMEOUT_SEC       = 90;
+    private static final String                 DEFAULT_LANGUAGE                      = "zh_CN";
 
     @Resource
-    private PlatformTransactionManager        txManager;
+    private PlatformTransactionManager          txManager;
     @Resource
     @Lazy
-    private ProviderConfigRefresh             providerConfig;
+    private ProviderConfigRefresh               providerConfig;
     @Resource
-    private SystemDal                         systemDal;
+    private SystemDal                           systemDal;
     @Resource
-    private AuthDal                           authDal;
+    private AuthDal                             authDal;
     @Resource
-    private ConsoleConfig                     rdpConfig;
+    private ConsoleConfig                       rdpConfig;
     @Resource
-    private List<PluginConfigService<?>>      pluginConfigServices;
+    private List<PluginConfigService<?>>        pluginConfigServices;
     @Resource
-    private SqlAuditExportPluginConfigService sqlAuditExportPluginConfigService;
+    private SqlAuditExportPluginConfigService   sqlAuditExportPluginConfigService;
     @Resource
     @Lazy
-    private List<RdpNotifyService>            notifyServices;
+    private List<RdpNotifyService>              notifyServices;
 
     @Override
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
@@ -145,6 +146,27 @@ public class UserConfigServiceImpl implements UserConfigService {
         RdpUserConfigVO config = RdpConvertUtils.convertToUserConfigVO(definition, savedConfig);
         config.setNeedCreated(savedConfig == null);
         return config;
+    }
+
+    private static Map<String, DdlOption> onlineDdlDefinitions() {
+        Map<String, DdlOption> options = new HashMap<>();
+        options.put(RootUserConfig.Fields.onlineDdlChunkSize, new DdlOption("chunkSize", 1000, 10, 100000));
+        options.put(RootUserConfig.Fields.onlineDdlCutOverLockTimeoutSeconds, new DdlOption("cutOverLockTimeoutSeconds", 3, 1, 60));
+        options.put(RootUserConfig.Fields.onlineDdlCutOverRetries, new DdlOption("cutOverRetries", 5, 1, 100));
+        options.put(RootUserConfig.Fields.onlineDdlMaxLagMillis, new DdlOption("maxLagMillis", 1500, 0, Integer.MAX_VALUE));
+        return Map.copyOf(options);
+    }
+
+    @Override
+    public Map<String, Object> onlineDdlOptions(String ownerUid) {
+        Map<String, DmSysUserConfDO> saved = configsByName(this.systemDal.userConfMapper().listByUidAndConfigNames(ownerUid, List.copyOf(ONLINE_DDL_OPTIONS.keySet())));
+        Map<String, Object> options = new HashMap<>();
+        ONLINE_DDL_OPTIONS.forEach((name, option) -> {
+            DmSysUserConfDO config = saved.get(name);
+            options.put(option.key(), config == null ? option.defaultValue() : option.parse(name, config.getConfigValue()));
+        });
+
+        return options;
     }
 
     private static Map<String, DmSysUserConfDO> configsByName(List<DmSysUserConfDO> configs) {
@@ -218,6 +240,11 @@ public class UserConfigServiceImpl implements UserConfigService {
         String newValue = configValue;
         if (newValue != null) {
             newValue = newValue.trim();
+        }
+
+        DdlOption option = ONLINE_DDL_OPTIONS.get(defaultConfig.getConfigName());
+        if (option != null) {
+            newValue = Integer.toString(option.parse(defaultConfig.getConfigName(), newValue));
         }
 
         if (defaultConfig.isSecret() && StringUtils.isNotBlank(newValue)) {
@@ -388,10 +415,10 @@ public class UserConfigServiceImpl implements UserConfigService {
             return;
         }
 
-        boolean effectiveEnabled = merged.containsKey(RootUserConfig.Fields.approvalAiAnalysisEnabled) ? Boolean
-            .parseBoolean(merged.get(RootUserConfig.Fields.approvalAiAnalysisEnabled)) : this.approvalAiAnalysisEnabled();
-        String effectiveEngineId = merged.containsKey(RootUserConfig.Fields.approvalAiAnalysisEngineId) ? merged.get(RootUserConfig.Fields.approvalAiAnalysisEngineId) : this
-            .approvalAiAnalysisEngineId();
+        String enabledKey = RootUserConfig.Fields.approvalAiAnalysisEnabled;
+        String engineKey = RootUserConfig.Fields.approvalAiAnalysisEngineId;
+        boolean effectiveEnabled = merged.containsKey(enabledKey) ? Boolean.parseBoolean(merged.get(enabledKey)) : this.approvalAiAnalysisEnabled();
+        String effectiveEngineId = merged.containsKey(engineKey) ? merged.get(engineKey) : this.approvalAiAnalysisEngineId();
         if (effectiveEnabled && StringUtils.isBlank(effectiveEngineId)) {
             throw new ErrorMessageException("AI engine model is required when AI Approval Analysis is enabled");
         }

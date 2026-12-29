@@ -15,6 +15,7 @@
  */
 package com.clougence.clouddm.console.web.model.fo.ticket;
 
+import com.clougence.clouddm.api.console.autoexec.DdlExecType;
 import com.clougence.clouddm.api.console.autoexec.ErrorStrategy;
 import com.clougence.clouddm.platform.dal.model.execution.AutoExecType;
 
@@ -25,11 +26,12 @@ import lombok.Setter;
 @Setter
 public class DmAutoExecConfigFO {
 
-    private AutoExecType autoExecType;
-    private boolean        enableTransactional;
-    private ErrorStrategy  errorStrategy;
-    private Long           retryWaitTime;
-    private Long           retryCount;
-    private Long           execTime;
-    private boolean        snapshot;
+    private AutoExecType  autoExecType;
+    private boolean       enableTransactional;
+    private ErrorStrategy errorStrategy;
+    private Long          retryWaitTime;
+    private Long          retryCount;
+    private Long          execTime;
+    private boolean       snapshot;
+    private DdlExecType   ddlExecType;
 }

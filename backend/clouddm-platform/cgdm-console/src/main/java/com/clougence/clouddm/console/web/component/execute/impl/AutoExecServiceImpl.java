@@ -44,6 +44,7 @@ import com.clougence.clouddm.api.common.GlobalConfUtils;
 import com.clougence.clouddm.api.common.exception.DmErrorCode;
 import com.clougence.clouddm.api.common.exception.ErrorMessageException;
 import com.clougence.clouddm.api.console.autoexec.AutoExecTaskPackageInfo;
+import com.clougence.clouddm.api.console.autoexec.DdlExecType;
 import com.clougence.clouddm.api.console.autoexec.ErrorStrategy;
 import com.clougence.clouddm.api.sidecar.autoexec.AutoExecJobDTO;
 import com.clougence.clouddm.api.sidecar.autoexec.AutoExecRService;
@@ -89,6 +90,7 @@ import com.clougence.clouddm.sdk.execute.session.QueryResultConf;
 import com.clougence.clouddm.sdk.execute.session.SessionContextDTO;
 import com.clougence.clouddm.sdk.execute.session.SessionSpi;
 import com.clougence.clouddm.sdk.service.secrules.Requester;
+import com.clougence.clouddm.sdk.sql.parser.SplitQueryType;
 import com.clougence.clouddm.sdk.sql.parser.SplitScript;
 import com.clougence.schema.umi.struts.UmiTypes;
 import com.clougence.utils.JsonUtils;
@@ -143,7 +145,14 @@ public class AutoExecServiceImpl implements AutoExecService {
         if (StringUtils.isBlank(request.getJobBizId())) {
             throw new IllegalArgumentException("Auto execution job biz id is required.");
         }
-        if (request.getErrorStrategy() == ErrorStrategy.RETRY) {
+
+        DdlExecType ddlExecType = request.getDdlExecType();
+        if (ddlExecType == null) {
+            ddlExecType = DdlExecType.DIRECT;
+        }
+
+        boolean direct = ddlExecType == DdlExecType.DIRECT;
+        if (direct && request.getErrorStrategy() == ErrorStrategy.RETRY) {
             if (request.getRetryWaitTime() == null || request.getRetryCount() == null) {
                 throw new ErrorMessageException("retry wait time or retry count not should be null");
             }
@@ -162,11 +171,23 @@ public class AutoExecServiceImpl implements AutoExecService {
         job.setStatus(AutoExecJobStatus.PREPARING);
 
         RsExecAutoJobConfigObj jobConfig = new RsExecAutoJobConfigObj();
-        jobConfig.setEnableTransactional(request.isTransactional());
-        jobConfig.setRetryWaitTime(request.getRetryWaitTime());
-        jobConfig.setErrorStrategy(request.getErrorStrategy());
-        jobConfig.setRetryCount(request.getRetryCount());
         jobConfig.setLanguageTag(request.getLanguageTag());
+        if (direct) {
+            jobConfig.setEnableTransactional(request.isTransactional());
+            jobConfig.setRetryWaitTime(request.getRetryWaitTime());
+            jobConfig.setErrorStrategy(request.getErrorStrategy());
+            jobConfig.setRetryCount(request.getRetryCount());
+        } else {
+            // A cut-over cannot be rolled back or safely replayed by the generic SQL executor.
+            jobConfig.setEnableTransactional(false);
+            jobConfig.setErrorStrategy(ErrorStrategy.NONE);
+            jobConfig.setRetryWaitTime(0L);
+            jobConfig.setRetryCount(0L);
+        }
+
+        jobConfig.setDdlExecType(ddlExecType);
+        jobConfig.setDdlExecOptions(request.getDdlExecOptions());
+
         job.setConfig(jobConfig);
         if (job.getExecType() == AutoExecType.IMMEDIATE) {
             job.setScheduleTime(new Date());
@@ -306,11 +327,7 @@ public class AutoExecServiceImpl implements AutoExecService {
             new TransactionTemplate(this.txManager).executeWithoutResult(status -> {
                 DmExecAutoJobDO failedJob = this.execDal.autoJobMapper().queryById(jobId);
                 if (failedJob != null && this.execDal.autoJobMapper().markJobFailedIfActive(jobId) == 1) {
-                    Locale locale = DmI18nUtils.getLocale();
-                    if (failedJob.getConfig() != null && StringUtils.isNotBlank(failedJob.getConfig().getLanguageTag())) {
-                        locale = Locale.forLanguageTag(failedJob.getConfig().getLanguageTag());
-                    }
-                    String message = DmI18nUtils.getMessage(I18nDmMsgKeys.AUTO_EXEC_JOB_PREPARE_ERROR_MESSAGE.name(), locale, ExceptionUtils.getRootCauseMessage(e));
+                    String message = DmI18nUtils.getMessage(I18nDmMsgKeys.AUTO_EXEC_JOB_PREPARE_ERROR_MESSAGE.name(), jobLocale(failedJob), ExceptionUtils.getRootCauseMessage(e));
                     this.monitorDal.bizLogMapper().insert(new DmMonBizLogDO(Loglevel.ERROR, message, LogDependBizType.AUTO_EXEC_JOB, failedJob.getBizId()));
                     this.approvalStateService.failExecution(failedJob.getDependOnBizId(), message);
                 }
@@ -436,6 +453,7 @@ public class AutoExecServiceImpl implements AutoExecService {
                                     throw new IllegalStateException("Auto execution task must contain exactly one SQL statement.");
                                 }
 
+                                validateDdlStatement(job, source, task.getExecOrder());
                                 QueryRequest request = DmDsUtils.createRequestCtx(dsConfig);
                                 request.setQueryId(task.getQueryId());
                                 request.setQueryBody(source.getQueryBody());
@@ -479,6 +497,22 @@ public class AutoExecServiceImpl implements AutoExecService {
                 log.warn("delete incomplete auto execution task package failed: {}", writingFile, deleteError);
             }
             throw new IllegalStateException("Create auto execution task package failed, jobId: " + jobId, e);
+        }
+    }
+
+    private static Locale jobLocale(DmExecAutoJobDO job) {
+        String tag = job.getConfig() == null ? null : job.getConfig().getLanguageTag();
+        return StringUtils.isNotBlank(tag) ? Locale.forLanguageTag(tag) : DmI18nUtils.getLocale();
+    }
+
+    // No batch is dispatched until every pending statement has been packaged.
+    private static void validateDdlStatement(DmExecAutoJobDO job, QueryRequest statement, int order) {
+        if (job.getConfig() == null || job.getConfig().getDdlExecType() != DdlExecType.ONLINE_DDL) {
+            return;
+        }
+
+        if (!statement.hasQueryType(SplitQueryType.ALTER_TABLE) || statement.hasQueryType(SplitQueryType.RENAME_TABLE)) {
+            throw new IllegalStateException(DmI18nUtils.getMessage(I18nDmMsgKeys.AUTO_EXEC_DDL_STATEMENT_UNSUPPORTED_MESSAGE.name(), jobLocale(job), order));
         }
     }
 
@@ -536,6 +570,9 @@ public class AutoExecServiceImpl implements AutoExecService {
         job4Auto.setRetryCount(job.getConfig().getRetryCount());
         job4Auto.setRetryWaitTime(job.getConfig().getRetryWaitTime());
         job4Auto.setEnableTransactional(job.getConfig().isEnableTransactional());
+        job4Auto.setDdlExecType(job.getConfig().getDdlExecType());
+        job4Auto.setDdlExecOptions(job.getConfig().getDdlExecOptions());
+        job4Auto.setLanguageTag(job.getConfig().getLanguageTag());
         DmDsDO dsDO = this.dsDal.dsMapper().queryDsIdentityById(job.getDataSourceId());
         DataSourceConfig dsConfig = this.configService.fetchDsConfigFromExists(dsDO.getId());
 
@@ -621,6 +658,7 @@ public class AutoExecServiceImpl implements AutoExecService {
         vo.setQueryId(job.getQueryId());
         vo.setId(job.getId());
         vo.setEnableTransactional(job.getConfig().isEnableTransactional());
+        vo.setDdlExecType(job.getConfig().getDdlExecType());
 
         if (job.getWorkerSeqNumber() != null && job.getStatus() != AutoExecJobStatus.INIT && job.getStatus() != AutoExecJobStatus.FINISH
             && job.getStatus() != AutoExecJobStatus.TERMINATION) {
@@ -752,6 +790,7 @@ public class AutoExecServiceImpl implements AutoExecService {
             vo.setExecuteOrder(taskDO.getExecOrder());
             vo.setActualStartTime(DateFormatType.s_yyyyMMdd_HHmmss.format(taskDO.getGmtLastStart()));
             vo.setActualEndTime(DateFormatType.s_yyyyMMdd_HHmmss.format(taskDO.getGmtLastEnd()));
+            vo.setProgressInfo(taskDO.getProgressInfo());
             if (canOperate) {
                 boolean jobPause = job.getStatus() == AutoExecJobStatus.PAUSE || job.getStatus() == AutoExecJobStatus.FAILED;
                 boolean canSkip = jobPause && taskDO.getStatus() != AutoExecTaskStatus.FINISH && taskDO.getStatus() != AutoExecTaskStatus.CANCELED;

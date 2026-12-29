@@ -30,10 +30,8 @@
         v-model="innerValue"
         :element-id="field.key"
         :disabled="disabled"
-        :min="field.min"
-        :max="field.max"
+        v-bind="field.deferRangeValidation ? {} : { min: field.min, max: field.max, precision: 0 }"
         :step="1"
-        :precision="0"
         style="width: 100%"
       />
       <span v-if="field.unitKey" class="preference-setting-field__unit">{{ $t(field.unitKey) }}</span>
