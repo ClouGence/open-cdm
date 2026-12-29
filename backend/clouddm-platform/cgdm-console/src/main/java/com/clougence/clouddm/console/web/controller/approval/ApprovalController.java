@@ -22,10 +22,8 @@ import static com.clougence.clouddm.sdk.security.auth.def.SecRoleAuthLabel.*;
 import java.util.ArrayList;
 import java.util.List;
 
-import org.springframework.web.bind.annotation.RequestBody;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
-import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.bind.annotation.*;
+import org.springframework.web.context.request.async.WebAsyncTask;
 
 import com.clougence.clouddm.api.common.exception.ErrorMessageException;
 import com.clougence.clouddm.api.common.rpc.ResWebData;
@@ -50,6 +48,7 @@ import com.clougence.clouddm.console.web.model.vo.RdpApproTemplateVO;
 import com.clougence.clouddm.console.web.model.vo.browse.BrowseLevelsVO;
 import com.clougence.clouddm.console.web.model.vo.ticket.*;
 import com.clougence.clouddm.console.web.service.approval.ApprovalControlService;
+import com.clougence.clouddm.console.web.service.approval.TicketExportDownloadService;
 import com.clougence.clouddm.console.web.service.auth.RdpUserService;
 import com.clougence.clouddm.console.web.service.browse.BrowseService;
 import com.clougence.clouddm.platform.dal.access.*;
@@ -67,6 +66,7 @@ import com.clougence.utils.StringUtils;
 
 import jakarta.annotation.Resource;
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
 import lombok.extern.slf4j.Slf4j;
 
@@ -80,27 +80,30 @@ import lombok.extern.slf4j.Slf4j;
 public class ApprovalController {
 
     @Resource
-    private CustomApprovalService  customApprovalService;
+    private CustomApprovalService       customApprovalService;
     @Resource
-    private ApprovalDal            approvalDal;
+    private ApprovalDal                 approvalDal;
     @Resource
-    private ApprovalControlService approvalControlService;
+    private ApprovalControlService      approvalControlService;
     @Resource
-    private ApprovalFlowService    approvalFlowService;
+    private TicketExportDownloadService ticketExportDownloadService;
     @Resource
-    private BrowseService          browseService;
+    private ApprovalFlowService         approvalFlowService;
     @Resource
-    private DmDsConfigService      dmDsConfigService;
+    private BrowseService               browseService;
     @Resource
     private DmResAuthService       dmDsAuthService;
     @Resource
     private ObjectQueryDao         objectQueryDao;
+    private DmDsConfigService           dmDsConfigService;
     @Resource
-    private AuthDal                authDal;
+    private ObjectQueryDao              objectQueryDao;
     @Resource
-    private ExecutionDal           executionDal;
+    private AuthDal                     authDal;
     @Resource
-    private MonitorDal             monitorDal;
+    private ExecutionDal                executionDal;
+    @Resource
+    private MonitorDal                  monitorDal;
 
     //
     // control
@@ -194,7 +197,7 @@ public class ApprovalController {
         return ResWebDataUtils.buildSuccess();
     }
 
-    @RequestAuth(level = HIGH, value = RDP_WORKER_ORDER_READ)
+    @RequestAuth(level = HIGH, value = RDP_WORKER_ORDER_EXECUTE)
     @RequestMapping(value = "/skipAutoExecTask", method = RequestMethod.POST)
     public ResWebData<?> skipAutoExecTask(@Valid @RequestBody DmQueryAutoExecFO fo, HttpServletRequest request) {
         checkTicketAccess((String) request.getAttribute(RdpUserService.PUID), (String) request.getAttribute(RdpUserService.UID), fo.getTicketId());
@@ -215,7 +218,7 @@ public class ApprovalController {
         return ResWebDataUtils.buildSuccess();
     }
 
-    @RequestAuth(level = HIGH, value = RDP_WORKER_ORDER_READ)
+    @RequestAuth(level = HIGH, value = RDP_WORKER_ORDER_EXECUTE)
     @RequestMapping(value = "/continueAutoExecTask", method = RequestMethod.POST)
     public ResWebData<?> continueAutoExecTask(@Valid @RequestBody DmQueryAutoExecFO fo, HttpServletRequest request) {
         checkTicketAccess((String) request.getAttribute(RdpUserService.PUID), (String) request.getAttribute(RdpUserService.UID), fo.getTicketId());
@@ -251,7 +254,7 @@ public class ApprovalController {
         return ResWebDataUtils.buildSuccess();
     }
 
-    @RequestAuth(level = HIGH, value = RDP_WORKER_ORDER_READ)
+    @RequestAuth(level = HIGH, value = RDP_WORKER_ORDER_EXECUTE)
     @RequestMapping(value = "/endAutoExecJob", method = RequestMethod.POST)
     public ResWebData<?> endAutoExecJob(@Valid @RequestBody DmTicketFO fo, HttpServletRequest request) {
         checkTicketAccess((String) request.getAttribute(RdpUserService.PUID), (String) request.getAttribute(RdpUserService.UID), fo.getTicketId());
@@ -367,6 +370,33 @@ public class ApprovalController {
         String uid = (String) request.getAttribute(RdpUserService.UID);
         DmAutoExecJobVO vo = this.approvalControlService.queryExecJobInfo(puid, uid, fo.getTicketId());
         return ResWebDataUtils.buildSuccess(vo);
+    }
+
+    @RequestAuth(RDP_WORKER_ORDER_READ)
+    @RequestMapping(value = "/queryAutoExecProgress", method = RequestMethod.POST)
+    public ResWebData<?> queryAutoExecProgress(@Valid @RequestBody DmTicketFO fo, HttpServletRequest request) {
+        String puid = (String) request.getAttribute(RdpUserService.PUID);
+        String uid = (String) request.getAttribute(RdpUserService.UID);
+        checkTicketAccess(puid, uid, fo.getTicketId());
+        DmAutoExecProgressVO vo = this.approvalControlService.queryExecProgress(puid, uid, fo.getTicketId());
+        return ResWebDataUtils.buildSuccess(vo);
+    }
+
+    @RequestAuth(RDP_WORKER_ORDER_READ)
+    @RequestMapping(value = "/queryAutoExecExportFiles", method = RequestMethod.POST)
+    public ResWebData<?> queryAutoExecExportFiles(@Valid @RequestBody DmTicketFO fo, HttpServletRequest request) {
+        String puid = (String) request.getAttribute(RdpUserService.PUID);
+        String uid = (String) request.getAttribute(RdpUserService.UID);
+        checkTicketAccess(puid, uid, fo.getTicketId());
+        DmAutoExecExportFileListVO vo = this.approvalControlService.queryExecExportFiles(puid, uid, fo.getTicketId());
+        return ResWebDataUtils.buildSuccess(vo);
+    }
+
+    @RequestAuth(level = HIGH, value = RDP_WORKER_ORDER_READ)
+    @RequestMapping(value = "/downloadAutoExecExportFile", method = RequestMethod.GET)
+    public WebAsyncTask<Void> downloadAutoExecExportFile(@RequestParam("fileId") long fileId, @RequestParam(value = "ticketId", required = false) Long ticketId,
+                                                         HttpServletRequest request, HttpServletResponse response) {
+        return this.ticketExportDownloadService.download(ticketId, fileId, request, response);
     }
 
     @RequestAuth(RDP_WORKER_ORDER_READ)

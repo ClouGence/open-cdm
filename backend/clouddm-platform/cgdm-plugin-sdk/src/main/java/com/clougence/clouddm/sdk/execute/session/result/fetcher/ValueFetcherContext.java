@@ -32,6 +32,7 @@ public class ValueFetcherContext {
     private String                  vfcId;
     private File                    tmpFile;
     private ValueFetcherContextData context;
+    // A fetcher can supply a display fallback and retain its cause. Only markError makes it fatal for display.
     private boolean                 errStatus = false;
     private Exception               errObject = null;
 

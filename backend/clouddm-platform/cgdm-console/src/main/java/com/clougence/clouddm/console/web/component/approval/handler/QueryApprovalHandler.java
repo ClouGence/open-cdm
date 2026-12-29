@@ -26,9 +26,11 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.clougence.clouddm.api.console.autoexec.SqlTicketPurpose;
 import com.clougence.clouddm.console.web.component.approval.ApprovalHandler;
 import com.clougence.clouddm.console.web.component.approval.ApprovalService;
 import com.clougence.clouddm.console.web.component.approval.ApprovalStateService;
+import com.clougence.clouddm.console.web.component.approval.model.ApprovalMO;
 import com.clougence.clouddm.console.web.component.cicd.ImSenderService;
 import com.clougence.clouddm.console.web.component.config.UserConfigService;
 import com.clougence.clouddm.console.web.global.i18n.DmI18nUtils;
@@ -225,14 +227,22 @@ public class QueryApprovalHandler implements ApprovalHandler {
         // do nothing
     }
 
+    private String resolvePurposeLabel(String ticketInfo, Locale locale) {
+        ApprovalMO info = ApprovalMO.fromTicketInfo(ticketInfo);
+        if (info.getPurpose() == SqlTicketPurpose.EXPORT) {
+            return DmI18nUtils.getMessage(I18nDmMsgKeys.TICKET_PURPOSE_EXPORT.name(), locale, info.getExportFormat());
+        }
+        return DmI18nUtils.getMessage(I18nDmMsgKeys.TICKET_PURPOSE_EXECUTE.name(), locale);
+    }
+
     private QueryForm buildExternalApprovalForm(DmApprovalDO approvalDO, String templateId) {
+        Locale locale = I18nUtils.getLocale(this.userConfigService.defaultLanguage());
+        String purpose = resolvePurposeLabel(approvalDO.getTicketInfo(), locale);
         QueryForm form = new QueryForm();
 
         DmAuthUserDO userDO = this.authDal.userMapper().queryByUid(approvalDO.getOwnerUid());
         form.setTicketUserPhone(userDO.getPhone());
         form.setExecuteSql(this.approvalService.consumeSqlFile(approvalDO.getId(), sqlFile -> {
-            String language = this.userConfigService.defaultLanguage();
-            Locale locale = I18nUtils.getLocale(language);
             StringBuilder prefix = new StringBuilder(EXTERNAL_APPROVAL_SQL_MAX_CHARS);
             long totalChars = 0;
             int totalLines = 0;
@@ -246,12 +256,14 @@ public class QueryApprovalHandler implements ApprovalHandler {
                     if (readLength == 0) {
                         continue;
                     }
+
                     hasContent = true;
                     totalChars += readLength;
                     int appendLength = Math.min(readLength, EXTERNAL_APPROVAL_SQL_MAX_CHARS - prefix.length());
                     if (appendLength > 0) {
                         prefix.append(buffer, 0, appendLength);
                     }
+
                     for (int i = 0; i < readLength; i++) {
                         char current = buffer[i];
                         if (current == '\r') {
@@ -309,7 +321,8 @@ public class QueryApprovalHandler implements ApprovalHandler {
         form.setAffectCount(approvalDO.getExpectedAffectedRows());
         form.setTargetDs(approvalDO.getTargetInfo());
         form.setTicketDesc(approvalDO.getDescription());
-        form.setTicketTitle(approvalDO.getTicketTitle());
+        // All external templates display the title even when the SQL preview is truncated.
+        form.setTicketTitle("[" + purpose + "] " + approvalDO.getTicketTitle());
         form.setTemplateIdentity(templateId);
 
         return form;

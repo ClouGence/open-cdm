@@ -78,7 +78,8 @@ public class KafkaResultWriter {
         boolean consuming = data instanceof KafkaRecordIterator;
         long progressTime = 0;
         // Check the row bound before advancing the source: hasNext() may block in Consumer.poll().
-        while (limits.getFetchRecordCountLimit() <= 0 || count < limits.getFetchRecordCountLimit()) {
+        long maximum = consuming ? limits.getFetchRecordCountLimit() : limits.sourceRowLimit();
+        while (maximum <= 0 || count < maximum) {
             checkActive.run();
             if (!data.hasNext()) {
                 break;
@@ -92,6 +93,9 @@ public class KafkaResultWriter {
             count++;
             pageCount++;
             rows.collectMetric(count);
+            if (limits.isFileOnly()) {
+                continue;
+            }
 
             // Publish counts without emitting partial result pages or changing the configured receive mode.
             long now = System.currentTimeMillis();

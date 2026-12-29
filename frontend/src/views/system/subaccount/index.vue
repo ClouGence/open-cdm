@@ -92,15 +92,44 @@
                   <Button v-if="myAuth.includes('RDP_USER_MANAGE')" type="text" size="small" @click="openResourceTransfer(row)">
                     {{ $t('yi-jiao-zi-yuan') }}
                   </Button>
-                  <Button
-                    v-if="row.canManageOpenApiCredentials"
-                    type="text"
-                    size="small"
-                    :aria-label="$t('openapi-credentials')"
-                    @click="openOpenApiCredentials(row)"
+                  <Tooltip
+                    v-if="row.showOpenApiCredentials || row.canManageOpenApiCredentials"
+                    :content="$t('subaccount-api-mcp-disabled-tip')"
+                    :disabled="row.canManageOpenApiCredentials"
+                    transfer
+                    placement="top"
                   >
-                    {{ $t('aksk') }}
-                  </Button>
+                    <span class="action-tooltip-target" :class="{ 'is-disabled': !row.canManageOpenApiCredentials }">
+                      <Button
+                        type="text"
+                        size="small"
+                        :disabled="!row.canManageOpenApiCredentials"
+                        :aria-label="$t('openapi-credentials')"
+                        @click="openOpenApiCredentials(row)"
+                      >
+                        {{ $t('aksk') }}
+                      </Button>
+                    </span>
+                  </Tooltip>
+                  <Tooltip
+                    v-if="row.showMcpCredentials || row.canManageMcpCredentials"
+                    :content="$t('subaccount-api-mcp-disabled-tip')"
+                    :disabled="row.canManageMcpCredentials"
+                    transfer
+                    placement="top"
+                  >
+                    <span class="action-tooltip-target" :class="{ 'is-disabled': !row.canManageMcpCredentials }">
+                      <Button
+                        type="text"
+                        size="small"
+                        :disabled="!row.canManageMcpCredentials"
+                        :aria-label="$t('mcp-connection')"
+                        @click="openMcpCredentials(row)"
+                      >
+                        {{ $t('mcp') }}
+                      </Button>
+                    </span>
+                  </Tooltip>
                   <Button v-if="myAuth.includes('RDP_USER_MANAGE')" type="text" size="small" @click="handleShowDeleteConfirm(row)">
                     {{ $t('shan-chu') }}
                   </Button>
@@ -295,6 +324,50 @@
         </template>
       </template>
     </CCModal>
+    <CCModal
+      :model-value="mcpCredentialTarget !== null"
+      :title="$t(confirmMcpCredentialReset ? 'mcp-reset-token-confirm-title' : 'mcp-connection')"
+      :width="580"
+      :closable="!mcpCredentialLoading"
+      :keyboard="!mcpCredentialLoading"
+      @on-cancel="closeMcpCredentials"
+    >
+      <Form v-if="mcpCredentialTarget" class="account-form" :label-width="100">
+        <FormItem :label="$t('zhang-hao')">
+          <span class="openapi-credential-account">{{ mcpCredentialTarget.account }}</span>
+        </FormItem>
+        <p v-if="confirmMcpCredentialReset">{{ $t('mcp-reset-token-confirm-content') }}</p>
+        <template v-else>
+          <FormItem :label="$t('mcp-endpoint-url')">
+            <div class="mcp-field-row">
+              <Input class="mcp-field-input" :model-value="mcpEndpointUrl" :aria-label="$t('mcp-endpoint-url')" readonly />
+              <Button @click="copyText(mcpEndpointUrl)">{{ $t('fu-zhi') }}</Button>
+            </div>
+          </FormItem>
+          <template v-if="mcpCredential">
+            <FormItem :label="$t('mcp-token')">
+              <div class="mcp-field-row">
+                <a-input-password class="mcp-field-input" :value="mcpCredential.token" :aria-label="$t('mcp-token')" readonly autocomplete="off" />
+                <Button :aria-label="$t('mcp-copy-token')" @click="copyText(mcpCredential.token)">{{ $t('fu-zhi') }}</Button>
+              </div>
+            </FormItem>
+            <p class="mcp-credential-hint">{{ $t('mcp-auth-hint') }}</p>
+          </template>
+        </template>
+      </Form>
+      <template #footer>
+        <template v-if="confirmMcpCredentialReset">
+          <Button :disabled="mcpCredentialLoading" @click="confirmMcpCredentialReset = false">{{ $t('qu-xiao') }}</Button>
+          <Button type="error" :loading="mcpCredentialLoading" @click="requestMcpCredential(true)">{{ $t('mcp-reset-token') }}</Button>
+        </template>
+        <template v-else>
+          <Button :disabled="mcpCredentialLoading" @click="closeMcpCredentials">{{ $t('guan-bi') }}</Button>
+          <Button :disabled="mcpCredentialLoading" @click="confirmMcpCredentialReset = true">{{ $t('mcp-reset-token') }}</Button>
+          <Button v-if="mcpCredential" type="primary" @click="copyText(buildMcpClientConfig())">{{ $t('mcp-copy-client-config') }}</Button>
+          <Button v-else type="primary" :loading="mcpCredentialLoading" @click="requestMcpCredential(false)">{{ $t('mcp-get-token') }}</Button>
+        </template>
+      </template>
+    </CCModal>
   </div>
 </template>
 
@@ -359,15 +432,26 @@ export default {
     showLocalCredential() {
       return !this.isExternalAccount || this.newAccountForm.allowLocal;
     },
+    mcpEndpointUrl() {
+      const endpointPath = this.mcpCredential?.endpointPath || '/api/mcp/v1';
+      return `${window.location.origin}${endpointPath}`;
+    },
     accountTableColumns() {
-      const hasCredentialActions = this.subAccountList.some((row) => row.canManageOpenApiCredentials);
+      const hasOpenApiActions = this.subAccountList.some((row) => row.showOpenApiCredentials || row.canManageOpenApiCredentials);
+      const hasMcpActions = this.subAccountList.some((row) => row.showMcpCredentials || row.canManageMcpCredentials);
+      let actionWidth = 260;
+      if (hasOpenApiActions && hasMcpActions) {
+        actionWidth = 355;
+      } else if (hasOpenApiActions || hasMcpActions) {
+        actionWidth = 310;
+      }
       return [
         ...this.subAccountColumns,
         {
           title: this.$t('cao-zuo'),
           slot: 'action',
           fixed: 'right',
-          width: hasCredentialActions ? 310 : 260
+          width: actionWidth
         }
       ];
     },
@@ -432,6 +516,10 @@ export default {
       openApiCredential: null,
       openApiCredentialLoading: false,
       confirmOpenApiCredentialReset: false,
+      mcpCredentialTarget: null,
+      mcpCredential: null,
+      mcpCredentialLoading: false,
+      confirmMcpCredentialReset: false,
       selectedSubaccount: {
         name: '',
         account: '',
@@ -475,6 +563,9 @@ export default {
       return row.account || '';
     },
     openOpenApiCredentials(row) {
+      if (!row?.canManageOpenApiCredentials) {
+        return;
+      }
       this.openApiCredentialTarget = { uid: row.uid, account: this.displayAccount(row) || row.uid };
     },
     closeOpenApiCredentials() {
@@ -509,6 +600,64 @@ export default {
           this.openApiCredentialLoading = false;
         }
       }
+    },
+    openMcpCredentials(row) {
+      if (!row?.canManageMcpCredentials) {
+        return;
+      }
+      this.mcpCredentialTarget = { uid: row.uid, account: this.displayAccount(row) || row.uid };
+    },
+    closeMcpCredentials() {
+      if (this.mcpCredentialLoading) {
+        return;
+      }
+      this.mcpCredentialTarget = null;
+      this.mcpCredential = null;
+      this.mcpCredentialLoading = false;
+      this.confirmMcpCredentialReset = false;
+    },
+    async requestMcpCredential(reset) {
+      const target = this.mcpCredentialTarget;
+      if (!target || this.mcpCredentialLoading) {
+        return;
+      }
+
+      let request = this.$services.rdpUserManagerIssueMcpCredential;
+      if (reset) {
+        request = this.$services.rdpUserManagerResetMcpCredential;
+        this.mcpCredential = null;
+      }
+      this.mcpCredentialLoading = true;
+      try {
+        const res = await request({ data: { targetUid: target.uid } });
+        if (target === this.mcpCredentialTarget && res.success) {
+          this.mcpCredential = res.data;
+          this.confirmMcpCredentialReset = false;
+          if (reset) {
+            this.$Message.success(this.$t('mcp-reset-token-success'));
+          }
+        }
+      } finally {
+        if (target === this.mcpCredentialTarget) {
+          this.mcpCredentialLoading = false;
+        }
+      }
+    },
+    buildMcpClientConfig() {
+      return JSON.stringify(
+        {
+          mcpServers: {
+            clouddm: {
+              url: this.mcpEndpointUrl,
+              headers: {
+                Authorization: `Bearer ${this.mcpCredential?.token || ''}`
+              }
+            }
+          }
+        },
+        null,
+        2
+      );
     },
     emptyText() {
       return '(空)';
@@ -1099,6 +1248,27 @@ export default {
   .actions {
     font-size: 12px;
   }
+
+  .table-row-actions {
+    :deep(.ivu-tooltip),
+    :deep(.ivu-tooltip-rel) {
+      display: inline-flex;
+      align-items: center;
+    }
+  }
+
+  .action-tooltip-target {
+    display: inline-flex;
+    align-items: center;
+
+    &.is-disabled {
+      cursor: not-allowed;
+
+      :deep(.dm-button) {
+        pointer-events: none;
+      }
+    }
+  }
 }
 
 .manage-role-modal {
@@ -1158,6 +1328,29 @@ export default {
 
 .openapi-credential-account {
   overflow-wrap: anywhere;
+}
+
+.mcp-field-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+
+  .mcp-field-input {
+    flex: 1 1 0;
+    min-width: 0;
+  }
+
+  :deep(.ant-btn) {
+    flex-shrink: 0;
+  }
+}
+
+.mcp-credential-hint {
+  margin: 4px 0 0;
+  color: var(--text-tertiary);
+  font-size: 12px;
+  line-height: 1.5;
 }
 
 .form-section-title {

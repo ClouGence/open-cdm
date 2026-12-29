@@ -32,4 +32,8 @@ public interface ExecJobRService {
 
     void reportActiveJobs(WorkerIdentity identity, List<Long> jobIdList);
 
+    List<ExpiredExportFile> listExpiredExports(WorkerIdentity identity, long afterId);
+
+    void reportDeletedExports(WorkerIdentity identity, List<Long> fileIds);
+
 }

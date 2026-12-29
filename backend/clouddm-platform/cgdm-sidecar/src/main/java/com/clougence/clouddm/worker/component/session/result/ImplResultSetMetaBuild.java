@@ -18,10 +18,7 @@ package com.clougence.clouddm.worker.component.session.result;
 import java.io.File;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
-import java.util.ArrayList;
-import java.util.LinkedList;
-import java.util.List;
-import java.util.Map;
+import java.util.*;
 import java.util.function.LongConsumer;
 
 import com.clougence.clouddm.api.common.GlobalConfUtils;
@@ -47,23 +44,51 @@ import lombok.extern.slf4j.Slf4j;
 @Slf4j
 class ImplResultSetMetaBuild extends AbstractResultBuild<ResultSetMeta> implements ResultSetMetaBuild {
 
-    private final QueryRequest     query;
-    private final ReaderOptions    options;
-    private final SessionSupport   ss;
-    private final LongConsumer     rowCountCollector;
-    private ImplResultSetRowsBuild resultBuild;
+    private final QueryRequest         query;
+    private final ReaderOptions        options;
+    private final SessionSupport       ss;
+    private final LongConsumer         rowCountCollector;
+    private final DefaultResultBuilder owner;
+    private final long                 resultBytesLimit;
+    private final String               cacheName;
+    private final String               columnIdPrefix;
+    private ResultSetRowsBuild         resultBuild;
 
     public ImplResultSetMetaBuild(String resultId, String sessionID, QueryRequest query, ResultListenerContainer listeners, //
-                                  SessionSupport ss, LongConsumer rowCountCollector){
+                                  SessionSupport ss, LongConsumer rowCountCollector, DefaultResultBuilder owner){
         super(resultId, sessionID, query, listeners);
         this.query = query;
         this.ss = ss;
         this.rowCountCollector = rowCountCollector;
+        this.owner = owner;
 
         this.options = new ReaderOptions();
         this.options.setColumnBytesLimit(query.getResultConf().getFetchColumnBytesLimit());
         this.options.setElementBytesLimit(query.getResultConf().getFetchElementBytesLimit());
-        this.options.setTempPath(GlobalConfUtils.getTempDataHome());
+        long resultLimit = query.getResultConf().getFetchResultSetBytesLimit();
+        if (query.getResultConf().isFileOnly()) {
+            this.columnIdPrefix = UUID.randomUUID().toString();
+            this.cacheName = ResultStorage.TICKET_DIRECTORY + "/" + columnIdPrefix + ".dat";
+            this.options.setTempPath(new File(GlobalConfUtils.getAppDataHome(), ResultStorage.TICKET_DIRECTORY).getPath());
+            this.options.setCancellation(owner::isCanceled);
+            // A LOB or an array can spill to disk before it reaches the result writer.
+            if (resultLimit < 0) {
+                resultLimit = Long.MAX_VALUE;
+            }
+
+            if (options.getColumnBytesLimit() < 0 || options.getColumnBytesLimit() > resultLimit) {
+                options.setColumnBytesLimit(resultLimit);
+            }
+
+            if (options.getElementBytesLimit() < 0 || options.getElementBytesLimit() > options.getColumnBytesLimit()) {
+                options.setElementBytesLimit(options.getColumnBytesLimit());
+            }
+        } else {
+            this.columnIdPrefix = resultId;
+            this.cacheName = ("results" + File.separator + resultId + ".dat").toLowerCase();
+            this.options.setTempPath(GlobalConfUtils.getTempDataHome());
+        }
+        this.resultBytesLimit = resultLimit;
         this.options.setDataFormat(query.getResultConf().getDataFormat());
         this.options.setTimeFormat(query.getResultConf().getTimeFormat());
         this.options.setDataTimeFormat(query.getResultConf().getDataTimeFormat());
@@ -92,7 +117,6 @@ class ImplResultSetMetaBuild extends AbstractResultBuild<ResultSetMeta> implemen
 
         if (useResultCache) {
             String localWsn = this.ss.getLocalWsn();
-            String cacheName = ("results" + File.separator + this.get().getResultId() + ".dat").toLowerCase();
             String cacheFileUri = "wsn://" + localWsn + "/" + cacheName;
             result.setCacheFilePath(cacheName);
             result.setCacheFileUri(cacheFileUri);
@@ -104,7 +128,7 @@ class ImplResultSetMetaBuild extends AbstractResultBuild<ResultSetMeta> implemen
 
     @Override
     public void setRefreshOnProgress(boolean refreshOnProgress) {
-        this.get().setRefreshOnProgress(refreshOnProgress);
+        this.get().setRefreshOnProgress(refreshOnProgress && !query.getResultConf().isFileOnly());
     }
 
     @Override
@@ -115,7 +139,7 @@ class ImplResultSetMetaBuild extends AbstractResultBuild<ResultSetMeta> implemen
             // metadata and fetcher 
             for (String colName : rowMeta.keySet()) {
                 ResultColMeta m = rowMeta.get(colName);
-                String vfcId = this.get().getResultId() + "_" + HashUtils.fnvHash(colName);
+                String vfcId = columnIdPrefix + "_" + HashUtils.fnvHash(colName);
                 metaCtx.add(new ValueFetcherContext(vfcId, m, this.options));
 
                 this.get().getColumnList().add(m.getMeta().getColumn());
@@ -125,7 +149,6 @@ class ImplResultSetMetaBuild extends AbstractResultBuild<ResultSetMeta> implemen
 
             // init storage
             boolean useResultCache = this.query.getResultConf().isCacheResult();
-            long resultBytesLimit = this.query.getResultConf().getFetchResultSetBytesLimit();
             long columnBytesLimit = this.query.getResultConf().getFetchColumnBytesLimit();
             int displayChars = this.query.getResultConf().getDisplayChars();
             ResultStorage storage = new ResultStorage(this.get().getResultId(), resultBytesLimit, columnBytesLimit, displayChars);
@@ -136,7 +159,7 @@ class ImplResultSetMetaBuild extends AbstractResultBuild<ResultSetMeta> implemen
                 storage.init(this.ss.getFileService(), cacheFilePath, cacheFile);
                 try {
                     writeMetaData(storage, metaCtx);
-                } catch (IOException e) {
+                } catch (IOException | RuntimeException e) {
                     storage.free();
                     throw e;
                 }
@@ -146,8 +169,14 @@ class ImplResultSetMetaBuild extends AbstractResultBuild<ResultSetMeta> implemen
 
             String resultId = this.get().getResultId();
             String sessionId = this.get().getSessionId();
-            this.resultBuild = new ImplResultSetRowsBuild(resultId, sessionId, this.query, this.listeners, this.ss, storage, metaCtx, this.rowCountCollector);
-            this.resultBuild.initBuild();
+            if (query.getResultConf().isFileOnly()) {
+                owner.trackQueryFile(storage);
+                this.resultBuild = new FileOnlyResultSetRowsBuild(resultId, sessionId, query, listeners, storage, metaCtx, options, rowCountCollector);
+            } else {
+                ImplResultSetRowsBuild rows = new ImplResultSetRowsBuild(resultId, sessionId, this.query, this.listeners, this.ss, storage, metaCtx, this.rowCountCollector);
+                rows.initBuild();
+                this.resultBuild = rows;
+            }
         }
 
         return this.resultBuild;

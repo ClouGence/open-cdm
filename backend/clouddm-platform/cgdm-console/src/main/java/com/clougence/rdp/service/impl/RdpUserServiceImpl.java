@@ -29,6 +29,7 @@ import com.clougence.clouddm.api.common.rpc.ResWebData;
 import com.clougence.clouddm.api.common.rpc.ResWebDataUtils;
 import com.clougence.clouddm.console.web.component.auth.DmAuthLabelService;
 import com.clougence.clouddm.console.web.component.auth.DmUserService;
+import com.clougence.clouddm.console.web.component.config.OpenApiPluginConfigService;
 import com.clougence.clouddm.console.web.component.config.RootUserConfig;
 import com.clougence.clouddm.console.web.component.config.UserConfigService;
 import com.clougence.clouddm.console.web.constants.CheckSubAccountType;
@@ -94,6 +95,8 @@ public class RdpUserServiceImpl implements RdpUserService, DmUserService {
     private SystemDal                               systemDal;
     @Resource
     private UserConfigService                       userConfigService;
+    @Resource
+    private OpenApiPluginConfigService              openApiPluginConfigService;
     @Resource
     private DmAuthLabelService                      authLabelService;
     @Resource
@@ -617,8 +620,10 @@ public class RdpUserServiceImpl implements RdpUserService, DmUserService {
         }
 
         DmAuthUserDO operator = puid.equals(operatorUid) ? parentUser : this.authDal.userMapper().queryByUid(operatorUid);
+        boolean openApiEnabled = this.openApiPluginConfigService.isOpenApiEnabled(puid);
+        boolean mcpEnabled = this.openApiPluginConfigService.isMcpEnabled(puid);
         return subAccounts.stream().map(u -> {
-            ListUserVO vo = RdpConvertUtils.convertToListUserVO(u, parentUser, operator, roleMap);
+            ListUserVO vo = RdpConvertUtils.convertToListUserVO(u, parentUser, operator, roleMap, openApiEnabled, mcpEnabled);
             fillMfaInfo(vo, u.getUid());
             return vo;
         }).collect(Collectors.toList());
@@ -956,6 +961,7 @@ public class RdpUserServiceImpl implements RdpUserService, DmUserService {
         authDal.userMapper().deleteById(userDO.getId());
         authDal.resMapper().deleteByUser(userDO.getUid());
         authDal.mfaMapper().deleteByUid(userDO.getUid());
+        authDal.mcpCredentialMapper().deleteByUserUid(userDO.getUid());
         this.sessionService.revokeUserSessions(userDO.getUid());
 
         this.notifyServices.forEach(s -> s.notifyUser(puid, userDO.getUid(), UserOperationType.DELETE));

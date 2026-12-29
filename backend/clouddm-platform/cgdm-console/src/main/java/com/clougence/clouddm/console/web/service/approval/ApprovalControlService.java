@@ -18,6 +18,7 @@ package com.clougence.clouddm.console.web.service.approval;
 import java.util.List;
 
 import com.clougence.clouddm.console.web.component.approval.model.ApprovalProviderOptionVO;
+import com.clougence.clouddm.console.web.component.approval.model.AuthorizedExportFile;
 import com.clougence.clouddm.console.web.model.fo.ticket.*;
 import com.clougence.clouddm.console.web.model.vo.DmBizLogVO;
 import com.clougence.clouddm.console.web.model.vo.DmPageVO;
@@ -66,6 +67,12 @@ public interface ApprovalControlService {
     RdpAuthTicketDetailVO queryAuthTicketDetail(String ownerUid, String uid, long ticketId);
 
     DmAutoExecJobVO queryExecJobInfo(String puid, String uid, long ticketId);
+
+    DmAutoExecProgressVO queryExecProgress(String puid, String uid, long ticketId);
+
+    DmAutoExecExportFileListVO queryExecExportFiles(String puid, String uid, long ticketId);
+
+    AuthorizedExportFile authorizeExportFileDownload(String puid, String uid, Long ticketId, long fileId);
 
     DmPageVO<DmAutoExecTaskVO> queryExecTaskList(String puid, String uid, DmQueryTaskListFO fo);
 
