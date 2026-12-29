@@ -21,6 +21,9 @@ import com.clougence.utils.i18n.I18nResource;
 @I18nResource("/META-INF/clougence/i18n/sf-config")
 public interface SfConfigI18nKeys extends ConfigI18nKey {
 
+    String CONFIG_SF_HOST_LABEL                   = "CONFIG_SF_HOST_LABEL";
+    String CONFIG_SF_HOST_DESC                    = "CONFIG_SF_HOST_DESC";
+
     String CONFIG_SF_AUTH_TYPE_LABEL              = "CONFIG_SF_AUTH_TYPE_LABEL";
     String CONFIG_SF_AUTH_TYPE_DESC               = "CONFIG_SF_AUTH_TYPE_DESC";
     String CONFIG_SF_AUTH_TYPE_PAT                = "CONFIG_SF_AUTH_TYPE_PAT";

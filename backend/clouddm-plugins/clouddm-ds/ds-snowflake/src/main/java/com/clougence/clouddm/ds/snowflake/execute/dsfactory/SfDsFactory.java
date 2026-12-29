@@ -22,6 +22,8 @@ import java.sql.Connection;
 import java.sql.Driver;
 import java.util.Base64;
 import java.util.Properties;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 import com.clougence.clouddm.base.metadata.ds.DataSourceConfig;
 import com.clougence.clouddm.ds.snowflake.dsconf.SfAuthType;
@@ -38,13 +40,14 @@ import lombok.extern.slf4j.Slf4j;
 @Slf4j
 public class SfDsFactory implements DsFactory<Connection> {
 
-    private static final String SNOWFLAKE_DRIVER_CLASS        = "net.snowflake.client.jdbc.SnowflakeDriver";
-    private static final String JDBC_PREFIX                   = "jdbc:snowflake://";
-    private static final int    DEFAULT_PORT                  = 443;
-    private static final int    DEFAULT_LOGIN_TIMEOUT_SEC     = 30;
-    private static final int    DEFAULT_NETWORK_TIMEOUT_SEC   = 60;
-    private static final int    DEFAULT_STATEMENT_TIMEOUT_SEC = 300;
-    private static final int    MAX_TIMEOUT_SEC               = Integer.MAX_VALUE / 1000;
+    private static final String  SNOWFLAKE_DRIVER_CLASS        = "net.snowflake.client.jdbc.SnowflakeDriver";
+    private static final String  JDBC_PREFIX                   = "jdbc:snowflake://";
+    private static final int     DEFAULT_PORT                  = 443;
+    private static final int     DEFAULT_LOGIN_TIMEOUT_SEC     = 30;
+    private static final int     DEFAULT_NETWORK_TIMEOUT_SEC   = 60;
+    private static final int     DEFAULT_STATEMENT_TIMEOUT_SEC = 300;
+    private static final int     MAX_TIMEOUT_SEC               = Integer.MAX_VALUE / 1000;
+    private static final Pattern PEM_BLOCK_PATTERN             = Pattern.compile("(-----BEGIN [^-]+-----)(.*?)(-----END [^-]+-----)", Pattern.DOTALL);
 
     @Override
     public DsObject<Connection> create(Properties dsConfig) throws Exception {
@@ -266,30 +269,17 @@ public class SfDsFactory implements DsFactory<Connection> {
     }
 
     private static String encodePemToBase64(String pemText) {
-        String header = null;
-        String footer = null;
-        StringBuilder body = new StringBuilder();
-        for (String line : pemText.split("\\R")) {
-            String trimmedLine = line.trim();
-            if (trimmedLine.isEmpty()) {
-                continue;
-            }
-
-            if (trimmedLine.startsWith("-----BEGIN ")) {
-                header = trimmedLine;
-                continue;
-            }
-
-            if (trimmedLine.startsWith("-----END ")) {
-                footer = trimmedLine;
-                continue;
-            }
-
-            body.append(trimmedLine);
+        Matcher matcher = PEM_BLOCK_PATTERN.matcher(pemText.trim());
+        if (!matcher.matches()) {
+            throw ThirdPartyApiException.as().with(SfConfigI18nKeys.CONFIG_SF_PRIVATE_KEY_ERROR);
         }
 
-        String compactBody = body.toString().replaceAll("\\s+", "");
-        if (header == null || footer == null || compactBody.isEmpty()) {
+        String header = matcher.group(1).trim();
+        String compactBody = matcher.group(2).replaceAll("\\s+", "");
+        String footer = matcher.group(3).trim();
+        String beginLabel = header.substring("-----BEGIN ".length(), header.length() - "-----".length()).trim();
+        String endLabel = footer.substring("-----END ".length(), footer.length() - "-----".length()).trim();
+        if (beginLabel.isEmpty() || !beginLabel.equals(endLabel) || compactBody.isEmpty()) {
             throw ThirdPartyApiException.as().with(SfConfigI18nKeys.CONFIG_SF_PRIVATE_KEY_ERROR);
         }
 

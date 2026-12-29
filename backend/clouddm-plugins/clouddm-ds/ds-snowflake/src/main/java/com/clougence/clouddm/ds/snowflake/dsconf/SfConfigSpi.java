@@ -34,10 +34,11 @@ import com.clougence.utils.StringUtils;
 
 public class SfConfigSpi extends AbstractDsConfigSpi {
 
-    private static final int DEFAULT_LOGIN_TIMEOUT_SEC     = 30;
-    private static final int DEFAULT_NETWORK_TIMEOUT_SEC   = 60;
-    private static final int DEFAULT_STATEMENT_TIMEOUT_SEC = 300;
-    private static final int MAX_TIMEOUT_SEC               = Integer.MAX_VALUE / 1000;
+    private static final int                 DEFAULT_LOGIN_TIMEOUT_SEC     = 30;
+    private static final int                 DEFAULT_NETWORK_TIMEOUT_SEC   = 60;
+    private static final int                 DEFAULT_STATEMENT_TIMEOUT_SEC = 300;
+    private static final int                 MAX_TIMEOUT_SEC               = Integer.MAX_VALUE / 1000;
+    private static final Map<String, Object> DESCRIPTION_AS_POPOVER        = Map.of("descriptionAsPopover", true);
 
     @Override
     public String defaultPort() {
@@ -111,7 +112,7 @@ public class SfConfigSpi extends AbstractDsConfigSpi {
 
     @Override
     public void customizePanels(Map<DsConfigGroup, UiPanel> panels) {
-        customizeAuthPanel(panels.get(DsConfigGroup.GENERAL));
+        customizeGeneralPanel(panels.get(DsConfigGroup.GENERAL));
         customizeAdvancedPanel(panels.get(DsConfigGroup.ADVANCED));
     }
 
@@ -139,54 +140,63 @@ public class SfConfigSpi extends AbstractDsConfigSpi {
         return mapped;
     }
 
-    private void customizeAuthPanel(UiPanel general) {
+    private void customizeGeneralPanel(UiPanel general) {
         if (general == null) {
             return;
+        }
+
+        UiPanelField hostField = general.findField(DataSourceConfig.Fields.host);
+        if (hostField != null) {
+            hostField.setTitleI18N(SfConfigI18nKeys.CONFIG_SF_HOST_LABEL);
+            hostField.setDescI18N(SfConfigI18nKeys.CONFIG_SF_HOST_DESC);
+            hostField.setProps(DESCRIPTION_AS_POPOVER);
         }
 
         UiPanelField securityTypeField = general.findField(DataSourceConfig.Fields.securityType);
         UiPanelField authTypeField = general.findField(SfConfig.Fields.authType);
         UiPanelField privateKeyField = general.findField(SfConfig.Fields.privateKey);
         UiPanelField passphraseField = general.findField(SfConfig.Fields.privateKeyPassphrase);
-        if (securityTypeField == null || authTypeField == null) {
-            return;
+        if (securityTypeField != null && authTypeField != null) {
+            UiPanelField userTemplate = findChildInSecurityOptions(securityTypeField, DataSourceConfig.Fields.userName);
+            UiPanelField passwordTemplate = findChildInSecurityOptions(securityTypeField, DataSourceConfig.Fields.password);
+
+            general.removeField(DataSourceConfig.Fields.securityType);
+            general.removeField(SfConfig.Fields.authType);
+            general.removeField(SfConfig.Fields.privateKey);
+            general.removeField(SfConfig.Fields.privateKeyPassphrase);
+
+            String defaultAuth = stringDefaultValue(authTypeField);
+            if (SfAuthType.parse(defaultAuth) == null) {
+                defaultAuth = SfAuthType.PAT.name();
+            }
+
+            FieldOptionValueDef patOption = UiUtils.fieldOptionDef(SfConfigI18nKeys.CONFIG_SF_AUTH_TYPE_PAT, SfAuthType.PAT.name());
+            patOption.addField(copyUserField(userTemplate));
+            patOption
+                .addField(copySecretField(passwordTemplate, DataSourceConfig.Fields.password, SfConfigI18nKeys.CONFIG_SF_PAT_LABEL, SfConfigI18nKeys.CONFIG_SF_PAT_DESC, true));
+
+            FieldOptionValueDef keyPairOption = UiUtils.fieldOptionDef(SfConfigI18nKeys.CONFIG_SF_AUTH_TYPE_KEY_PAIR, SfAuthType.KEY_PAIR.name());
+            keyPairOption.addField(copyUserField(userTemplate));
+            keyPairOption
+                .addField(copySecretField(privateKeyField, SfConfig.Fields.privateKey, SfConfigI18nKeys.CONFIG_SF_PRIVATE_KEY_LABEL, SfConfigI18nKeys.CONFIG_SF_PRIVATE_KEY_DESC, true));
+            keyPairOption
+                .addField(copySecretField(passphraseField, SfConfig.Fields.privateKeyPassphrase, SfConfigI18nKeys.CONFIG_SF_PRIVATE_KEY_PASSPHRASE_LABEL, SfConfigI18nKeys.CONFIG_SF_PRIVATE_KEY_PASSPHRASE_DESC, false));
+
+            FieldOptionValueDef passwordOption = UiUtils.fieldOptionDef(SfConfigI18nKeys.CONFIG_SF_AUTH_TYPE_PASSWORD, SfAuthType.PASSWORD.name());
+            passwordOption.addField(copyUserField(userTemplate));
+            passwordOption
+                .addField(copySecretField(passwordTemplate, DataSourceConfig.Fields.password, ConfigI18nKey.CONFIG_RDB_PASSWORD_LABEL, ConfigI18nKey.CONFIG_RDB_PASSWORD_DESC, true));
+
+            authTypeField.setType(UiPanelFieldType.Options);
+            authTypeField.setRequire(true);
+            authTypeField.setDefaultValue(UiUtils.strValueDef(defaultAuth));
+            authTypeField.setOptions(List.of(patOption, keyPairOption, passwordOption));
+            authTypeField.setProps(DESCRIPTION_AS_POPOVER);
+
+            general.afterAddField(authTypeField, DataSourceConfig.Fields.host);
         }
 
-        UiPanelField userTemplate = findChildInSecurityOptions(securityTypeField, DataSourceConfig.Fields.userName);
-        UiPanelField passwordTemplate = findChildInSecurityOptions(securityTypeField, DataSourceConfig.Fields.password);
-
-        general.removeField(DataSourceConfig.Fields.securityType);
-        general.removeField(SfConfig.Fields.authType);
-        general.removeField(SfConfig.Fields.privateKey);
-        general.removeField(SfConfig.Fields.privateKeyPassphrase);
-
-        String defaultAuth = stringDefaultValue(authTypeField);
-        if (SfAuthType.parse(defaultAuth) == null) {
-            defaultAuth = SfAuthType.PAT.name();
-        }
-
-        FieldOptionValueDef patOption = UiUtils.fieldOptionDef(SfConfigI18nKeys.CONFIG_SF_AUTH_TYPE_PAT, SfAuthType.PAT.name());
-        patOption.addField(copyUserField(userTemplate));
-        patOption.addField(copySecretField(passwordTemplate, DataSourceConfig.Fields.password, SfConfigI18nKeys.CONFIG_SF_PAT_LABEL, SfConfigI18nKeys.CONFIG_SF_PAT_DESC, true));
-
-        FieldOptionValueDef keyPairOption = UiUtils.fieldOptionDef(SfConfigI18nKeys.CONFIG_SF_AUTH_TYPE_KEY_PAIR, SfAuthType.KEY_PAIR.name());
-        keyPairOption.addField(copyUserField(userTemplate));
-        keyPairOption
-            .addField(copySecretField(privateKeyField, SfConfig.Fields.privateKey, SfConfigI18nKeys.CONFIG_SF_PRIVATE_KEY_LABEL, SfConfigI18nKeys.CONFIG_SF_PRIVATE_KEY_DESC, true));
-        keyPairOption
-            .addField(copySecretField(passphraseField, SfConfig.Fields.privateKeyPassphrase, SfConfigI18nKeys.CONFIG_SF_PRIVATE_KEY_PASSPHRASE_LABEL, SfConfigI18nKeys.CONFIG_SF_PRIVATE_KEY_PASSPHRASE_DESC, false));
-
-        FieldOptionValueDef passwordOption = UiUtils.fieldOptionDef(SfConfigI18nKeys.CONFIG_SF_AUTH_TYPE_PASSWORD, SfAuthType.PASSWORD.name());
-        passwordOption.addField(copyUserField(userTemplate));
-        passwordOption
-            .addField(copySecretField(passwordTemplate, DataSourceConfig.Fields.password, ConfigI18nKey.CONFIG_RDB_PASSWORD_LABEL, ConfigI18nKey.CONFIG_RDB_PASSWORD_DESC, true));
-
-        authTypeField.setType(UiPanelFieldType.Options);
-        authTypeField.setRequire(true);
-        authTypeField.setDefaultValue(UiUtils.strValueDef(defaultAuth));
-        authTypeField.setOptions(List.of(patOption, keyPairOption, passwordOption));
-
-        general.afterAddField(authTypeField, DataSourceConfig.Fields.host);
+        enableDescriptionPopovers(general, List.of(SfConfig.Fields.warehouse, SfConfig.Fields.role, SfConfig.Fields.defaultCatalog, SfConfig.Fields.defaultSchema));
     }
 
     private void customizeAdvancedPanel(UiPanel advanced) {
@@ -195,20 +205,30 @@ public class SfConfigSpi extends AbstractDsConfigSpi {
         }
 
         UiPanelField resultFormatField = advanced.findField(SfConfig.Fields.resultFormat);
-        if (resultFormatField == null) {
-            return;
+        if (resultFormatField != null) {
+            String defaultFormat = stringDefaultValue(resultFormatField);
+            if (SfResultFormat.parse(defaultFormat) == null) {
+                defaultFormat = SfResultFormat.AUTO.name();
+            }
+
+            resultFormatField.setType(UiPanelFieldType.Options);
+            resultFormatField.setDefaultValue(UiUtils.strValueDef(defaultFormat));
+            resultFormatField.setOptions(List.of(UiUtils.fieldOptionDef(SfConfigI18nKeys.CONFIG_SF_RESULT_FORMAT_AUTO, SfResultFormat.AUTO.name()), UiUtils
+                .fieldOptionDef(SfConfigI18nKeys.CONFIG_SF_RESULT_FORMAT_ARROW, SfResultFormat.ARROW.name()), UiUtils
+                    .fieldOptionDef(SfConfigI18nKeys.CONFIG_SF_RESULT_FORMAT_JSON, SfResultFormat.JSON.name())));
         }
 
-        String defaultFormat = stringDefaultValue(resultFormatField);
-        if (SfResultFormat.parse(defaultFormat) == null) {
-            defaultFormat = SfResultFormat.AUTO.name();
-        }
+        enableDescriptionPopovers(advanced, List
+            .of(SfConfig.Fields.jdbcUrl, SfConfig.Fields.loginTimeoutSec, SfConfig.Fields.networkTimeoutSec, SfConfig.Fields.statementTimeoutSec, SfConfig.Fields.resultFormat));
+    }
 
-        resultFormatField.setType(UiPanelFieldType.Options);
-        resultFormatField.setDefaultValue(UiUtils.strValueDef(defaultFormat));
-        resultFormatField.setOptions(List.of(UiUtils.fieldOptionDef(SfConfigI18nKeys.CONFIG_SF_RESULT_FORMAT_AUTO, SfResultFormat.AUTO.name()), UiUtils
-            .fieldOptionDef(SfConfigI18nKeys.CONFIG_SF_RESULT_FORMAT_ARROW, SfResultFormat.ARROW.name()), UiUtils
-                .fieldOptionDef(SfConfigI18nKeys.CONFIG_SF_RESULT_FORMAT_JSON, SfResultFormat.JSON.name())));
+    private static void enableDescriptionPopovers(UiPanel panel, List<String> fieldNames) {
+        for (String fieldName : fieldNames) {
+            UiPanelField field = panel.findField(fieldName);
+            if (field != null) {
+                field.setProps(DESCRIPTION_AS_POPOVER);
+            }
+        }
     }
 
     private static UiPanelField findChildInSecurityOptions(UiPanelField securityField, String targetFieldName) {
@@ -251,6 +271,7 @@ public class SfConfigSpi extends AbstractDsConfigSpi {
             .require(required)
             .readOnly(template != null && template.isReadOnly())
             .defaultValue(UiUtils.strValueDef(""))
+            .props(DESCRIPTION_AS_POPOVER)
             .titleI18N(titleKey)
             .descI18N(descKey)
             .build();

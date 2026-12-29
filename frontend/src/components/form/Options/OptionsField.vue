@@ -1,12 +1,12 @@
 <template>
   <Select
     v-model="selectedValue"
+    class="ui-options-field"
     :multiple="field.type === 'MultipleOptions'"
     :disabled="disabled"
     :allow-create="field.props?.allowCreate === true"
     filterable
     transfer
-    style="width: 280px"
   >
     <Option v-for="option in normalizedOptions" :key="option.value" :value="option.value">
       {{ option.label }}
@@ -82,3 +82,9 @@ export default {
   }
 };
 </script>
+
+<style lang="less" scoped>
+.ui-options-field {
+  width: 280px;
+}
+</style>

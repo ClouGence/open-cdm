@@ -991,8 +991,10 @@ export default {
 }
 
 .datasource-config-card-panel {
-  :deep(.ui-input-field) {
+  :deep(.ui-input-field),
+  :deep(.ui-options-field) {
     width: var(--datasource-form-control-width) !important;
+    max-width: 100%;
   }
 
   :deep(.ivu-form-item:not(.driver-selection-form-item) > .ivu-form-item-content > .ivu-select),

@@ -2,7 +2,7 @@
 
 基线说明、环境组合（`E1`/`E2`）与 `F1`–`F6` 样本定义见 [README.md](README.md)。
 
-**产品验收总体状态：PARTIAL（Step 1–8 进行中：已完成驱动/三认证/会话/事务/取消/全类型/零 Credit 元数据与 `GET_DDL`、ANTLR4 词法语法/拆句/改写/补全/前端格式化、内置函数目录/行为分析防绕过/审核安全域、列血缘与原生 `EXPLAIN USING JSON`、以及带唯一性守卫的数据编辑与全类型 SQL 导出回放实库验证，前端图标与 Console/Sidecar 端到端链路尚未执行）。**
+**产品验收总体状态：PARTIAL（Step 1–9 进行中：已完成驱动/三认证/会话/事务/取消/全类型/零 Credit 元数据与 `GET_DDL`、ANTLR4 词法语法/拆句/改写/补全/前端格式化、内置函数目录/行为分析防绕过/审核安全域、列血缘与原生 `EXPLAIN USING JSON`、带唯一性守卫的数据编辑与全类型 SQL 导出回放、以及前端 Snowflake 图标、连接表单细节/单行 PEM 粘贴修复与全量国际化收口，Console/Sidecar 端到端 `@Browser` 复测与发布包校验留待 Step 10）。**
 
 ## 状态定义
 
@@ -40,7 +40,7 @@
 | SF-019 | 工单与 CI/CD 变更流 | 公共工单链路 + `sql-snowflake` | F1/F5；提交 → 审核 → 执行计划 → 执行 → 结果闭环；DDL 隐式提交边界清晰 | Step 7、10 | NOT RUN / NOT RUN |
 | SF-020 | 表数据浏览与安全编辑（原子唯一性守卫 CRUD） | `SfDataEditorSpi`、`SfDataEditorUtils` | F1/F3；Standard/Transient/Temporary 表支持完整 `INSERT`/`UPDATE`/`DELETE`（含 `PARSE_JSON` `INSERT...SELECT`），`UPDATE`/`DELETE` 自动附加同快照 `(SELECT COUNT(*) ...) = 1` 守卫拦截重复行；Hybrid 表直走强制主键；视图/外部表/无精确可比列只读 | Step 8 | PARTIAL / PARTIAL |
 | SF-021 | 数据导出与 SQL 回放 | `SnowflakeValueHandler`、`SqlFileFormatConvert` | F1/F3；流式导出不绕过脱敏、不截断冒充全量；导出 SQL（含半结构化与二进制）可在隔离表等价回放 | Step 8 | PARTIAL / PARTIAL |
-| SF-022 | 前端图标、表单、国际化与 Web 构建 | `snowflake.svg`、`CustomIcon`、`locales/` | 中英文无缺失、桌面与窄屏正常、`npm run lint` / `check-i18n` / `all_build.sh web` 全绿，无假按钮 | Step 1、9、10 | NOT RUN / NOT RUN |
+| SF-022 | 前端图标、表单、国际化与 Web 构建 | `snowflake.svg`、`CustomIcon`、`CCDataSourceIcon`、`UiFormField`、`SfConfigSpi`、`locales/` | 中英文无缺失、桌面与窄屏正常、`npm run lint` / `check-i18n` / `test:unit` / `all_build.sh web` 全绿，无假按钮 | Step 1、9、10 | PARTIAL / PARTIAL |
 | SF-023 | 端到端 `@Browser` 复测与发布包/离线驱动 | `tests/frontend/datasource/snowflake_datasource.md`、`package/` | 完整用户流程通过；`build-offline-drivers.sh` 与 `package.sh --build` 校验通过；安装重启配置可恢复 | Step 10 | NOT RUN / NOT RUN |
 
 ## 明确暂不纳入首期的边界项目
@@ -126,3 +126,12 @@
       - 实库通过真实 `SfColReader` → `FileResultSetOutputStream` → `ResultFileReader` → `SqlFileFormatConvert` 导出 17 列 × 3 行（单行 `INSERT ... SELECT`、合并批写 `INSERT ... SELECT ... UNION ALL SELECT ...` 及脱敏后 `NUMBER` 转字符串降级），导出 `.sql` 文件直接回放至实库隔离目标表逐行逐列比对 100% 等价。
   - **未覆盖项（留待后续补齐）**：Console/Sidecar 实机表数据视图 UI 与结果导出下载端到端 `@Browser` 验证（Step 10）；Hybrid Table 实库写入受限于试用版账号区域特性。
   - **清理结果**：测试结束已在 `finally` 中 `DROP VIEW/TABLE IF EXISTS` 清理全部 `STEP8A_*` 临时对象，临时导出目录已递归删除。
+- **Step 9 前端 Snowflake 图标、连接表单细节与全量国际化收口（SF-003 / SF-022，`PARTIAL`）**
+  - **版本**：Snowflake 服务端 `10.44.109`；`:ds-snowflake:build`、`:ds-snowflake:customFatJar` 通过；前端 `npm run lint`、`npm run check-i18n`、`npm run test:unit`（5/5 suites, 36/36 tests）、`cd package && ./all_build.sh web` 均退出码 0。
+  - **已通过断言**：
+    - 图标资源与注册：新增 `frontend/src/assets/datasource/snowflake.svg`（复用既有 `icon-svg-Snowflake` 矢量路径），已注册至 `CustomIcon.vue`（联动 `DataSourceIcon` / 选型弹窗 / 头部 / 对象树）与 `CCDataSourceIcon.vue`。
+    - Key-Pair 浏览器单行 PEM 粘贴修复（`SfDsFactory.encodePemToBase64`）：改用 `Pattern.DOTALL` 区块正则匹配并校验 `BEGIN/END` 标签一致，覆盖多行 PEM、`<input type="password">` 剥离换行后的单行 PEM、空格拼接 PEM、Base64 编码单行 PEM 与裸 DER，并实库通过单行 PEM 登录 `CDM_TEST_OWNER`（`10.44.109`）验证；头尾不匹配、尾随垃圾、空体、双块与非法 Base64 均明确抛 `CONFIG_SF_PRIVATE_KEY_ERROR`。
+    - 连接表单排版与说明收口：`SfConfigSpi.customizePanels` 为 `host` 增加 `账户地址` / `Account Host` 与 HTTPS 443 说明并保留 `NetworkAddress`（含端口 `443` 与 SSH 兼容），为 `GENERAL`/`ADVANCED` 长说明字段统一开启 `descriptionAsPopover` 气泡；`UiFormField.vue` 扩展 `NetworkAddress` 气泡说明并将 `.ui-form-field-with-help` 首项宽度对齐 `--datasource-form-control-width`（`380px`），`OptionsField.vue` / `NetworkAddressField.vue` / `DataSourceInfo.vue` 统一 `380px` 与窄屏 `max-width: 100%` 自适应；清除 `sf-config*.properties` 中会被 `v-html` 吞掉的 `<account>` 尖括号占位符。
+    - 全量国际化巡检：`sf-config`（41/41/41）、`sf-ds`（17/17/17）、`sql-snowflake`（3/3/3）、平台 `label*.properties` 与前端 `locales/{zh,en}.json` 键值 100% 对齐，无空值、无未转义 HTML 标签，新增前端改动零硬编码中文。
+  - **未覆盖项（留待后续补齐）**：桌面端/窄屏/暗色模式实机页面视觉与交互 `@Browser` 复测（Step 10）。
+  - **清理结果**：实库仅执行只读 `SELECT CURRENT_USER(), CURRENT_ROLE(), CURRENT_VERSION()`，无写入残留。

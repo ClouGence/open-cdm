@@ -214,6 +214,7 @@ export default {
 <style lang="less" scoped>
 .network-address-field {
   display: inline-flex;
+  max-width: 100%;
   align-items: center;
   flex-wrap: wrap;
   gap: 0;
@@ -221,12 +222,14 @@ export default {
 
 .network-address-row {
   display: inline-flex;
+  max-width: 100%;
   align-items: flex-start;
 }
 
 .network-address-row--with-port {
   display: grid;
   width: var(--network-address-total-width, auto);
+  max-width: 100%;
   grid-template-columns: minmax(0, 1fr) var(--network-address-port-label-width, 44px) var(--network-address-port-width, 80px);
   column-gap: var(--network-address-gap, 0);
 }

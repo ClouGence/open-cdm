@@ -33,6 +33,7 @@ import etcdIcon from '@/assets/datasource/etcd.svg';
 import goldendbIcon from '@/assets/datasource/goldendb.png';
 import haloIcon from '@/assets/datasource/halo.png';
 import opensearchIcon from '@/assets/datasource/opensearch.svg';
+import snowflakeIcon from '@/assets/datasource/snowflake.svg';
 import valkeyIcon from '@/assets/datasource/valkey.svg';
 import yashandbIcon from '@/assets/datasource/yashandb.svg';
 import { getPluginResourceUrl } from '@/utils/pluginResource';
@@ -52,6 +53,7 @@ const bundledIcons = {
   GoldenDBOracle: goldendbIcon,
   Halo: haloIcon,
   OpenSearch: opensearchIcon,
+  Snowflake: snowflakeIcon,
   Valkey: valkeyIcon,
   YashanDBOracle: yashandbIcon,
   YashanDBMySQL: yashandbIcon

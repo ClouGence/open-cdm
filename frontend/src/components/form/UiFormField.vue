@@ -38,17 +38,27 @@
     />
   </FormItem>
   <FormItem v-else-if="field.type === 'NetworkAddress'" :label="fieldLabel" :required="fieldRequired" :error="''">
-    <network-address-field
-      :model-value="networkAddressValue"
-      :field="field"
-      :required="fieldRequired"
-      :disabled="isFieldDisabled(field)"
-      :address-resolver="addressResolver"
-      :resolver-context="dataSourceForm"
-      :errors="networkAddressErrors"
-      @update:modelValue="updateNetworkAddress"
-    />
-    <span v-if="field.descI18N" class="ui-form-field-desc" v-html="field.descI18N"></span>
+    <div :class="{ 'ui-form-field-with-help': descriptionAsPopover }">
+      <network-address-field
+        :model-value="networkAddressValue"
+        :field="field"
+        :required="fieldRequired"
+        :disabled="isFieldDisabled(field)"
+        :address-resolver="addressResolver"
+        :resolver-context="dataSourceForm"
+        :errors="networkAddressErrors"
+        @update:modelValue="updateNetworkAddress"
+      />
+      <Poptip v-if="descriptionAsPopover" trigger="click" placement="top" transfer popper-class="description-popup ui-form-field-help-popover">
+        <button type="button" class="ui-form-field-help" :aria-label="fieldLabel + ' ' + $t('shuo-ming')">
+          <Icon type="ios-help-circle-outline" :size="18" />
+        </button>
+        <template #content>
+          <div v-html="field.descI18N"></div>
+        </template>
+      </Poptip>
+      <span v-else-if="field.descI18N" class="ui-form-field-desc" v-html="field.descI18N"></span>
+    </div>
   </FormItem>
   <FormItem v-else-if="field.type === 'MaxComputeEndpoint'" :label="fieldLabel" :required="fieldRequired" :error="fieldError">
     <max-compute-endpoint-field :field="field" :form="form" :data-source-form="dataSourceForm" :disabled="isFieldDisabled(field)" />
@@ -286,7 +296,7 @@ export default {
   gap: 8px;
 
   > :first-child {
-    flex: 0 1 280px;
+    flex: 0 1 var(--datasource-form-control-width, 280px);
     min-width: 0;
   }
 
