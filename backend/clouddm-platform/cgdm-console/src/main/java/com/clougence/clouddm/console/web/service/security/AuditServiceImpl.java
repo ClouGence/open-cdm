@@ -96,7 +96,7 @@ public class AuditServiceImpl implements AuditService, DmWorkerRegisterNotify, U
             return;
         }
         DmExecSqlAuditDO exists = this.execDal.sqlAuditMapper().queryByQueryId(request.getQueryId());
-        if (exists != null && request.getRequester() == Requester.CONSOLE) {
+        if (exists != null && request.getRequester() != null && request.getRequester().isOnline()) {
             throw new IllegalStateException("Duplicate SQL audit ACK: " + request.getQueryId());
         }
         if (exists != null) {

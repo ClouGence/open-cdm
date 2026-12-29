@@ -315,7 +315,7 @@ public class ConsoleOpenApiDataSourceService implements OpenApiDataSourceService
     @Override
     public Supplier<String> prepareDeleteDataSource(OpenApiCaller caller, long dataSourceId) {
         this.requireRole(caller, DM_DS_MANAGE);
-        DmDsDO ds = this.lockForManagement(caller, dataSourceId);
+        DmDsDO ds = this.lockForDelete(caller, dataSourceId);
         return () -> {
             this.requireWritable(ds);
             if (this.approvalDal.approvalMapper().existsActiveByDataSource(caller.puid(), dataSourceId, TERMINAL_TICKET_STATUSES)
@@ -440,6 +440,19 @@ public class ConsoleOpenApiDataSourceService implements OpenApiDataSourceService
             throw new OpenApiException(NOT_FOUND);
         }
         this.requireResource(caller, id, RDP_DAUTH_DS_MANAGER);
+        return ds;
+    }
+
+    private DmDsDO lockForDelete(OpenApiCaller caller, long id) {
+        DmDsDO ds = this.dataSourceDal.dsMapper().selectByIdForUpdate(id);
+        if (ds == null || !caller.puid().equals(ds.getUid())) {
+            throw new OpenApiException(NOT_FOUND);
+        }
+        // delDataSource clears per-datasource grants when marking DELETED; allow an already-DELETED row to reach
+        // OpenApiIdempotencyService.queryCompleted so same-key retries replay 200 OK while new keys hit NOT_FOUND.
+        if (ds.getLifeCycleState() != LifeCycleState.DELETED) {
+            this.requireResource(caller, id, RDP_DAUTH_DS_MANAGER);
+        }
         return ds;
     }
 

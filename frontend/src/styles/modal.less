@@ -71,12 +71,14 @@
 :where(.ant-modal) .ant-modal-footer .ivu-btn {
   min-width: 100px !important;
   margin: 0 10px;
+  flex-shrink: 0;
 }
 
 :where(.ant-modal) .ant-modal-footer .ant-btn {
   min-width: 100px !important;
   margin: 0 10px;
   border-radius: 4px !important;
+  flex-shrink: 0;
 }
 
 //.enter-op-pwd-modal {
@@ -112,7 +114,9 @@
 // CCModal Style
 .ant-modal .ant-modal-content .ant-modal-footer {
   display: flex !important;
+  flex-wrap: wrap;
   justify-content: center !important;
+  row-gap: 8px;
   border: none !important;
   padding: 12px 18px 5px 18px !important;
   width: initial !important;

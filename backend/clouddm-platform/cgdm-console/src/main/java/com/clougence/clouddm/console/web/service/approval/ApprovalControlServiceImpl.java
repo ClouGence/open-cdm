@@ -36,10 +36,11 @@ import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.clougence.clouddm.api.common.exception.ErrorMessageException;
 import com.clougence.clouddm.api.console.autoexec.ErrorStrategy;
+import com.clougence.clouddm.api.console.autoexec.ExportFormat;
+import com.clougence.clouddm.api.console.autoexec.SqlTicketPurpose;
 import com.clougence.clouddm.base.metadata.ds.DataSourceConfig;
 import com.clougence.clouddm.base.metadata.ds.DataSourceType;
-import com.clougence.clouddm.console.web.component.analysis.AnalysisRuleOptions;
-import com.clougence.clouddm.console.web.component.analysis.QueryAnalysisService;
+import com.clougence.clouddm.console.web.component.analysis.*;
 import com.clougence.clouddm.console.web.component.approval.*;
 import com.clougence.clouddm.console.web.component.approval.impl.ApprovalProviderServiceImpl;
 import com.clougence.clouddm.console.web.component.approval.model.*;
@@ -50,6 +51,7 @@ import com.clougence.clouddm.console.web.component.dsconfig.DmDsConfigService;
 import com.clougence.clouddm.console.web.component.dsconfig.mode.DsLevels;
 import com.clougence.clouddm.console.web.component.execute.AutoExecService;
 import com.clougence.clouddm.console.web.component.execute.model.AutoExecCreateMO;
+import com.clougence.clouddm.console.web.component.file.LocalFileService;
 import com.clougence.clouddm.console.web.constants.DmConfirmActionType;
 import com.clougence.clouddm.console.web.global.i18n.DmI18nUtils;
 import com.clougence.clouddm.console.web.global.i18n.I18nDmMsgKeys;
@@ -71,10 +73,7 @@ import com.clougence.clouddm.platform.dal.access.entry.DsEntry;
 import com.clougence.clouddm.platform.dal.model.approval.*;
 import com.clougence.clouddm.platform.dal.model.auth.*;
 import com.clougence.clouddm.platform.dal.model.datasource.DmDsDO;
-import com.clougence.clouddm.platform.dal.model.execution.AutoExecJobStatus;
-import com.clougence.clouddm.platform.dal.model.execution.AutoExecType;
-import com.clougence.clouddm.platform.dal.model.execution.DmExecAutoJobDO;
-import com.clougence.clouddm.platform.dal.model.execution.DmExecAutoTaskDO;
+import com.clougence.clouddm.platform.dal.model.execution.*;
 import com.clougence.clouddm.platform.dal.model.monitor.DmMonBizLogDO;
 import com.clougence.clouddm.platform.dal.model.monitor.LogDependBizType;
 import com.clougence.clouddm.platform.dal.model.secrule.WarnLevel;
@@ -88,9 +87,11 @@ import com.clougence.clouddm.sdk.model.exception.ThirdPartyApiErrorType;
 import com.clougence.clouddm.sdk.model.exception.ThirdPartyApiException;
 import com.clougence.clouddm.sdk.security.auth.AuthInfo;
 import com.clougence.clouddm.sdk.security.auth.AuthKind;
+import com.clougence.clouddm.sdk.security.auth.def.SecDataAuthLabel;
 import com.clougence.clouddm.sdk.security.auth.def.SecRoleAuthLabel;
 import com.clougence.clouddm.sdk.service.secrules.Requester;
 import com.clougence.clouddm.sdk.sql.parser.SplitScript;
+import com.clougence.dslpaser.antlr.AntlerSyntaxException;
 import com.clougence.rdp.service.model.EnvTicketMO;
 import com.clougence.schema.umi.struts.UmiTypes;
 import com.clougence.utils.CollectionUtils;
@@ -146,6 +147,8 @@ public class ApprovalControlServiceImpl implements ApprovalControlService {
     private ApprovalFlowService         approvalFlowService;
     @Resource
     private ApprovalService             approvalService;
+    @Resource
+    private LocalFileService            localFileService;
     @Resource
     private ApprovalStateService        approvalStateService;
     @Resource
@@ -614,11 +617,12 @@ public class ApprovalControlServiceImpl implements ApprovalControlService {
         vo.setExpectedAffectedRows(approvalDO.getExpectedAffectedRows());
         this.fillAnalysisDetail(vo, approvalDO.getId());
 
-        if (StringUtils.isNotEmpty(approvalDO.getTicketInfo())) {
-            ApprovalMO ticketInfo = JsonUtils.toObj(approvalDO.getTicketInfo(), ApprovalMO.class);
-            String message = ticketInfo.getMessage();
-            vo.setTicketMessage(message);
-            vo.setAutoExec(ticketInfo.isAutoExec());
+        ApprovalMO ticketInfo = ApprovalMO.fromTicketInfo(approvalDO.getTicketInfo());
+        vo.setTicketMessage(ticketInfo.getMessage());
+        vo.setAutoExec(ticketInfo.isAutoExec());
+        if (ticketDO.getApproBiz() == ApprovalBiz.DM_QUERY) {
+            vo.setPurpose(ticketInfo.getPurpose());
+            vo.setExportFormat(ticketInfo.getExportFormat());
         }
         return vo;
     }
@@ -818,16 +822,69 @@ public class ApprovalControlServiceImpl implements ApprovalControlService {
 
     @Override
     public DmTicketResultVO createSqlTicket(String puid, String uid, DmAddTicketFO fo) {
+        boolean export = fo.getPurpose() == SqlTicketPurpose.EXPORT;
+        if (fo.getPurpose() == null || export != (fo.getExportFormat() != null)) {
+            throw new ErrorMessageException(DmI18nUtils.getMessage(I18nDmMsgKeys.TICKET_EXPORT_FORMAT_INVALID.name()));
+        }
+
+        DsLevels dsLevels = this.dmDsConfigService.parseLevels(fo.getDbLevels());
+        if (fo.getContentType() == SqlContentType.INLINE && StringUtils.isBlank(fo.getRawSql())) {
+            throw new ErrorMessageException(DmI18nUtils.getMessage(I18nDmMsgKeys.TICKET_SQL_REQUIRED_ERROR.name()));
+        }
+
+        if (fo.getContentType() == SqlContentType.ATTACHMENT) {
+            if (fo.getAttachmentId() == null) {
+                throw new ErrorMessageException(DmI18nUtils.getMessage(I18nDmMsgKeys.TICKET_SQL_FILE_NOT_FOUND_ERROR.name()));
+            }
+
+            this.approvalService.checkSqlFile(fo.getAttachmentId(), uid);
+        }
+
+        // Check the entire script before opening the creation transaction, even for forced submissions.
+        if (export) {
+            switch (fo.getContentType()) {
+                case INLINE -> {
+                    try (StringReader reader = new StringReader(fo.getRawSql())) {
+                        validateExportSql(uid, dsLevels, reader);
+                    }
+                }
+                case ATTACHMENT -> this.localFileService.consumeEditing(uid, fo.getAttachmentId(), file -> {
+                    try (Reader reader = Files.newBufferedReader(file, StandardCharsets.UTF_8)) {
+                        validateExportSql(uid, dsLevels, reader);
+                        return null;
+                    }
+                });
+            }
+        }
+
         TransactionTemplate transaction = new TransactionTemplate(this.txManager);
-        DmTicketResultVO result = transaction.execute(status -> this.createSqlTicketInTransaction(puid, uid, fo));
+        DmTicketResultVO result = transaction.execute(status -> this.createSqlTicketInTransaction(puid, uid, fo, dsLevels));
         if (result != null && result.getTicketId() != null) {
             this.approvalTaskScheduler.trySchedule(result.getTicketId());
         }
         return result;
     }
 
-    private DmTicketResultVO createSqlTicketInTransaction(String puid, String uid, DmAddTicketFO fo) {
-        DsLevels dsLevels = this.dmDsConfigService.parseLevels(fo.getDbLevels());
+    private void validateExportSql(String uid, DsLevels dsLevels, Reader reader) {
+        long dsId = dsLevels.dsDO().getId();
+        DataSourceConfig dsConfig = this.dmDsConfigService.fetchDsConfigFromExists(dsId);
+        AnalysisQueryOptions options = AnalysisQueryOptions.builder()
+            .currentUid(uid)
+            .dataSourceId(dsId)
+            .levels(dsLevels.levelsParam())
+            .parameters(this.dmDsConfigService.fetchSqlParserParameters(dsConfig, dsLevels.levelsParam()))
+            .skip(QueryAnalysisFeature.REWRITE, QueryAnalysisFeature.LINEAGE, QueryAnalysisFeature.MASKING)
+            .build();
+
+        ExportQueryValidator validator = new ExportQueryValidator(this.dmDsConfigService, dsConfig, options.getParameters().version());
+        try (var requests = this.queryAnalysisService.analysisRequestsStream(dsConfig, reader, Collections.emptyList(), 1, 0, options)) {
+            requests.forEachOrdered(validator::validate);
+        } catch (AntlerSyntaxException e) {
+            throw new ErrorMessageException(DmI18nUtils.getMessage(I18nDmMsgKeys.TICKET_SQL_ANALYSIS_LINE_ERROR.name(), Math.max(1, e.getLine()), e.getMessage()));
+        }
+    }
+
+    private DmTicketResultVO createSqlTicketInTransaction(String puid, String uid, DmAddTicketFO fo, DsLevels dsLevels) {
         DmDsDO dsDO = dsLevels.dsDO();
         DmSysEnvDO envDO = this.systemDal.envMapper().queryByEnvID(puid, dsDO.getDsEnvId());
 
@@ -852,10 +909,6 @@ public class ApprovalControlServiceImpl implements ApprovalControlService {
         SqlContentType contentType = fo.getContentType();
         DmTicketResultVO result = switch (contentType) {
             case INLINE -> {
-                if (StringUtils.isBlank(fo.getRawSql())) {
-                    throw new ErrorMessageException(DmI18nUtils.getMessage(I18nDmMsgKeys.TICKET_SQL_REQUIRED_ERROR.name()));
-                }
-
                 AnalysisRuleOptions options = AnalysisRuleOptions.builder()
                     .currentUid(uid)
                     .dsId(dsDO.getId())
@@ -873,17 +926,13 @@ public class ApprovalControlServiceImpl implements ApprovalControlService {
                 yield DmConvertUtils.convertToRuleCheckResult(checkResult);
             }
 
-            case ATTACHMENT -> {
-                if (fo.getAttachmentId() == null) {
-                    throw new ErrorMessageException(DmI18nUtils.getMessage(I18nDmMsgKeys.TICKET_SQL_FILE_NOT_FOUND_ERROR.name()));
-                }
-
-                yield new DmTicketResultVO();
-            }
+            case ATTACHMENT -> new DmTicketResultVO();
         };
 
         // check force
         ApprovalMO mo = new ApprovalMO();
+        mo.setPurpose(fo.getPurpose());
+        mo.setExportFormat(fo.getExportFormat());
         if (!fo.isForce()) {
             if (result.isFailure() || result.isConfirm()) {
                 return result;
@@ -933,7 +982,6 @@ public class ApprovalControlServiceImpl implements ApprovalControlService {
 
         this.approvalDal.approvalMapper().insert(ticket);
         if (contentType == SqlContentType.ATTACHMENT) {
-            this.approvalService.checkSqlFile(fo.getAttachmentId(), uid);
             this.approvalService.confirmSqlFile(ticket.getId(), fo.getAttachmentId(), uid);
         }
 
@@ -961,6 +1009,14 @@ public class ApprovalControlServiceImpl implements ApprovalControlService {
         DmApprovalDO ticket = checkTicket(ticketId);
         if (!puid.equals(ticket.getPrimaryUid())) {
             throw new ErrorMessageException(DmI18nUtils.getMessage(I18nDmMsgKeys.CUSTOM_APPROVAL_NO_PERMISSION.name()));
+        }
+
+        if (ticket.getApproBiz() == ApprovalBiz.DM_QUERY && fo.getConfirmActionType() == DmConfirmActionType.CONFIRM
+            && ApprovalMO.fromTicketInfo(ticket.getTicketInfo()).getPurpose() == SqlTicketPurpose.EXPORT) {
+            DmAutoExecConfigFO config = fo.getAutoExecConfig();
+            if (config == null || config.getAutoExecType() == null || config.getAutoExecType() == AutoExecType.MANUAL_EXEC || config.isEnableTransactional()) {
+                throw new ErrorMessageException(DmI18nUtils.getMessage(I18nDmMsgKeys.TICKET_EXPORT_EXECUTION_INVALID.name()));
+            }
         }
 
         if (customApprovalService.isCustomApproval(ticket)) {
@@ -1328,7 +1384,21 @@ public class ApprovalControlServiceImpl implements ApprovalControlService {
         DsLevels dsLevels = dmDsConfigService.parseLevels(levels);
         DataSourceConfig dsConfig = dmDsConfigService.fetchDsConfigFromExists(ticket.getBindDsId());
         DmAutoExecConfigFO config = fo.getAutoExecConfig();
+
+        // The export format belongs to the approved SQL ticket and cannot be changed at confirmation.
+        ExportFormat exportFormat = null;
+        if (ticket.getApproBiz() == ApprovalBiz.DM_QUERY) {
+            ApprovalMO info = ApprovalMO.fromTicketInfo(ticket.getTicketInfo());
+            if (info.getPurpose() == SqlTicketPurpose.EXPORT) {
+                exportFormat = info.getExportFormat();
+                if (exportFormat == null) {
+                    throw new ErrorMessageException(DmI18nUtils.getMessage(I18nDmMsgKeys.TICKET_EXPORT_FORMAT_INVALID.name()));
+                }
+            }
+        }
+
         AutoExecCreateMO request = AutoExecCreateMO.builder()//
+            .exportFormat(exportFormat)
             .dsLevels(dsLevels)
             .jobBizId(jobBizId)
             .bizId(ticket.getBizId())
@@ -1366,6 +1436,105 @@ public class ApprovalControlServiceImpl implements ApprovalControlService {
     public DmAutoExecJobVO queryExecJobInfo(String puid, String uid, long ticketId) {
         DmApprovalDO ticketDO = this.checkTicket(ticketId);
         return this.autoExecService.queryAutoExecJob(ticketDO.getBizId(), canExecuteTicket(ticketDO, uid));
+    }
+
+    @Override
+    public DmAutoExecProgressVO queryExecProgress(String puid, String uid, long ticketId) {
+        DmApprovalDO ticketDO = this.checkTicket(ticketId);
+        if (Boolean.TRUE.equals(ticketDO.getDeleted()) || !Objects.equals(puid, ticketDO.getPrimaryUid())) {
+            throw new ErrorMessageException(DmI18nUtils.getMessage(I18nDmMsgKeys.CUSTOM_APPROVAL_NO_PERMISSION.name()));
+        }
+        return this.autoExecService.queryAutoExecProgress(ticketDO.getBizId());
+    }
+
+    @Override
+    public DmAutoExecExportFileListVO queryExecExportFiles(String puid, String uid, long ticketId) {
+        DmApprovalDO ticketDO = this.checkTicket(ticketId);
+        if (Boolean.TRUE.equals(ticketDO.getDeleted()) || !Objects.equals(puid, ticketDO.getPrimaryUid())) {
+            throw new ErrorMessageException(DmI18nUtils.getMessage(I18nDmMsgKeys.CUSTOM_APPROVAL_NO_PERMISSION.name()));
+        }
+
+        boolean exportTicket = isExportTicket(ticketDO);
+        boolean canDownload = exportTicket && canDownloadExport(ticketDO, puid, uid);
+        List<DmAutoExecExportFileVO> files = List.of();
+        if (exportTicket) {
+            files = this.autoExecService.queryAutoExecExportFiles(ticketDO.getBizId(), canDownload);
+        }
+
+        DmAutoExecExportFileListVO vo = new DmAutoExecExportFileListVO();
+        vo.setCanDownload(canDownload);
+        vo.setFiles(files);
+        return vo;
+    }
+
+    @Override
+    public AuthorizedExportFile authorizeExportFileDownload(String puid, String uid, Long ticketId, long fileId) {
+        DmExecAutoTaskFileDO file = this.executionDal.autoTaskFileMapper().selectById(fileId);
+        if (file == null) {
+            throw exportFileError(I18nDmMsgKeys.TICKET_EXPORT_FILE_NOT_FOUND);
+        }
+
+        DmExecAutoTaskDO task = this.executionDal.autoTaskMapper().selectById(file.getAutoExecTaskId());
+        if (task == null) {
+            throw exportFileError(I18nDmMsgKeys.TICKET_EXPORT_FILE_NOT_FOUND);
+        }
+
+        DmExecAutoJobDO job = this.executionDal.autoJobMapper().queryById(task.getAutoExecJobId());
+        if (job == null) {
+            throw exportFileError(I18nDmMsgKeys.TICKET_EXPORT_FILE_NOT_FOUND);
+        }
+
+        DmApprovalDO ticket = this.approvalDal.approvalMapper().queryByBizId(job.getDependOnBizId());
+        if (ticket == null || Boolean.TRUE.equals(ticket.getDeleted()) || !Objects.equals(puid, ticket.getPrimaryUid())) {
+            throw exportFileError(I18nDmMsgKeys.TICKET_EXPORT_FILE_NOT_FOUND);
+        }
+        if (ticketId != null && !ticketId.equals(ticket.getId())) {
+            throw exportFileError(I18nDmMsgKeys.TICKET_EXPORT_FILE_NOT_FOUND);
+        }
+        if (!isExportTicket(ticket)) {
+            throw exportFileError(I18nDmMsgKeys.TICKET_EXPORT_FILE_NOT_FOUND);
+        }
+        if (!canDownloadExport(ticket, puid, uid)) {
+            throw exportFileError(I18nDmMsgKeys.TICKET_EXPORT_DOWNLOAD_NO_PERMISSION);
+        }
+
+        AutoExecTaskFileStatus effectiveStatus = AutoExecService.effectiveFileStatus(file, System.currentTimeMillis());
+        if (effectiveStatus == AutoExecTaskFileStatus.EXPIRED) {
+            throw exportFileError(I18nDmMsgKeys.TICKET_EXPORT_FILE_EXPIRED);
+        }
+        if (effectiveStatus == AutoExecTaskFileStatus.DELETED) {
+            throw exportFileError(I18nDmMsgKeys.TICKET_EXPORT_FILE_DELETED);
+        }
+        if (effectiveStatus != AutoExecTaskFileStatus.READY || file.getFileSize() == null || file.getFileSize() < 0 || StringUtils.isBlank(file.getFileKey())
+            || StringUtils.isBlank(file.getWorkerSeqNumber())) {
+            throw exportFileError(I18nDmMsgKeys.TICKET_EXPORT_FILE_NOT_FOUND);
+        }
+
+        ExportFormat format;
+        try {
+            format = ExportFormat.valueOf(file.getFileFormat());
+        } catch (RuntimeException e) {
+            throw exportFileError(I18nDmMsgKeys.TICKET_EXPORT_FILE_NOT_FOUND);
+        }
+
+        long rowCount = 0L;
+        if (file.getRowCount() != null) {
+            rowCount = file.getRowCount();
+        }
+        return new AuthorizedExportFile(ticket.getId(),
+            ticket.getBizId(),
+            job.getId(),
+            task.getId(),
+            task.getExecOrder(),
+            file.getId(),
+            file.getWorkerSeqNumber(),
+            file.getStorageType(),
+            file.getFileKey(),
+            file.getFileName(),
+            format,
+            file.getFileSize(),
+            rowCount,
+            file.getExpireTimeMs());
     }
 
     @Transactional(rollbackFor = Throwable.class, propagation = Propagation.REQUIRED)
@@ -1529,34 +1698,37 @@ public class ApprovalControlServiceImpl implements ApprovalControlService {
         }
 
         DmAuthUserDO rdpUserDO = authDal.userMapper().queryByUid(uid);
-        DmAuthRoleDO rdpRoleDO = authDal.roleMapper().selectById(rdpUserDO.getRoleId());
+        if (rdpUserDO == null) {
+            return false;
+        }
+
         if (rdpUserDO.getAccountType() == AccountType.PRIMARY_ACCOUNT) {
+            return Objects.equals(uid, ticketDO.getPrimaryUid());
+        }
+
+        DmAuthRoleDO rdpRoleDO = authDal.roleMapper().selectById(rdpUserDO.getRoleId());
+        if (rdpRoleDO == null || CollectionUtils.isEmpty(rdpRoleDO.getRoleAuthLabels()) || !rdpRoleDO.getRoleAuthLabels().contains(SecRoleAuthLabel.RDP_WORKER_ORDER_EXECUTE)) {
+            return false;
+        }
+
+        if (Objects.equals(ticketDO.getOwnerUid(), uid)) {
             return true;
         }
 
-        if (rdpRoleDO.getRoleAuthLabels().contains(SecRoleAuthLabel.RDP_WORKER_ORDER_EXECUTE) && ticketDO.getOwnerUid().equals(uid)) {
-            return true;
-        }
-
-        List<RsAuthPersonObj> rdpTicketApproPersonDOS = this.authDal.userMapper()
-            .queryApproPerson(AccountType.SUB_ACCOUNT, rdpUserDO.getParentId(), ticketDO.getBindDsId(), ticketDO.getTargetInfo());
-        for (RsAuthPersonObj rdpTicketApproPersonDO : rdpTicketApproPersonDOS) {
-            if (rdpTicketApproPersonDO.getUid().equals(uid)) {
-                return true;
+        if (ticketDO.getBindDsId() != null) {
+            List<RsAuthPersonObj> rdpTicketApproPersonDOS = this.authDal.userMapper()
+                .queryApproPerson(AccountType.SUB_ACCOUNT, rdpUserDO.getParentId(), ticketDO.getBindDsId(), ticketDO.getLevelPath());
+            for (RsAuthPersonObj rdpTicketApproPersonDO : rdpTicketApproPersonDOS) {
+                List<String> resAuthLabel = rdpTicketApproPersonDO.getResAuthLabel();
+                if (Objects.equals(rdpTicketApproPersonDO.getUid(), uid) && CollectionUtils.isNotEmpty(resAuthLabel) && resAuthLabel.contains(SecDataAuthLabel.DM_DAUTH_TICKET)) {
+                    return true;
+                }
             }
         }
 
-        // A global datasource grant (res_id = 0 and res_path = '/') covers every datasource, so it covers the ticket
-        // datasource as well. ApprovalPersonService merges exactly these users into dm_approval_person, the list behind
-        // both the waiting-for-confirmation page and the detail page's canExecute flag, while queryApproPerson above
-        // only matches an exact res_id. Without this check the console offers the action and then rejects it.
-        List<DmAuthUserDO> globalUsers = this.authServiceForManage.listEffectiveGlobalAuthUsersByPrimaryUid(ticketDO.getPrimaryUid(), AuthKind.DataSource);
-        for (DmAuthUserDO globalUser : globalUsers) {
-            if (globalUser.getUid().equals(uid)) {
-                return true;
-            }
-        }
-        return false;
+        // A global datasource grant (res_id = 0 and res_path = '/') covers every datasource when it carries
+        // datasource ticket permission, and the role-level ticket execute permission has already been verified above.
+        return this.authServiceForManage.hasGlobalAuth(uid, AuthKind.DataSource, SecDataAuthLabel.DM_DAUTH_TICKET);
     }
 
     protected ApprovalStatus statusFromConfirmAction(DmConfirmActionType actionType, AutoExecType autoExecType) {
@@ -1584,6 +1756,19 @@ public class ApprovalControlServiceImpl implements ApprovalControlService {
             case CONFIRM -> confirmUser.getUsername();
             default -> throw new UnsupportedOperationException("Not supported confirm action type " + actionType.name());
         };
+    }
+
+    private boolean isExportTicket(DmApprovalDO ticketDO) {
+        return ticketDO.getApproBiz() == ApprovalBiz.DM_QUERY && ApprovalMO.fromTicketInfo(ticketDO.getTicketInfo()).getPurpose() == SqlTicketPurpose.EXPORT;
+    }
+
+    private boolean canDownloadExport(DmApprovalDO ticketDO, String puid, String uid) {
+        // Only the ticket applicant within the same primary account can download export files.
+        return Objects.equals(puid, ticketDO.getPrimaryUid()) && Objects.equals(uid, ticketDO.getOwnerUid());
+    }
+
+    private ErrorMessageException exportFileError(I18nDmMsgKeys key) {
+        return new ErrorMessageException(key.name(), DmI18nUtils.getMessage(key.name()));
     }
 
     private DmApprovalDO checkTicket(long ticketId) {

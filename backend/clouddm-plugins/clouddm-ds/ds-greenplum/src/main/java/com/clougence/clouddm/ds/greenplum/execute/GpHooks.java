@@ -39,6 +39,11 @@ import com.clougence.utils.jdbc.mapper.SingleValueRowMapper;
 public class GpHooks implements SessionHook {
 
     @Override
+    public boolean requiresTransactionForCursor() {
+        return true;
+    }
+
+    @Override
     public ColReader createColReader() {
         return new PgColReader();
     }

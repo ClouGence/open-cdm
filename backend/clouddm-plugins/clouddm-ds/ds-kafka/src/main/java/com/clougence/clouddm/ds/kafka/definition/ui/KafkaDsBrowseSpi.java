@@ -46,7 +46,7 @@ public class KafkaDsBrowseSpi implements DsBrowseSpi, DsFeatureIDs {
     @Override
     public List<String> getMenus(DsMenuType type) {
         return switch (type) {
-            case Instance -> List.of(MENU_BROWSE_CONSOLE, MENU_BROWSE_COPY_NAME);
+            case Instance -> List.of(MENU_BROWSE_CONSOLE, MENU_BROWSE_COPY_DS_INFO);
             case Topic -> List.of(MENU_BROWSE_COMMAND_TEMPLATE, MENU_BROWSE_REFRESH, MENU_BROWSE_COPY_NAME);
             default -> List.of();
         };

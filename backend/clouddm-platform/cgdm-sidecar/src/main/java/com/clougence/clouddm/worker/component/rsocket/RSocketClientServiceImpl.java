@@ -18,6 +18,8 @@ package com.clougence.clouddm.worker.component.rsocket;
 import org.springframework.stereotype.Service;
 
 import com.clougence.clouddm.api.common.GlobalConfUtils;
+import com.clougence.clouddm.comm.BulkFileReader;
+import com.clougence.clouddm.comm.BulkRSocketClient;
 import com.clougence.clouddm.comm.WorkerRSocketClient;
 import com.clougence.clouddm.worker.component.plugin.WorkerPluginSyncService;
 import com.clougence.clouddm.worker.component.report.ReportService;
@@ -39,6 +41,10 @@ public class RSocketClientServiceImpl {
     private ReportService           reportService;
     @Resource
     private WorkerRSocketClient     workerRSocketClient;
+    @Resource
+    private BulkRSocketClient       bulkRSocketClient;
+    @Resource
+    private BulkFileReader          bulkFileReader;
 
     public void init() throws Exception {
         boolean aloneMode = GlobalConfUtils.isAloneMode();
@@ -46,18 +52,13 @@ public class RSocketClientServiceImpl {
             log.info("-Dapp.mode=embedded");
         }
 
-        log.info("load RSocket...");
-
-        // connect remote
-        log.info("load RSocket...");
+        log.info("Starting worker RSocket client");
         this.workerRSocketClient.start();
         this.reportService.init();
-        // In alone mode, Console shares the plugin directory and handles plugin sync.
         if (!aloneMode) {
             pluginSyncService.start();
+            bulkRSocketClient.start();
         }
-
-        log.info("Console rsocket server started.");
     }
 
     public void stop() {
@@ -65,6 +66,8 @@ public class RSocketClientServiceImpl {
             log.info(this.getClass().getSimpleName() + " begin to stop.");
 
             // remote
+            bulkRSocketClient.stop();
+            bulkFileReader.close();
             pluginSyncService.stop();
             this.reportService.stop();
             this.workerRSocketClient.stop();

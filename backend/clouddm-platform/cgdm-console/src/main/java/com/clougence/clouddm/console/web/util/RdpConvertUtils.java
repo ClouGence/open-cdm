@@ -86,7 +86,8 @@ public class RdpConvertUtils {
         }
     }
 
-    public static ListUserVO convertToListUserVO(DmAuthUserDO userDO, DmAuthUserDO primaryUser, DmAuthUserDO operator, Map<Long, DmAuthRoleDO> roleMap) {
+    public static ListUserVO convertToListUserVO(DmAuthUserDO userDO, DmAuthUserDO primaryUser, DmAuthUserDO operator, Map<Long, DmAuthRoleDO> roleMap, boolean openApiEnabled,
+                                                 boolean mcpEnabled) {
         if (userDO == null) {
             return null;
         }
@@ -110,7 +111,11 @@ public class RdpConvertUtils {
                 vo.setRoleName(roleDO.getAliasName());
             }
         }
-        vo.setCanManageOpenApiCredentials(RdpAuthUtils.canManageSubAccountCredentials(primaryUser, operator, userDO, operatorRole, roleDO));
+        boolean canManageCredentials = RdpAuthUtils.canManageSubAccountCredentials(primaryUser, operator, userDO, operatorRole, roleDO);
+        vo.setShowOpenApiCredentials(canManageCredentials);
+        vo.setShowMcpCredentials(canManageCredentials);
+        vo.setCanManageOpenApiCredentials(openApiEnabled && canManageCredentials);
+        vo.setCanManageMcpCredentials(mcpEnabled && canManageCredentials);
 
         vo.setBindType(userDO.getBindType());
         vo.setBindAccount(userDO.getBindAccount());

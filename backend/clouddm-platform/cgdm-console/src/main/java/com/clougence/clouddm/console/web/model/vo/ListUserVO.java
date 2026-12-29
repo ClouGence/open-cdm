@@ -63,4 +63,10 @@ public class ListUserVO {
     private String          mfaAccountType;
 
     private boolean         canManageOpenApiCredentials;
+
+    private boolean         canManageMcpCredentials;
+
+    private boolean         showOpenApiCredentials;
+
+    private boolean         showMcpCredentials;
 }
