@@ -27,6 +27,10 @@ import com.clougence.clouddm.sdk.execute.session.result.ColReader;
 
 public interface SessionHook {
 
+    default boolean requiresTransactionForCursor() {
+        return false;
+    }
+
     void configSession(Connection resource, SessionContextDTO initContextDTO) throws Exception;
 
     DsMetaService createMetaService(Session session);

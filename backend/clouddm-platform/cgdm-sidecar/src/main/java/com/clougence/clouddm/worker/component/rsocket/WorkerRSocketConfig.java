@@ -15,6 +15,8 @@
  */
 package com.clougence.clouddm.worker.component.rsocket;
 
+import java.nio.file.Path;
+
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.context.ApplicationContext;
 import org.springframework.context.annotation.Bean;
@@ -27,7 +29,8 @@ import org.springframework.messaging.rsocket.RSocketStrategies;
 import org.springframework.messaging.rsocket.annotation.support.RSocketMessageHandler;
 import org.springframework.web.util.pattern.PathPatternRouteMatcher;
 
-import com.clougence.clouddm.comm.WorkerRSocketClient;
+import com.clougence.clouddm.api.common.GlobalConfUtils;
+import com.clougence.clouddm.comm.*;
 import com.clougence.clouddm.comm.component.RSocketRequestDispatcher;
 import com.clougence.clouddm.comm.component.RSocketRequestManager;
 import com.clougence.clouddm.comm.component.client.ClientSideRegistry;
@@ -35,6 +38,7 @@ import com.clougence.clouddm.comm.component.client.RSocketClientAuthManager;
 import com.clougence.clouddm.comm.component.client.RSocketClientSender;
 import com.clougence.clouddm.comm.component.impl.MainAsyncRequestManager;
 import com.clougence.clouddm.comm.component.impl.MainRequestDispatcher;
+import com.clougence.clouddm.worker.component.autoexec.storage.ExportStorage;
 
 import jakarta.annotation.Resource;
 
@@ -74,13 +78,35 @@ public class WorkerRSocketConfig {
     }
 
     @Bean
+    public WorkerRSocketTransport sidecarRSocketTransport() {
+        return new WorkerRSocketTransport(sidecarRSocketClientAuthManager());
+    }
+
+    @Bean
     public WorkerRSocketClient sidecarWorkerRSocketClient() {
         return new WorkerRSocketClient(new DmClientStopListener(),
             sidecarRSocketStrategies(),
             sidecarRSocketRequestManager(),
             sidecarRSocketRequestDispatcher(),
-            sidecarRSocketClientAuthManager(),
+            sidecarRSocketTransport(),
             sidecarRSocketRequesterBuilder());
+    }
+
+    @Bean
+    public BulkFileReader sidecarBulkFileReader(ExportStorage exportStorage) {
+        BulkFileSource bulk = BulkFileSource.local(Path.of(GlobalConfUtils.getAppDataHome(), "bulk"));
+        BulkFileSource source = key -> {
+            if (key.startsWith(ExportStorage.FILE_KEY_PREFIX)) {
+                return exportStorage.open(key);
+            }
+            return bulk.open(key);
+        };
+        return new BulkFileReader(source);
+    }
+
+    @Bean(destroyMethod = "stop")
+    public BulkRSocketClient sidecarBulkRSocketClient(BulkFileReader sidecarBulkFileReader) {
+        return new BulkRSocketClient(sidecarRSocketStrategies(), sidecarRSocketTransport(), sidecarBulkFileReader);
     }
 
     @Bean

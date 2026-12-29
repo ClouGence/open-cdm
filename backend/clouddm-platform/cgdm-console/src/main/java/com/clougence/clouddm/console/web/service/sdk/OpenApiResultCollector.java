@@ -38,16 +38,16 @@ import com.clougence.utils.JsonUtils;
 
 final class OpenApiResultCollector {
 
-    static final int                           MAX_RESPONSE_BYTES   = 1024 * 1024;
-    private static final int                   ENVELOPE_BYTES       = 1024;
-    private static final int                   RESULT_FRAMING_BYTES = 96;
+    static final int                           DEFAULT_MAX_RESPONSE_BYTES = 4 * 1024 * 1024;
+    private static final int                   ENVELOPE_BYTES             = 1024;
+    private static final int                   RESULT_FRAMING_BYTES       = 96;
 
     private final String                       batchId;
     private final int                          rowLimit;
     private final long                         workerRowLimit;
-    private final List<OpenApiOperationResult> results              = new ArrayList<>();
+    private final List<OpenApiOperationResult> results                    = new ArrayList<>();
 
-    private int                                remainingBytes       = MAX_RESPONSE_BYTES - ENVELOPE_BYTES;
+    private int                                remainingBytes;
     private String                             activeSet;
     private List<OpenApiResultColumn>          columns;
     private List<ValueType>                    valueTypes;
@@ -56,10 +56,12 @@ final class OpenApiResultCollector {
     private boolean                            failed;
     private QueryFailure                       batchFailure;
 
-    OpenApiResultCollector(String batchId, int rowLimit, long workerRowLimit){
+    OpenApiResultCollector(String batchId, int rowLimit, long workerRowLimit, int maxResponseBytes){
         this.batchId = batchId;
         this.rowLimit = rowLimit;
         this.workerRowLimit = workerRowLimit;
+        int effectiveLimit = Math.max(ENVELOPE_BYTES + RESULT_FRAMING_BYTES, maxResponseBytes);
+        this.remainingBytes = effectiveLimit - ENVELOPE_BYTES;
     }
 
     boolean accept(List<Result> incoming) {

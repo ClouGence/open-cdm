@@ -26,4 +26,6 @@ public class RSocketRouteNames {
 
     public static final String MAIN_RESPONSE_RECEIVER  = "main-response-receiver";
 
+    public static final String BULK_FILE_READ          = "bulk-file-read";
+
 }

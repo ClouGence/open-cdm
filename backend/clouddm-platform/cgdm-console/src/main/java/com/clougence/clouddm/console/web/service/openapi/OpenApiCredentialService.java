@@ -22,6 +22,7 @@ import org.springframework.transaction.annotation.Transactional;
 import com.clougence.clouddm.api.common.crypt.CryptService;
 import com.clougence.clouddm.api.common.exception.DmErrorCode;
 import com.clougence.clouddm.api.common.exception.ErrorMessageException;
+import com.clougence.clouddm.console.web.component.config.OpenApiPluginConfigService;
 import com.clougence.clouddm.console.web.global.i18n.DmI18nUtils;
 import com.clougence.clouddm.console.web.global.i18n.I18nRdpMsgKeys;
 import com.clougence.clouddm.console.web.model.vo.openapi.OpenApiCredentialVO;
@@ -38,12 +39,15 @@ import jakarta.annotation.Resource;
 public class OpenApiCredentialService {
 
     @Resource
-    private AuthDal   authDal;
+    private AuthDal                    authDal;
     @Resource
-    private NamingDao namingDao;
+    private NamingDao                  namingDao;
+    @Resource
+    private OpenApiPluginConfigService openApiPluginConfigService;
 
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public OpenApiCredentialVO writeCredential(String primaryUid, String operatorUid, String targetUid, boolean reset) {
+        this.openApiPluginConfigService.requireOpenApiEnabled(primaryUid);
         DmAuthUserDO primary = authDal.userMapper().queryByUid(primaryUid);
         DmAuthUserDO target = authDal.userMapper().lockByUid(targetUid);
         if (!RdpAuthUtils.isSubAccountOf(primary, target)) {
