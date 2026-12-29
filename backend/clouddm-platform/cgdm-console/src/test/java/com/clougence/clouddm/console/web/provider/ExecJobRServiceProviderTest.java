@@ -1735,7 +1735,6 @@ public class ExecJobRServiceProviderTest {
             assertTrue(result.isCanEnd());
             assertFalse(result.isCanRetry());
             assertFalse(result.isCanRestart());
-            assertFalse(result.isCanPause());
             assertEquals(status, job.getStatus());
         }
 
@@ -1751,7 +1750,6 @@ public class ExecJobRServiceProviderTest {
         DmAutoExecJobVO result = dispatchService.queryAutoExecJob("approval-biz", true);
 
         assertTrue(result.isNormal());
-        assertTrue(result.isCanPause());
         assertFalse(result.isCanEnd());
         assertFalse(result.isCanRetry());
     }
@@ -1817,20 +1815,6 @@ public class ExecJobRServiceProviderTest {
 
         verify(jobMapper, never()).retryJob(anyLong());
         verify(taskMapper, never()).retryTask(anyLong());
-    }
-
-    @Test
-    public void shouldIgnoreLatePauseAfterManualTermination() {
-        DmExecAutoJobDO job = jobMapper.queryById(6L);
-        job.setStatus(AutoExecJobStatus.TERMINATION);
-        AutoExecRService execRService = mock(AutoExecRService.class);
-        ReflectionTestUtils.setField(dispatchService, "execRService", execRService);
-
-        dispatchService.stopJob("approval-biz");
-
-        assertEquals(AutoExecJobStatus.TERMINATION, job.getStatus());
-        verify(jobMapper, never()).updateById(any(DmExecAutoJobDO.class));
-        verifyNoInteractions(execRService, approvalStateService);
     }
 
     @Test

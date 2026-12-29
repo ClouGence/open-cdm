@@ -229,27 +229,6 @@ public class ApprovalController {
         return ResWebDataUtils.buildSuccess();
     }
 
-    @RequestAuth(level = HIGH, value = { RDP_WORKER_ORDER_EXECUTE })
-    @RequestMapping(value = "/stopAutoExecJob", method = RequestMethod.POST)
-    public ResWebData<?> stopAutoExecJob(@Valid @RequestBody DmTicketFO fo, HttpServletRequest request) {
-        checkTicketAccess((String) request.getAttribute(RdpUserService.PUID), (String) request.getAttribute(RdpUserService.UID), fo.getTicketId());
-        String puid = (String) request.getAttribute(RdpUserService.PUID);
-        String uid = (String) request.getAttribute(RdpUserService.UID);
-        DmExecAutoJobDO job = this.queryAutoExecJob(puid, uid, fo.getTicketId());
-        boolean directPause = job.getStatus() == AutoExecJobStatus.INIT || job.getStatus() == AutoExecJobStatus.PACKAGING;
-
-        this.approvalControlService.stopJob(puid, uid, fo.getTicketId());
-        DmAuthUserDO user = this.authDal.userMapper().queryByUid(uid);
-        String messageKey = I18nDmMsgKeys.AUTO_EXEC_JOB_CONSOLE_PAUSE_MESSAGE.name();
-        if (directPause) {
-            messageKey = I18nDmMsgKeys.AUTO_EXEC_JOB_CONSOLE_DIRECT_PAUSE_MESSAGE.name();
-        }
-
-        String message = DmI18nUtils.getMessage(messageKey, user.getUsername(), user.getUid());
-        this.monitorDal.bizLogMapper().insert(new DmMonBizLogDO(Loglevel.INFO, message, LogDependBizType.AUTO_EXEC_JOB, job.getBizId()));
-        return ResWebDataUtils.buildSuccess();
-    }
-
     @RequestAuth(level = HIGH, value = RDP_WORKER_ORDER_EXECUTE)
     @RequestMapping(value = "/endAutoExecJob", method = RequestMethod.POST)
     public ResWebData<?> endAutoExecJob(@Valid @RequestBody DmTicketFO fo, HttpServletRequest request) {

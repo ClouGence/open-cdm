@@ -1641,14 +1641,6 @@ public class ApprovalControlServiceImpl implements ApprovalControlService {
     }
 
     @Override
-    public void stopJob(String puid, String uid, long ticketId) {
-        DmApprovalDO ticketDO = this.checkTicket(ticketId);
-        checkExecutionPermission(ticketDO, uid);
-
-        this.autoExecService.stopJob(ticketDO.getBizId());
-    }
-
-    @Override
     public List<DmBizLogVO> queryExecLog(DmQueryExecLogFO fo) {
         DmExecAutoJobDO jobDO = this.executionDal.autoJobMapper().selectById(fo.getJobId());
         if (jobDO == null) {

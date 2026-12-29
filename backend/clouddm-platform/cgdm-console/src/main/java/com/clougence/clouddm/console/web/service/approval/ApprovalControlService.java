@@ -50,8 +50,6 @@ public interface ApprovalControlService {
 
     void canceledSkipTask(String puid, String uid, DmQueryAutoExecFO fo);
 
-    void stopJob(String puid, String uid, long ticketId);
-
     void endAutoExecJob(String puid, String uid, long ticketId);
 
     //

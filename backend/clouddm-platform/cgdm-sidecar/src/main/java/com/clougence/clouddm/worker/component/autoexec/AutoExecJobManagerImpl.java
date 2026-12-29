@@ -130,14 +130,6 @@ public class AutoExecJobManagerImpl implements AutoExecJobManager, UnifiedPostCo
     }
 
     @Override
-    public void pauseJob(Long jobId) throws Exception {
-        AutoExecJob task = map.get(jobId);
-        if (task != null) {
-            task.pause();
-        }
-    }
-
-    @Override
     public void submit(AutoExecJobDTO job) {
         Long jobId = job.getJobId();
         AutoExecJob task = this.applicationContext.getBean(AutoExecJob.class);

@@ -3108,7 +3108,6 @@
   "jiang-zhong-xin-zhi-hang-yi-shi-bai-dai-zhi-hang-hui-gun-he-dai-que-ren-de-ren-wu": "Tasks that have failed, pending, rollback and pending confirmation will be re-executeed",
   "qu-xiao-tiao-guo-hou-xia-ci-zhong-shi-ren-wu-shi-jiang-zhi-hang-gai-sql": "After canceling the skip, the next time you try the task again, the sql will be executed",
   "tiao-guo-hou-zhong-shi-ren-wu-shi-jiang-hui-tiao-guo-gai-sql-zhi-hang": "After skipping, when retrying the task, the SQL execution will be skipped.",
-  "zan-ting-jiang-zhong-duan-dang-qian-zheng-zai-zhi-hang-de-sql-bing-ting-zhi-tiao-du-hou-xu-de-sql-yi-cheng-gong-de-sql-bu-shou-yin-xiang-ru-guo-dang-qian-zheng-zai-de-sql-chu-yu-shi-wu-zhi-zhong-zheng-ge-shi-wu-jiang-hui-bei-hui-gun": "Pause will interrupt the currently executing SQL and stop scheduling subsequent SQL. The successful SQL will not be impressed. If the currently existing SQL is in a transaction, the entire transaction will be rolled back.",
   "zhong-zhi-hou-jiang-wu-fa-zhi-hang-ren-wu-qie-hui-guan-bi-gong-dan": "After termination, the task will not be executed and the work order will be closed",
   "bu-zhi-hang": "Nothing",
   "ru-guo-sql-yu-ju-zhong-cun-zai-fei-dml-yu-ju-ke-neng-hui-bei-fen-wei-duo-ge-shi-wu-zhi-hang": "if include DDL statements, Transaction maybe fail. it depends on the database.",

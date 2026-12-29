@@ -17,6 +17,5 @@ package com.clougence.clouddm.worker.component.autoexec;
 
 public enum JobResult {
     SUCCESS,
-    FAILED,
-    PAUSED
+    FAILED
 }

@@ -1001,12 +1001,6 @@ public class AutoExecServiceImpl implements AutoExecService {
         }
 
         switch (job.getStatus()) {
-            case INIT:
-            case WAIT_EXEC:
-            case EXECUTING: {
-                vo.setCanPause(true);
-                break;
-            }
             case PAUSE: {
                 vo.setCanRestart(true);
                 vo.setCanEnd(true);
@@ -1166,13 +1160,6 @@ public class AutoExecServiceImpl implements AutoExecService {
 
     @Transactional(rollbackFor = Throwable.class, propagation = Propagation.REQUIRED)
     @Override
-    public void stopJob(String bizId) {
-        DmExecAutoJobDO job = requireJob(bizId);
-        this.stopJob(job.getId());
-    }
-
-    @Transactional(rollbackFor = Throwable.class, propagation = Propagation.REQUIRED)
-    @Override
     public void endJob(String bizId) {
         DmExecAutoJobDO job = this.execDal.autoJobMapper().queryByDependOnBizId(bizId);
         if (job == null) {
@@ -1300,32 +1287,6 @@ public class AutoExecServiceImpl implements AutoExecService {
             throw new ErrorMessageException(DmI18nUtils.getMessage(I18nDmMsgKeys.AUTO_EXEC_WRONG_OPERATE_ERROR_MESSAGE.name()));
         }
         return job;
-    }
-
-    @Transactional(rollbackFor = Throwable.class, propagation = Propagation.REQUIRED)
-    private void stopJob(Long jobId) {
-        DmExecAutoJobDO job = execDal.autoJobMapper().queryByIdForUpdate(jobId);
-
-        AutoExecJobStatus status = job.getStatus();
-        if (status == AutoExecJobStatus.INIT || status == AutoExecJobStatus.PACKAGING) {
-            job.setStatus(AutoExecJobStatus.PAUSE);
-            this.execDal.autoJobMapper().updateById(job);
-            return;
-        }
-
-        if (status == AutoExecJobStatus.PAUSE || status == AutoExecJobStatus.FAILED || status == AutoExecJobStatus.FINISH || status == AutoExecJobStatus.TERMINATION) {
-            log.warn("Job {} was already stopped", jobId);
-            return;
-        }
-
-        if (status == AutoExecJobStatus.PAUSING) {
-            return;
-        }
-
-        this.execRService.pauseJob(CallUtils.buildSendDTO(job.getWorkerSeqNumber()), jobId);
-
-        job.setStatus(AutoExecJobStatus.PAUSING);
-        this.execDal.autoJobMapper().updateById(job);
     }
 
     private RSocketSendDTO buildRSocketSendDTO(long bindClusterId) {

@@ -3119,7 +3119,6 @@
   "ji-xu-zhi-hang": "继续执行",
   "ji-qi-ip-0": "机器IP:",
   "ji-qi-zhuang-tai-0": "机器状态:",
-  "zan-ting-jiang-zhong-duan-dang-qian-zheng-zai-zhi-hang-de-sql-bing-ting-zhi-tiao-du-hou-xu-de-sql-yi-cheng-gong-de-sql-bu-shou-yin-xiang-ru-guo-dang-qian-zheng-zai-de-sql-chu-yu-shi-wu-zhi-zhong-zheng-ge-shi-wu-jiang-hui-bei-hui-gun": "将中断任务执行",
   "jiang-zhong-xin-zhi-hang-yi-shi-bai-dai-zhi-hang-hui-gun-he-dai-que-ren-de-ren-wu": "将重新执行已失败、待执行、回滚和待确认的任务",
   "zhong-zhi-hou-jiang-wu-fa-zhi-hang-ren-wu-qie-hui-guan-bi-gong-dan": "终止后，将无法执行任务，且会关闭工单",
   "tiao-guo-hou-zhong-shi-ren-wu-shi-jiang-hui-tiao-guo-gai-sql-zhi-hang": "如果跳过后没有其他需要执行 sql ，任务将会标记为完成",

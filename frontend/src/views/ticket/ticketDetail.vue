@@ -710,10 +710,6 @@
                       <Icon type="ios-close-circle-outline" />
                       {{ $t('ticket-execution-action-terminate') }}
                     </Button>
-                    <Button v-if="autoExecJobInfo.canPause" type="text" size="small" @click="handleShowStopAutoExecJobModal">
-                      <Icon type="ios-pause-outline" />
-                      {{ $t('zan-ting') }}
-                    </Button>
                     <Button v-if="autoExecJobInfo.canRestart && !sqlRetryBlocked" type="text" size="small" @click="handleShowRetryAutoExecJobModal">
                       {{ $t('hui-fu') }}
                     </Button>
@@ -1166,13 +1162,6 @@
         <Button @click="handleCloseModal">{{ $t('guan-bi') }}</Button>
       </template>
     </CCModal>
-    <CCModal v-model="showStopAutoExecJobModal" :title="$t('zan-ting')" @ok="handleStopAutoExecJob">
-      {{
-        $t(
-          'zan-ting-jiang-zhong-duan-dang-qian-zheng-zai-zhi-hang-de-sql-bing-ting-zhi-tiao-du-hou-xu-de-sql-yi-cheng-gong-de-sql-bu-shou-yin-xiang-ru-guo-dang-qian-zheng-zai-de-sql-chu-yu-shi-wu-zhi-zhong-zheng-ge-shi-wu-jiang-hui-bei-hui-gun'
-        )
-      }}
-    </CCModal>
     <CCModal v-model="showRetryAutoExecJobModal" :title="$t('zhong-shi')" @ok="handleRetryAutoExecJob">
       {{ $t('jiang-zhong-xin-zhi-hang-yi-shi-bai-dai-zhi-hang-hui-gun-he-dai-que-ren-de-ren-wu') }}
     </CCModal>
@@ -1341,7 +1330,6 @@ export default {
       showCheckedOnlyError: false,
       showContinueSkipAutoExecTaskModal: false,
       showSkipAutoExecTaskModal: false,
-      showStopAutoExecJobModal: false,
       showEndAutoExecJobModal: false,
       showRetryAutoExecJobModal: false,
       showAutoExecTaskSQLModal: false,
@@ -2690,9 +2678,6 @@ export default {
     handleShowRetryAutoExecJobModal() {
       this.showRetryAutoExecJobModal = true;
     },
-    handleShowStopAutoExecJobModal() {
-      this.showStopAutoExecJobModal = true;
-    },
     handleShowSkipAutoExecTaskModal(task) {
       this.showSkipAutoExecTaskModal = true;
       this.selectedAutoExecTask = task;
@@ -2727,20 +2712,6 @@ export default {
 
       if (res.success) {
         this.$Message.success(this.$t('zhong-shi-cheng-gong'));
-        await this.getTicketDetail();
-        this.scheduleTicketAutoRefresh();
-      }
-      this.handleCloseModal();
-    },
-    async handleStopAutoExecJob() {
-      const res = await this.$services.dmTicketStopAutoExecJob({
-        data: {
-          ticketId: this.ticketId
-        }
-      });
-
-      if (res.success) {
-        this.$Message.success(this.$t('zan-ting-cheng-gong'));
         await this.getTicketDetail();
         this.scheduleTicketAutoRefresh();
       }
@@ -3237,7 +3208,6 @@ export default {
       this.showAutoExecTaskLogModal = false;
       this.showAutoExecTaskSQLModal = false;
       this.selectedAutoExecTaskSql = '';
-      this.showStopAutoExecJobModal = false;
       this.showRetryAutoExecJobModal = false;
       this.showEndAutoExecJobModal = false;
       this.showSkipAutoExecTaskModal = false;
