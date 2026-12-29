@@ -94,7 +94,6 @@ public class ApprovalController {
     @Resource
     private DmResAuthService       dmDsAuthService;
     @Resource
-    private ObjectQueryDao         objectQueryDao;
     private DmDsConfigService           dmDsConfigService;
     @Resource
     private ObjectQueryDao              objectQueryDao;
