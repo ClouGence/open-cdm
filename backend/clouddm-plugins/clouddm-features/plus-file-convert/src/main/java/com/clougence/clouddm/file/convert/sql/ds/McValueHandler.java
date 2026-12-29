@@ -15,47 +15,27 @@
  */
 package com.clougence.clouddm.file.convert.sql.ds;
 
-import com.clougence.clouddm.file.convert.sql.SqlRowData;
-import com.clougence.utils.io.result.EntityType;
+import com.clougence.clouddm.base.metadata.ds.DataSourceType;
+import com.clougence.clouddm.sdk.execute.resultset.file.ResultType;
 
 public class McValueHandler extends DefaultValueHandler {
 
     public static final McValueHandler HANDLER = new McValueHandler();
 
+    private McValueHandler(){
+        super(DataSourceType.MaxCompute);
+    }
+
     @Override
-    public void handle(SqlRowData row, String data, int i) {
-        Byte b = row.getEntityTypes().get(i);
-        switch (b) {
-            case EntityType.Byte: {
-                row.getRowData().set(i, "CAST(" + data + " AS TINYINT)");
-                break;
-            }
-            case EntityType.Short: {
-                row.getRowData().set(i, "CAST(" + data + " AS SMALLINT)");
-                break;
-            }
-            case EntityType.Date: {
-                row.getRowData().set(i, "DATE " + addQuotation(data));
-                break;
-            }
-            case EntityType.Float: {
-                row.getRowData().set(i, "CAST(" + data + " AS FLOAT)");
-                break;
-            }
-            case EntityType.Bytes: {
-                row.getRowData().set(i, "UNHEX(" + addQuotation(data) + ")");
-                break;
-            }
-            case EntityType.Time:
-            case EntityType.TimeZ:
-            case EntityType.DateTimeZ:
-            case EntityType.DateTime: {
-                row.getRowData().set(i, "DATETIME " + addQuotation(data));
-                break;
-            }
-            default: {
-                super.handle(row, data, i);
-            }
-        }
+    public String literal(byte type, String data) {
+        return switch (type) {
+            case ResultType.Byte -> "CAST(" + data + " AS TINYINT)";
+            case ResultType.Short -> "CAST(" + data + " AS SMALLINT)";
+            case ResultType.Date -> "DATE " + addQuotation(data);
+            case ResultType.Float -> "CAST(" + data + " AS FLOAT)";
+            case ResultType.Bytes -> "UNHEX(" + addQuotation(data) + ")";
+            case ResultType.Time, ResultType.TimeZ, ResultType.DateTimeZ, ResultType.DateTime -> "DATETIME " + addQuotation(data);
+            default -> super.literal(type, data);
+        };
     }
 }

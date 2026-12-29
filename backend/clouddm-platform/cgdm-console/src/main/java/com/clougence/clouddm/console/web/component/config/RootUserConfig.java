@@ -15,6 +15,7 @@
  */
 package com.clougence.clouddm.console.web.component.config;
 
+import com.clougence.clouddm.api.console.autoexec.ExportSettings;
 import com.clougence.clouddm.base.metadata.ds.ConfigValType;
 import com.clougence.clouddm.console.web.constants.LoginAuthType;
 import com.clougence.clouddm.console.web.global.i18n.I18nUserConfigMsgKeys;
@@ -301,6 +302,18 @@ public class RootUserConfig {
     private Integer       taskMaxColumnMegaByte;
     @UserConfigDef(name = "taskMaxElementMegaByte", defaultValue = "1", valueRange = "-1 ~ 2147483647 MB, '-1' wont limit, default 1MB", descKey = I18nUserConfigMsgKeys.SQL_RESULT_TASK_MAX_ELEMENT_MB, configTagType = UserConfigTagType.QUERY_RESULT, confBelong = ConfBelong.CloudDM)
     private Integer       taskMaxElementMegaByte;
+
+    @UserConfigDef(name = ExportSettings.RETENTION_DAYS, defaultValue = ExportSettings.DEFAULT_RETENTION_DAYS, valueRange = "1 ~ 365 days", descKey = I18nUserConfigMsgKeys.EXPORT_RETENTION_DAYS, configTagType = UserConfigTagType.DATA_EXPORT, confBelong = ConfBelong.CloudDM)
+    private Integer       exportRetentionDays;
+
+    @UserConfigDef(name = ExportSettings.CONCURRENCY, defaultValue = ExportSettings.DEFAULT_CONCURRENCY, valueRange = "1 ~ 128", descKey = I18nUserConfigMsgKeys.EXPORT_CONCURRENCY, configTagType = UserConfigTagType.DATA_EXPORT, confBelong = ConfBelong.CloudDM)
+    private Integer       exportConcurrency;
+
+    @UserConfigDef(name = ExportSettings.DOWNLOAD_CONCURRENCY, defaultValue = ExportSettings.DEFAULT_DOWNLOAD_CONCURRENCY, valueRange = "1 ~ 128", descKey = I18nUserConfigMsgKeys.EXPORT_DOWNLOAD_CONCURRENCY, configTagType = UserConfigTagType.DATA_EXPORT, confBelong = ConfBelong.CloudDM)
+    private Integer       exportDownloadConcurrency;
+
+    @UserConfigDef(name = ExportSettings.STORAGE_CAPACITY_MB, defaultValue = ExportSettings.DEFAULT_STORAGE_CAPACITY_MB, valueRange = "1 ~ 1048576 MB", descKey = I18nUserConfigMsgKeys.EXPORT_STORAGE_CAPACITY_MB, configTagType = UserConfigTagType.DATA_EXPORT, confBelong = ConfBelong.CloudDM)
+    private Integer       exportStorageCapacityMegaByte;
 
     //    /**
     //     * CloudCanal IM config

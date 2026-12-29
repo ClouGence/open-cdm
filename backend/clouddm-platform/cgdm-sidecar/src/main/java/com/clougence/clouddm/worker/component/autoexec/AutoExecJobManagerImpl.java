@@ -27,6 +27,7 @@ import org.springframework.stereotype.Service;
 
 import com.clougence.clouddm.api.common.boot.UnifiedPostConstruct;
 import com.clougence.clouddm.api.console.autoexec.ExecJobRService;
+import com.clougence.clouddm.api.sidecar.autoexec.AutoExecProgress;
 import com.clougence.clouddm.api.sidecar.autoexec.AutoExecJobDTO;
 import com.clougence.clouddm.comm.model.auth.WorkerIdentity;
 import com.clougence.clouddm.worker.component.report.ReportUtils;
@@ -84,6 +85,17 @@ public class AutoExecJobManagerImpl implements AutoExecJobManager, UnifiedPostCo
         }
     }
 
+    @Override
+    public AutoExecProgress queryProgress(Long jobId) {
+        AutoExecJob task = map.get(jobId);
+        if (task == null) {
+            return null;
+        }
+
+        return task.getProgress();
+    }
+
+    @Override
     public void pauseJob(Long jobId) throws Exception {
         AutoExecJob task = map.get(jobId);
         if (task != null) {

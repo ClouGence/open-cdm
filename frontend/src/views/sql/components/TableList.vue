@@ -1029,6 +1029,7 @@ import { nanoid } from 'nanoid';
 import ContextMenu from '@imengyu/vue3-context-menu';
 import { resolveBrowserMenuLabel } from '@/utils/browserMenuI18n';
 import TreeNodeLabel from '@/views/sql/components/TreeNodeLabel';
+import { buildTableExportTicketQuery } from '@/views/ticket/tableExportPrefill';
 
 const BG_COLOR = {
   Insert: 'rgb(236, 255, 220)',
@@ -2864,6 +2865,25 @@ export default {
         this.handleStruct();
       }
     },
+    openTableExportTicket(node, tableNode, table) {
+      const rootTableNode = tableNode ? this.getRootNode(tableNode) : null;
+      const tableName = rootTableNode?.objName || rootTableNode?.title || table?.title || '';
+      const instanceId = node?.INSTANCE?.id;
+      const dsType = this.currentTab?.dsType || node?.INSTANCE?.attr?.dsType || '';
+      const query = buildTableExportTicketQuery({
+        instanceId,
+        dsType,
+        catalog: node?.CATALOG?.name || '',
+        schema: node?.SCHEMA?.name || '',
+        table: tableName
+      });
+      if (!query) {
+        return;
+      }
+
+      const route = this.$router.resolve({ path: '/ticket_create', query });
+      window.open(route.href, '_blank', 'noopener');
+    },
     async handleRightClickMenu(actionType) {
       const tableNode = this.$refs.tableTree.getSelectedNode();
       appLogger.debug(actionType, tableNode);
@@ -3116,6 +3136,9 @@ export default {
         case TABLE_RIGHT_CLICK_MENU_ITEM.MENU_BROWSE_TABLE_DATA:
         case TABLE_RIGHT_CLICK_MENU_ITEM.MENU_BROWSE_VIEW_DATA:
           this.handleAddTab(TAB_TYPE.DATA, node, { table });
+          break;
+        case TABLE_RIGHT_CLICK_MENU_ITEM.MENU_BROWSE_TABLE_EXPORT:
+          this.openTableExportTicket(node, tableNode, table);
           break;
         case TABLE_RIGHT_CLICK_MENU_ITEM.MENU_BROWSE_TABLE_ALTER:
           this.handleAddTab(TAB_TYPE.STRUCT, node, { table, editorType: ACTION_TYPE.EDIT_TABLE });

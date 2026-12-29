@@ -15,29 +15,32 @@
  */
 package com.clougence.clouddm.comm;
 
-import java.io.File;
-import java.io.FileOutputStream;
+import java.io.IOException;
 import java.io.InputStream;
 import java.time.Duration;
 
+import org.springframework.messaging.rsocket.MetadataExtractor;
 import org.springframework.messaging.rsocket.RSocketStrategies;
 import org.springframework.messaging.rsocket.annotation.support.RSocketMessageHandler;
+import org.springframework.util.MimeTypeUtils;
 
 import com.clougence.clouddm.comm.component.RSocketLifeManager;
 import com.clougence.clouddm.comm.component.RSocketRequestDispatcher;
 import com.clougence.clouddm.comm.component.RSocketRequestManager;
 import com.clougence.clouddm.comm.component.RSocketStopListener;
 import com.clougence.clouddm.comm.constants.rsocket.RSocketConnConstants;
-import com.clougence.utils.ExceptionUtils;
+import com.clougence.clouddm.comm.constants.rsocket.ServerRouteNames;
 
-import io.netty.channel.epoll.EpollChannelOption;
+import io.netty.channel.ChannelOption;
 import io.netty.handler.ssl.SslContext;
 import io.netty.handler.ssl.SslContextBuilder;
+import io.rsocket.SocketAcceptor;
+import io.rsocket.exceptions.RejectedSetupException;
 import io.rsocket.plugins.SocketAcceptorInterceptor;
 import io.rsocket.transport.netty.server.CloseableChannel;
 import io.rsocket.transport.netty.server.TcpServerTransport;
-import lombok.SneakyThrows;
 import lombok.extern.slf4j.Slf4j;
+import reactor.core.publisher.Mono;
 import reactor.netty.tcp.TcpServer;
 
 /**
@@ -46,28 +49,31 @@ import reactor.netty.tcp.TcpServer;
 @Slf4j
 public class ConsoleRSocketServer implements RSocketLifeManager {
 
-    private final int                 SERVER_PORT;
+    private final int                        SERVER_PORT;
 
-    private RSocketStrategies         rSocketStrategies;
+    private RSocketStrategies                rSocketStrategies;
 
-    private RSocketRequestDispatcher  rSocketRequestDispatcher;
+    private RSocketRequestDispatcher         rSocketRequestDispatcher;
 
-    private ConnSetupProcessor        connSetupProcessor;
+    private ConnSetupProcessor               connSetupProcessor;
 
-    private RSocketRequestManager     rSocketRequestManager;
+    private final BulkRSocketSessionRegistry bulkSessions;
 
-    private RSocketStopListener       rSocketStopListener;
+    private RSocketRequestManager            rSocketRequestManager;
 
-    private SocketAcceptorInterceptor socketAcceptorInterceptor;
+    private RSocketStopListener              rSocketStopListener;
 
-    private CloseableChannel          channel;
+    private SocketAcceptorInterceptor        socketAcceptorInterceptor;
+
+    private CloseableChannel                 channel;
 
     public ConsoleRSocketServer(RSocketStrategies rSocketStrategies, RSocketRequestDispatcher rSocketRequestDispatcher, ConnSetupProcessor connSetupProcessor,
-                                RSocketRequestManager rSocketRequestManager, RSocketStopListener rSocketStopListener, SocketAcceptorInterceptor socketAcceptorInterceptor,
-                                int serverPort){
+                                BulkRSocketSessionRegistry bulkSessions, RSocketRequestManager rSocketRequestManager, RSocketStopListener rSocketStopListener,
+                                SocketAcceptorInterceptor socketAcceptorInterceptor, int serverPort){
         this.rSocketStrategies = rSocketStrategies;
         this.rSocketRequestDispatcher = rSocketRequestDispatcher;
         this.connSetupProcessor = connSetupProcessor;
+        this.bulkSessions = bulkSessions;
         this.rSocketRequestManager = rSocketRequestManager;
         this.rSocketStopListener = rSocketStopListener;
         this.socketAcceptorInterceptor = socketAcceptorInterceptor;
@@ -82,7 +88,8 @@ public class ConsoleRSocketServer implements RSocketLifeManager {
 
     @Override
     public void stop() {
-        log.info("Console rsocket server vegin to stop on port " + SERVER_PORT + "......");
+        log.info("Console rsocket server begin to stop on port " + SERVER_PORT + "......");
+        bulkSessions.shutdown();
         if (channel != null) {
             channel.dispose();
         }
@@ -90,16 +97,33 @@ public class ConsoleRSocketServer implements RSocketLifeManager {
         rSocketStopListener.doAfterStop();
     }
 
+    private SocketAcceptor createAcceptor() {
+        SocketAcceptor control = RSocketMessageHandler.responder(rSocketStrategies, connSetupProcessor, rSocketRequestDispatcher, rSocketRequestManager);
+        SocketAcceptor bulk = RSocketMessageHandler.responder(rSocketStrategies, bulkSessions);
+        // Choose once at SETUP so a Bulk connection can never dispatch Control requests or responses.
+        return (setup, socket) -> {
+            Object route = rSocketStrategies.metadataExtractor().extract(setup, MimeTypeUtils.parseMimeType(setup.metadataMimeType())).get(MetadataExtractor.ROUTE_KEY);
+            if (ServerRouteNames.BULK_SETUP.equals(route)) {
+                return bulk.accept(setup, socket);
+            }
+
+            if (ServerRouteNames.CONN_SETUP.equals(route)) {
+                return control.accept(setup, socket);
+            }
+            return Mono.error(new RejectedSetupException("unsupported worker setup route"));
+        };
+    }
+
     protected void startSslServer() {
         SslContext sslContext = genSslContext();
         log.info("begin to start RSocket server...");
         channel = io.rsocket.core.RSocketServer.create()
             .interceptors(registry -> registry.forSocketAcceptor(socketAcceptorInterceptor))
-            .acceptor(RSocketMessageHandler.responder(rSocketStrategies, connSetupProcessor, rSocketRequestDispatcher, rSocketRequestManager))
+            .acceptor(createAcceptor())
             .fragment(RSocketConnConstants.MTU_BYTE_SIZE)
             .bind(TcpServerTransport.create(TcpServer.create()
-                .option(EpollChannelOption.SO_KEEPALIVE, true)
-                .option(EpollChannelOption.TCP_NODELAY, true)
+                .childOption(ChannelOption.SO_KEEPALIVE, true)
+                .childOption(ChannelOption.TCP_NODELAY, true)
                 .secure(ssl -> ssl.sslContext(sslContext))
                 .port(SERVER_PORT)
                 .doOnConnection(t -> log.info("NEW WORKER CONNECTED...."))))
@@ -107,33 +131,12 @@ public class ConsoleRSocketServer implements RSocketLifeManager {
         log.info("RSocket server is LISTENING at port " + SERVER_PORT);
     }
 
-    @SneakyThrows
     protected SslContext genSslContext() {
-        InputStream certChainFile = getFileFromClassPath("ssl/server.crt", "server.crt");
-        InputStream privateKeyFile = getFileFromClassPath("ssl/server.pem", "server.pem");
-
-        SslContextBuilder sslClientContextBuilder = SslContextBuilder.forServer(certChainFile, privateKeyFile);
-        return sslClientContextBuilder.build();
-    }
-
-    public InputStream getFileFromClassPath(String resourceFileName, String newFileName) {
         ClassLoader classLoader = Thread.currentThread().getContextClassLoader();
-        // File newFile = new File(newFileName);
-        // copyInputStreamToFile(inputStream, newFile);
-        return classLoader.getResourceAsStream(resourceFileName);
-    }
-
-    private void copyInputStreamToFile(InputStream inputStream, File file) {
-        try (FileOutputStream outputStream = new FileOutputStream(file)) {
-            int read;
-            byte[] bytes = new byte[1024];
-            while ((read = inputStream.read(bytes)) != -1) {
-                outputStream.write(bytes, 0, read);
-            }
-        } catch (Exception e) {
-            String msg = "read from file error.msg:" + ExceptionUtils.getRootCauseMessage(e);
-            log.error(msg, e);
-            throw new RuntimeException(msg, e);
+        try (InputStream cert = classLoader.getResourceAsStream("ssl/server.crt"); InputStream key = classLoader.getResourceAsStream("ssl/server.pem")) {
+            return SslContextBuilder.forServer(cert, key).build();
+        } catch (IOException e) {
+            throw new IllegalStateException("Failed to initialize Console RSocket TLS", e);
         }
     }
 }

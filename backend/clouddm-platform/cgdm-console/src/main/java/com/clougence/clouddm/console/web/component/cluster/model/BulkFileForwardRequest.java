@@ -13,27 +13,9 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package com.clougence.clouddm.file.convert.config.xlsx;
+package com.clougence.clouddm.console.web.component.cluster.model;
 
-import java.util.List;
+import com.clougence.clouddm.comm.model.BulkFileReadRequest;
 
-import lombok.Getter;
-import lombok.Setter;
-
-@Getter
-@Setter
-public class XlsxOption {
-
-    private long               offset;
-    private long               limit;
-    private List<ColumnOption> columns;
-
-    @Getter
-    @Setter
-    public static class ColumnOption {
-
-        private String  columnName;
-        private boolean export;
-    }
-
+public record BulkFileForwardRequest(String workerSeqNumber, long generation, BulkFileReadRequest request) {
 }
