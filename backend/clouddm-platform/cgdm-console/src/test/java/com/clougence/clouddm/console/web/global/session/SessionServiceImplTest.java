@@ -15,18 +15,24 @@
  */
 package com.clougence.clouddm.console.web.global.session;
 
+import static org.junit.Assert.assertTrue;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.*;
 
 import org.junit.Test;
+import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import com.clougence.clouddm.console.web.component.cluster.ConsoleClusterService;
+import com.clougence.clouddm.console.web.component.config.ConsoleConfig;
 import com.clougence.clouddm.platform.dal.access.AuthDal;
 import com.clougence.clouddm.platform.dal.mapper.auth.DmAuthSessionMapper;
 import com.clougence.clouddm.platform.dal.mapper.auth.DmOpenApiAuthMapper;
 import com.clougence.clouddm.platform.dal.mapper.openapi.DmOpenApiIdempotencyMapper;
+
+import jakarta.servlet.DispatcherType;
 
 public class SessionServiceImplTest {
 
@@ -85,5 +91,21 @@ public class SessionServiceImplTest {
         when(idempotencyMapper.deleteExpired(500)).thenReturn(500);
         ReflectionTestUtils.invokeMethod(service, "cleanExpiredOpenApiIdempotency");
         verify(idempotencyMapper, times(1)).deleteExpired(500);
+    }
+
+    @Test
+    public void webSessionInterceptorSkipsReauthenticationOnAsyncDispatch() throws Exception {
+        WebSessionInterceptor interceptor = new WebSessionInterceptor();
+        WebSessionManager sessionManager = mock(WebSessionManager.class);
+        ConsoleConfig config = mock(ConsoleConfig.class);
+        ReflectionTestUtils.setField(interceptor, "sessionManager", sessionManager);
+        ReflectionTestUtils.setField(interceptor, "config", config);
+
+        MockHttpServletRequest request = new MockHttpServletRequest("GET", "/api/entry/approval/downloadAutoExecExportFile");
+        request.setDispatcherType(DispatcherType.ASYNC);
+        MockHttpServletResponse response = new MockHttpServletResponse();
+
+        assertTrue(interceptor.preHandle(request, response, new Object()));
+        verifyNoInteractions(sessionManager);
     }
 }

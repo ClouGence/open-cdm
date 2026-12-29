@@ -19,6 +19,7 @@ import java.util.Map;
 
 import com.clougence.clouddm.api.console.autoexec.DdlExecType;
 import com.clougence.clouddm.api.console.autoexec.ErrorStrategy;
+import com.clougence.clouddm.api.console.autoexec.ExportFormat;
 import com.clougence.clouddm.console.web.component.dsconfig.mode.DsLevels;
 import com.clougence.clouddm.platform.dal.model.execution.AutoExecType;
 
@@ -41,4 +42,5 @@ public class AutoExecCreateMO {
     private final String              languageTag;
     private final DdlExecType         ddlExecType;
     private final Map<String, Object> ddlExecOptions;
+    private final ExportFormat        exportFormat;
 }

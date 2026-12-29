@@ -260,7 +260,7 @@ public class OpenSearchSession implements Session {
         }
         if (analysis.operation() == EsOperation.SEARCH) {
             long limit = EsSearchLimit.resolve(request).size();
-            long maximum = query.getResultConf().getFetchRecordCountLimit();
+            long maximum = query.getResultConf().sourceRowLimit();
             if (maximum > 0) {
                 limit = Math.min(limit, maximum);
             }

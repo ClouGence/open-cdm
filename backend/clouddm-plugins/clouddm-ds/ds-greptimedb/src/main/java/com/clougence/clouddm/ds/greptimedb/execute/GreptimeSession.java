@@ -34,13 +34,11 @@ import com.clougence.clouddm.sdk.execute.session.QueryRequest;
 import com.clougence.clouddm.sdk.execute.session.ResultBuilder;
 import com.clougence.clouddm.sdk.execute.session.SessionCallback;
 import com.clougence.clouddm.sdk.execute.session.rdb.DefaultRdbSession;
-import com.clougence.clouddm.sdk.service.secrules.Requester;
 import com.clougence.clouddm.sdk.sql.parser.SplitQueryType;
 import com.clougence.drivers.DsObject;
 import com.clougence.utils.ExceptionUtils;
 import com.clougence.utils.i18n.I18nUtils;
 import com.clougence.utils.timer.Timeout;
-
 import lombok.extern.slf4j.Slf4j;
 
 @Slf4j
@@ -184,7 +182,8 @@ final class GreptimeSession extends DefaultRdbSession {
     @Override
     protected void afterQueryRequest(long beginTime, QueryRequest query, ResultBuilder builder) throws SQLException {
         super.afterQueryRequest(beginTime, query, builder);
-        if (query.getRequester() == Requester.CONSOLE && !query.isUseExplain() && query.getQueryTypes() != null && query.getQueryTypes().stream().anyMatch(DDL_TYPES::contains)) {
+        if (query.getRequester() != null && query.getRequester().isOnline() && !query.isUseExplain() && query.getQueryTypes() != null
+            && query.getQueryTypes().stream().anyMatch(DDL_TYPES::contains)) {
             var phase = builder.newPhase(query);
             phase.onPhase(ResultPhaseType.MetadataChanged);
             phase.finishRecord(true);

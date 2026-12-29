@@ -15,10 +15,11 @@
  */
 package com.clougence.clouddm.worker.global.config;
 
-import lombok.Getter;
-import lombok.Setter;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Configuration;
+
+import lombok.Getter;
+import lombok.Setter;
 
 /**
  * @author bucketli 2020-01-04 09:44

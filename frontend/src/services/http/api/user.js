@@ -34,6 +34,8 @@ export const userApi = {
   rdpUserManagerResetInvalidMfa: '/api/entry/user/manager/resetInvalidMfa',
   rdpUserManagerIssueOpenApiCredential: '/api/entry/user/manager/issueOpenApiCredential',
   rdpUserManagerResetOpenApiCredential: '/api/entry/user/manager/resetOpenApiCredential',
+  rdpUserManagerIssueMcpCredential: '/api/entry/user/manager/issueMcpCredential',
+  rdpUserManagerResetMcpCredential: '/api/entry/user/manager/resetMcpCredential',
   rdpUserManagerCtrlAddSubAccount: '/api/entry/user/manager/ctrlAddSubAccount',
   rdpUserManagerAddSubAccount: '/api/entry/user/manager/addSubAccount',
   rdpUserManagerDeleteSubAccount: '/api/entry/user/manager/deleteSubAccount',

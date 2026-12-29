@@ -55,6 +55,7 @@
     1. 仅插件已加载、工单类型为 `DM_QUERY` 或 `DM_CHANGE` 且数据源类型为 `MySQL` 或 `MariaDB` 时，立即执行和定时执行显示两项单选；插件未加载时整项隐藏。
     2. 选“已手动完成”时“DDL 执行方式”隐藏。
     3. 切换到 PostgreSQL、TiDB、GoldenDBMySQL、YashanDBMySQL 的 SQL 工单或变更工单，不显示 DDL 选项、检查和高级参数，确认时不携带 `ONLINE_DDL` 执行方式。
+    4. 打开 MySQL 或 MariaDB 的数据导出工单，不显示“DDL 执行方式”。确认后按审批通过的格式导出，核对导出进度、下载文件和数据内容。
 - 恢复/清理：切回“立即执行”。
 
 ### ODDL-MAIN-01 检查通过并执行成功

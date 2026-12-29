@@ -15,11 +15,24 @@
  */
 package com.clougence.clouddm.sdk.openapi;
 
+import com.clougence.clouddm.sdk.service.secrules.Requester;
+
 /**
  * The identity supplied by the host after authenticating a subaccount.
  *
  * @param uid the authenticated subaccount UID
  * @param puid the primary account UID
+ * @param requester the SQL audit requester channel ({@link Requester#OPENAPI} or {@link Requester#MCP})
  */
-public record OpenApiCaller(String uid, String puid) {
+public record OpenApiCaller(String uid, String puid, Requester requester) {
+
+    public OpenApiCaller(String uid, String puid){
+        this(uid, puid, Requester.OPENAPI);
+    }
+
+    public OpenApiCaller{
+        if (requester == null) {
+            requester = Requester.OPENAPI;
+        }
+    }
 }
