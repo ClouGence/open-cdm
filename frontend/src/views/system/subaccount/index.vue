@@ -92,24 +92,44 @@
                   <Button v-if="myAuth.includes('RDP_USER_MANAGE')" type="text" size="small" @click="openResourceTransfer(row)">
                     {{ $t('yi-jiao-zi-yuan') }}
                   </Button>
-                  <Button
-                    v-if="row.canManageOpenApiCredentials"
-                    type="text"
-                    size="small"
-                    :aria-label="$t('openapi-credentials')"
-                    @click="openOpenApiCredentials(row)"
+                  <Tooltip
+                    v-if="row.showOpenApiCredentials || row.canManageOpenApiCredentials"
+                    :content="$t('subaccount-api-mcp-disabled-tip')"
+                    :disabled="row.canManageOpenApiCredentials"
+                    transfer
+                    placement="top"
                   >
-                    {{ $t('aksk') }}
-                  </Button>
-                  <Button
-                    v-if="row.canManageMcpCredentials"
-                    type="text"
-                    size="small"
-                    :aria-label="$t('mcp-connection')"
-                    @click="openMcpCredentials(row)"
+                    <span class="action-tooltip-target" :class="{ 'is-disabled': !row.canManageOpenApiCredentials }">
+                      <Button
+                        type="text"
+                        size="small"
+                        :disabled="!row.canManageOpenApiCredentials"
+                        :aria-label="$t('openapi-credentials')"
+                        @click="openOpenApiCredentials(row)"
+                      >
+                        {{ $t('aksk') }}
+                      </Button>
+                    </span>
+                  </Tooltip>
+                  <Tooltip
+                    v-if="row.showMcpCredentials || row.canManageMcpCredentials"
+                    :content="$t('subaccount-api-mcp-disabled-tip')"
+                    :disabled="row.canManageMcpCredentials"
+                    transfer
+                    placement="top"
                   >
-                    {{ $t('mcp') }}
-                  </Button>
+                    <span class="action-tooltip-target" :class="{ 'is-disabled': !row.canManageMcpCredentials }">
+                      <Button
+                        type="text"
+                        size="small"
+                        :disabled="!row.canManageMcpCredentials"
+                        :aria-label="$t('mcp-connection')"
+                        @click="openMcpCredentials(row)"
+                      >
+                        {{ $t('mcp') }}
+                      </Button>
+                    </span>
+                  </Tooltip>
                   <Button v-if="myAuth.includes('RDP_USER_MANAGE')" type="text" size="small" @click="handleShowDeleteConfirm(row)">
                     {{ $t('shan-chu') }}
                   </Button>
@@ -417,8 +437,8 @@ export default {
       return `${window.location.origin}${endpointPath}`;
     },
     accountTableColumns() {
-      const hasOpenApiActions = this.subAccountList.some((row) => row.canManageOpenApiCredentials);
-      const hasMcpActions = this.subAccountList.some((row) => row.canManageMcpCredentials);
+      const hasOpenApiActions = this.subAccountList.some((row) => row.showOpenApiCredentials || row.canManageOpenApiCredentials);
+      const hasMcpActions = this.subAccountList.some((row) => row.showMcpCredentials || row.canManageMcpCredentials);
       let actionWidth = 260;
       if (hasOpenApiActions && hasMcpActions) {
         actionWidth = 355;
@@ -543,6 +563,9 @@ export default {
       return row.account || '';
     },
     openOpenApiCredentials(row) {
+      if (!row?.canManageOpenApiCredentials) {
+        return;
+      }
       this.openApiCredentialTarget = { uid: row.uid, account: this.displayAccount(row) || row.uid };
     },
     closeOpenApiCredentials() {
@@ -579,6 +602,9 @@ export default {
       }
     },
     openMcpCredentials(row) {
+      if (!row?.canManageMcpCredentials) {
+        return;
+      }
       this.mcpCredentialTarget = { uid: row.uid, account: this.displayAccount(row) || row.uid };
     },
     closeMcpCredentials() {
@@ -1221,6 +1247,27 @@ export default {
 
   .actions {
     font-size: 12px;
+  }
+
+  .table-row-actions {
+    :deep(.ivu-tooltip),
+    :deep(.ivu-tooltip-rel) {
+      display: inline-flex;
+      align-items: center;
+    }
+  }
+
+  .action-tooltip-target {
+    display: inline-flex;
+    align-items: center;
+
+    &.is-disabled {
+      cursor: not-allowed;
+
+      :deep(.dm-button) {
+        pointer-events: none;
+      }
+    }
   }
 }
 

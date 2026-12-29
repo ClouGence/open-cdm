@@ -112,6 +112,8 @@ public class RdpConvertUtils {
             }
         }
         boolean canManageCredentials = RdpAuthUtils.canManageSubAccountCredentials(primaryUser, operator, userDO, operatorRole, roleDO);
+        vo.setShowOpenApiCredentials(canManageCredentials);
+        vo.setShowMcpCredentials(canManageCredentials);
         vo.setCanManageOpenApiCredentials(openApiEnabled && canManageCredentials);
         vo.setCanManageMcpCredentials(mcpEnabled && canManageCredentials);
 
