@@ -10,6 +10,8 @@
         <result column="worker_ip" property="workerIp"/>
         <result column="owner_instance_id" property="ownerInstanceId"/>
         <result column="connection_generation" property="connectionGeneration"/>
+        <result column="bulk_owner_instance_id" property="bulkOwnerInstanceId"/>
+        <result column="bulk_connection_generation" property="bulkConnectionGeneration"/>
         <result column="cloud_or_idc_name" property="cloudOrIdcName"/>
         <result column="region" property="region"/>
         <result column="worker_state" property="workerState"/>
@@ -50,6 +52,8 @@
         worker_ip,
         owner_instance_id,
         connection_generation,
+        bulk_owner_instance_id,
+        bulk_connection_generation,
         cloud_or_idc_name,
         region,
         worker_state,
@@ -451,6 +455,39 @@
             worker_seq_number = #{workerSeqNumber}
         FOR UPDATE
     </select>
+
+    <select id="getBulkConnectionByWsn" resultMap="workerDO">
+        SELECT
+            bulk_owner_instance_id,
+            bulk_connection_generation
+        FROM
+            dm_sys_worker
+        WHERE
+            worker_seq_number = #{workerSeqNumber}
+    </select>
+
+    <update id="claimBulkConnection">
+        UPDATE
+            dm_sys_worker
+        SET
+            bulk_owner_instance_id     = #{owner},
+            bulk_connection_generation = bulk_connection_generation + 1
+        WHERE
+            worker_seq_number          = #{wsn}
+    </update>
+
+    <update id="releaseBulkConnection">
+        UPDATE
+            dm_sys_worker
+        SET
+            bulk_owner_instance_id     = NULL
+        WHERE
+            worker_seq_number          = #{wsn}
+            AND
+            bulk_owner_instance_id     = #{owner}
+            AND
+            bulk_connection_generation = #{generation}
+    </update>
 
     <update id="updateConnectionByWsn">
         UPDATE

@@ -36,18 +36,25 @@ import com.clougence.clouddm.api.console.autoexec.AutoExecTaskPackageInfo;
 import com.clougence.clouddm.api.console.autoexec.ErrorStrategy;
 import com.clougence.clouddm.api.console.autoexec.ExecJobRService;
 import com.clougence.clouddm.api.console.configs.ConfigRService;
+import com.clougence.clouddm.api.sidecar.autoexec.AutoExecExportFile;
 import com.clougence.clouddm.api.sidecar.autoexec.AutoExecJobDTO;
 import com.clougence.clouddm.api.sidecar.autoexec.AutoExecMessageDTO;
+import com.clougence.clouddm.api.sidecar.autoexec.AutoExecPhase;
+import com.clougence.clouddm.api.sidecar.autoexec.AutoExecProgress;
 import com.clougence.clouddm.api.sidecar.session.execute.AsyncWaitResult;
+import com.clougence.clouddm.api.sidecar.session.execute.ResultPhaseOfBatch;
 import com.clougence.clouddm.base.metadata.ds.DataSourceConfig;
 import com.clougence.clouddm.comm.model.auth.WorkerIdentity;
 import com.clougence.clouddm.sdk.execute.dsconf.DsConfigField;
 import com.clougence.clouddm.sdk.execute.resultset.echo.Result;
 import com.clougence.clouddm.sdk.execute.resultset.echo.ResultCount;
 import com.clougence.clouddm.sdk.execute.resultset.echo.ResultMessage;
+import com.clougence.clouddm.sdk.execute.resultset.echo.ResultSetCount;
 import com.clougence.clouddm.sdk.execute.session.MessageLevel;
 import com.clougence.clouddm.sdk.execute.session.QueryRequest;
 import com.clougence.clouddm.sdk.execute.session.SessionContextDTO;
+import com.clougence.clouddm.sdk.sql.parser.SplitQueryType;
+import com.clougence.clouddm.worker.component.autoexec.storage.ExportStorage;
 import com.clougence.clouddm.worker.component.report.ReportUtils;
 import com.clougence.clouddm.worker.component.resource.TaskDsResourceManager;
 import com.clougence.clouddm.worker.component.session.SessionAgent;
@@ -60,6 +67,8 @@ import com.fasterxml.jackson.databind.MappingIterator;
 import com.fasterxml.jackson.databind.ObjectReader;
 
 import jakarta.annotation.Resource;
+import lombok.AccessLevel;
+import lombok.Getter;
 
 @Service
 @Scope("prototype")
@@ -75,8 +84,13 @@ public class AutoExecJob implements Runnable {
     private ConfigRService           configRService;
     @Resource
     private ExecJobRService          execJobRService;
+    @Resource
+    private ExportStorage            exportStorage;
+
     private AutoExecJobDTO           job;
-    private SessionAgent             sessionAgent;
+    private volatile SessionAgent    sessionAgent;
+    @Getter(AccessLevel.PACKAGE)
+    private volatile AutoExecProgress progress;
     private List<AutoExecMessageDTO> messageList             = new LinkedList<>();
     private String                   runningQueryId;
     private WorkerIdentity           workerIdentity;
@@ -308,6 +322,8 @@ public class AutoExecJob implements Runnable {
     }
 
     private boolean jobRun(Path taskPackageFile) throws IOException {
+        // A new job run reuses task query IDs and restarts their retry counters.
+        String runId = UUID.randomUUID().toString();
         ObjectReader requestReader = JsonUtils.defaultObjectMapper().readerFor(QueryRequest.class);
         try (ZipInputStream zipInput = new ZipInputStream(Files.newInputStream(taskPackageFile), StandardCharsets.UTF_8)) {
             ZipEntry entry;
@@ -317,7 +333,7 @@ public class AutoExecJob implements Runnable {
                         parser.disable(JsonParser.Feature.AUTO_CLOSE_SOURCE);
                         try (MappingIterator<QueryRequest> requests = requestReader.readValues(parser)) {
                             while (requests.hasNextValue()) {
-                                if (!jobRunItem(requests.nextValue())) {
+                                if (!jobRunItem(runId, requests.nextValue())) {
                                     return false;
                                 }
                             }
@@ -330,7 +346,7 @@ public class AutoExecJob implements Runnable {
         return true;
     }
 
-    private boolean jobRunItem(QueryRequest request) {
+    private boolean jobRunItem(String runId, QueryRequest request) throws IOException {
         String queryId = request.getQueryId();
         int retryCount = 0;
         while (true) {
@@ -339,57 +355,29 @@ public class AutoExecJob implements Runnable {
             }
 
             this.runningQueryId = queryId;
-            log.info("sql start exec, query id: {}", queryId);
+            String batchId = "autoexec-" + runId + "-" + queryId + "-" + retryCount;
+            log.info("Sql start exec, query id: {}, batch id: {}", queryId, batchId);
             sendMessage(AutoExecMessageDTO.taskStartMessage(queryId), true);
             try {
-                AsyncWaitResult submitted = sessionAgent.submitQueries("autoexec-" + queryId + "-" + retryCount, Collections.singletonList(request));
-                if (!submitted.isSuccess()) {
-                    throw new IllegalStateException(submitted.getMessage());
-                }
-
-                long affectLine = 0;
-                String errorMessage = null;
-                do {
-                    for (Result result : sessionAgent.popList()) {
-                        if (result instanceof ResultCount) {
-                            affectLine += Math.max(0, ((ResultCount) result).getUpdateCount());
-                        } else if (result instanceof ResultMessage && ((ResultMessage) result).getLevel() == MessageLevel.Error) {
-                            errorMessage = result.getMessage();
-                        }
-                    }
-                    if (pauseRequested.get() && sessionAgent.isExecuting()) {
-                        sessionAgent.cancel();
-                    }
-                    if (sessionAgent.isExecuting()) {
-                        ThreadUtils.safeSleep(20);
-                    }
-                } while (sessionAgent.isExecuting() || sessionAgent.hasMore());
-
-                if (pauseRequested.get()) {
-                    return false;
-                }
-                if (errorMessage != null) {
-                    throw new IllegalStateException(errorMessage);
-                }
-                log.info("sql exec success,affect line: {}", affectLine);
-                if (job.isEnableTransactional()) {
-                    sendMessage(AutoExecMessageDTO.taskWaitConfirmMessage(queryId, affectLine, retryCount + 1), false);
-                } else {
-                    sendMessage(AutoExecMessageDTO.taskFinishMessage(queryId, affectLine, retryCount + 1), false);
-                }
-                return true;
+                return executeAttempt(request, batchId, retryCount + 1);
             } catch (Throwable e) {
                 if (pauseRequested.get()) {
                     return false;
                 }
-                if (job.getErrorStrategy() == ErrorStrategy.RETRY && retryCount < job.getRetryCount()) {
+                boolean canContinue = job.getExportFormat() == null || (!sessionAgent.isExecuting() && !sessionAgent.hasMore());
+                if (canContinue && job.getErrorStrategy() == ErrorStrategy.RETRY && retryCount < job.getRetryCount()) {
                     log.warn("sql exec failed,wait next retry,retry count :{},error msg:{}", retryCount + 1, e.getMessage());
                     sendMessage(AutoExecMessageDTO.taskRetryMessage(queryId), true);
-                    ThreadUtils.safeSleep(job.getRetryWaitTime() * 1000);
+                    long remaining = job.getRetryWaitTime() * 1000;
+                    while (remaining > 0 && !pauseRequested.get()) {
+                        long delay = Math.min(remaining, 200);
+                        ThreadUtils.safeSleep(delay);
+                        remaining -= delay;
+                    }
                     retryCount++;
                     continue;
                 }
-                if (job.getErrorStrategy() == ErrorStrategy.SKIP) {
+                if (canContinue && job.getErrorStrategy() == ErrorStrategy.SKIP) {
                     log.info("sql skipped, query id: {}", queryId);
                     sendMessage(AutoExecMessageDTO.taskSkipMessage(job.getJobId(), this.runningQueryId), false);
                     return true;
@@ -399,6 +387,77 @@ public class AutoExecJob implements Runnable {
                 throw e;
             }
         }
+    }
+
+    private boolean executeAttempt(QueryRequest request, String batchId, int attempt) throws IOException {
+        String queryId = request.getQueryId();
+        AutoExecPhase phase = AutoExecPhase.EXECUTING;
+        if (request.hasQueryType(SplitQueryType.SELECT)) {
+            phase = AutoExecPhase.QUERYING;
+        }
+        progress = AutoExecProgress.rows(queryId, batchId, phase, 0, null);
+        try {
+            if (job.getExportFormat() != null) {
+                AutoExecExport export = new AutoExecExport(sessionAgent, pauseRequested::get, batchId, request, snapshot -> progress = snapshot);
+                AutoExecExportFile file = export.execute(request, job.getExportFormat(), exportStorage);
+                // Publication commits this statement, even if a pause arrives during reporting.
+                AutoExecMessageDTO finish = AutoExecMessageDTO.taskFinishMessage(queryId, export.getRowCount(), attempt);
+                finish.setJobId(job.getJobId());
+                finish.setExportFile(file);
+                sendMessage(finish, true);
+                return true;
+            }
+
+            return executeStatement(request, batchId, attempt);
+        } finally {
+            // Do not expose the previous attempt during a retry delay or after termination.
+            progress = null;
+        }
+    }
+
+    private boolean executeStatement(QueryRequest request, String batchId, int attempt) {
+        String queryId = request.getQueryId();
+        AsyncWaitResult submitted = sessionAgent.submitQueries(batchId, Collections.singletonList(request));
+        if (!submitted.isSuccess()) {
+            throw new IllegalStateException(submitted.getMessage());
+        }
+
+        long affectLine = 0;
+        String errorMessage = null;
+        do {
+            for (Result result : sessionAgent.popList()) {
+                if (result instanceof ResultCount count) {
+                    affectLine += Math.max(0, count.getUpdateCount());
+                    progress = AutoExecProgress.rows(queryId, batchId, AutoExecPhase.EXECUTING, affectLine, null);
+                } else if (result instanceof ResultSetCount count) {
+                    progress = AutoExecProgress.rows(queryId, batchId, AutoExecPhase.QUERYING, count.getFetchCount(), null);
+                } else if (result instanceof ResultMessage && ((ResultMessage) result).getLevel() == MessageLevel.Error) {
+                    errorMessage = result.getMessage();
+                } else if (result instanceof ResultPhaseOfBatch phase && phase.getFailure() != null && errorMessage == null && request.getResultConf().isFileOnly()) {
+                    errorMessage = phase.getFailure().name();
+                }
+            }
+            if (pauseRequested.get() && sessionAgent.isExecuting()) {
+                sessionAgent.cancel();
+            }
+            if (sessionAgent.isExecuting()) {
+                ThreadUtils.safeSleep(20);
+            }
+        } while (sessionAgent.isExecuting() || sessionAgent.hasMore());
+
+        if (pauseRequested.get()) {
+            return false;
+        }
+        if (errorMessage != null) {
+            throw new IllegalStateException(errorMessage);
+        }
+        log.info("sql exec success,affect line: {}", affectLine);
+        if (job.isEnableTransactional()) {
+            sendMessage(AutoExecMessageDTO.taskWaitConfirmMessage(queryId, affectLine, attempt), false);
+        } else {
+            sendMessage(AutoExecMessageDTO.taskFinishMessage(queryId, affectLine, attempt), false);
+        }
+        return true;
     }
 
     //
@@ -421,7 +480,8 @@ public class AutoExecJob implements Runnable {
             return;
         }
         log.warn("job start pause");
-        if (this.sessionAgent != null && this.sessionAgent.isExecuting()) {
+        // The export polling loop owns driver cancellation, including concurrent timeout and pause.
+        if (job.getExportFormat() == null && this.sessionAgent != null && this.sessionAgent.isExecuting()) {
             sessionAgent.cancel();
         }
     }

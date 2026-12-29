@@ -259,6 +259,30 @@ public class DefaultRdbSession extends AbstractDsSession implements Session, Kil
     @Override
     protected void execQuery(long beginTime, QueryRequest query, ResultBuilder builder, AtomicBoolean receiveSignal) throws Exception {
         Connection conn = this.currentResource();
+        if (!query.getResultConf().isFileOnly() || !rdbHook().requiresTransactionForCursor() || !conn.getAutoCommit()) {
+            executeAndReceive(conn, query, builder, receiveSignal);
+            return;
+        }
+
+        // PostgreSQL cursors require a transaction. Never finish a transaction owned by the caller.
+        conn.setAutoCommit(false);
+        try {
+            executeAndReceive(conn, query, builder, receiveSignal);
+        } finally {
+            if (!conn.isClosed()) {
+                try {
+                    conn.rollback();
+                    conn.setAutoCommit(true);
+                    this.rdbAutoCommit = true;
+                } catch (SQLException e) {
+                    doClose();
+                    throw e;
+                }
+            }
+        }
+    }
+
+    private void executeAndReceive(Connection conn, QueryRequest query, ResultBuilder builder, AtomicBoolean receiveSignal) throws Exception {
         long exeStartTime = System.currentTimeMillis();
         Statement ps = null;
         boolean retVal;
@@ -272,6 +296,10 @@ public class DefaultRdbSession extends AbstractDsSession implements Session, Kil
             }
 
             this.applyArgs(query, ps);
+            if (builder.isCanceled()) {
+                builder.reportQueryFailure(query, QueryFailure.CANCELED);
+                throw new SQLException("The query has been cancelled.");
+            }
             retVal = this.executeStatement(ps, query, builder);
         } catch (Exception e) {
             ex = e;
@@ -388,7 +416,7 @@ public class DefaultRdbSession extends AbstractDsSession implements Session, Kil
     }
 
     private boolean reportCancellation(QueryRequest query, ResultBuilder builder) {
-        if (!this.rdbCancelSignal.get()) {
+        if (!this.rdbCancelSignal.get() && !builder.isCanceled()) {
             return false;
         }
 
@@ -537,6 +565,19 @@ public class DefaultRdbSession extends AbstractDsSession implements Session, Kil
         try {
             meta.finishRecord(true);
 
+            if (query.getResultConf().isFileOnly()) {
+                // Read to EOF. The receiver enforces row and byte limits without emitting pages.
+                while (!this.reportCancellation(query, b)) {
+                    if (!rs.next()) {
+                        rb.collectCost(System.currentTimeMillis() - beginFetchTimeMs);
+                        rb.finishRecord(true);
+                        return;
+                    }
+                    rb.receiveRow(true, rs);
+                }
+                throw new SQLException("The query has been cancelled.");
+            }
+
             // process rows
             boolean silentReceive = false;
             long lastPageFetchCount = 0;
@@ -627,6 +668,9 @@ public class DefaultRdbSession extends AbstractDsSession implements Session, Kil
         int columnCount = metadata.getColumnCount();
         for (int i = 1; i <= columnCount; i++) {
             ColMetaData cm = this.rdbHook().getColumnMetaData(query, metadata, i);
+            if (query.getResultConf().isFileOnly() && columnMetaDataMapping.containsKey(cm.getColumn())) {
+                throw new SQLDataException("Duplicate result column, use distinct aliases: " + cm.getColumn());
+            }
             ValueFetcher cf = this.colReader.readColumn(cm.getColumn(), cm);
             columnMetaDataMapping.put(cm.getColumn(), new ResultColMeta(cm, cf));
         }
