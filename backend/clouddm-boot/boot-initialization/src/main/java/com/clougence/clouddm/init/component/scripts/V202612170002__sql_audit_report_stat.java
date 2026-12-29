@@ -24,7 +24,7 @@ import com.clougence.clouddm.init.component.flyway.AbstractUpgradeJavaMigration;
  * One row is the SQL usage of one account on one data source within one hour; audit details are deleted only up to
  * the last day that has statistics.
  */
-public class V202612170001__sql_audit_report_stat extends AbstractUpgradeJavaMigration {
+public class V202612170002__sql_audit_report_stat extends AbstractUpgradeJavaMigration {
 
     @Override
     // One index per statement: a statement is skipped as a whole when one of its indexes already exists.
