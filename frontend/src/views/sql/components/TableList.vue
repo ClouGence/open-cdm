@@ -2672,7 +2672,7 @@ export default {
             items,
             event,
             customClass: 'sql-context-menu',
-            zIndex: 99,
+            zIndex: 1050,
             minWidth: 176
           });
         }

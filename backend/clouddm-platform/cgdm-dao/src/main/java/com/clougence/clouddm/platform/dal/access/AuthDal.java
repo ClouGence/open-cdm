@@ -36,6 +36,8 @@ public interface AuthDal {
 
     DmOpenApiAuthMapper openApiAuthMapper();
 
+    DmMcpCredentialMapper mcpCredentialMapper();
+
     DmAuthRoleMapper roleMapper();
 
     DmAuthUserMapper userMapper();

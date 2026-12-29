@@ -44,6 +44,8 @@ public class AuthDalImpl implements AuthDal {
     @Resource
     private DmOpenApiAuthMapper      openApiAuthMapper;
     @Resource
+    private DmMcpCredentialMapper    mcpCredentialMapper;
+    @Resource
     private DmAuthRoleMapper         roleMapper;
     @Resource
     private DmAuthUserMapper         userMapper;
@@ -83,6 +85,11 @@ public class AuthDalImpl implements AuthDal {
     @Override
     public DmOpenApiAuthMapper openApiAuthMapper() {
         return openApiAuthMapper;
+    }
+
+    @Override
+    public DmMcpCredentialMapper mcpCredentialMapper() {
+        return mcpCredentialMapper;
     }
 
     @Override

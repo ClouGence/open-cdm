@@ -4,7 +4,7 @@
   "ui-menu-title-menu-browse-refresh": "刷新",
   "ui-menu-title-menu-browse-permissions": "申请权限",
   "ui-menu-title-menu-browse-copy-name": "复制",
-  "ui-menu-title-menu-browse-copy-jdbc": "复制数据库地址",
+  "ui-menu-title-menu-browse-copy-ds-info": "复制数据库信息",
   "ui-menu-title-menu-browse-instance-create": "新建数据源",
   "ui-menu-title-menu-browse-instance-drop": "删除",
   "ui-menu-title-menu-browse-instance-rename": "备注",
