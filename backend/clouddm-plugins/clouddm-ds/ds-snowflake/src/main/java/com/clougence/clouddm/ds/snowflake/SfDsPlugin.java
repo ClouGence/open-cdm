@@ -47,7 +47,7 @@ import com.clougence.sql.snowflake.SfSqlEngineSpi;
 @Plugin(name = "i18n::" + SfDsI18nKeys.PLUGIN_NAME_SNOWFLAKE,             //
         includePackages = { "com.clougence.clouddm.dsfamily.execute.*",   //
                             "com.clougence.clouddm.ds.snowflake.execute.*" //
-        }, dsProduct = DataSourceType.Snowflake, display = false)
+        }, dsProduct = DataSourceType.Snowflake, display = true)
 public class SfDsPlugin implements DsPlugin, SchemaPlugin {
 
     public static final String DRIVER_FAMILY = "Snowflake JDBC";
