@@ -27,6 +27,7 @@ import com.clougence.clouddm.ds.snowflake.dsconf.SfSerializationSpi;
 import com.clougence.clouddm.ds.snowflake.execute.SfSessionFactory;
 import com.clougence.clouddm.ds.snowflake.execute.SfSessionSpi;
 import com.clougence.clouddm.ds.snowflake.execute.SfSupportSpi;
+import com.clougence.clouddm.ds.snowflake.execute.explain.SfExplainPlanSpi;
 import com.clougence.clouddm.ds.snowflake.i18n.SfConfigI18nKeys;
 import com.clougence.clouddm.ds.snowflake.i18n.SfDsI18nKeys;
 import com.clougence.clouddm.ds.snowflake.language.SfLanguageSpi;
@@ -72,6 +73,7 @@ public class SfDsPlugin implements DsPlugin, SchemaPlugin {
         dsPlugin.addPluginSpi(new SfSerializationSpi(dsPlugin.getPluginClassLoader()));
         dsPlugin.addPluginSpi(new SfSessionSpi());
         dsPlugin.addPluginSpi(new SfSupportSpi());
+        dsPlugin.addPluginSpi(new SfExplainPlanSpi());
         dsPlugin.addPluginSpi(new SfDsBrowseSpi());
         dsPlugin.addPluginSpi(new SfCmdTemplateSpi());
         dsPlugin.addPluginSpi(new SfDetermineExceptionSpi());

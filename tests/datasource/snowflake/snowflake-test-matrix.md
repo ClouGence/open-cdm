@@ -2,7 +2,7 @@
 
 基线说明、环境组合（`E1`/`E2`）与 `F1`–`F6` 样本定义见 [README.md](README.md)。
 
-**产品验收总体状态：PARTIAL（Step 1–6 进行中：已完成驱动/三认证/会话/事务/取消/全类型/零 Credit 元数据与 `GET_DDL`、ANTLR4 词法语法/拆句/改写/补全/前端格式化、以及内置函数目录/高危管理函数管控/行为分析防绕过/审核安全域验证，列血缘/原生执行计划/数据编辑导出与 Console/Sidecar 端到端链路尚未执行）。**
+**产品验收总体状态：PARTIAL（Step 1–7 进行中：已完成驱动/三认证/会话/事务/取消/全类型/零 Credit 元数据与 `GET_DDL`、ANTLR4 词法语法/拆句/改写/补全/前端格式化、内置函数目录/行为分析防绕过/审核安全域、以及列血缘与原生 `EXPLAIN USING JSON` 实库验证，数据编辑导出/前端图标与 Console/Sidecar 端到端链路尚未执行）。**
 
 ## 状态定义
 
@@ -35,8 +35,8 @@
 | SF-014 | 内置函数与高危管理函数管控 | `SnowflakeVersion`、`SfResourceRegistry`、`SfSysObjectRegistrySpi` | 覆盖版本边界、未知版本、普通内置函数豁免、UDF/限定名/引号名鉴权、`SYSTEM$*` 管理函数不豁免 | Step 6 | PARTIAL / PARTIAL |
 | SF-015 | SQL 行为分析与权限防绕过 | `SfBehaviorAnalysisSpi` | F5；普通只读账号不能经别名、子查询、`db..tbl`、跨库、`MERGE`、`CLONE` 源表、`COPY INTO` 双向、`PUT/GET/REMOVE`、`CALL` 绕过；动态 SQL `EXECUTE IMMEDIATE` 不放行 | Step 6 | PARTIAL / PARTIAL |
 | SF-016 | SQL 审核规则与安全域 | `SfSecDomainResolveSpi`、`SfSecRulesSupportSpi` | F5；`Catalog`/`Schema`/`Table`/`View`/`Materialized` 范围匹配与内置规则命中/阻断生效；不可解析语句不自动通过 | Step 6 | PARTIAL / PARTIAL |
-| SF-017 | 列血缘与敏感脱敏防绕过 | `SfLineageAnalysisSpi` | F5；别名、JOIN、CTE、`SELECT *`、`EXCLUDE/RENAME`、视图边界、`col:path`、`LATERAL FLATTEN` 正确溯源；`RESULT_SCAN` 等未知来源不解除脱敏 | Step 7 | NOT RUN / NOT RUN |
-| SF-018 | 原生 `EXPLAIN USING JSON` 执行计划 | `SfExplainPlanSpi`、`SfSession` | 正确解析 `GlobalStats` 与 `Operations` 算子树；不执行原写入；并发不串；无权限或不可解释明确区分 `STATEMENT` 降级与未知估算 | Step 7 | NOT RUN / NOT RUN |
+| SF-017 | 列血缘与敏感脱敏防绕过 | `SfLineageAnalysisSpi` | F5；别名、JOIN、CTE、`SELECT *`、`EXCLUDE/RENAME`、视图边界、`col:path`、`LATERAL FLATTEN` 正确溯源；`RESULT_SCAN` 等未知来源不解除脱敏 | Step 7 | PARTIAL / PARTIAL |
+| SF-018 | 原生 `EXPLAIN USING JSON` 执行计划 | `SfExplainPlanSpi`、`SfSession` | 正确解析 `GlobalStats` 与 `Operations` 算子树；不执行原写入；并发不串；无权限或不可解释明确区分 `STATEMENT` 降级与未知估算 | Step 7 | PARTIAL / PARTIAL |
 | SF-019 | 工单与 CI/CD 变更流 | 公共工单链路 + `sql-snowflake` | F1/F5；提交 → 审核 → 执行计划 → 执行 → 结果闭环；DDL 隐式提交边界清晰 | Step 7、10 | NOT RUN / NOT RUN |
 | SF-020 | 表数据浏览与保守编辑（Standard 表仅 INSERT） | `DataEditorSpi.isDeleteAllowed`、`SfDataEditorSpi`、`TableDataView.vue` | F1/F3；Standard 表允许新增行（含 `PARSE_JSON` `INSERT...SELECT`），禁改已有行且无可用删除按钮；服务端拦截 `UPDATE`/`DELETE`；Hybrid 表支持完整 CRUD；视图/外部表只读 | Step 8 | NOT RUN / NOT RUN |
 | SF-021 | 数据导出与 SQL 回放 | `SnowflakeValueHandler`、`SqlFileFormatConvert` | F1/F3；流式导出不绕过脱敏、不截断冒充全量；导出 SQL（含半结构化与二进制）可在隔离表等价回放 | Step 8 | NOT RUN / NOT RUN |
@@ -103,3 +103,13 @@
     - `SF-016`（`SfSecRulesSupportSpi` / `SfSecDomainResolveSpi`）：支持 `Catalog`/`Schema`/`Table`/`View`/`Materialized`（敏感数据含 `Column`）范围配置；`SELECT *`、无 `WHERE` 的 `UPDATE`/`DELETE`、未指定列 `INSERT`、无主键 `CREATE TABLE` 均产出准确安全域与三段式资源定位；不可解析语句在行为分析与安全域两条链路均抛 `ThirdPartyApiException` 阻断，不自动放行。
   - **未覆盖项（留待后续补齐）**：Console 真实权限中心/SQL 审核规则引擎端到端配置与工单/工作台阻断验证（Step 10）。
   - **清理结果**：实库仅执行只读 `SHOW BUILTIN FUNCTIONS` 采集目录，无写入或残留对象。
+- **Step 7 列血缘与原生 `EXPLAIN USING JSON` 执行计划验证（SF-017 / SF-018，`PARTIAL`）**
+  - **版本**：Snowflake 服务端 `10.44.109`；`:sql-snowflake:build`（修复 `SnowflakeParser.g4` 裸 `JOIN` 语法后 ANTLR4 零警告）、`:ds-snowflake:build`、`:ds-snowflake:customFatJar` 通过（零警告，胖包仅内嵌 `dsc-common`/`sql-snowflake`/`sqlc-common`）。
+  - **已通过断言**：
+    - `SF-017`（`SfLineageAnalysisSpi` / `SfLineageVisitor` / `SfStarEntry`）：裸列、别名、3 段式与 `db..tbl` 省略 Schema、`JOIN`/`USING`、CTE、`WITH RECURSIVE` CTE、`UNION ALL`、视图边界（保留 `V_USERS.PHONE`）、`SELECT *`、`u.*`、`* EXCLUDE / RENAME / REPLACE`（含嵌套 CTE 与 JOIN 限定星号）、半结构化路径与强转（`payload:user.phone[0]::VARCHAR`、`e.payload:items[e.idx].secret::VARCHAR`）、`LATERAL FLATTEN(INPUT => ...)` / `TABLE(FLATTEN(...))`（6 固定输出列全部继承 `INPUT` 溯源）、纯合成 `TABLE(GENERATOR(...))` 全部精确溯源；`RESULT_SCAN`、`@stage`、动态 `IDENTIFIER($var)`、自定义 UDF、限定名/引号名/`SYSTEM$*` 函数、绑定变量、无别名派生表达式及非 `SELECT` 语句全部 fail-closed 抛 `ThirdPartyApiException`（不解除脱敏）。
+    - `SF-018`（`SfExplainPlanSpi` + `SfRewriteSpi` + 实库 `SfSession`）：
+      - 实库通过真实 `SfSessionFactory`/`SfSession` 执行改写后的 `EXPLAIN USING JSON` 覆盖 `SELECT JOIN + GROUP BY`、`UPDATE`、`DELETE`、`MERGE`，均返回 `ExplainPlanSource.NATIVE`、`GlobalStats`（`partitionsTotal`/`partitionsAssigned`/`bytesAssigned`）与完整算子树，且 `estimatedRows` 诚实保持 `null`（不伪造行估算）、不发出 `MetadataChanged`、**`UPDATE`/`DELETE`/`MERGE` 解释执行后原表行数与数值完全未变更**；双并发 `EXPLAIN` 会话互不串扰。
+      - `STATEMENT` 降级与边界：`INSERT ... VALUES` 2 行降级 `STATEMENT` 返回 `estimatedRows=2.0`；无原生结果的 `UPDATE` 降级 `STATEMENT` 保持 `estimatedRows=null`；报错且无 DML 关系返回 `source=null` 空计划；多步 `Operations` JSON 自动加步前缀（`0-0`/`1-0`）避免节点 ID 冲突；`supportByQueryType` 准确覆盖 `SELECT`/`INSERT`/`UPDATE`/`DELETE`/`MERGE`。
+    - Step 5（`SfStep5Probe`）与 Step 6（`SfStep6Probe`）全量回归通过（零回退）。
+  - **未覆盖项（留待后续补齐）**：Console 敏感脱敏实机联动与工单/CI-CD 提交-审核-执行计划-执行闭环（`SF-019` / Step 10 `@Browser` 端到端验证）。
+  - **清理结果**：实库仅使用 `TEMP TABLE CDM_S7_A/B`，会话关闭后自动销毁，无残留对象。

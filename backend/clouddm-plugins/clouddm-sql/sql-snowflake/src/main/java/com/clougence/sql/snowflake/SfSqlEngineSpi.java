@@ -25,12 +25,13 @@ import com.clougence.clouddm.sdk.sql.editor.rewrite.RewriteSpi;
 import com.clougence.clouddm.sdk.sql.parser.SplitAnalysisSpi;
 import com.clougence.dslpaser.antlr.DslProvider;
 import com.clougence.sql.snowflake.analysis.behavior.SfBehaviorAnalysisSpi;
+import com.clougence.sql.snowflake.analysis.lineage.SfLineageAnalysisSpi;
 import com.clougence.sql.snowflake.analysis.security.SfSecDomainResolveSpi;
 import com.clougence.sql.snowflake.editor.rewrite.SfRewriteSpi;
 import com.clougence.sql.snowflake.parser.SfDslProvider;
 import com.clougence.sql.snowflake.parser.SfSplitAnalysisSpi;
 
-/** Snowflake SQL engine SPI (column lineage analyzer is wired in Step 7). */
+/** Snowflake SQL engine SPI. */
 public class SfSqlEngineSpi implements SqlEngineSpi {
 
     public static final String NAME = "Snowflake SQL";
@@ -72,7 +73,7 @@ public class SfSqlEngineSpi implements SqlEngineSpi {
 
     @Override
     public LineageAnalysisSpi lineageAnalysisSpi(SqlParserParameters parameters) {
-        return null;
+        return new SfLineageAnalysisSpi(this.metaService, parameters);
     }
 
     @Override

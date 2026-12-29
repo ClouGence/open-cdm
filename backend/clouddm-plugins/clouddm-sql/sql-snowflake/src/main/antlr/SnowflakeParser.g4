@@ -137,8 +137,8 @@ alias
     ;
 
 joinClause
-    : ((NATURAL? (INNER | (LEFT | RIGHT | FULL) OUTER?) | ASOF) JOIN tablePrimary (ON expression | USING columnNames)?
-      | CROSS JOIN tablePrimary)
+    : (NATURAL? (INNER | (LEFT | RIGHT | FULL) OUTER?)? | ASOF) JOIN tablePrimary (ON expression | USING columnNames)?
+    | CROSS JOIN tablePrimary
     ;
 
 whereClause: WHERE expression;
