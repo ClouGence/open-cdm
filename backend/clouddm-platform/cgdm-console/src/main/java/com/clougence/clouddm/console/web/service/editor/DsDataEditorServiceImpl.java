@@ -137,7 +137,13 @@ public class DsDataEditorServiceImpl implements DsDataEditorService {
 
             // execute select
             DataEditorSpi spi = requireDataEditorSpi(dsDO.getDataSourceType());
-            String selectSQL = spi.buildSelect(rdbTable, selectFO.getCondition(), selectFO.getOrderBy(), selectFO.getOffset(), selectFO.getPageSize());
+            String selectSQL;
+            try {
+                selectSQL = spi.buildSelect(rdbTable, selectFO.getCondition(), selectFO.getOrderBy(), selectFO.getOffset(), selectFO.getPageSize());
+            } catch (ThirdPartyApiException e) {
+                throw new ErrorMessageException(PluginManager.findDsI18nUtil(dsDO.getDataSourceType()).getMessage(e.getMessageKey(), e.getMessageArgs()));
+            }
+
             EditorResultSet dmlResult = doFetchData(puid, uid, clientIp, sessionId, levels, dsConfig, sessionCtx, selectSQL, table, true);
             if (!dmlResult.isSuccess()) {
                 throw new ErrorMessageException(dmlResult.getMessage());
@@ -603,35 +609,39 @@ public class DsDataEditorServiceImpl implements DsDataEditorService {
         DataEditorSpi spi = requireDataEditorSpi(dsDO.getDataSourceType());
         Map<DataEditorSqlType, List<DataEditorUpdateDTO>> groupMap = dataSet.stream().collect(Collectors.groupingBy(DataEditorUpdateDTO::getDmlType));
         List<DataEditorChangeDTO> sqlScript = new ArrayList<>();
-        if (groupMap.containsKey(DataEditorSqlType.DELETE)) {
-            for (DataEditorUpdateDTO data : groupMap.get(DataEditorSqlType.DELETE)) {
-                DataEditorChangeDTO dto = new DataEditorChangeDTO();
-                String deleteSql = spi.buildDelete(tableMeta, data.getWhereData());
-                dto.setSql(deleteSql + (sem ? ";" : ""));
-                dto.setSqlType(DataEditorSqlType.DELETE);
-                dto.setSequence(data.getSequence());
-                sqlScript.add(dto);
+        try {
+            if (groupMap.containsKey(DataEditorSqlType.DELETE)) {
+                for (DataEditorUpdateDTO data : groupMap.get(DataEditorSqlType.DELETE)) {
+                    DataEditorChangeDTO dto = new DataEditorChangeDTO();
+                    String deleteSql = spi.buildDelete(tableMeta, data.getWhereData());
+                    dto.setSql(deleteSql + (sem ? ";" : ""));
+                    dto.setSqlType(DataEditorSqlType.DELETE);
+                    dto.setSequence(data.getSequence());
+                    sqlScript.add(dto);
+                }
             }
-        }
-        if (groupMap.containsKey(DataEditorSqlType.UPDATE)) {
-            for (DataEditorUpdateDTO data : groupMap.get(DataEditorSqlType.UPDATE)) {
-                DataEditorChangeDTO dto = new DataEditorChangeDTO();
-                String updateSql = spi.buildUpdate(tableMeta, data.getWhereData(), data.getUpdateData(), data.getUnsetFields());
-                dto.setSql(updateSql + (sem ? ";" : ""));
-                dto.setSqlType(DataEditorSqlType.UPDATE);
-                dto.setSequence(data.getSequence());
-                sqlScript.add(dto);
+            if (groupMap.containsKey(DataEditorSqlType.UPDATE)) {
+                for (DataEditorUpdateDTO data : groupMap.get(DataEditorSqlType.UPDATE)) {
+                    DataEditorChangeDTO dto = new DataEditorChangeDTO();
+                    String updateSql = spi.buildUpdate(tableMeta, data.getWhereData(), data.getUpdateData(), data.getUnsetFields());
+                    dto.setSql(updateSql + (sem ? ";" : ""));
+                    dto.setSqlType(DataEditorSqlType.UPDATE);
+                    dto.setSequence(data.getSequence());
+                    sqlScript.add(dto);
+                }
             }
-        }
-        if (groupMap.containsKey(DataEditorSqlType.INSERT)) {
-            for (DataEditorUpdateDTO data : groupMap.get(DataEditorSqlType.INSERT)) {
-                DataEditorChangeDTO dto = new DataEditorChangeDTO();
-                String insertSql = spi.buildInsert(tableMeta, data.getUpdateData());
-                dto.setSql(insertSql + (sem ? ";" : ""));
-                dto.setSqlType(DataEditorSqlType.INSERT);
-                dto.setSequence(data.getSequence());
-                sqlScript.add(dto);
+            if (groupMap.containsKey(DataEditorSqlType.INSERT)) {
+                for (DataEditorUpdateDTO data : groupMap.get(DataEditorSqlType.INSERT)) {
+                    DataEditorChangeDTO dto = new DataEditorChangeDTO();
+                    String insertSql = spi.buildInsert(tableMeta, data.getUpdateData());
+                    dto.setSql(insertSql + (sem ? ";" : ""));
+                    dto.setSqlType(DataEditorSqlType.INSERT);
+                    dto.setSequence(data.getSequence());
+                    sqlScript.add(dto);
+                }
             }
+        } catch (ThirdPartyApiException e) {
+            throw new ErrorMessageException(PluginManager.findDsI18nUtil(dsDO.getDataSourceType()).getMessage(e.getMessageKey(), e.getMessageArgs()));
         }
         return sqlScript;
     }

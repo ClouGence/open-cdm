@@ -16,11 +16,14 @@
 package com.clougence.adapter.snowflake;
 
 import java.math.BigDecimal;
+import java.math.BigInteger;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.time.OffsetDateTime;
 import java.time.format.DateTimeParseException;
+import java.util.Locale;
+import java.util.StringJoiner;
 
 /** SQL literals shared by the Snowflake data editor and SQL export. */
 public final class SfSqlValues {
@@ -88,11 +91,52 @@ public final class SfSqlValues {
     }
 
     /**
-     * Escapes backslashes and single quotes for Snowflake string literals.
+     * Formats a Snowflake VECTOR(FLOAT|INT, dim) literal such as {@code [1.5, 2.5]::VECTOR(FLOAT, 2)}.
+     */
+    public static String vectorLiteral(String value, String elementType, Integer dimension) {
+        if (value == null) {
+            return "NULL";
+        }
+        if (elementType == null || dimension == null || dimension <= 0) {
+            throw new IllegalArgumentException("Snowflake VECTOR requires element type and positive dimension");
+        }
+        String elemUpper = elementType.trim().toUpperCase(Locale.ROOT);
+        if (!"FLOAT".equals(elemUpper) && !"INT".equals(elemUpper)) {
+            throw new IllegalArgumentException("Unsupported Snowflake VECTOR element type: " + elementType);
+        }
+
+        String trimmed = value.trim();
+        if (!trimmed.startsWith("[") || !trimmed.endsWith("]")) {
+            throw new IllegalArgumentException("Snowflake VECTOR value must be a bracketed array");
+        }
+        String inner = trimmed.substring(1, trimmed.length() - 1).trim();
+        if (inner.isEmpty()) {
+            throw new IllegalArgumentException("Snowflake VECTOR value cannot be empty");
+        }
+
+        String[] parts = inner.split(",");
+        if (parts.length != dimension) {
+            throw new IllegalArgumentException("Snowflake VECTOR dimension mismatch: expected " + dimension + ", got " + parts.length);
+        }
+
+        StringJoiner joiner = new StringJoiner(", ", "[", "]");
+        for (String part : parts) {
+            String token = part.trim();
+            if ("INT".equals(elemUpper)) {
+                joiner.add(new BigInteger(token).toString());
+            } else {
+                joiner.add(new BigDecimal(token).toString());
+            }
+        }
+        return joiner + "::VECTOR(" + elemUpper + ", " + dimension + ")";
+    }
+
+    /**
+     * Escapes backslashes, single quotes, and line breaks for Snowflake string literals.
      * Snowflake interprets backslash as an escape character inside single-quoted strings by default.
      */
     public static String quoteString(String value) {
-        return "'" + value.replace("\\", "\\\\").replace("'", "''") + "'";
+        return "'" + value.replace("\\", "\\\\").replace("'", "''").replace("\r", "\\r").replace("\n", "\\n") + "'";
     }
 
     private static String formatFloat(String value) {
@@ -131,7 +175,8 @@ public final class SfSqlValues {
     }
 
     private static void validateTimestampWithOptionalZone(String value) {
-        String isoCandidate = value.replace(' ', 'T');
+        // Normalize first date/time separator space to 'T' and remove any space preceding timezone offset or 'Z'.
+        String isoCandidate = value.replaceFirst("\\s+", "T").replaceFirst("\\s+([+-]\\d{2}(:?\\d{2})?|[Zz])$", "$1");
         // Support Snowflake numeric offsets without colon such as +0800 or -0700.
         if (isoCandidate.matches(".*[+-]\\d{4}$")) {
             int offsetStart = isoCandidate.length() - 5;

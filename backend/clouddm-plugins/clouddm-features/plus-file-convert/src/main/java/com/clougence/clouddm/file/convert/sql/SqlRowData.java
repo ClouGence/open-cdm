@@ -44,4 +44,17 @@ public class SqlRowData {
         sb.append(")");
         return sb.toString();
     }
+
+    public String toSelectValues(List<SqlOption.ColumnOption> options) {
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < rowData.size(); i++) {
+            if (options.get(i).isExport()) {
+                if (sb.length() > 0) {
+                    sb.append(",");
+                }
+                sb.append(rowData.get(i));
+            }
+        }
+        return sb.toString();
+    }
 }

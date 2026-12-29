@@ -27,6 +27,8 @@ import java.util.stream.Collectors;
 
 import org.slf4j.Logger;
 
+import com.clougence.adapter.snowflake.SfSqlValues;
+import com.clougence.adapter.snowflake.SfTypes;
 import com.clougence.clouddm.base.metadata.ds.ColMetaData;
 import com.clougence.clouddm.base.metadata.ds.DataSourceType;
 import com.clougence.clouddm.file.convert.config.sql.SqlOption;
@@ -64,6 +66,7 @@ public class SqlFileFormatConvert implements FileFormatConvert {
         map.put(DataSourceType.ObForOracle, OracleValueHandler.HANDLER);
         map.put(DataSourceType.SQLServer, SqlServerValueHandler.HANDLER);
         map.put(DataSourceType.MaxCompute, McValueHandler.HANDLER);
+        map.put(DataSourceType.Snowflake, SnowflakeValueHandler.HANDLER);
     }
 
     @Override
@@ -238,6 +241,7 @@ public class SqlFileFormatConvert implements FileFormatConvert {
                             FileOutputStream writer, List<SqlRowData> rows, String sqlHeader, SqlOption option) throws IOException {
         doMask(query, meta, rows);
 
+        List<ColMetaData> colMetaList = new ArrayList<>(meta.values());
         SqlValueHandler handler = getValueHandler(option.getDataSourceType());
         for (SqlRowData row : rows) {
             for (int i = 0; i < row.getRowData().size(); i++) {
@@ -248,21 +252,51 @@ public class SqlFileFormatConvert implements FileFormatConvert {
                 if (data == null) {
                     row.getRowData().set(i, "NULL");
                 } else {
-                    handler.handle(row, data, i);
+                    ColMetaData colMeta = i < colMetaList.size() ? colMetaList.get(i) : null;
+                    handler.handle(row, data, i, colMeta);
                 }
             }
         }
 
         Dialect dialect = this.configService.findDialectByDsType(option.getDataSourceType());
         writer.write(("INSERT INTO " + dialect.fmtTableName(false, null, null, option.getTableName())).getBytes(StandardCharsets.UTF_8));
-        writer.write((" (" + sqlHeader + ") VALUES ").getBytes(StandardCharsets.UTF_8));
-        for (int i = 0; i < rows.size(); i++) {
-            if (i > 0) {
-                writer.write(",".getBytes(StandardCharsets.UTF_8));
+        if (requiresSelectInsert(option, colMetaList)) {
+            writer.write((" (" + sqlHeader + ") ").getBytes(StandardCharsets.UTF_8));
+            for (int i = 0; i < rows.size(); i++) {
+                if (i > 0) {
+                    writer.write(" UNION ALL ".getBytes(StandardCharsets.UTF_8));
+                }
+                writer.write(("SELECT " + rows.get(i).toSelectValues(option.getColumns())).getBytes(StandardCharsets.UTF_8));
             }
-            writer.write(rows.get(i).toString(option.getColumns()).getBytes(StandardCharsets.UTF_8));
+            writer.write(";\n".getBytes(StandardCharsets.UTF_8));
+        } else {
+            writer.write((" (" + sqlHeader + ") VALUES ").getBytes(StandardCharsets.UTF_8));
+            for (int i = 0; i < rows.size(); i++) {
+                if (i > 0) {
+                    writer.write(",".getBytes(StandardCharsets.UTF_8));
+                }
+                writer.write(rows.get(i).toString(option.getColumns()).getBytes(StandardCharsets.UTF_8));
+            }
+            writer.write(";\n".getBytes(StandardCharsets.UTF_8));
         }
-        writer.write(";\n".getBytes(StandardCharsets.UTF_8));
+    }
+
+    private static boolean requiresSelectInsert(SqlOption option, List<ColMetaData> colMetaList) {
+        if (option.getDataSourceType() != DataSourceType.Snowflake) {
+            return false;
+        }
+        List<SqlOption.ColumnOption> columns = option.getColumns();
+        int count = Math.min(columns.size(), colMetaList.size());
+        for (int i = 0; i < count; i++) {
+            if (!columns.get(i).isExport()) {
+                continue;
+            }
+            SfTypes sfType = SnowflakeValueHandler.resolveSnowflakeType(colMetaList.get(i));
+            if (SfSqlValues.requiresSelectInsert(sfType)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private SqlOption readSqlOption(String optionStr, ColMetaData[] metaData) {

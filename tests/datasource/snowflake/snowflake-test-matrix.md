@@ -2,7 +2,7 @@
 
 基线说明、环境组合（`E1`/`E2`）与 `F1`–`F6` 样本定义见 [README.md](README.md)。
 
-**产品验收总体状态：PARTIAL（Step 1–7 进行中：已完成驱动/三认证/会话/事务/取消/全类型/零 Credit 元数据与 `GET_DDL`、ANTLR4 词法语法/拆句/改写/补全/前端格式化、内置函数目录/行为分析防绕过/审核安全域、以及列血缘与原生 `EXPLAIN USING JSON` 实库验证，数据编辑导出/前端图标与 Console/Sidecar 端到端链路尚未执行）。**
+**产品验收总体状态：PARTIAL（Step 1–8 进行中：已完成驱动/三认证/会话/事务/取消/全类型/零 Credit 元数据与 `GET_DDL`、ANTLR4 词法语法/拆句/改写/补全/前端格式化、内置函数目录/行为分析防绕过/审核安全域、列血缘与原生 `EXPLAIN USING JSON`、以及带唯一性守卫的数据编辑与全类型 SQL 导出回放实库验证，前端图标与 Console/Sidecar 端到端链路尚未执行）。**
 
 ## 状态定义
 
@@ -38,8 +38,8 @@
 | SF-017 | 列血缘与敏感脱敏防绕过 | `SfLineageAnalysisSpi` | F5；别名、JOIN、CTE、`SELECT *`、`EXCLUDE/RENAME`、视图边界、`col:path`、`LATERAL FLATTEN` 正确溯源；`RESULT_SCAN` 等未知来源不解除脱敏 | Step 7 | PARTIAL / PARTIAL |
 | SF-018 | 原生 `EXPLAIN USING JSON` 执行计划 | `SfExplainPlanSpi`、`SfSession` | 正确解析 `GlobalStats` 与 `Operations` 算子树；不执行原写入；并发不串；无权限或不可解释明确区分 `STATEMENT` 降级与未知估算 | Step 7 | PARTIAL / PARTIAL |
 | SF-019 | 工单与 CI/CD 变更流 | 公共工单链路 + `sql-snowflake` | F1/F5；提交 → 审核 → 执行计划 → 执行 → 结果闭环；DDL 隐式提交边界清晰 | Step 7、10 | NOT RUN / NOT RUN |
-| SF-020 | 表数据浏览与保守编辑（Standard 表仅 INSERT） | `DataEditorSpi.isDeleteAllowed`、`SfDataEditorSpi`、`TableDataView.vue` | F1/F3；Standard 表允许新增行（含 `PARSE_JSON` `INSERT...SELECT`），禁改已有行且无可用删除按钮；服务端拦截 `UPDATE`/`DELETE`；Hybrid 表支持完整 CRUD；视图/外部表只读 | Step 8 | NOT RUN / NOT RUN |
-| SF-021 | 数据导出与 SQL 回放 | `SnowflakeValueHandler`、`SqlFileFormatConvert` | F1/F3；流式导出不绕过脱敏、不截断冒充全量；导出 SQL（含半结构化与二进制）可在隔离表等价回放 | Step 8 | NOT RUN / NOT RUN |
+| SF-020 | 表数据浏览与安全编辑（原子唯一性守卫 CRUD） | `SfDataEditorSpi`、`SfDataEditorUtils` | F1/F3；Standard/Transient/Temporary 表支持完整 `INSERT`/`UPDATE`/`DELETE`（含 `PARSE_JSON` `INSERT...SELECT`），`UPDATE`/`DELETE` 自动附加同快照 `(SELECT COUNT(*) ...) = 1` 守卫拦截重复行；Hybrid 表直走强制主键；视图/外部表/无精确可比列只读 | Step 8 | PARTIAL / PARTIAL |
+| SF-021 | 数据导出与 SQL 回放 | `SnowflakeValueHandler`、`SqlFileFormatConvert` | F1/F3；流式导出不绕过脱敏、不截断冒充全量；导出 SQL（含半结构化与二进制）可在隔离表等价回放 | Step 8 | PARTIAL / PARTIAL |
 | SF-022 | 前端图标、表单、国际化与 Web 构建 | `snowflake.svg`、`CustomIcon`、`locales/` | 中英文无缺失、桌面与窄屏正常、`npm run lint` / `check-i18n` / `all_build.sh web` 全绿，无假按钮 | Step 1、9、10 | NOT RUN / NOT RUN |
 | SF-023 | 端到端 `@Browser` 复测与发布包/离线驱动 | `tests/frontend/datasource/snowflake_datasource.md`、`package/` | 完整用户流程通过；`build-offline-drivers.sh` 与 `package.sh --build` 校验通过；安装重启配置可恢复 | Step 10 | NOT RUN / NOT RUN |
 
@@ -48,7 +48,7 @@
 | ID | 项目 | 边界说明与后续计划 | 状态 |
 | --- | --- | --- | --- |
 | SF-024 | 可视化建表/改表弹窗（`TableEditorUiPanelFactory` / `ConvertTableDDLSpi`） | 首期通过 SQL 工作台手写 DDL（含自动刷新对象树）与建表模板支持；图形化结构编辑器纳入 Phase 3 | Phase 3 |
-| SF-025 | Standard Table 行级 `UPDATE`/`DELETE` | Snowflake 普通表 PK/UK 默认 `NOT ENFORCED`，首期采用保守策略仅开放 `INSERT`，仅 Hybrid Table 开放完整行级修改与删除 | 产品设计边界 |
+| SF-025 | Standard Table 重复行/无精确标量列编辑边界 | Snowflake 普通表 PK/UK 默认 `NOT ENFORCED`；表数据编辑器通过同快照 `COUNT(*) = 1` 守卫防止误改/误删重复行，重复行改删与纯半结构化/浮点无标量列表需走 SQL 控制台 | 产品设计边界 |
 | SF-026 | Snowflake 专属扩展对象进入对象树（`Stage`、`Stream`、`Task`、`Pipe`、`Dynamic Table`、`File Format`、`Warehouse`） | 首期在 SQL 工作台执行、行为分析与审核链路支持；进入对象树涉及扩展 `UmiTypes`，纳入 Phase 3 评估 | Phase 3 |
 | SF-027 | `externalbrowser` / OAuth SSO 交互式认证 | 服务端/Sidecar 无本地交互式浏览器回调，不纳入首期 | UNSUPPORTED（首期） |
 | SF-028 | 存量数据源归入 `INDEPENDENT_CLOUD_PLATFORM`（如 MongoDB / ClickHouse / TiDB） | 本次按决策仅新增该部署分类并挂接 Snowflake，不动存量数据源 | 本次不涉及 |
@@ -113,3 +113,16 @@
     - Step 5（`SfStep5Probe`）与 Step 6（`SfStep6Probe`）全量回归通过（零回退）。
   - **未覆盖项（留待后续补齐）**：Console 敏感脱敏实机联动与工单/CI-CD 提交-审核-执行计划-执行闭环（`SF-019` / Step 10 `@Browser` 端到端验证）。
   - **清理结果**：实库仅使用 `TEMP TABLE CDM_S7_A/B`，会话关闭后自动销毁，无残留对象。
+- **Step 8 数据编辑（原子唯一性守卫 CRUD）与全类型 SQL 导出回放验证（SF-020 / SF-021，`PARTIAL`）**
+  - **版本**：Snowflake 服务端 `10.44.109`；驱动 `net.snowflake:snowflake-jdbc:4.4.2`；`:cg-schema:build`、`:cgdm-plugin-sdk:build`、`:cgdm-console:compileJava`、`:cgdm-console:test`、`:ds-snowflake:build`、`:ds-snowflake:customFatJar`、`:plus-file-convert:build` 均通过（零平台 SDK / 前端入侵）。
+  - **已通过断言**：
+    - `SF-020`（`SfDataEditorSpi`、`SfDataEditorUtils`、`DsDataEditorServiceImpl` 插件错误国际化转换）：
+      - `requiresServerMetadata() = true`，防止前端伪造列头绕过；按表类型与列可比性分层：Hybrid 表（强制主键）走原生主键 `WHERE` 与单行重载；Standard/Transient/Temporary 表开放完整 `INSERT` / `UPDATE` / `DELETE`，`UPDATE`/`DELETE` 自动附加单语句同快照唯一性守卫 `AND (SELECT COUNT(*) FROM T WHERE ...) = 1`（声明 PK/UK 优先按键定位，无键表按全部精确可比非虚拟标量列定位，排除 `FLOAT`/半结构化/空间/向量列）；View/Materialized View/External/Dynamic/Iceberg/Event/Imported DB 表及仅含不可精确比较列的表自动只读。
+      - 实库 `CDM_TEST_OWNER`（Key-Pair）验证：
+        1. **声明 PK 的 Standard 表**：`INSERT`（含 `VARIANT`/`GEOGRAPHY` 自动走 `INSERT ... SELECT`）→ 守卫 `UPDATE`（同时修改 `VARCHAR` + `VARIANT` `PARSE_JSON` + `GEOGRAPHY` `TO_GEOGRAPHY`）并触发 `afterExecute` 单行重载校验虚拟列 `GEN_COL` 更新 → 守卫 `DELETE` 全部返回影响 1 行；写入两条相同主键 `ID=100` 的重复行后执行守卫 `UPDATE` 与 `DELETE`，均返回影响 **0 行**、`validateUpdateCount(0)` 抛 `SF_DATA_EDITOR_ROW_NOT_UNIQUE_OR_MISSING`，两条重复行完全未受破坏。
+        2. **无主键 17 列全类型 Standard 表**（含 `AUTOINCREMENT`、38 位 `NUMBER(38,0)`、`BINARY(16)`、`TIME(9)`、`TIMESTAMP_NTZ/LTZ/TZ(9)`、含 `'`/`\`/`\n`/中文/`🚀` 字符串、`VARIANT`/`OBJECT`/`ARRAY`/`GEOGRAPHY`/`GEOMETRY`、`NULL` 与虚拟列）：直接使用 `ResultFileReader` 展示字符串构造守卫 `UPDATE`（17 列）与含 `NULL` 列的守卫 `DELETE` 均精准影响 1 行；插入两条完全相同行后执行守卫 `UPDATE`/`DELETE` 均影响 **0 行**且原数据未受破坏；实库 View 判定只读；`VALUES (DEFAULT)` 全默认插入通过。
+        3. Hybrid 表直走主键（无多余 `COUNT(*)` 子查询）及各类只读表/无标量列表/非法分页/影响行数校验全部通过元数据夹具断言。
+    - `SF-021`（`SnowflakeValueHandler` / `SqlFileFormatConvert` / `SqlRowData` / `SfSqlValues`）：
+      - 实库通过真实 `SfColReader` → `FileResultSetOutputStream` → `ResultFileReader` → `SqlFileFormatConvert` 导出 17 列 × 3 行（单行 `INSERT ... SELECT`、合并批写 `INSERT ... SELECT ... UNION ALL SELECT ...` 及脱敏后 `NUMBER` 转字符串降级），导出 `.sql` 文件直接回放至实库隔离目标表逐行逐列比对 100% 等价。
+  - **未覆盖项（留待后续补齐）**：Console/Sidecar 实机表数据视图 UI 与结果导出下载端到端 `@Browser` 验证（Step 10）；Hybrid Table 实库写入受限于试用版账号区域特性。
+  - **清理结果**：测试结束已在 `finally` 中 `DROP VIEW/TABLE IF EXISTS` 清理全部 `STEP8A_*` 临时对象，临时导出目录已递归删除。

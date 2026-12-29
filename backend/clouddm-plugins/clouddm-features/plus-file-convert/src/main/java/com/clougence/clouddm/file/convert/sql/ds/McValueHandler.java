@@ -15,6 +15,7 @@
  */
 package com.clougence.clouddm.file.convert.sql.ds;
 
+import com.clougence.clouddm.base.metadata.ds.ColMetaData;
 import com.clougence.clouddm.file.convert.sql.SqlRowData;
 import com.clougence.utils.io.result.EntityType;
 
@@ -23,7 +24,7 @@ public class McValueHandler extends DefaultValueHandler {
     public static final McValueHandler HANDLER = new McValueHandler();
 
     @Override
-    public void handle(SqlRowData row, String data, int i) {
+    public void handle(SqlRowData row, String data, int i, ColMetaData colMeta) {
         Byte b = row.getEntityTypes().get(i);
         switch (b) {
             case EntityType.Byte: {
@@ -54,7 +55,7 @@ public class McValueHandler extends DefaultValueHandler {
                 break;
             }
             default: {
-                super.handle(row, data, i);
+                super.handle(row, data, i, colMeta);
             }
         }
     }
