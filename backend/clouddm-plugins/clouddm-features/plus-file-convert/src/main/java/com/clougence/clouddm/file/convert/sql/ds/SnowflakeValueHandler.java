@@ -20,10 +20,9 @@ import java.time.format.DateTimeParseException;
 import com.clougence.adapter.snowflake.SfSqlValues;
 import com.clougence.adapter.snowflake.SfTypes;
 import com.clougence.clouddm.base.metadata.ds.ColMetaData;
-import com.clougence.clouddm.file.convert.sql.SqlRowData;
+import com.clougence.clouddm.sdk.execute.resultset.file.ResultType;
 import com.clougence.clouddm.sdk.model.exception.ThirdPartyApiException;
 import com.clougence.utils.StringUtils;
-import com.clougence.utils.io.result.EntityType;
 
 /** Snowflake SQL value formatter for SQL INSERT export. */
 public class SnowflakeValueHandler implements SqlValueHandler {
@@ -31,16 +30,15 @@ public class SnowflakeValueHandler implements SqlValueHandler {
     public static final SnowflakeValueHandler HANDLER = new SnowflakeValueHandler();
 
     @Override
-    public void handle(SqlRowData row, String data, int index, ColMetaData colMeta) {
+    public String literal(byte type, String data, ColMetaData colMeta) {
         SfTypes sfType = resolveSnowflakeType(colMeta);
         if (sfType != null) {
-            row.getRowData().set(index, formatBySnowflakeType(sfType, colMeta, row.getEntityTypes().get(index), data));
-            return;
+            return formatBySnowflakeType(sfType, colMeta, type, data);
         }
 
-        SfTypes fallbackType = resolveByEntityType(row.getEntityTypes().get(index));
+        SfTypes fallbackType = resolveByResultType(type);
         try {
-            row.getRowData().set(index, SfSqlValues.literal(fallbackType, data));
+            return SfSqlValues.literal(fallbackType, data);
         } catch (IllegalArgumentException | DateTimeParseException e) {
             throw ThirdPartyApiException.as().with(e);
         }
@@ -57,7 +55,7 @@ public class SnowflakeValueHandler implements SqlValueHandler {
         }
     }
 
-    private static String formatBySnowflakeType(SfTypes sfType, ColMetaData colMeta, byte entityType, String data) {
+    private static String formatBySnowflakeType(SfTypes sfType, ColMetaData colMeta, byte resultType, String data) {
         if (sfType == SfTypes.VECTOR) {
             return formatVectorOrQuote(colMeta, data);
         }
@@ -65,8 +63,7 @@ public class SnowflakeValueHandler implements SqlValueHandler {
         try {
             return SfSqlValues.literal(sfType, data);
         } catch (IllegalArgumentException | DateTimeParseException e) {
-            // Masked values are switched to EntityType.String by SqlFileFormatConvert#doMask.
-            if (entityType == EntityType.String && sfType != SfTypes.VARCHAR) {
+            if (resultType == ResultType.String && sfType != SfTypes.VARCHAR) {
                 return SfSqlValues.quoteString(data);
             }
             throw ThirdPartyApiException.as().with(e);
@@ -93,35 +90,18 @@ public class SnowflakeValueHandler implements SqlValueHandler {
         return SfSqlValues.quoteString(data);
     }
 
-    private static SfTypes resolveByEntityType(byte entityType) {
-        switch (entityType) {
-            case EntityType.Boolean:
-                return SfTypes.BOOLEAN;
-            case EntityType.Byte:
-            case EntityType.Short:
-            case EntityType.Integer:
-            case EntityType.Long:
-            case EntityType.BigInteger:
-            case EntityType.BigDecimal:
-                return SfTypes.NUMBER;
-            case EntityType.Float:
-            case EntityType.Double:
-                return SfTypes.FLOAT;
-            case EntityType.Date:
-                return SfTypes.DATE;
-            case EntityType.Time:
-            case EntityType.TimeZ:
-                return SfTypes.TIME;
-            case EntityType.DateTime:
-                return SfTypes.TIMESTAMP_NTZ;
-            case EntityType.DateTimeZ:
-                return SfTypes.TIMESTAMP_TZ;
-            case EntityType.Bytes:
-                return SfTypes.BINARY;
-            case EntityType.String:
-                return SfTypes.VARCHAR;
-            default:
-                throw ThirdPartyApiException.as().with(new IllegalArgumentException("Unsupported Snowflake SQL export value type"));
-        }
+    private static SfTypes resolveByResultType(byte resultType) {
+        return switch (resultType) {
+            case ResultType.Boolean -> SfTypes.BOOLEAN;
+            case ResultType.Byte, ResultType.Short, ResultType.Integer, ResultType.Long, ResultType.BigInteger, ResultType.BigDecimal -> SfTypes.NUMBER;
+            case ResultType.Float, ResultType.Double -> SfTypes.FLOAT;
+            case ResultType.Date -> SfTypes.DATE;
+            case ResultType.Time, ResultType.TimeZ -> SfTypes.TIME;
+            case ResultType.DateTime -> SfTypes.TIMESTAMP_NTZ;
+            case ResultType.DateTimeZ -> SfTypes.TIMESTAMP_TZ;
+            case ResultType.Bytes -> SfTypes.BINARY;
+            case ResultType.String, ResultType.JsonDoc, ResultType.Code -> SfTypes.VARCHAR;
+            default -> throw ThirdPartyApiException.as().with(new IllegalArgumentException("Unsupported Snowflake SQL export value type"));
+        };
     }
 }

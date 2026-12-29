@@ -60,6 +60,12 @@ public interface DmSysWorkerMapper extends BaseMapper<DmSysWorkerDO> {
 
     DmSysWorkerDO lockByWsn(String workerSeqNumber);
 
+    DmSysWorkerDO getBulkConnectionByWsn(String workerSeqNumber);
+
+    int claimBulkConnection(@Param("wsn") String wsn, @Param("owner") String owner);
+
+    int releaseBulkConnection(@Param("wsn") String wsn, @Param("owner") String owner, @Param("generation") long generation);
+
     int updateConnectionByWsn(DmSysWorkerDO worker);
 
     int updateConnectionByWsnAndOwner(DmSysWorkerDO worker);

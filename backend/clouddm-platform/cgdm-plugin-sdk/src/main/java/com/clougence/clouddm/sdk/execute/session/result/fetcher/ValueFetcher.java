@@ -27,6 +27,11 @@ public interface ValueFetcher {
 
     ValueType getType();
 
+    /** The JDBC character/binary stream can be consumed directly without conversion or sampling. */
+    default boolean supportsDirectStream() {
+        return false;
+    }
+
     long getSize(String columnName, ResultSet rs, ValueFetcherContext ctx) throws SQLException;
 
     Boolean getBoolean(String columnName, ResultSet rs, ValueFetcherContext ctx) throws SQLException;

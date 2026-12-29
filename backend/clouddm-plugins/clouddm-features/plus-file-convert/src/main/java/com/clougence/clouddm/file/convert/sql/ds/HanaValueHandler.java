@@ -18,7 +18,6 @@ package com.clougence.clouddm.file.convert.sql.ds;
 import com.clougence.adapter.hana.HanaSqlValues;
 import com.clougence.adapter.hana.HanaTypes;
 import com.clougence.clouddm.base.metadata.ds.ColMetaData;
-import com.clougence.clouddm.file.convert.sql.SqlRowData;
 import com.clougence.clouddm.sdk.model.exception.ThirdPartyApiException;
 import com.clougence.utils.io.result.EntityType;
 
@@ -26,9 +25,9 @@ public class HanaValueHandler implements SqlValueHandler {
     public static final HanaValueHandler HANDLER = new HanaValueHandler();
 
     @Override
-    public void handle(SqlRowData row, String data, int index, ColMetaData colMeta) {
+    public String literal(byte entityType, String data, ColMetaData colMeta) {
         HanaTypes type;
-        switch (row.getEntityTypes().get(index)) {
+        switch (entityType) {
             case EntityType.Boolean:
                 type = HanaTypes.BOOLEAN;
                 break;
@@ -62,8 +61,9 @@ public class HanaValueHandler implements SqlValueHandler {
             default:
                 throw ThirdPartyApiException.as().with(new IllegalArgumentException("Unsupported HANA SQL export value type"));
         }
+
         try {
-            row.getRowData().set(index, HanaSqlValues.literal(type, data));
+            return HanaSqlValues.literal(type, data);
         } catch (IllegalArgumentException e) {
             throw ThirdPartyApiException.as().with(e);
         }

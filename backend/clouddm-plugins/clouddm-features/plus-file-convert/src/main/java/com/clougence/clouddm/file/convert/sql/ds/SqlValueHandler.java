@@ -16,9 +16,8 @@
 package com.clougence.clouddm.file.convert.sql.ds;
 
 import com.clougence.clouddm.base.metadata.ds.ColMetaData;
-import com.clougence.clouddm.file.convert.sql.SqlRowData;
 
 public interface SqlValueHandler {
 
-    void handle(SqlRowData row, String beforeData, int i, ColMetaData colMeta);
+    String literal(byte type, String data, ColMetaData colMeta);
 }

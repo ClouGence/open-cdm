@@ -1,0 +1,142 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.clougence.clouddm.platform.dal.mapper.execution.DmExecAutoTaskFileMapper">
+    <resultMap id="taskFileDO" type="com.clougence.clouddm.platform.dal.model.execution.DmExecAutoTaskFileDO">
+        <id column="id" property="id"/>
+        <result column="gmt_create" property="gmtCreate"/>
+        <result column="gmt_modified" property="gmtModified"/>
+        <result column="auto_exec_task_id" property="autoExecTaskId"/>
+        <result column="batch_id" property="batchId"/>
+        <result column="worker_seq_number" property="workerSeqNumber"/>
+        <result column="storage_type" property="storageType"/>
+        <result column="file_key" property="fileKey"/>
+        <result column="file_name" property="fileName"/>
+        <result column="file_format" property="fileFormat"/>
+        <result column="file_size" property="fileSize"/>
+        <result column="row_count" property="rowCount"/>
+        <result column="file_sha256" property="fileSha256"/>
+        <result column="status" property="status"/>
+        <result column="expire_time_ms" property="expireTimeMs"/>
+    </resultMap>
+
+    <resultMap id="taskFileWithOrderDO" type="com.clougence.clouddm.platform.dal.model.execution.DmExecAutoTaskFileDO"
+            extends="taskFileDO">
+        <result column="exec_order" property="execOrder"/>
+    </resultMap>
+
+    <sql id="taskFileColumns">
+        f.id,
+        f.gmt_create,
+        f.gmt_modified,
+        f.auto_exec_task_id,
+        f.batch_id,
+        f.worker_seq_number,
+        f.storage_type,
+        f.file_key,
+        f.file_name,
+        f.file_format,
+        f.file_size,
+        f.row_count,
+        f.file_sha256,
+        f.status,
+        f.expire_time_ms
+    </sql>
+
+    <insert id="insertIfAbsent" useGeneratedKeys="true" keyProperty="id">
+        INSERT INTO
+            dm_exec_auto_task_file (
+                auto_exec_task_id, batch_id, worker_seq_number, storage_type,
+                file_key, file_name, file_format, file_size, row_count, file_sha256,
+                status, expire_time_ms
+            )
+        VALUES
+            (
+                #{autoExecTaskId}, #{batchId}, #{workerSeqNumber}, #{storageType},
+                #{fileKey}, #{fileName}, #{fileFormat}, #{fileSize}, #{rowCount}, #{fileSha256},
+                #{status}, #{expireTimeMs}
+            )
+        ON DUPLICATE KEY UPDATE
+            id = LAST_INSERT_ID(id)
+    </insert>
+
+    <select id="queryByTaskIdAndBatchId" resultMap="taskFileDO">
+        SELECT
+            <include refid="taskFileColumns"/>
+        FROM
+            dm_exec_auto_task_file AS f
+        WHERE
+            f.auto_exec_task_id = #{taskId}
+            AND
+            f.batch_id          = #{batchId}
+    </select>
+
+    <select id="queryListByJobId" resultMap="taskFileWithOrderDO">
+        SELECT
+            <include refid="taskFileColumns"/>,
+            t.exec_order
+        FROM
+            dm_exec_auto_task AS t
+            INNER JOIN dm_exec_auto_task_file AS f ON f.auto_exec_task_id = t.id
+        WHERE
+            t.auto_exec_job_id = #{jobId}
+        ORDER BY
+            t.exec_order,
+            f.id
+    </select>
+
+    <select id="queryExpired" resultMap="taskFileDO">
+        SELECT
+            id,
+            file_key
+        FROM
+            dm_exec_auto_task_file
+        WHERE
+            worker_seq_number = #{wsn}
+            AND
+            storage_type      = 'LOCAL'
+            AND
+            id                <![CDATA[ > ]]> #{afterId}
+            AND
+            status            IN ('READY', 'EXPIRED')
+            AND
+            expire_time_ms    <![CDATA[ <= ]]> #{nowMs}
+        ORDER BY id
+        LIMIT 100
+    </select>
+
+    <sql id="localWorkerFiles">
+        worker_seq_number = #{wsn}
+        AND
+        storage_type      = 'LOCAL'
+        AND
+        id                IN
+        <foreach collection="ids" item="id" open="(" separator="," close=")">
+            #{id}
+        </foreach>
+    </sql>
+
+    <update id="markExpired">
+        UPDATE
+            dm_exec_auto_task_file
+        SET
+            status = 'EXPIRED'
+        WHERE
+            <include refid="localWorkerFiles"/>
+            AND
+            status         = 'READY'
+            AND
+            expire_time_ms <![CDATA[ <= ]]> #{nowMs}
+    </update>
+
+    <update id="markDeleted">
+        UPDATE
+            dm_exec_auto_task_file
+        SET
+            status = 'DELETED'
+        WHERE
+            <include refid="localWorkerFiles"/>
+            AND
+            status = 'EXPIRED'
+    </update>
+</mapper>
