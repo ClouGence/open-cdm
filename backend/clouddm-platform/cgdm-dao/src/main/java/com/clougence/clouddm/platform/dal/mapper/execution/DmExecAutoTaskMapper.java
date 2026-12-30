@@ -34,8 +34,6 @@ public interface DmExecAutoTaskMapper extends BaseMapper<DmExecAutoTaskDO> {
 
     void updateStatusByTaskId(@Param("taskId") Long taskId, @Param("status") AutoExecTaskStatus status);
 
-    void updateProgressInfo(@Param("queryId") String queryId, @Param("progressInfo") String progressInfo);
-
     void updateStatusAndAffectLineByTaskId(@Param("taskId") Long taskId, @Param("status") AutoExecTaskStatus status, @Param("affectRow") Long affectRow);
 
     void transactionCommit(@Param("jobId") Long jobId);
@@ -67,7 +65,7 @@ public interface DmExecAutoTaskMapper extends BaseMapper<DmExecAutoTaskDO> {
     IPage<DmExecAutoTaskDO> queryListByJobId(Page page, @Param("jobId") Long jobId, @Param("status") AutoExecTaskStatus status);
 
     IPage<DmExecAutoTaskDO> querySummaryListByJobId(Page page, @Param("jobId") Long jobId, @Param("status") AutoExecTaskStatus status,
-                                                    @Param("sqlSummaryLength") int sqlSummaryLength);
+            @Param("sqlSummaryLength") int sqlSummaryLength);
 
     List<DmExecAutoTaskDO> queryListByJobId(@Param("jobId") Long jobId, @Param("status") AutoExecTaskStatus status);
 

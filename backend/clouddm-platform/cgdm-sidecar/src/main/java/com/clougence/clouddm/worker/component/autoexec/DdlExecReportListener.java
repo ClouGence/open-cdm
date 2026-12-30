@@ -15,61 +15,27 @@
  */
 package com.clougence.clouddm.worker.component.autoexec;
 
-import java.util.ArrayList;
-import java.util.List;
-import java.util.Queue;
-import java.util.concurrent.ConcurrentLinkedQueue;
-
-import com.clougence.clouddm.api.sidecar.autoexec.AutoExecMessageDTO;
 import com.clougence.clouddm.sdk.service.ddl.DdlExecListener;
 import com.clougence.clouddm.sdk.service.ddl.DdlExecProgress;
-import com.clougence.utils.JsonUtils;
 
-/**
- * Forwards what a DDL execution plugin reports to the console. A log line is queued and sent with the next progress
- * report, so the engine's output costs one message per progress report instead of one per line.
- */
+import lombok.extern.slf4j.Slf4j;
+
+@Slf4j
 public class DdlExecReportListener implements DdlExecListener {
 
-    private final AutoExecJob               job;
+    private final String queryId;
 
-    private final String                    queryId;
-
-    private final Queue<AutoExecMessageDTO> pendingLogs = new ConcurrentLinkedQueue<>();
-
-    public DdlExecReportListener(AutoExecJob job, String queryId){
-        this.job = job;
+    public DdlExecReportListener(String queryId){
         this.queryId = queryId;
     }
 
     @Override
     public void onProgress(DdlExecProgress progress) {
-        // gh-ost can overrun its row estimate. Only a confirmed table swap means completion.
-        boolean done = "DONE".equals(progress.getState());
-        progress.setPercent(done ? 100 : Math.max(0, Math.min(99, progress.getPercent())));
-        if (progress.getCopiedRows() > progress.getTotalRows()) {
-            progress.setTotalRows(done ? progress.getCopiedRows() : 0);
-            progress.setEtaSeconds(done ? 0 : -1);
-        }
-
-        List<AutoExecMessageDTO> messages = this.drainLogs();
-        String progressInfo = JsonUtils.toJson(progress);
-        messages.add(AutoExecMessageDTO.taskProgressMessage(this.queryId, progressInfo));
-        this.job.sendDdlMessages(messages);
+        // The worker only reports task lifecycle events.
     }
 
     @Override
-    public void onLog(String log) {
-        this.pendingLogs.add(AutoExecMessageDTO.taskLogMessage(this.queryId, log));
-    }
-
-    /** Log lines reported since the last progress report, possibly empty. */
-    public List<AutoExecMessageDTO> drainLogs() {
-        List<AutoExecMessageDTO> logs = new ArrayList<>();
-        for (AutoExecMessageDTO log = this.pendingLogs.poll(); log != null; log = this.pendingLogs.poll()) {
-            logs.add(log);
-        }
-
-        return logs;
+    public void onLog(String message) {
+        log.info("DDL execution, query id: {}, message: {}", this.queryId, message);
     }
 }

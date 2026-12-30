@@ -382,12 +382,12 @@ public class AutoExecJob implements Runnable {
             this.runningQueryId = queryId;
             String batchId = "autoexec-" + runId + "-" + queryId + "-" + retryCount;
             log.info("Sql start exec, query id: {}, batch id: {}", queryId, batchId);
-            sendMessage(AutoExecMessageDTO.taskStartMessage(queryId), true);
             try {
                 if (this.useDdlExec()) {
                     return this.ddlExec(request, retryCount);
                 }
 
+                sendMessage(AutoExecMessageDTO.taskStartMessage(queryId), true);
                 return executeAttempt(request, batchId, retryCount + 1);
             } catch (Throwable e) {
                 if (pauseRequested.get()) {
@@ -534,10 +534,11 @@ public class AutoExecJob implements Runnable {
             context.setRepeatedTarget(!this.ddlTargets.add(spi.targetKey(context)));
 
             // Check each statement against the schema left by the previous statement.
+            List<String> warnings = new ArrayList<>();
             List<String> failures = new ArrayList<>();
             for (DdlExecCheckResult check : spi.check(context)) {
                 if (check.isWarning()) {
-                    this.queueDdlMessages(List.of(AutoExecMessageDTO.taskLogMessage(queryId, check.getMessage())));
+                    warnings.add(check.getMessage());
                 }
 
                 if (!check.isPassed()) {
@@ -546,6 +547,7 @@ public class AutoExecJob implements Runnable {
             }
 
             if (!failures.isEmpty()) {
+                failures.addAll(warnings);
                 throw new IllegalStateException(String.join(" ", failures));
             }
 
@@ -553,7 +555,13 @@ public class AutoExecJob implements Runnable {
                 return false;
             }
 
-            DdlExecReportListener listener = new DdlExecReportListener(this, queryId);
+            AutoExecMessageDTO start = AutoExecMessageDTO.taskStartMessage(queryId);
+            if (!warnings.isEmpty()) {
+                start.setMessage(String.join("\n", warnings));
+            }
+            sendMessage(start, true);
+
+            DdlExecReportListener listener = new DdlExecReportListener(queryId);
             DdlExecHandle handle = spi.start(context, listener);
             this.runningDdlHandle = handle;
 
@@ -576,7 +584,6 @@ public class AutoExecJob implements Runnable {
             } finally {
                 this.runningDdlHandle = null;
                 this.removeShutdownHook(stopOnExit);
-                this.queueDdlMessages(listener.drainLogs());
                 handle.close();
             }
         } catch (RuntimeException e) {
@@ -649,17 +656,6 @@ public class AutoExecJob implements Runnable {
         if (ddlHandle != null) {
             ddlHandle.stop();
         }
-    }
-
-    /** Sends messages of a DDL execution plugin right away; called from the engine's own threads. */
-    public void sendDdlMessages(List<AutoExecMessageDTO> messages) {
-        this.queueDdlMessages(messages);
-        this.flushMessages();
-    }
-
-    /** Queues log lines of a DDL execution plugin; they leave with the next message that is sent right away. */
-    private synchronized void queueDdlMessages(List<AutoExecMessageDTO> messages) {
-        this.messageList.addAll(messages);
     }
 
     private WorkerIdentity identity() throws Exception {

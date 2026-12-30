@@ -47,6 +47,7 @@ import com.clougence.clouddm.console.web.component.approval.impl.ApprovalProvide
 import com.clougence.clouddm.console.web.component.approval.model.*;
 import com.clougence.clouddm.console.web.component.approval.schedule.ApprovalTaskScheduler;
 import com.clougence.clouddm.console.web.component.auth.DmAuthServiceForManage;
+import com.clougence.clouddm.console.web.component.config.RootUserConfig;
 import com.clougence.clouddm.console.web.component.config.UserConfigService;
 import com.clougence.clouddm.console.web.component.detectrule.SecRulesCheckResult;
 import com.clougence.clouddm.console.web.component.dsconfig.DmDsConfigService;
@@ -82,6 +83,7 @@ import com.clougence.clouddm.platform.dal.model.secrule.WarnLevel;
 import com.clougence.clouddm.platform.dal.model.system.DmSysAttachmentDO;
 import com.clougence.clouddm.platform.dal.model.system.DmSysEnvDO;
 import com.clougence.clouddm.platform.dal.model.system.DmSysEnvParamDO;
+import com.clougence.clouddm.platform.dal.model.system.DmSysUserConfDO;
 import com.clougence.clouddm.platform.dal.util.PageUtils;
 import com.clougence.clouddm.sdk.approval.ApprovalUrl;
 import com.clougence.clouddm.sdk.model.env.EnvParamKeys;
@@ -1402,6 +1404,19 @@ public class ApprovalControlServiceImpl implements ApprovalControlService {
         }
 
         DdlExecType ddlExecType = exportFormat == null ? config.getDdlExecType() : DdlExecType.DIRECT;
+        Map<String, Object> ddlOptions = null;
+        if (ddlExecType == DdlExecType.ONLINE_DDL) {
+            List<String> names = List
+                .of(RootUserConfig.Fields.onlineDdlChunkSize, RootUserConfig.Fields.onlineDdlCutOverLockTimeoutSeconds, RootUserConfig.Fields.onlineDdlCutOverRetries, RootUserConfig.Fields.onlineDdlMaxLagMillis);
+            Map<String, Integer> saved = new HashMap<>();
+            for (DmSysUserConfDO setting : this.userConfigService.getSpecifiedConfigs(ticket.getPrimaryUid(), names)) {
+                saved.put(setting.getConfigName(), Integer.valueOf(setting.getConfigValue()));
+            }
+            ddlOptions = Map.of("chunkSize", saved.getOrDefault(RootUserConfig.Fields.onlineDdlChunkSize, 1000), "cutOverLockTimeoutSeconds", saved
+                .getOrDefault(RootUserConfig.Fields.onlineDdlCutOverLockTimeoutSeconds, 3), "cutOverRetries", saved
+                    .getOrDefault(RootUserConfig.Fields.onlineDdlCutOverRetries, 5), "maxLagMillis", saved.getOrDefault(RootUserConfig.Fields.onlineDdlMaxLagMillis, 1500));
+        }
+
         AutoExecCreateMO request = AutoExecCreateMO.builder()//
             .exportFormat(exportFormat)
             .dsLevels(dsLevels)
@@ -1415,7 +1430,7 @@ public class ApprovalControlServiceImpl implements ApprovalControlService {
             .execTime(config.getExecTime())
             .languageTag(locale.toLanguageTag())
             .ddlExecType(ddlExecType)
-            .ddlExecOptions(ddlExecType == DdlExecType.ONLINE_DDL ? this.userConfigService.onlineDdlOptions(ticket.getPrimaryUid()) : null)
+            .ddlExecOptions(ddlOptions)
             .build();
 
         this.approvalService.consumeSqlFile(ticket.getId(), sqlFile -> {

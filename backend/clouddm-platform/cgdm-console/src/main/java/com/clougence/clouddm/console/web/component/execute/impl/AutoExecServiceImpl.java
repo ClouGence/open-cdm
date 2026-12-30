@@ -793,6 +793,10 @@ public class AutoExecServiceImpl implements AutoExecService {
     }
 
     private DmAutoExecStatementProgressVO queryCurrentStatementProgress(DmExecAutoJobDO job) {
+        if (job.getConfig() != null && job.getConfig().getDdlExecType() == DdlExecType.ONLINE_DDL) {
+            return null;
+        }
+
         AutoExecProgress live = queryWorkerProgress(job);
         if (live != null && StringUtils.isNotBlank(live.queryId())) {
             DmExecAutoTaskDO task = this.execDal.autoTaskMapper().queryByQueryId(live.queryId());
@@ -956,7 +960,6 @@ public class AutoExecServiceImpl implements AutoExecService {
             vo.setExecuteOrder(taskDO.getExecOrder());
             vo.setActualStartTime(DateFormatType.s_yyyyMMdd_HHmmss.format(taskDO.getGmtLastStart()));
             vo.setActualEndTime(DateFormatType.s_yyyyMMdd_HHmmss.format(taskDO.getGmtLastEnd()));
-            vo.setProgressInfo(taskDO.getProgressInfo());
             if (canOperate) {
                 boolean jobPause = job.getStatus() == AutoExecJobStatus.PAUSE || job.getStatus() == AutoExecJobStatus.FAILED;
                 boolean canSkip = jobPause && taskDO.getStatus() != AutoExecTaskStatus.FINISH && taskDO.getStatus() != AutoExecTaskStatus.CANCELED;

@@ -28,8 +28,6 @@ import com.clougence.clouddm.platform.dal.model.system.DmSysUserConfDO;
  */
 public interface UserConfigService {
 
-    Map<String, Object> onlineDdlOptions(String ownerUid);
-
     List<RdpUserConfigVO> queryUserConfigVosWithNewEntries(String uid);
 
     Map<String, RdpUserConfigVO> queryWithNewEntriesAndSpecifiedConfs(String uid, List<String> configs);

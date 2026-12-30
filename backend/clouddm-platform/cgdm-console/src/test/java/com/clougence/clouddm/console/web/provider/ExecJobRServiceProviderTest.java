@@ -736,6 +736,34 @@ public class ExecJobRServiceProviderTest {
         order.verify(jobMapper).queryByIdForUpdate(6L);
         order.verify(taskMapper).updateById(argThat((DmExecAutoTaskDO update) -> update.getStatus() == AutoExecTaskStatus.EXECUTING));
         order.verify(approvalStateService).markExecutionRunning("approval-biz");
+        verifyNoInteractions(bizLogMapper);
+    }
+
+    @Test
+    public void shouldLogDdlWarningsOnceOnTaskStart() {
+        DmExecAutoTaskDO task = taskMapper.queryByQueryId("task-query");
+        task.setStatus(AutoExecTaskStatus.WAIT_EXEC);
+        AutoExecMessageDTO start = AutoExecMessageDTO.taskStartMessage("task-query");
+        start.setMessage("Long transaction\nRepeated target");
+
+        ReflectionTestUtils.invokeMethod(provider, "taskStart", start);
+        ReflectionTestUtils.invokeMethod(provider, "taskStart", start);
+
+        assertEquals(AutoExecTaskStatus.EXECUTING, task.getStatus());
+        verify(bizLogMapper).insert(argThat((DmMonBizLogDO log) -> log.getLogLevel() == Loglevel.WARING && log.getDependOnBizType() == LogDependBizType.AUTO_EXEC_TASK
+                                                                   && "ticket-task".equals(log.getDependOnBizId()) && start.getMessage().equals(log.getContent())));
+    }
+
+    @Test
+    public void shouldRecordDdlCheckFailureBeforeTaskStart() {
+        DmExecAutoTaskDO task = taskMapper.queryByQueryId("task-query");
+        task.setStatus(AutoExecTaskStatus.WAIT_EXEC);
+        AutoExecMessageDTO failed = AutoExecMessageDTO.taskFailMessage("task-query", "Missing privileges", 1);
+
+        ReflectionTestUtils.invokeMethod(provider, "taskFailed", failed);
+
+        assertEquals(AutoExecTaskStatus.FAILED, task.getStatus());
+        verify(bizLogMapper).insert(argThat((DmMonBizLogDO log) -> log.getLogLevel() == Loglevel.ERROR && failed.getMessage().equals(log.getContent())));
     }
 
     @Test

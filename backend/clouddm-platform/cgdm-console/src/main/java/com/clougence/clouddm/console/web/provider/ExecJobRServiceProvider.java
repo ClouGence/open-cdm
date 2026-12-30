@@ -152,14 +152,6 @@ public class ExecJobRServiceProvider extends AbstractBasicProvider implements Ex
                     taskWaitConfirm(message);
                     break;
                 }
-                case TASK_PROGRESS: {
-                    this.execDal.autoTaskMapper().updateProgressInfo(message.getQueryId(), message.getProgressInfo());
-                    break;
-                }
-                case TASK_LOG: {
-                    taskLog(message);
-                    break;
-                }
                 // job
                 case JOB_FAILED: {
                     jobFailed(message);
@@ -362,16 +354,6 @@ public class ExecJobRServiceProvider extends AbstractBasicProvider implements Ex
         monitorDal.bizLogMapper().insert(logDO);
     }
 
-    private void taskLog(AutoExecMessageDTO message) {
-        DmExecAutoTaskDO taskDO = execDal.autoTaskMapper().queryByQueryId(message.getQueryId());
-        if (taskDO == null) {
-            return;
-        }
-
-        DmMonBizLogDO logDO = new DmMonBizLogDO(Loglevel.INFO, message.getMessage(), LogDependBizType.AUTO_EXEC_TASK, taskDO.getBizId());
-        monitorDal.bizLogMapper().insert(logDO);
-    }
-
     private String formatTaskFailureMessage(DmExecAutoTaskDO taskDO, String rawMessage) {
         if (StringUtils.isBlank(rawMessage)) {
             return rawMessage;
@@ -423,6 +405,10 @@ public class ExecJobRServiceProvider extends AbstractBasicProvider implements Ex
         taskDO.setGmtLastStart(message.getTime());
         execDal.autoTaskMapper().updateById(taskDO);
         this.approvalStateService.markExecutionRunning(jobDO.getDependOnBizId());
+        if (StringUtils.isNotBlank(message.getMessage())) {
+            DmMonBizLogDO logDO = new DmMonBizLogDO(Loglevel.WARING, message.getMessage(), LogDependBizType.AUTO_EXEC_TASK, taskDO.getBizId());
+            monitorDal.bizLogMapper().insert(logDO);
+        }
     }
 
     private boolean shouldIgnoreTaskStart(DmExecAutoTaskDO taskDO) {

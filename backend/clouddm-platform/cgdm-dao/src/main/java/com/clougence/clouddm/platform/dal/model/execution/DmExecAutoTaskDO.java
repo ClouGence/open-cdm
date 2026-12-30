@@ -44,6 +44,5 @@ public class DmExecAutoTaskDO {
     private Integer            execCount;
     private Date               gmtLastStart;
     private Date               gmtLastEnd;
-    private String             progressInfo;
 
 }
