@@ -289,7 +289,8 @@ public class ApprovalTaskScheduler {
                 } catch (ThirdPartyApiException e) {
                     if (e.getErrorType() == ThirdPartyApiErrorType.APPROVAL_TEMPLATE_NOT_EXISTS) {
                         this.approvalFlowService.failTicket(approvalId, DmI18nUtils.getMessage(e.getMessageKey(), e.getMessageArgs()), approvalDO.getPrimaryUid());
-                        this.approvalDal.templateMapper().deleteByPrimaryUid(approvalDO.getPrimaryUid(), approvalDO.getApproType());
+                        this.approvalDal.templateMapper()
+                            .deleteByPrimaryUidAndTypeAndIdentity(approvalDO.getPrimaryUid(), approvalDO.getApproType(), approvalDO.getApproTemplateIdentity());
                     } else {
                         this.approvalFlowService.failTicket(approvalDO.getId(), DmI18nUtils.getMessage(e.getMessageKey(), e.getMessageArgs()), puid);
                     }

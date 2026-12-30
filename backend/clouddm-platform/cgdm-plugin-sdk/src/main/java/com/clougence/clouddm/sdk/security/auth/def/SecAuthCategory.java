@@ -102,4 +102,7 @@ public interface SecAuthCategory {
 
     @AuthCategory(order = 7, parent = CAT_RDP, i18nKey = SecAuthI18nKeys.CAT_DM_SQL_AUDIT)
     String CAT_DM_SQL_AUDIT             = "CAT_DM_SQL_AUDIT";
+
+    @AuthCategory(order = 8, parent = CAT_RDP, i18nKey = SecAuthI18nKeys.CAT_DM_AUDIT_REPORT)
+    String CAT_DM_AUDIT_REPORT          = "CAT_DM_AUDIT_REPORT";
 }

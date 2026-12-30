@@ -1342,9 +1342,11 @@ EXCLAMATION_SYMBOL:                  '!';
 // Operators. Bit
 
 BIT_NOT_OP:                          '~';
-PIPES_CONCAT:                        {isPipesAsConcat()}? '||';
-PIPES_LOGICAL_OR:                    {!isPipesAsConcat() && !isSqlModeUnknown()}? '||';
-PIPES_AMBIGUOUS:                     {isSqlModeUnknown()}? '||';
+// Do not start a rule with a predicate. ANTLR cannot cache the start state of such a lexer,
+// so it visits every rule again for every token. Put the predicate after the first character.
+PIPES_CONCAT:                        '||' {isPipesAsConcat()}?;
+PIPES_LOGICAL_OR:                    '||' {!isPipesAsConcat() && !isSqlModeUnknown()}?;
+PIPES_AMBIGUOUS:                     '||' {isSqlModeUnknown()}?;
 BIT_OR_OP:                           '|';
 BIT_AND_OP:                          '&';
 BIT_XOR_OP:                          '^';
@@ -1396,16 +1398,16 @@ FILESIZE_LITERAL:                    DEC_DIGIT+ (K|M|G|T);
 
 START_NATIONAL_STRING_LITERAL:       'N' SQUOTA_STRING;
 DOLLAR_QUOTED_STRING:                '$';
-DOUBLE_QUOTE_ID:                     {isAnsiQuotes()}? DQUOTA_IDENTIFIER;
-DOUBLE_QUOTE_STRING_LITERAL:         {!isAnsiQuotes() && !isSqlModeUnknown()}? DQUOTA_STRING;
-DOUBLE_QUOTE_AMBIGUOUS:              {isSqlModeUnknown()}? DQUOTA_STRING;
+DOUBLE_QUOTE_ID:                     DQUOTA_IDENTIFIER {isAnsiQuotes()}?;
+DOUBLE_QUOTE_STRING_LITERAL:         DQUOTA_STRING {!isAnsiQuotes() && !isSqlModeUnknown()}?;
+DOUBLE_QUOTE_AMBIGUOUS:              DQUOTA_STRING {isSqlModeUnknown()}?;
 STRING_LITERAL:                      SQUOTA_STRING;
 DECIMAL_LITERAL:                     DEC_DIGIT+ {notIdentifierPartExceptDollarAhead()}?;
 HEXADECIMAL_LITERAL:                 [xX] '\'' (HEX_DIGIT HEX_DIGIT)* '\''
                                      | '0' [xX] HEX_DIGIT+;
 
 REAL_LITERAL:                        DEC_DIGIT+ '.' DEC_DIGIT+
-                                     | {isLeadingDotRealAllowed()}? '.' DEC_DIGIT+
+                                     | '.' {isLeadingDotRealAllowed()}? DEC_DIGIT+
                                      | DEC_DIGIT+ '.'
                                      | DEC_DIGIT+ '.' EXPONENT_NUM_PART
                                      | (DEC_DIGIT+)? '.' (DEC_DIGIT+ EXPONENT_NUM_PART)
@@ -1458,14 +1460,14 @@ fragment CHARSET_NAME:               ARMSCII8 | ASCII | BIG5 | BINARY | CP1250
 fragment EXPONENT_NUM_PART:          E [-+]? DEC_DIGIT+;
 fragment ID_LITERAL:                 [0-9]* [a-zA-Z_$\u0080-\uFFFF] [a-zA-Z_$0-9\u0080-\uFFFF]*;
 fragment DQUOTA_IDENTIFIER:          '"' ('""' | ~'"')* '"';
-fragment DQUOTA_STRING:              {isNoBackslashEscapes()}?
-                                     '"' ('""' | ~'"')* '"'
-                                   | {!isNoBackslashEscapes()}?
-                                     '"' ('\\'. | '""' | ~('"' | '\\'))* '"';
-fragment SQUOTA_STRING:              {isNoBackslashEscapes()}?
-                                     '\'' ('\'\'' | ~'\'')* '\''
-                                   | {!isNoBackslashEscapes()}?
-                                     '\'' ('\\'. | '\'\'' | ~('\'' | '\\'))* '\'';
+fragment DQUOTA_STRING:              '"' {isNoBackslashEscapes()}?
+                                     ('""' | ~'"')* '"'
+                                   | '"' {!isNoBackslashEscapes()}?
+                                     ('\\'. | '""' | ~('"' | '\\'))* '"';
+fragment SQUOTA_STRING:              '\'' {isNoBackslashEscapes()}?
+                                     ('\'\'' | ~'\'')* '\''
+                                   | '\'' {!isNoBackslashEscapes()}?
+                                     ('\\'. | '\'\'' | ~('\'' | '\\'))* '\'';
 fragment BQUOTA_STRING:              '`' ( '\\'. | '``' | ~('`'|'\\'))* '`';
 fragment HEX_DIGIT:                  [0-9a-fA-F];
 fragment DEC_DIGIT:                  [0-9];

@@ -18,6 +18,8 @@ package com.clougence.clouddm.sdk.sql.analysis.security.rdb;
 import java.util.ArrayList;
 import java.util.List;
 
+import com.clougence.clouddm.sdk.service.secrules.RuleDomain;
+
 import lombok.Getter;
 import lombok.Setter;
 
@@ -52,6 +54,20 @@ public abstract class RdbWhereDomain extends RdbQueryDomain {
         if (!this.whereColumns.contains(whereCol)) {
             this.whereColumns.add(whereCol);
             this.hasWhere = true;
+        }
+    }
+
+    /** adds the columns used in the arguments of a function, such as length(trim(name)) */
+    public void addWhereColumns(RdbCallDomain callDomain) {
+        if (callDomain.getChildren() == null) {
+            return;
+        }
+        for (RuleDomain arg : callDomain.getChildren()) {
+            if (arg instanceof RdbColumnDomain columnDomain) {
+                addWhereColumn(columnDomain.getColumn());
+            } else if (arg instanceof RdbCallDomain nestedCall) {
+                addWhereColumns(nestedCall);
+            }
         }
     }
 }

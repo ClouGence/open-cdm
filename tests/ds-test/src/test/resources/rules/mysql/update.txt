@@ -230,6 +230,38 @@ vars:
 sql:
 update table1 t1 set t1.a=1
 ----------
+[MyRuleUpdateEmptyWhereTest#functionWhere#001]
+rule: _rules/update/update-empty-where.rule
+expect: true
+vars:
+  allow: false
+sql:
+update abc set name = '11' where length(name) > 10
+----------
+[MyRuleUpdateEmptyWhereTest#functionWhere#002]
+rule: _rules/update/update-empty-where.rule
+expect: true
+vars:
+  allow: false
+sql:
+update abc set name = '11' where length(trim(name)) > 10
+----------
+[MyRuleUpdateEmptyWhereTest#functionWhere#003]
+rule: _rules/update/update-empty-where.rule
+expect: false
+vars:
+  allow: false
+sql:
+update abc set name = '11' where length('abc') > 1
+----------
+[MyRuleUpdateEmptyWhereTest#functionWhere#004]
+rule: _rules/update/update-empty-where.rule
+expect: false
+vars:
+  allow: false
+sql:
+update abc set name = '11' where now() > 1
+----------
 [MyRuleUpdateLimitTest#testLimit_1#001]
 rule: _rules/update/update-need-limit.rule
 expect: true

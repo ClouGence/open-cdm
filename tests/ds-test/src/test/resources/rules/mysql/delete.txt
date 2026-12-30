@@ -126,6 +126,38 @@ vars:
 sql:
 delete from table_1 where 1=1 and a = '123'
 ----------
+[MyRuleDeleteEmptyWhereTest#functionWhere#001]
+rule: _rules/delete/delete-empty-where.rule
+expect: true
+vars:
+  allow: false
+sql:
+delete from abc where length(name) > 10
+----------
+[MyRuleDeleteEmptyWhereTest#functionWhere#002]
+rule: _rules/delete/delete-empty-where.rule
+expect: true
+vars:
+  allow: false
+sql:
+delete from abc where length(trim(name)) > 10
+----------
+[MyRuleDeleteEmptyWhereTest#functionWhere#003]
+rule: _rules/delete/delete-empty-where.rule
+expect: false
+vars:
+  allow: false
+sql:
+delete from abc where length('abc') > 1
+----------
+[MyRuleDeleteEmptyWhereTest#functionWhere#004]
+rule: _rules/delete/delete-empty-where.rule
+expect: false
+vars:
+  allow: false
+sql:
+delete from abc where now() > 1
+----------
 [MyRuleDeleteNotAllowIgnoreTest#deleteIgnore_1#001]
 rule: _rules/delete/delete-not-allow-ignore.rule
 expect: true

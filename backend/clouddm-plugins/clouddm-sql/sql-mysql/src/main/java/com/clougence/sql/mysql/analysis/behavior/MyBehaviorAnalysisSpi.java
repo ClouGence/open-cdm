@@ -15,14 +15,19 @@
  */
 package com.clougence.sql.mysql.analysis.behavior;
 
+import java.io.IOException;
 import java.io.Reader;
 import java.io.StringReader;
+import java.io.StringWriter;
+import java.io.UncheckedIOException;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Stream;
 
 import com.clougence.clouddm.sdk.sql.analysis.behavior.BehaviorAnalysisSpi;
 import com.clougence.clouddm.sdk.sql.analysis.behavior.StatementBehavior;
+import com.clougence.clouddm.sdk.sql.analysis.security.ContextInfo;
+import com.clougence.dslpaser.antlr.AntlerSyntaxException;
 import com.clougence.dslpaser.antlr.DslHelper;
 import com.clougence.schema.umi.struts.UmiTypes;
 import com.clougence.sql.mysql.analysis.reference.MySqlResourceRegistry;
@@ -57,6 +62,27 @@ public class MyBehaviorAnalysisSpi implements BehaviorAnalysisSpi {
 
             return analyzeStatement(reader, levels, codeLine, codeColumn).stream();
         }).onClose(scripts::close);
+    }
+
+    @Override
+    public Stream<StatementBehavior> analysisStatementWithContextStream(Reader reader, ContextInfo context, int baseLine, int baseColumn) {
+        String statement = readAll(reader);
+        try {
+            return analyzeStatement(new StringReader(statement), context.getLevelsParam(), baseLine, baseColumn).stream();
+        } catch (AntlerSyntaxException e) {
+            // The splitter reports the position in the script, not in the statement.
+            return analysisBehaviorStream(new StringReader(statement), context.getLevelsParam(), baseLine, baseColumn);
+        }
+    }
+
+    private static String readAll(Reader reader) {
+        StringWriter text = new StringWriter();
+        try {
+            reader.transferTo(text);
+        } catch (IOException e) {
+            throw new UncheckedIOException("read SQL statement failed", e);
+        }
+        return text.toString();
     }
 
     private List<StatementBehavior> analyzeStatement(Reader queryReader, Map<UmiTypes, Object> levels, int baseLine, int baseColumn) {

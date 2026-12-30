@@ -26,6 +26,7 @@ import org.slf4j.Logger;
 import com.clougence.clouddm.sdk.approval.ApprovalForm;
 import com.clougence.clouddm.sdk.approval.ApprovalInstanceCancelInfo;
 import com.clougence.clouddm.sdk.approval.ApprovalTemplate;
+import com.clougence.clouddm.sdk.model.exception.ThirdPartyApiErrorType;
 import com.clougence.clouddm.sdk.model.exception.ThirdPartyApiException;
 import com.clougence.clouddm.sdk.service.config.UserData;
 import com.clougence.clouddm.team.provider.feishu.constants.FeishuI18nKeys;
@@ -77,10 +78,17 @@ public class FeishuApi {
                     checkSuccess(resp, "View the specified approval definition", true);
                     return resp.getData().getApprovalName();
                 });
+            } catch (ThirdPartyApiException e) {
+                if (e.getErrorType() == ThirdPartyApiErrorType.APPROVAL_TEMPLATE_NOT_EXISTS) {
+                    logger.warn("skip missing feishu approval template, code={}", code.trim());
+                    continue;
+                }
+                throw e;
             } catch (CallApiException e) {
                 // code template not exists
                 if (e.getCode() == 1390002 || e.getCode() == 99991663) {
-                    throw ThirdPartyApiException.as().with(e, FeishuI18nKeys.FEISHU_TEMPLATE_CODE_ERROR, code);
+                    logger.warn("skip missing feishu approval template, code={}", code.trim());
+                    continue;
                 }
                 throw e;
             }
