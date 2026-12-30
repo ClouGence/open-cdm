@@ -1,9 +1,9 @@
 ## 新增
 
-- 新增 SQL 工单数据导入，支持将 CSV、JSON、XLSX 文件中的字段映射到目标表，也可直接上传 SQL 脚本。审批人可预览待执行的 SQL（[PR #547](https://github.com/ClouGence/open-cdm/pull/547)）。
-- 新增 SQL 工单数据导出，支持将一条或多条只读查询的结果导出为 CSV、JSON、XLSX 或 SQL 文件。申请人可逐条查看进度并下载结果（[PR #529](https://github.com/ClouGence/open-cdm/pull/529)）。
-- 新增 SQL 工单数据回滚备份功能。启用数据回滚插件后，可在事务提交后生成回滚 SQL，设置备份保留时长，并从备份创建回滚工单（[PR #537](https://github.com/ClouGence/open-cdm/pull/537)）。
-- 新增 SQL 工单目标筛选。子账号创建工单时，系统按角色资源范围列出可选的数据源、数据库和 Schema（[PR #541](https://github.com/ClouGence/open-cdm/pull/541)）。
+- 新增 SQL 工单数据导入，支持将 CSV、JSON、XLSX 文件中的字段映射到目标表，也可直接上传 SQL 脚本（[PR #547](https://github.com/ClouGence/open-cdm/pull/547)）。
+- 新增 SQL 工单数据导出，支持将一条或多条只读查询的结果导出为 CSV、JSON、XLSX 或 SQL 文件（[PR #529](https://github.com/ClouGence/open-cdm/pull/529)）。
+- 新增 SQL 工单数据回滚备份功能，可在事务提交后生成回滚 SQL 备份，并从备份创建回滚工单（[PR #537](https://github.com/ClouGence/open-cdm/pull/537)）。
+- 新增 SQL 工单目标筛选，子账号创建工单时，系统按角色资源范围列出可选的数据源、数据库和模式（[PR #541](https://github.com/ClouGence/open-cdm/pull/541)）。
 - 新增 SQL 审计报表，可按小时和日期查看使用人数、SQL 执行次数、变更语句数和查询结果行数，并查看 SQL 执行次数最多的 10 个实例（[PR #533](https://github.com/ClouGence/open-cdm/pull/533)）。
 - 新增 OpenAPI 插件的 MCP 网关，可独立启用 OpenAPI 和 MCP，为子账号管理 MCP 令牌，并在 SQL 审计日志中按请求来源筛选（[PR #534](https://github.com/ClouGence/open-cdm/pull/534)）。
 - 新增数据查询页的实例信息复制选项，可将实例 ID、描述和地址复制为 JSON，供 MCP 工具使用（[PR #534](https://github.com/ClouGence/open-cdm/pull/534)）。

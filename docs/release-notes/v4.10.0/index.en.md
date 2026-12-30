@@ -1,9 +1,9 @@
 ## Added
 
-- Added data imports through SQL tickets. Map CSV, JSON, or XLSX fields to columns in a target table, or upload a SQL script directly. Reviewers can preview the SQL before execution ([PR #547](https://github.com/ClouGence/open-cdm/pull/547)).
-- Added data exports through SQL tickets. Applicants can export results from one or more read-only queries as CSV, JSON, XLSX, or SQL files, track progress per statement, and download the results ([PR #529](https://github.com/ClouGence/open-cdm/pull/529)).
-- Added rollback backups for SQL tickets. With the data rollback plugin enabled, you can generate rollback SQL after a transaction commits, set backup retention, and create rollback tickets from backups ([PR #537](https://github.com/ClouGence/open-cdm/pull/537)).
-- Added role-based filtering of the datasources, databases, and schemas available to subaccounts when creating SQL tickets ([PR #541](https://github.com/ClouGence/open-cdm/pull/541)).
+- Added data imports through SQL tickets. Map CSV, JSON, or XLSX fields to columns in a target table, or upload a SQL script directly ([PR #547](https://github.com/ClouGence/open-cdm/pull/547)).
+- Added data exports through SQL tickets. Export the results of one or more read-only queries as CSV, JSON, XLSX, or SQL files ([PR #529](https://github.com/ClouGence/open-cdm/pull/529)).
+- Added rollback backups for SQL tickets. You can generate a backup of the rollback SQL after a transaction commits and create a rollback ticket from that backup ([PR #537](https://github.com/ClouGence/open-cdm/pull/537)).
+- Added role-based filtering of SQL ticket targets. When a subaccount creates a ticket, CloudDM lists the datasources, databases, and schemas within its role’s resource scope ([PR #541](https://github.com/ClouGence/open-cdm/pull/541)).
 - Added SQL audit reports with hourly and daily trends for active users, SQL executions, change statements, and query result rows, plus the 10 instances with the most SQL executions ([PR #533](https://github.com/ClouGence/open-cdm/pull/533)).
 - Added an MCP gateway to the OpenAPI plugin, with separate switches for OpenAPI and MCP, per-subaccount MCP tokens, and request source filters in SQL audit logs ([PR #534](https://github.com/ClouGence/open-cdm/pull/534)).
 - Added a Data Query action that copies the instance ID, description, and address as JSON for use with MCP tools ([PR #534](https://github.com/ClouGence/open-cdm/pull/534)).
