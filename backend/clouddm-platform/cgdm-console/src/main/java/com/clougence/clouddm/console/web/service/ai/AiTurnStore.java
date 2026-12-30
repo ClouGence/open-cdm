@@ -172,8 +172,8 @@ public class AiTurnStore {
             return List.of();
         }
         List<Long> ids = candidates.stream().map(DmAiTurnRunDO::getHistoryId).toList();
-        Map<Long, AiTurnRecordVO> records = assemble(aiDal.historyMapper().findByIds(ids, false), false).stream()
-            .collect(Collectors.toMap(AiTurnRecordVO::getHistoryId, Function.identity()));
+        List<AiTurnRecordVO> turns = assemble(aiDal.historyMapper().findByIds(ids, false), false);
+        Map<Long, AiTurnRecordVO> records = turns.stream().collect(Collectors.toMap(AiTurnRecordVO::getHistoryId, Function.identity()));
         return candidates.stream().map(run -> records.get(run.getHistoryId())).filter(Objects::nonNull).toList();
     }
 
@@ -401,7 +401,11 @@ public class AiTurnStore {
     public void saveCompaction(String sessionId, String turnId, String summary, Long anchorId) {
         DmAiSessionDO session = session(sessionId, true);
         AiTurnRecordVO turn = lock(turnId);
-        if (session == null || turn == null || !turnId.equals(session.getActiveTurnId()) || turn.getStatus() != AiTurnStatus.RUNNING || !turn.getDeadline().after(DmTime.now())) {
+        if (session == null || turn == null || !turnId.equals(session.getActiveTurnId())) {
+            throw AiError.TURN_EXPIRED.exception();
+        }
+
+        if (turn.getStatus() != AiTurnStatus.RUNNING || !turn.getDeadline().after(DmTime.now())) {
             throw AiError.TURN_EXPIRED.exception();
         }
 
@@ -489,6 +493,7 @@ public class AiTurnStore {
             response.setEventData(result);
             aiDal.historyEventMapper().insert(response);
         }
+
         aiDal.historyMapper().updateUsageById(turn.getHistoryId(), usage);
         aiDal.sessionMapper().updateModifiedBySessionId(session.getSessionId());
         return find(turn.getId());
@@ -498,7 +503,11 @@ public class AiTurnStore {
     public void references(String sessionId, String turnId, String references) {
         DmAiSessionDO session = session(sessionId, true);
         AiTurnRecordVO turn = lock(turnId);
-        if (session == null || turn == null || !sessionId.equals(turn.getSessionId()) || turn.getStatus() != AiTurnStatus.RUNNING || !turn.getDeadline().after(DmTime.now())) {
+        if (session == null || turn == null || !sessionId.equals(turn.getSessionId())) {
+            throw AiError.TURN_EXPIRED.exception();
+        }
+
+        if (turn.getStatus() != AiTurnStatus.RUNNING || !turn.getDeadline().after(DmTime.now())) {
             throw AiError.TURN_EXPIRED.exception();
         }
 

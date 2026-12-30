@@ -719,8 +719,14 @@ public class DmChangeFlowServiceImpl implements DmChangeFlowService {
             branch.setBranchCommitId(gitOpsFlowDO.getScmValidatedCommitId());
             return branch;
         }
-        return this.dmScmService.fetchBranchByScmAndRepo(flowDO.getOwnerUid(), gitOpsFlowDO.getRefScmId(), gitOpsFlowDO.getScmRepoIdentifier(), gitOpsFlowDO
-            .getScmRepoSpace(), gitOpsFlowDO.getScmRepoName(), gitOpsFlowDO.getScmRepoBranch());
+        return this.dmScmService.fetchBranchByScmAndRepo( //
+                flowDO.getOwnerUid(), //
+                gitOpsFlowDO.getRefScmId(), //
+                gitOpsFlowDO.getScmRepoIdentifier(), //
+                gitOpsFlowDO.getScmRepoSpace(), //
+                gitOpsFlowDO.getScmRepoName(), //
+                gitOpsFlowDO.getScmRepoBranch() //
+        );
     }
 
     @Override

@@ -162,6 +162,7 @@ public class AiEngineService {
             }
             engine.setAccessToken(fo.getApiKey());
         }
+
         try {
             if (create) {
                 DmAiProviderConfigDO provider = new DmAiProviderConfigDO();
@@ -184,14 +185,28 @@ public class AiEngineService {
                 aiDal.providerConfigMapper().insert(provider);
                 aiDal.modelConfigMapper().insert(model);
             } else {
-                if (aiDal.modelConfigMapper()
-                    .updateByCodeAndVersion(engine.getId(), engine.getName(), engine.getModel(), engine.getUpdatedBy(), engine.getVersion() + 1, engine
-                        .getVerificationStatus(), null, null, fo.getVersion()) != 1) {
+                if (aiDal.modelConfigMapper().updateByCodeAndVersion( //
+                        engine.getId(), //
+                        engine.getName(), //
+                        engine.getModel(), //
+                        engine.getUpdatedBy(), //
+                        engine.getVersion() + 1, //
+                        engine.getVerificationStatus(), //
+                        null, //
+                        null, //
+                        fo.getVersion() //
+                ) != 1) {
                     throw AiError.ENGINE_VERSION_CONFLICT.exception();
                 }
 
-                aiDal.providerConfigMapper()
-                    .updateByCode(engine.getProviderCode(), engine.getName(), engine.getPreset(), engine.getBaseUrl(), engine.getAccessToken(), replaceApiKey);
+                aiDal.providerConfigMapper().updateByCode( //
+                        engine.getProviderCode(), //
+                        engine.getName(), //
+                        engine.getPreset(), //
+                        engine.getBaseUrl(), //
+                        engine.getAccessToken(), //
+                        replaceApiKey //
+                );
             }
         } catch (DuplicateKeyException e) {
             throw AiError.ENGINE_NAME_MODEL_CONFLICT.exception();

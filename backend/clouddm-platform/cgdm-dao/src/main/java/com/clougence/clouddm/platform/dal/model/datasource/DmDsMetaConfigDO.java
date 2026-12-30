@@ -31,9 +31,14 @@ public class DmDsMetaConfigDO {
 
     @TableId(type = IdType.AUTO)
     private Long   id;
+
     private Date   gmtCreate;
+
     private Date   gmtModified;
+
     private Long   dsId;
+
     private String path;
+
     private String masking;
 }

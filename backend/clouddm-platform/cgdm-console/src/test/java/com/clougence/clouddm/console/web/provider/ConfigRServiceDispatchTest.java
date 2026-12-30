@@ -887,6 +887,7 @@ public class ConfigRServiceDispatchTest {
             mock(RSocketStopListener.class),
             new DmConsoleSAInterceptor(registry),
             0);
+
         RSocketClientAuthManager credentials = mock(RSocketClientAuthManager.class);
         BulkRSocketClient bulk = new BulkRSocketClient(strategies, new WorkerRSocketTransport(credentials), reader);
 
@@ -1389,8 +1390,19 @@ public class ConfigRServiceDispatchTest {
         DmDsConfigService sources = mock(DmDsConfigService.class);
         when(sources.fetchDsConfigFromExists(7L)).thenReturn(new DataSourceConfig());
         ConsoleConfigService settings = mock(ConsoleConfigService.class);
-        Map<String, String> values = Map
-            .of(RootUserConfig.Fields.taskMaxRecordCount, "42", RootUserConfig.Fields.taskMaxResultSetMegaByte, "4096", RootUserConfig.Fields.taskMaxColumnMegaByte, "-1", RootUserConfig.Fields.taskMaxElementMegaByte, "3", RootUserConfig.Fields.onlineMaxRecordCount, "5");
+        Map<String, String> values = Map.of( //
+                RootUserConfig.Fields.taskMaxRecordCount, //
+                "42", //
+                RootUserConfig.Fields.taskMaxResultSetMegaByte, //
+                "4096", //
+                RootUserConfig.Fields.taskMaxColumnMegaByte, //
+                "-1", //
+                RootUserConfig.Fields.taskMaxElementMegaByte, //
+                "3", //
+                RootUserConfig.Fields.onlineMaxRecordCount, //
+                "5" //
+        );
+
         when(settings.fetchSettingsMap(argThat(keys -> keys.containsAll(values.keySet())))).thenReturn(values);
 
         Object oldObjects = ReflectionTestUtils.getField(DmDsUtils.class, "objectQueryDao");
@@ -1520,8 +1532,17 @@ public class ConfigRServiceDispatchTest {
     @Test
     public void exportSettingsCheckLimitsAndConvertCapacityWithoutOverflow() {
         assertEquals(new ExportSettings(7, 2, 4, 10240L * 1024 * 1024), ExportSettings.from(Map.of()));
-        Map<String, String> max = Map
-            .of(RootUserConfig.Fields.exportRetentionDays, "365", RootUserConfig.Fields.exportConcurrency, "128", RootUserConfig.Fields.exportDownloadConcurrency, "128", RootUserConfig.Fields.exportStorageCapacityMegaByte, "1048576");
+        Map<String, String> max = Map.of( //
+                RootUserConfig.Fields.exportRetentionDays, //
+                "365", //
+                RootUserConfig.Fields.exportConcurrency, //
+                "128", //
+                RootUserConfig.Fields.exportDownloadConcurrency, //
+                "128", //
+                RootUserConfig.Fields.exportStorageCapacityMegaByte, //
+                "1048576" //
+        );
+
         assertEquals(new ExportSettings(365, 128, 128, 1L << 40), ExportSettings.from(max));
         max.forEach((key, value) -> {
             for (String invalid : List.of("0", "-1", "1.5", String.valueOf(Integer.parseInt(value) + 1))) {
@@ -3535,10 +3556,13 @@ public class ConfigRServiceDispatchTest {
                 csvData.length,
                 500L,
                 futureExpire);
+
             when(approvalControl.authorizeExportFileDownload("primary", "applicant", 11L, 50L)).thenReturn(csvFile);
-            when(router.read("worker-1", new BulkFileReadRequest("ticket-export/secret-csv", 0L, (long) csvData.length))).thenReturn(Flux
-                .just(Arrays.copyOfRange(csvData, 0, BulkFileReader.CHUNK_BYTES), Arrays.copyOfRange(csvData, BulkFileReader.CHUNK_BYTES, BulkFileReader.CHUNK_BYTES * 2), Arrays
-                    .copyOfRange(csvData, BulkFileReader.CHUNK_BYTES * 2, csvData.length)));
+            when(router.read("worker-1", new BulkFileReadRequest("ticket-export/secret-csv", 0L, (long) csvData.length))).thenReturn(Flux.just( //
+                    Arrays.copyOfRange(csvData, 0, BulkFileReader.CHUNK_BYTES), //
+                    Arrays.copyOfRange(csvData, BulkFileReader.CHUNK_BYTES, BulkFileReader.CHUNK_BYTES * 2), //
+                    Arrays.copyOfRange(csvData, BulkFileReader.CHUNK_BYTES * 2, csvData.length) //
+            ));
 
             try (Response resp = http.newCall(new Request.Builder().url(baseUrl + "?ticketId=11&fileId=50").get().build()).execute()) {
                 assertEquals(200, resp.code());
@@ -3569,6 +3593,7 @@ public class ConfigRServiceDispatchTest {
                 xlsxData.length,
                 1L,
                 futureExpire);
+
             when(approvalControl.authorizeExportFileDownload("primary", "applicant", null, 51L)).thenReturn(xlsxFile);
             when(router.read("worker-1", new BulkFileReadRequest("ticket-export/secret-xlsx", 0L, (long) xlsxData.length))).thenReturn(Flux.just(xlsxData));
             try (Response resp = http.newCall(new Request.Builder().url(baseUrl + "?fileId=51").get().build()).execute()) {
@@ -3593,6 +3618,7 @@ public class ConfigRServiceDispatchTest {
                 0L,
                 0L,
                 futureExpire);
+
             when(approvalControl.authorizeExportFileDownload("primary", "applicant", 11L, 52L)).thenReturn(emptySql);
             when(router.read("worker-1", new BulkFileReadRequest("ticket-export/secret-empty", 0L, 0L))).thenReturn(Flux.empty());
             try (Response resp = http.newCall(new Request.Builder().url(baseUrl + "?ticketId=11&fileId=52").get().build()).execute()) {
@@ -3604,16 +3630,21 @@ public class ConfigRServiceDispatchTest {
             reset(opAudit);
 
             // 3. Pre-commit authorization and startup errors return proper HTTP status JSON without attachment headers or file keys
-            when(approvalControl.authorizeExportFileDownload("primary", "applicant", 11L, 60L))
-                .thenThrow(new ErrorMessageException(I18nDmMsgKeys.TICKET_EXPORT_DOWNLOAD_NO_PERMISSION.name(),
-                    DmI18nUtils.getMessage(I18nDmMsgKeys.TICKET_EXPORT_DOWNLOAD_NO_PERMISSION.name())));
-            assertJsonErrorResponse(http, baseUrl + "?ticketId=11&fileId=60", 403, I18nDmMsgKeys.TICKET_EXPORT_DOWNLOAD_NO_PERMISSION.name(), "ticket-export/");
+            String deniedCode = I18nDmMsgKeys.TICKET_EXPORT_DOWNLOAD_NO_PERMISSION.name();
+            when(approvalControl.authorizeExportFileDownload("primary", "applicant", 11L, 60L)).thenThrow( //
+                    new ErrorMessageException(deniedCode, DmI18nUtils.getMessage(deniedCode)) //
+            );
+
+            assertJsonErrorResponse(http, baseUrl + "?ticketId=11&fileId=60", 403, deniedCode, "ticket-export/");
             verifyDownloadAudit(opAudit, "60", "60", "DENIED", -1L);
             reset(opAudit);
 
-            when(approvalControl.authorizeExportFileDownload("primary", "applicant", 11L, 61L))
-                .thenThrow(new ErrorMessageException(I18nDmMsgKeys.TICKET_EXPORT_FILE_EXPIRED.name(), DmI18nUtils.getMessage(I18nDmMsgKeys.TICKET_EXPORT_FILE_EXPIRED.name())));
-            assertJsonErrorResponse(http, baseUrl + "?ticketId=11&fileId=61", 410, I18nDmMsgKeys.TICKET_EXPORT_FILE_EXPIRED.name(), "ticket-export/");
+            String expiredCode = I18nDmMsgKeys.TICKET_EXPORT_FILE_EXPIRED.name();
+            when(approvalControl.authorizeExportFileDownload("primary", "applicant", 11L, 61L)).thenThrow( //
+                    new ErrorMessageException(expiredCode, DmI18nUtils.getMessage(expiredCode)) //
+            );
+
+            assertJsonErrorResponse(http, baseUrl + "?ticketId=11&fileId=61", 410, expiredCode, "ticket-export/");
 
             AuthorizedExportFile missingOnDisk = new AuthorizedExportFile(11L,
                 "TKT-11",
@@ -3629,9 +3660,12 @@ public class ConfigRServiceDispatchTest {
                 10L,
                 1L,
                 futureExpire);
+
             when(approvalControl.authorizeExportFileDownload("primary", "applicant", 11L, 62L)).thenReturn(missingOnDisk);
-            when(router.read("worker-1", new BulkFileReadRequest("ticket-export/secret-missing", 0L, 10L)))
-                .thenReturn(Flux.error(new NoSuchFileException("ticket-export/secret-missing")));
+            when(router.read("worker-1", new BulkFileReadRequest("ticket-export/secret-missing", 0L, 10L))).thenReturn( //
+                    Flux.error(new NoSuchFileException("ticket-export/secret-missing")) //
+            );
+
             assertJsonErrorResponse(http, baseUrl + "?ticketId=11&fileId=62", 404, I18nDmMsgKeys.TICKET_EXPORT_FILE_NOT_FOUND.name(), "ticket-export/secret-missing");
             verifyDownloadAudit(opAudit, "62", "result-4.csv", "FAILED", 0L);
             reset(opAudit);
@@ -3650,9 +3684,12 @@ public class ConfigRServiceDispatchTest {
                 10L,
                 1L,
                 futureExpire);
+
             when(approvalControl.authorizeExportFileDownload("primary", "applicant", 11L, 63L)).thenReturn(busyFile);
-            when(router.read("worker-1", new BulkFileReadRequest("ticket-export/secret-busy", 0L, 10L)))
-                .thenReturn(Flux.error(new ApplicationErrorException("Export download concurrency limit reached")));
+            when(router.read("worker-1", new BulkFileReadRequest("ticket-export/secret-busy", 0L, 10L))).thenReturn( //
+                    Flux.error(new ApplicationErrorException("Export download concurrency limit reached")) //
+            );
+
             assertJsonErrorResponse(http, baseUrl + "?ticketId=11&fileId=63", 503, I18nDmMsgKeys.TICKET_EXPORT_DOWNLOAD_BUSY.name(), "ticket-export/secret-busy");
             verifyDownloadAudit(opAudit, "63", "result-5.csv", "FAILED", 0L);
             reset(opAudit);
@@ -3671,9 +3708,12 @@ public class ConfigRServiceDispatchTest {
                 10L,
                 1L,
                 futureExpire);
+
             when(approvalControl.authorizeExportFileDownload("primary", "applicant", 11L, 64L)).thenReturn(offlineWorkerFile);
-            when(router.read("worker-1", new BulkFileReadRequest("ticket-export/secret-offline", 0L, 10L)))
-                .thenReturn(Flux.error(new IllegalStateException("Bulk connection unavailable for worker worker-1")));
+            when(router.read("worker-1", new BulkFileReadRequest("ticket-export/secret-offline", 0L, 10L))).thenReturn( //
+                    Flux.error(new IllegalStateException("Bulk connection unavailable for worker worker-1")) //
+            );
+
             assertJsonErrorResponse(http, baseUrl + "?ticketId=11&fileId=64", 502, I18nDmMsgKeys.TICKET_EXPORT_DOWNLOAD_UNAVAILABLE.name(), "worker-1");
             verifyDownloadAudit(opAudit, "64", "result-6.csv", "FAILED", 0L);
             reset(opAudit);
@@ -3699,9 +3739,11 @@ public class ConfigRServiceDispatchTest {
                 totalJsonSize,
                 1L,
                 futureExpire);
+
             when(approvalControl.authorizeExportFileDownload("primary", "applicant", 11L, 65L)).thenReturn(truncatedJson);
-            when(router.read("worker-1", new BulkFileReadRequest("ticket-export/secret-json", 0L, totalJsonSize)))
-                .thenReturn(Flux.just(jsonChunk1, jsonChunk2, jsonChunk3).concatWith(Flux.error(new EOFException("missing end frame"))));
+            when(router.read("worker-1", new BulkFileReadRequest("ticket-export/secret-json", 0L, totalJsonSize))).thenReturn( //
+                    Flux.just(jsonChunk1, jsonChunk2, jsonChunk3).concatWith(Flux.error(new EOFException("missing end frame"))) //
+            );
 
             long truncateStart = System.nanoTime();
             try (Response resp = http.newCall(new Request.Builder().url(baseUrl + "?ticketId=11&fileId=65").get().build()).execute()) {
@@ -3744,9 +3786,11 @@ public class ConfigRServiceDispatchTest {
                 largeSize,
                 100_000L,
                 futureExpire);
+
             when(approvalControl.authorizeExportFileDownload("primary", "applicant", 11L, 66L)).thenReturn(largeFile);
-            when(router.read("worker-1", new BulkFileReadRequest("ticket-export/secret-large", 0L, largeSize)))
-                .thenReturn(Flux.<byte[]> generate(sink -> sink.next(streamChunk)).doOnCancel(upstreamCancelled::countDown));
+            when(router.read("worker-1", new BulkFileReadRequest("ticket-export/secret-large", 0L, largeSize))).thenReturn( //
+                    Flux.<byte[]> generate(sink -> sink.next(streamChunk)).doOnCancel(upstreamCancelled::countDown) //
+            );
 
             Call disconnectCall = http.newCall(new Request.Builder().url(baseUrl + "?ticketId=11&fileId=66").get().build());
             try (Response resp = disconnectCall.execute()) {
@@ -3825,6 +3869,7 @@ public class ConfigRServiceDispatchTest {
             mock(RSocketStopListener.class),
             new DmConsoleSAInterceptor(registry),
             0);
+
         RSocketClientAuthManager credentials = mock(RSocketClientAuthManager.class);
         BulkRSocketClient bulk = new BulkRSocketClient(strategies, new WorkerRSocketTransport(credentials), reader);
 
@@ -3914,6 +3959,7 @@ public class ConfigRServiceDispatchTest {
                 payload.length,
                 99L,
                 futureExpire);
+
             when(approvalControl.authorizeExportFileDownload("primary", "applicant", 11L, 70L)).thenReturn(forwardedFile);
 
             String url = "http://127.0.0.1:" + entryTomcat.getConnector().getLocalPort() + "/api/entry/approval/downloadAutoExecExportFile";
@@ -3942,9 +3988,11 @@ public class ConfigRServiceDispatchTest {
                 infiniteSize,
                 100_000L,
                 futureExpire);
+
             when(approvalControl.authorizeExportFileDownload("primary", "applicant", 11L, 71L)).thenReturn(streamed);
-            doReturn(Flux.<byte[]> generate(sink -> sink.next(block)).doOnCancel(workerCancelled::countDown)).when(reader)
-                .read(new BulkFileReadRequest("streamed.csv", 0L, infiniteSize));
+            doReturn( //
+                    Flux.<byte[]> generate(sink -> sink.next(block)).doOnCancel(workerCancelled::countDown) //
+            ).when(reader).read(new BulkFileReadRequest("streamed.csv", 0L, infiniteSize));
 
             Call call = http.newCall(new Request.Builder().url(url + "?ticketId=11&fileId=71").get().build());
             try (Response resp = call.execute()) {
@@ -3989,9 +4037,19 @@ public class ConfigRServiceDispatchTest {
     private void verifyDownloadAudit(RdpOpAuditService opAudit, String fileId, String fileName, String expectedResult, long expectedWrittenBytes) {
         ArgumentCaptor<Object> detailCaptor = ArgumentCaptor.forClass(Object.class);
         // Transfer audits are recorded in WebAsyncTask's finally block after response bytes are flushed.
-        verify(opAudit, timeout(5000).atLeastOnce())
-            .logAndAddOperationAudit(eq("primary"), eq("applicant"), eq("/api/entry/approval/downloadAutoExecExportFile"), anyString(), eq(fileId), detailCaptor
-                .capture(), eq(SecurityLevel.HIGH), eq(AuditType.DOWNLOAD_QUERY_RESULT), eq(ResourceType.DATA_EXPORT), eq(fileName));
+        verify(opAudit, timeout(5000).atLeastOnce()).logAndAddOperationAudit( //
+                eq("primary"), //
+                eq("applicant"), //
+                eq("/api/entry/approval/downloadAutoExecExportFile"), //
+                anyString(), //
+                eq(fileId), //
+                detailCaptor.capture(), //
+                eq(SecurityLevel.HIGH), //
+                eq(AuditType.DOWNLOAD_QUERY_RESULT), //
+                eq(ResourceType.DATA_EXPORT), //
+                eq(fileName) //
+        );
+
         Map<String, Object> detail = (Map<String, Object>) detailCaptor.getValue();
         assertEquals("TICKET_EXPORT", detail.get("source"));
         assertEquals(expectedResult, detail.get("result"));

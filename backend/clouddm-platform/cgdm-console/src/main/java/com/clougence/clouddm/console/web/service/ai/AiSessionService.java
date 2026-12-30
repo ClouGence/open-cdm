@@ -120,8 +120,15 @@ public class AiSessionService {
         if (context.getLevels() == null) {
             return new AiTurnContext(List.of(), List.of(), "", selection, answer, timezone, timezoneOffsetMin);
         }
-        return new AiTurnContext(List
-            .copyOf(names), List.copyOf(context.getLevels().dbLevels()), context.getLevels().dsDO().getDataSourceType().name(), selection, answer, timezone, timezoneOffsetMin);
+        return new AiTurnContext( //
+            List.copyOf(names), //
+            List.copyOf(context.getLevels().dbLevels()), //
+            context.getLevels().dsDO().getDataSourceType().name(), //
+            selection, //
+            answer, //
+            timezone, //
+            timezoneOffsetMin //
+        );
     }
 
     public void authorize(String puid, String uid, List<AiTurnRecordVO> values) {
@@ -148,6 +155,7 @@ public class AiSessionService {
                 active = store.finish(session.getSessionId(), active.getId(), AiTurnStatus.EXPIRED, null, null, AiError.TURN_EXPIRED.name(), AiError.TURN_EXPIRED.message(), null);
             }
         }
+
         AiTurnRecordVO before = null;
         if (fo.getBeforeTurnId() != null) {
             before = store.find(fo.getBeforeTurnId());
@@ -211,6 +219,7 @@ public class AiSessionService {
             database,
             prompt,
             DmTime.now().toInstant());
+
         result.put(AiSqlConstants.FIELD_CONTEXT_USAGE, conversation.contextUsage(conversation.messages(), toolService.definitions(current)));
         result.put(AiSqlConstants.FIELD_ACCESSIBLE, true);
         result.put(AiSqlConstants.FIELD_ENGINE_ID, session.getEngineId());

@@ -24,7 +24,9 @@ import com.clougence.clouddm.platform.dal.model.execution.DmExecRollbackBackupDO
 
 public interface RollbackBackupService {
 
+    /** Publishes the staged file under the job lock and verifies an already published artifact on retry. */
     void publish(DmExecAutoJobDO job, RollbackArtifactDTO artifact, Path stagingFile, String actualSha256, String checkpoint, Date expireTime);
 
+    /** Deletes the attachment only if the backup is successfully marked expired. */
     void expire(DmExecRollbackBackupDO item, Date now);
 }

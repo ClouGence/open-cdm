@@ -536,10 +536,15 @@ public class ApprovalFlowServiceImplTest {
         ReflectionTestUtils.invokeMethod(providerService, "init");
         ReflectionTestUtils.setField(providerService, "systemDal", systemDal);
 
-        Map<ApprovalProvider, List<String>> requiredConfigs = Map
-            .of(ApprovalProvider.DingTalk, List.of(RootUserConfig.Fields.dingApprovalConfigAk, RootUserConfig.Fields.dingApprovalConfigSk), ApprovalProvider.Feishu, List
-                .of(RootUserConfig.Fields.feishuApprovalAppID, RootUserConfig.Fields.feishuApprovalAppSecret), ApprovalProvider.Wechat, List
-                    .of(RootUserConfig.Fields.wechatApprovalCorpId, RootUserConfig.Fields.wechatApprovalAgentId, RootUserConfig.Fields.wechatApprovalSecret, RootUserConfig.Fields.wechatApprovalToken, RootUserConfig.Fields.wechatApprovalEncodingAesKey));
+        Map<ApprovalProvider, List<String>> requiredConfigs = Map.of( //
+                ApprovalProvider.DingTalk, //
+                List.of(RootUserConfig.Fields.dingApprovalConfigAk, RootUserConfig.Fields.dingApprovalConfigSk), //
+                ApprovalProvider.Feishu, //
+                List.of(RootUserConfig.Fields.feishuApprovalAppID, RootUserConfig.Fields.feishuApprovalAppSecret), //
+                ApprovalProvider.Wechat, //
+                List.of(RootUserConfig.Fields.wechatApprovalCorpId, RootUserConfig.Fields.wechatApprovalAgentId, RootUserConfig.Fields.wechatApprovalSecret, RootUserConfig.Fields.wechatApprovalToken, RootUserConfig.Fields.wechatApprovalEncodingAesKey) //
+        );
+
         for (Map.Entry<ApprovalProvider, List<String>> entry : requiredConfigs.entrySet()) {
             List<String> keys = entry.getValue();
             List<DmSysUserConfDO> configs = new ArrayList<>();
@@ -1429,8 +1434,15 @@ public class ApprovalFlowServiceImplTest {
     @Test(expected = ErrorMessageException.class)
     public void shouldRejectDuplicateNodeIdsWithinOneApprovalFlow() {
         CustomApprovalConfigService config = spy(new CustomApprovalConfigServiceImpl());
-        doReturn(List.of(user("primary", "admin"))).when(config)
-            .resolveParticipants(anyString(), any(ApprovalParticipantType.class), nullable(String.class), anyString(), any(), anyString());
+        doReturn(List.of(user("primary", "admin"))).when(config).resolveParticipants( //
+                anyString(), //
+                any(ApprovalParticipantType.class), //
+                nullable(String.class), //
+                anyString(), //
+                any(), //
+                anyString() //
+        );
+
         CustomApprovalNodeConfig node = new CustomApprovalNodeConfig();
         node.setNodeId(UUID.randomUUID().toString());
         node.setApproverType(ApprovalParticipantType.PERSON);

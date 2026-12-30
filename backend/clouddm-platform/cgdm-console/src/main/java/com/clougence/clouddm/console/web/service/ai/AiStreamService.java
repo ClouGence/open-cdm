@@ -85,6 +85,7 @@ public class AiStreamService {
 
             turn = store.finish(turn.getSessionId(), turn.getId(), AiTurnStatus.EXPIRED, null, null, AiError.TURN_EXPIRED.name(), AiError.TURN_EXPIRED.message(), null);
         }
+
         AiRunEvents events = store.replay(turn);
         finish(puid, uid, events, turn);
         return subscribe(turn, events, clientId);

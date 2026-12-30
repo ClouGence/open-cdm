@@ -92,9 +92,12 @@ public class AutoExecJob implements Runnable {
     private ExportStorage             exportStorage;
 
     private AutoExecJobDTO            job;
+
     private volatile SessionAgent     sessionAgent;
+
     @Getter(AccessLevel.PACKAGE)
     private volatile AutoExecProgress progress;
+
     private List<AutoExecMessageDTO>  messageList             = new LinkedList<>();
 
     private String                    runningQueryId;
@@ -418,7 +421,8 @@ public class AutoExecJob implements Runnable {
                 return;
             } catch (Throwable e) {
                 boolean canContinue = job.getExportFormat() == null || (!sessionAgent.isExecuting() && !sessionAgent.hasMore());
-                ErrorStrategy strategy = requiresCompleteExecution() || !canContinue ? ErrorStrategy.NONE : job.getErrorStrategy();
+                boolean stopOnError = requiresCompleteExecution() || !canContinue;
+                ErrorStrategy strategy = stopOnError ? ErrorStrategy.NONE : job.getErrorStrategy();
                 if (strategy == ErrorStrategy.RETRY && retryCount < job.getRetryCount()) {
                     log.warn("SQL exec failed, retry count: {}, error: {}", retryCount + 1, e.getMessage());
                     sendMessage(AutoExecMessageDTO.taskRetryMessage(queryId), true);
@@ -479,11 +483,7 @@ public class AutoExecJob implements Runnable {
         do {
             for (Result result : sessionAgent.popList()) {
                 statement.accept(result, complete, request.getResultConf() != null && request.getResultConf().isFileOnly());
-                if (result instanceof ResultCount) {
-                    progress = AutoExecProgress.rows(queryId, batchId, AutoExecPhase.EXECUTING, statement.getAffectedRows(), null);
-                } else if (result instanceof ResultSetCount count) {
-                    progress = AutoExecProgress.rows(queryId, batchId, AutoExecPhase.QUERYING, count.getFetchCount(), null);
-                }
+                updateStatementProgress(queryId, batchId, statement, result);
             }
 
             if (sessionAgent.isExecuting()) {
@@ -494,6 +494,7 @@ public class AutoExecJob implements Runnable {
         if (statement.getErrorMessage() != null) {
             throw new IllegalStateException(statement.getErrorMessage());
         }
+
         if (complete) {
             rollbackSession.recordStatement(request, statement);
         }
@@ -504,6 +505,14 @@ public class AutoExecJob implements Runnable {
             sendMessage(AutoExecMessageDTO.taskWaitConfirmMessage(queryId, affectLine, attempt), false);
         } else {
             sendMessage(AutoExecMessageDTO.taskFinishMessage(queryId, affectLine, attempt), false);
+        }
+    }
+
+    private void updateStatementProgress(String queryId, String batchId, AutoExecStatementResult statement, Result result) {
+        if (result instanceof ResultCount) {
+            progress = AutoExecProgress.rows(queryId, batchId, AutoExecPhase.EXECUTING, statement.getAffectedRows(), null);
+        } else if (result instanceof ResultSetCount count) {
+            progress = AutoExecProgress.rows(queryId, batchId, AutoExecPhase.QUERYING, count.getFetchCount(), null);
         }
     }
 

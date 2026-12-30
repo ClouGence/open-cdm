@@ -34,6 +34,7 @@ import lombok.SneakyThrows;
 public class JsonUtils {
 
     private static final ObjectMapper            OBJECT_MAPPER;
+
     private static final ObjectMapper            STRICT_OBJECT_MAPPER = JsonMapper.builder() //
         .addModule(new JavaTimeModule()) //
         .disable(MapperFeature.ALLOW_COERCION_OF_SCALARS) //
@@ -41,7 +42,9 @@ public class JsonUtils {
         .enable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES) //
         .enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS) //
         .build();
+
     private static final Map<Class<?>, JavaType> LIST_TYPE_CACHE      = new java.util.concurrent.ConcurrentHashMap<>();
+
     private static final Map<Class<?>, JavaType> OBJ_TYPE_CACHE       = new java.util.concurrent.ConcurrentHashMap<>();
 
     static {

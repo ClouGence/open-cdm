@@ -118,6 +118,7 @@ public class DmImServiceImpl implements DmImService, UnifiedPostConstruct {
             String nowStr = DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss").withZone(ZoneId.systemDefault()).format(DmTime.now().toInstant());
             fo.setDisplay(imTypeI18n + "-" + nowStr);
         }
+
         boolean urlOk = StringUtils.startsWithIgnoreCase(fo.getWebhookUrl(), "http://") || StringUtils.startsWithIgnoreCase(fo.getWebhookUrl(), "https://");
         if (!urlOk) {
             throw new ErrorMessageException(DmI18nUtils.getMessage(I18nDmMsgKeys.DEVOPS_IM_WEBHOOK_URL_NOT_SUPPORT.name()));

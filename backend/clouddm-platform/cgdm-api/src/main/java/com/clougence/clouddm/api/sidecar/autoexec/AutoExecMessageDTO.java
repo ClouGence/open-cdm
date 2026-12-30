@@ -29,17 +29,21 @@ import lombok.Setter;
 public class AutoExecMessageDTO {
 
     private AutoExecMessageType type;
+
     private Date                time       = DmTime.now();
 
     private Long                jobId;
 
     // task
     private AutoExecExportFile  exportFile;
+
     private long                affectLine = 0;
+
     private int                 execCount;
 
     // job
     private String              queryId;
+
     private Long                attachmentId;
 
     private String              message;

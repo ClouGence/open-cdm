@@ -272,10 +272,17 @@ public class DmAuthServiceForManageImpl implements DmAuthServiceForManage, Unifi
         // for append
         List<DmAuthResDO> addAuth = new ArrayList<>();
         for (ModifyAuthForAppend append : appends) {
-            DmAuthResDO authDO = RdpConvertUtils
-                .convertToAuthDOFromInsert(targetUid, append, resInstIdMap.get(append.getResId()), resDescMap.get(append.getResId()), modifyData.getAuthKind());
+            DmAuthResDO authDO = RdpConvertUtils.convertToAuthDOFromInsert( //
+                    targetUid, //
+                    append, //
+                    resInstIdMap.get(append.getResId()), //
+                    resDescMap.get(append.getResId()), //
+                    modifyData.getAuthKind() //
+            );
+
             addAuth.add(authDO);
         }
+
         if (CollectionUtils.isNotEmpty(addAuth)) {
             this.appendDataAuth(targetUid, modifyData.getAuthKind(), addAuth);
         }
@@ -308,8 +315,14 @@ public class DmAuthServiceForManageImpl implements DmAuthServiceForManage, Unifi
         for (String targetUid : targetUids) {
             for (ModifyAuthForAppend change : modifyData.getChanges()) {
                 if (modifyData.getOperation() == BatchModifyUserAuthOperation.GRANT) {
-                    DmAuthResDO grantAuth = RdpConvertUtils
-                        .convertToAuthDOFromInsert(targetUid, change, resInstIdMap.get(change.getResId()), resDescMap.get(change.getResId()), modifyData.getAuthKind());
+                    DmAuthResDO grantAuth = RdpConvertUtils.convertToAuthDOFromInsert( //
+                            targetUid, //
+                            change, //
+                            resInstIdMap.get(change.getResId()), //
+                            resDescMap.get(change.getResId()), //
+                            modifyData.getAuthKind() //
+                    );
+
                     mergeGrantedAuth(grantAuth);
                 } else {
                     revokeGrantedAuth(targetUid, modifyData.getAuthKind(), change);
@@ -466,6 +479,7 @@ public class DmAuthServiceForManageImpl implements DmAuthServiceForManage, Unifi
         List<String> remainingLabels = beforeLabels.stream()
             .filter(label -> !revokedLabels.contains(label) && Collections.disjoint(this.getCascadeAuthByLabel(Collections.singletonList(label)), revokedLabels))
             .collect(Collectors.toList());
+
         return this.evalLabels(beforeLabels, remainingLabels);
     }
 
@@ -565,9 +579,7 @@ public class DmAuthServiceForManageImpl implements DmAuthServiceForManage, Unifi
             }
 
             List<DmAuthResDO> resAuthDO = this.authDal.resMapper().queryByPathLike(resId, targetUid, authKind, authPrefixList);
-            return resAuthDO.stream().//
-                filter(DmAuthResDO::isEffective).//
-                collect(Collectors.toList());
+            return resAuthDO.stream().filter(DmAuthResDO::isEffective).collect(Collectors.toList());
         } else {
             throw new IllegalArgumentException("Unsupported auth kind:" + authKind);
         }

@@ -114,11 +114,13 @@ public class ConsoleOpenApiRoleService implements OpenApiRoleService {
             .stream()
             .filter(info -> info.getAuthType() == AuthInfoType.Auth)
             .sorted(Comparator.comparing(AuthInfo::getKey))
-            .map(info -> new OpenApiRoleAuthLabel(info.getKey(),
-                info.getCategory(),
-                info.getInclude() == null ? List.of() : info.getInclude().stream().filter(StringUtils::isNotBlank).sorted().toList(),
-                info.isMustSelectAndReadOnly()))
+            .map(this::toRoleAuthLabel)
             .toList();
+    }
+
+    private OpenApiRoleAuthLabel toRoleAuthLabel(AuthInfo info) {
+        List<String> included = info.getInclude() == null ? List.of() : info.getInclude().stream().filter(StringUtils::isNotBlank).sorted().toList();
+        return new OpenApiRoleAuthLabel(info.getKey(), info.getCategory(), included, info.isMustSelectAndReadOnly());
     }
 
     @Override

@@ -27,6 +27,7 @@ import java.nio.file.StandardOpenOption;
 import java.security.DigestOutputStream;
 import java.security.MessageDigest;
 import java.util.*;
+import java.util.concurrent.TimeUnit;
 import java.util.stream.Stream;
 import java.util.zip.Deflater;
 import java.util.zip.ZipEntry;
@@ -234,7 +235,13 @@ public class AutoExecServiceImpl implements AutoExecService {
         if (request.getExportFormat() != null && (enableRollback || replay)) {
             throw new ErrorMessageException(DmI18nUtils.getMessage(I18nDmMsgKeys.TICKET_EXPORT_EXECUTION_INVALID.name()));
         }
-        jobConfig.setEnableTransactional(request.getExportFormat() == null && (enableRollback || replay || request.isTransactional()));
+
+        boolean transactional = false;
+        if (request.getExportFormat() == null) {
+            transactional = enableRollback || replay || request.isTransactional();
+        }
+
+        jobConfig.setEnableTransactional(transactional);
         jobConfig.setErrorStrategy(replay ? ErrorStrategy.NONE : request.getErrorStrategy());
 
         jobConfig.setRetryWaitTime(request.getRetryWaitTime());
@@ -1019,8 +1026,11 @@ public class AutoExecServiceImpl implements AutoExecService {
             RsExecAutoJobConfigObj config = job.getConfig();
             return config != null && Boolean.TRUE.equals(config.getRollbackCommitPending());
         }
-        return (job.getStatus() == AutoExecJobStatus.EXECUTING || job.getStatus() == AutoExecJobStatus.PAUSING)
-               && job.getLastReportTime().before(new Date(DmTime.millis() - 5 * 60 * 1000));
+
+        if (job.getStatus() != AutoExecJobStatus.EXECUTING && job.getStatus() != AutoExecJobStatus.PAUSING) {
+            return false;
+        }
+        return job.getLastReportTime().before(new Date(DmTime.millis() - TimeUnit.MINUTES.toMillis(5)));
     }
 
     @Override

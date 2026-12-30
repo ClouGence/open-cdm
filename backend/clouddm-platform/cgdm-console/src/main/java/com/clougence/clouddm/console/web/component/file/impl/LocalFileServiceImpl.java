@@ -60,11 +60,14 @@ import lombok.extern.slf4j.Slf4j;
 public class LocalFileServiceImpl implements LocalFileService, UnifiedPostConstruct {
 
     private static final long           LOCAL_FILE_TTL_MS = TimeUnit.HOURS.toMillis(1);
+
     private static final int            CLEAN_BATCH       = 500;
+
     private final Object[]              restoreLocks      = new Object[64];
 
     @Resource
     private SystemDal                   systemDal;
+
     private ScheduledThreadPoolExecutor cleanExecutor;
 
     public LocalFileServiceImpl(){

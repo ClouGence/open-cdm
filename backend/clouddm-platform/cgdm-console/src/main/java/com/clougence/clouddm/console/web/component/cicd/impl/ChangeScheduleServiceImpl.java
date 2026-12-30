@@ -90,8 +90,13 @@ public class ChangeScheduleServiceImpl implements UnifiedPostConstruct {
         ThreadFactory scheduledTF = ThreadUtils.daemonThreadFactory(this.getClass().getClassLoader(), "change-scheduled-%s");
         this.scheduledThreadPoolExecutor = new ScheduledThreadPoolExecutor(1, scheduledTF);
         this.scheduledThreadPoolExecutor.scheduleWithFixedDelay(this::scanPendingJob, 5, 5, TimeUnit.SECONDS);
-        this.scheduledThreadPoolExecutor
-            .scheduleWithFixedDelay(this::cleanupOrphanTriggerReceipts, ChangeFlowConstants.ORPHAN_RECEIPT_CLEANUP_INTERVAL_MINUTES, ChangeFlowConstants.ORPHAN_RECEIPT_CLEANUP_INTERVAL_MINUTES, TimeUnit.MINUTES);
+        this.scheduledThreadPoolExecutor.scheduleWithFixedDelay( //
+                this::cleanupOrphanTriggerReceipts, //
+                ChangeFlowConstants.ORPHAN_RECEIPT_CLEANUP_INTERVAL_MINUTES, //
+                ChangeFlowConstants.ORPHAN_RECEIPT_CLEANUP_INTERVAL_MINUTES, //
+                TimeUnit.MINUTES //
+        );
+
         log.info("changeScheduleService started");
 
         this.actionMap = new HashMap<>();

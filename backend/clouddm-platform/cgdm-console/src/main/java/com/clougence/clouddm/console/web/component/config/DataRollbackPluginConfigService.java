@@ -91,6 +91,11 @@ public class DataRollbackPluginConfigService implements PluginConfigService<Roll
     }
 
     @Override
+    public List<String> unavailableConfigNames() {
+        return isPluginAvailable() ? List.of() : configNames();
+    }
+
+    @Override
     public boolean isPluginAvailable() { return PluginManager.isReady() && PluginManager.findSpi(DataRollbackSpi.class, pluginName()) != null; }
 
     public boolean isEnabledForOwner(String primaryUid) {

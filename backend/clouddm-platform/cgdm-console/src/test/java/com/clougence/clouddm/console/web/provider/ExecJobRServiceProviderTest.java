@@ -2260,8 +2260,14 @@ public class ExecJobRServiceProviderTest {
         ReflectionTestUtils.setField(dispatchService, "systemDal", systemDal);
         ReflectionTestUtils.setField(dispatchService, "execRService", execRService);
 
-        when(taskMapper.countByStatus(6L)).thenReturn(List
-            .of(statusCount(AutoExecTaskStatus.FINISH, 2), statusCount(AutoExecTaskStatus.EXECUTING, 1), statusCount(AutoExecTaskStatus.FAILED, 1), statusCount(AutoExecTaskStatus.CANCELED, 1), statusCount(AutoExecTaskStatus.WAIT_EXEC, 3)));
+        when(taskMapper.countByStatus(6L)).thenReturn(List.of( //
+                statusCount(AutoExecTaskStatus.FINISH, 2), //
+                statusCount(AutoExecTaskStatus.EXECUTING, 1), //
+                statusCount(AutoExecTaskStatus.FAILED, 1), //
+                statusCount(AutoExecTaskStatus.CANCELED, 1), //
+                statusCount(AutoExecTaskStatus.WAIT_EXEC, 3) //
+        ));
+
         DmExecAutoTaskDO runningTask = taskMapper.queryByQueryId("task-query");
         runningTask.setId(9L);
         runningTask.setExecOrder(4);
@@ -2373,6 +2379,7 @@ public class ExecJobRServiceProviderTest {
                 assertEquals(inactive, progress.getJobStatus());
             }
         }
+
         verifyNoInteractions(execRService);
     }
 

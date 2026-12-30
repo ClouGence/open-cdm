@@ -121,6 +121,7 @@ public class ApprovalPreInitService {
             .stream()//
             .filter(a -> a.getTaskStatus() != null)
             .collect(Collectors.toMap(DmApprovalProcessActivityDO::getActivityId, a -> a, (left, right) -> left));
+
         long now = DmTime.millis();
         this.preInitHandlers.stream()//
             .filter(h -> PreInitContext.isClaimable(tasks.get(h.taskType()), now))

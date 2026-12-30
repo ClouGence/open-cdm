@@ -381,8 +381,14 @@ public class DsDataEditorServiceImpl implements DsDataEditorService {
             request.getResultConf().setCacheResult(true);
         }
 
-        request.setUsingValueProcess(!this.authCheckService
-            .checkResPathWithoutError(puid, uid, levels.dsDO().getId(), AuthKind.DataSource, levels.asResPath(), SecDataAuthLabel.DM_DAUTH_SENSITIVE));
+        request.setUsingValueProcess(!this.authCheckService.checkResPathWithoutError( //
+                puid, //
+                uid, //
+                levels.dsDO().getId(), //
+                AuthKind.DataSource, //
+                levels.asResPath(), //
+                SecDataAuthLabel.DM_DAUTH_SENSITIVE //
+        ));
 
         // execute sql
         try {

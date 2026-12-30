@@ -29,22 +29,33 @@ public class DmExecAutoTaskDO {
 
     @TableId(type = IdType.AUTO)
     private Long               id;
+
     @TableField(insertStrategy = FieldStrategy.NOT_NULL, updateStrategy = FieldStrategy.NOT_NULL)
     private Date               gmtCreate;
+
     @TableField(insertStrategy = FieldStrategy.NOT_NULL, updateStrategy = FieldStrategy.NOT_NULL)
     private Date               gmtModified;
+
     private Long               autoExecJobId;
+
     private String             bizId;
+
     private String             queryId;
+
     private Integer            execOrder;
 
     private Integer            sourceLine;
 
     private String             execSql;
+
     private AutoExecTaskStatus status;
+
     private Long               affectRow;
+
     private Integer            execCount;
+
     private Date               gmtLastStart;
+
     private Date               gmtLastEnd;
 
 }

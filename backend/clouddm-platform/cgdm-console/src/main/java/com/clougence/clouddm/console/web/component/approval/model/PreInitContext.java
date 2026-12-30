@@ -77,7 +77,8 @@ public class PreInitContext {
         ApprovalAnalysisStateMO state = new ApprovalAnalysisStateMO(this.taskType);
         state.setRunId(this.runId);
         long expiredBeforeMs = DmTime.millis() - TASK_LEASE_TIMEOUT_MILLIS;
-        boolean claimed = this.approvalDal.activityMapper().claimPreInitTask(processDO.getId(), this.taskType, expiredBeforeMs, JsonUtils.toJson(state)) == 1;
+        String stateJson = JsonUtils.toJson(state);
+        boolean claimed = this.approvalDal.activityMapper().claimPreInitTask(processDO.getId(), this.taskType, expiredBeforeMs, stateJson) == 1;
         if (claimed) {
             this.processId = processDO.getId();
         }
@@ -107,7 +108,8 @@ public class PreInitContext {
             state.setAnalysisPhase(null);
             state.setErrorMessage(null);
         });
-        log.info("[TicketAnalysis] ticketId={}, analysisType={}, status=STARTED", this.approval.getId(), this.taskType);
+
+        log.info("[TicketAnalysis] Task ticketId={}, analysisType={}, status=STARTED", this.approval.getId(), this.taskType);
     }
 
     public Reader openReader(Path path) throws IOException {
@@ -163,8 +165,14 @@ public class PreInitContext {
             state.setErrorMessage(null);
             this.resultWriter.accept(state);
         });
-        log.info("[TicketAnalysis] ticketId={}, analysisType={}, status=FINISHED, processedCount={}, elapsedMs={}", this.approval
-            .getId(), this.taskType, this.processedCount, DmTime.millis() - this.startedAt);
+
+        log.info( //
+                "[TicketAnalysis] ticketId={}, analysisType={}, status=FINISHED, processedCount={}, elapsedMs={}", //
+                this.approval.getId(), //
+                this.taskType, //
+                this.processedCount, //
+                DmTime.millis() - this.startedAt //
+        );
     }
 
     public void fail(Exception error) {
@@ -178,8 +186,15 @@ public class PreInitContext {
             state.setErrorMessage(error.getMessage());
             this.resultWriter.accept(state);
         });
-        log.error("[TicketAnalysis] ticketId={}, analysisType={}, status=FAILED, processedCount={}, elapsedMs={}", this.approval
-            .getId(), this.taskType, this.processedCount, DmTime.millis() - this.startedAt, error);
+
+        log.error( //
+                "[TicketAnalysis] ticketId={}, analysisType={}, status=FAILED, processedCount={}, elapsedMs={}", //
+                this.approval.getId(), //
+                this.taskType, //
+                this.processedCount, //
+                DmTime.millis() - this.startedAt, //
+                error //
+        );
     }
 
     private void saveProgressIfDue() {
@@ -209,7 +224,8 @@ public class PreInitContext {
         DmApprovalProcessActivityDO activityDO = this.requireActivity(processDO);
         ApprovalAnalysisStateMO state = this.readState(activityDO);
         updater.accept(state);
-        if (this.approvalDal.activityMapper().updatePreInitContext(processDO.getId(), this.taskType, this.runId, JsonUtils.toJson(state)) != 1) {
+        String stateJson = JsonUtils.toJson(state);
+        if (this.approvalDal.activityMapper().updatePreInitContext(processDO.getId(), this.taskType, this.runId, stateJson) != 1) {
             throw new IllegalStateException("Analysis task lease lost, ticketId=" + this.approval.getId() + ", analysisType=" + this.taskType);
         }
     }
@@ -219,7 +235,8 @@ public class PreInitContext {
         DmApprovalProcessActivityDO activityDO = this.requireActivity(processDO);
         ApprovalAnalysisStateMO state = this.readState(activityDO);
         updater.accept(state);
-        if (this.approvalDal.activityMapper().completePreInitTask(processDO.getId(), this.taskType, taskStatus, this.runId, JsonUtils.toJson(state)) != 1) {
+        String stateJson = JsonUtils.toJson(state);
+        if (this.approvalDal.activityMapper().completePreInitTask(processDO.getId(), this.taskType, taskStatus, this.runId, stateJson) != 1) {
             throw new IllegalStateException("Analysis task is not running, ticketId=" + this.approval.getId() + ", analysisType=" + this.taskType);
         }
     }

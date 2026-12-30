@@ -163,6 +163,7 @@ public class SqlScriptServiceImpl implements SqlScriptService, UnifiedPostConstr
                 return;
             }
         }
+
         throw error(I18nDmMsgKeys.CONSOLE_QUERY_SCRIPT_VERSION_CONFLICT_ERROR);
     }
 
