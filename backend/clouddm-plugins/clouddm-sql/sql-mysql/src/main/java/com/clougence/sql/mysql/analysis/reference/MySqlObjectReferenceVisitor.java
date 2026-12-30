@@ -42,6 +42,8 @@ public class MySqlObjectReferenceVisitor extends MySqlParserBaseVisitor<Void> {
     private final int                        exactVersion;
     private final MySqlResourceRegistry      resources;
     private final List<MySqlObjectReference> references = new ArrayList<>();
+    private ParserRuleContext                localNamesOwner;
+    private Set<String>                      localNames;
 
     public MySqlObjectReferenceVisitor(Parser parser, Map<UmiTypes, Object> levelsParam, int baseLine, int baseColumn, MySqlVersion version, int exactVersion,
                                        MySqlResourceRegistry resources){
@@ -1043,11 +1045,19 @@ public class MySqlObjectReferenceVisitor extends MySqlParserBaseVisitor<Void> {
             return false;
         }
 
+        if (owner != localNamesOwner) {
+            localNames = routineLocalNames(owner);
+            localNamesOwner = owner;
+        }
+        return localNames.contains(normalizeIdentifier(name(variable)));
+    }
+
+    private Set<String> routineLocalNames(ParserRuleContext owner) {
         Set<String> localNames = new LinkedHashSet<>();
         descendants(owner, ProcedureParameterContext.class).forEach(parameter -> localNames.add(normalizeIdentifier(name(parameter.uid()))));
         descendants(owner, FunctionParameterContext.class).forEach(parameter -> localNames.add(normalizeIdentifier(name(parameter.uid()))));
         descendants(owner, DeclareVariableContext.class).forEach(declaration -> declaration.uidList().uid().forEach(uid -> localNames.add(normalizeIdentifier(name(uid)))));
-        return localNames.contains(normalizeIdentifier(name(variable)));
+        return localNames;
     }
 
     private static String normalizeIdentifier(String value) {

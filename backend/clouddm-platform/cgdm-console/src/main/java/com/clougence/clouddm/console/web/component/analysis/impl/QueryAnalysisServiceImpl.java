@@ -289,7 +289,7 @@ public class QueryAnalysisServiceImpl implements QueryAnalysisService {
                 .build();
             List<StatementBehavior> behaviors;
             try (StringReader reader = new StringReader(request.getQueryBody());
-                    Stream<StatementBehavior> stream = this.behaviorSpi.analysisBehaviorWithContextStream(reader, context, codeLine, codeColumn)) {
+                    Stream<StatementBehavior> stream = this.behaviorSpi.analysisStatementWithContextStream(reader, context, codeLine, codeColumn)) {
                 behaviors = stream.toList();
             }
 

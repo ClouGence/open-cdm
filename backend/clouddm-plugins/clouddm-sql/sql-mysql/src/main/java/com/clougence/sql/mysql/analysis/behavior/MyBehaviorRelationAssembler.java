@@ -26,6 +26,7 @@ import com.clougence.utils.StringUtils;
 final class MyBehaviorRelationAssembler {
 
     private final String                     sql;
+    private final String                     normalizedSql;
     private final BehaviorAction             statementAction;
     private final boolean                    explainOnly;
     private final List<MySqlObjectReference> references;
@@ -37,7 +38,8 @@ final class MyBehaviorRelationAssembler {
                                 boolean mariaDb){
         this.sql = sql == null ? "" : sql;
         this.statementAction = statementAction(this.sql, statementType, unsafeReset, mariaDb);
-        String normalized = this.sql.stripLeading().toUpperCase(Locale.ROOT);
+        this.normalizedSql = this.sql.stripLeading().toUpperCase(Locale.ROOT);
+        String normalized = this.normalizedSql;
         if (statementType == SplitQueryType.PERFORMANCE && (normalized.startsWith("EXPLAIN ") || normalized.startsWith("DESC ") || normalized.startsWith("DESCRIBE "))) {
             this.explainOnly = true;
         } else {
@@ -421,7 +423,7 @@ final class MyBehaviorRelationAssembler {
 
     private BehaviorAction action(MySqlObjectReference reference) {
         BehaviorAction action = reference.action() == null ? defaultAction(reference.sqlType()) : reference.action();
-        String normalized = sql.stripLeading().toUpperCase(Locale.ROOT);
+        String normalized = normalizedSql;
         if (explainOnly && reference.targetType() != TargetType.ConfigKey && reference.targetType() != TargetType.Function) {
             return BehaviorAction.READ;
         }

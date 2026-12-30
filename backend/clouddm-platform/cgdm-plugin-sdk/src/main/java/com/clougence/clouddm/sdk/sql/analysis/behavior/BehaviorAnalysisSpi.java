@@ -38,4 +38,12 @@ public interface BehaviorAnalysisSpi extends Spi {
     default Stream<StatementBehavior> analysisBehaviorWithContextStream(Reader reader, ContextInfo context, int baseLine, int baseColumn) {
         return analysisBehaviorStream(reader, context.getLevelsParam(), baseLine, baseColumn);
     }
+
+    /**
+     * Analyzes a statement that {@code SplitAnalysisSpi} has already cut out of its script. The result is that of
+     * {@link #analysisBehaviorWithContextStream}; an implementation overrides this to skip splitting the text again.
+     */
+    default Stream<StatementBehavior> analysisStatementWithContextStream(Reader reader, ContextInfo context, int baseLine, int baseColumn) {
+        return analysisBehaviorWithContextStream(reader, context, baseLine, baseColumn);
+    }
 }
