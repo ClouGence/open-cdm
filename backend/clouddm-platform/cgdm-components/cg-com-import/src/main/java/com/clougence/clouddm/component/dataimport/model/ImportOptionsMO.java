@@ -15,9 +15,7 @@
  */
 package com.clougence.clouddm.component.dataimport.model;
 
-import java.util.Collections;
 import java.util.Map;
-import java.util.TreeMap;
 
 import com.clougence.clouddm.component.dataimport.reader.ImportFormat;
 import com.fasterxml.jackson.annotation.JsonCreator;
@@ -34,6 +32,6 @@ public class ImportOptionsMO {
     @JsonCreator
     public ImportOptionsMO(@JsonProperty("format") ImportFormat format, @JsonProperty("sheetHeaders") Map<String, Integer> sheetHeaders){
         this.format = format;
-        this.sheetHeaders = sheetHeaders == null ? Map.of() : Collections.unmodifiableMap(new TreeMap<>(Map.copyOf(sheetHeaders)));
+        this.sheetHeaders = sheetHeaders == null ? Map.of() : Map.copyOf(sheetHeaders);
     }
 }
