@@ -37,7 +37,6 @@ public class DmAutoExecJobVO {
 
     private String            execTime;
 
-    // use for kill query
     private String            queryId;
 
     private String            workerSeqNumber;
@@ -57,5 +56,6 @@ public class DmAutoExecJobVO {
     private String            message;
 
     private boolean           enableTransactional;
+    
     private DdlExecType       ddlExecType;
 }
