@@ -44,6 +44,7 @@ public class RsExecAutoJobConfigObj {
     private String               languageTag;
 
     private DdlExecType          ddlExecType;
+    
     private Map<String, Object>  ddlExecOptions;
 
     private Boolean              enableRollbackBackup;
