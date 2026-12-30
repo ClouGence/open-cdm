@@ -72,8 +72,7 @@ public class OnlineDdlPluginConfigService implements PluginConfigService<Map<Str
 
         Map<String, Integer> saved = new HashMap<>();
         for (DmSysUserConfDO setting : this.systemDal.userConfMapper().listByUidAndConfigNames(primaryUid, CONFIG_NAMES)) {
-            String name = setting.getConfigName();
-            saved.put(name, parseValue(name, setting.getConfigValue()));
+            saved.put(setting.getConfigName(), Integer.valueOf(setting.getConfigValue()));
         }
 
         return Optional.of(Map.of("chunkSize", saved.getOrDefault(Fields.onlineDdlChunkSize, 1000), //
@@ -85,31 +84,27 @@ public class OnlineDdlPluginConfigService implements PluginConfigService<Map<Str
     @Override
     public void notifyUserConfig(String ownerUid, List<UserConfigMO> configList) {
         for (UserConfigMO config : configList) {
-            if (CONFIG_NAMES.contains(config.getConfig())) {
-                parseValue(config.getConfig(), config.getNewValue());
-            }
+            validateConfigValue(config.getConfig(), config.getNewValue());
         }
     }
 
-    private static int parseValue(String name, String value) {
+    private static void validateConfigValue(String name, String value) {
         try {
-            return switch (name) {
-                case Fields.onlineDdlChunkSize -> boundedInteger(value, 10, 100000);
-                case Fields.onlineDdlCutOverLockTimeoutSeconds -> boundedInteger(value, 1, 60);
-                case Fields.onlineDdlCutOverRetries -> boundedInteger(value, 1, 100);
-                case Fields.onlineDdlMaxLagMillis -> boundedInteger(value, 0, Integer.MAX_VALUE);
-                default -> throw new IllegalArgumentException("Unknown Online DDL option");
-            };
+            switch (name) {
+                case Fields.onlineDdlChunkSize -> validateIntegerRange(value, 10, 100000);
+                case Fields.onlineDdlCutOverLockTimeoutSeconds -> validateIntegerRange(value, 1, 60);
+                case Fields.onlineDdlCutOverRetries -> validateIntegerRange(value, 1, 100);
+                case Fields.onlineDdlMaxLagMillis -> validateIntegerRange(value, 0, Integer.MAX_VALUE);
+            }
         } catch (IllegalArgumentException e) {
             throw new ErrorMessageException(DmI18nUtils.getMessage(I18nDmMsgKeys.SYS_CONFIG_VERIFICATION_ERROR.name(), name));
         }
     }
 
-    private static int boundedInteger(String value, int min, int max) {
+    private static void validateIntegerRange(String value, int min, int max) {
         int number = Integer.parseInt(value);
         if (number < min || number > max) {
             throw new IllegalArgumentException("Configuration value out of range");
         }
-        return number;
     }
 }

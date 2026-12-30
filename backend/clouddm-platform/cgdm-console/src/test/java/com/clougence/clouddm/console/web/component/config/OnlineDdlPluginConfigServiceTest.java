@@ -67,7 +67,7 @@ public class OnlineDdlPluginConfigServiceTest {
     }
 
     @Test
-    public void readsOwnerSettingsWithDefaultsAndRejectsInvalidStoredValues() {
+    public void readsStoredIntegersWithoutRecheckingSaveBounds() {
         DmSysUserConfMapper mapper = mock(DmSysUserConfMapper.class);
         when(systemDal.userConfMapper()).thenReturn(mapper);
         DmSysUserConfDO chunkSize = new DmSysUserConfDO();
@@ -82,7 +82,7 @@ public class OnlineDdlPluginConfigServiceTest {
             assertEquals(Map.of("chunkSize", 1000, "cutOverLockTimeoutSeconds", 3, "cutOverRetries", 5, "maxLagMillis", 1500), service.findEnabledConfig("owner").orElseThrow());
             assertEquals(2000, service.findEnabledConfig("owner").orElseThrow().get("chunkSize"));
             chunkSize.setConfigValue("9");
-            assertRejected(() -> service.findEnabledConfig("owner"));
+            assertEquals(9, service.findEnabledConfig("owner").orElseThrow().get("chunkSize"));
         }
     }
 
