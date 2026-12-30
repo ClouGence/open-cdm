@@ -16,6 +16,7 @@
 package com.clougence.clouddm.file.convert;
 
 import com.clougence.clouddm.base.metadata.ui.DsFeatureIDs;
+import com.clougence.clouddm.file.convert.csv.CsvFileFormatConvert;
 import com.clougence.clouddm.file.convert.i18n.ConvertI18nKeys;
 import com.clougence.clouddm.file.convert.json.JsonFileFormatConvert;
 import com.clougence.clouddm.file.convert.sql.SqlFileFormatConvert;
@@ -43,5 +44,6 @@ public class FileConvertPlugin implements DsPlugin, DsFeatureIDs {
         dsPlugin.addGlobalSpi(new MsExcelFileFormatConvert(sessionService));
         dsPlugin.addGlobalSpi(new JsonFileFormatConvert(sessionService));
         dsPlugin.addGlobalSpi(new SqlFileFormatConvert(sessionService, configService));
+        dsPlugin.addGlobalSpi(new CsvFileFormatConvert(sessionService));
     }
 }

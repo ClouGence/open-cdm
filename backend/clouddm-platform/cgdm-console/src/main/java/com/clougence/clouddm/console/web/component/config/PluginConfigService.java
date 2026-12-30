@@ -30,6 +30,10 @@ public interface PluginConfigService<C> {
     /** Configuration keys managed by this plugin. */
     List<String> configNames();
 
+    default List<String> unavailableConfigNames() {
+        return isPluginAvailable() ? List.of() : configNames();
+    }
+
     /** Applies plugin status to the account's displayed settings. */
     void applyStatus(DmAuthUserDO owner, Collection<RdpUserConfigVO> configs);
 

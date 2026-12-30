@@ -17,6 +17,7 @@ package com.clougence.clouddm.worker.provider;
 
 import org.springframework.stereotype.Service;
 
+import com.clougence.clouddm.api.sidecar.autoexec.AutoExecProgress;
 import com.clougence.clouddm.api.sidecar.autoexec.AutoExecJobDTO;
 import com.clougence.clouddm.api.sidecar.autoexec.AutoExecRService;
 import com.clougence.clouddm.comm.RSocketApiClass;
@@ -40,6 +41,12 @@ public class AutoExecRServiceProvider implements AutoExecRService {
         this.autoExecJobManager.submit(job);
     }
 
+    @Override
+    public AutoExecProgress queryProgress(RSocketSendDTO dto, Long jobId) {
+        return this.autoExecJobManager.queryProgress(jobId);
+    }
+
+    @Override
     public void pauseJob(RSocketSendDTO dto, Long jobId) {
         try {
             this.autoExecJobManager.pauseJob(jobId);

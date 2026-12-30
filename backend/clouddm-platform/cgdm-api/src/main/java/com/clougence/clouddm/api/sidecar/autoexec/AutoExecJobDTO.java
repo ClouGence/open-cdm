@@ -17,6 +17,7 @@ package com.clougence.clouddm.api.sidecar.autoexec;
 
 import com.clougence.clouddm.api.console.autoexec.AutoExecTaskPackageInfo;
 import com.clougence.clouddm.api.console.autoexec.ErrorStrategy;
+import com.clougence.clouddm.api.console.autoexec.ExportFormat;
 import com.clougence.clouddm.sdk.execute.session.SessionContextDTO;
 import com.clougence.clouddm.sdk.rollback.RollbackPolicyConfig;
 
@@ -41,4 +42,5 @@ public class AutoExecJobDTO {
     private RollbackPolicyConfig    rollbackPolicy;
 
     private Boolean                 rollbackReplay;
+    private ExportFormat            exportFormat;
 }

@@ -33,6 +33,11 @@ import com.kingbase8.KBResultSetMetaData;
 public class KingbaseESHooks implements SessionHook {
 
     @Override
+    public boolean requiresTransactionForCursor() {
+        return true;
+    }
+
+    @Override
     public ColReader createColReader() {
         return new KingbaseESColReader();
     }

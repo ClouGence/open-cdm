@@ -32,7 +32,7 @@ public class AutoExecStatementResult {
 
     private String errorMessage;
 
-    public void accept(Result result, boolean requireComplete) {
+    public void accept(Result result, boolean requireComplete, boolean fileOnly) {
         if (result instanceof ResultCount count) {
             updateResults++;
             if (requireComplete && count.getUpdateCount() < 0) {
@@ -48,9 +48,9 @@ public class AutoExecStatementResult {
             return;
         }
 
-        if (requireComplete && errorMessage == null && result instanceof ResultPhaseOfBatch phase) {
+        if ((requireComplete || fileOnly) && errorMessage == null && result instanceof ResultPhaseOfBatch phase) {
             if (phase.getFailure() != null) {
-                errorMessage = "Query execution failed: " + phase.getFailure();
+                errorMessage = requireComplete ? "Query execution failed: " + phase.getFailure() : phase.getFailure().name();
             }
         }
     }

@@ -23,5 +23,7 @@ public interface AutoExecRService {
 
     void dispatchJob(RSocketSendDTO dto, AutoExecJobDTO job);
 
+    AutoExecProgress queryProgress(RSocketSendDTO dto, Long jobId);
+
     void pauseJob(RSocketSendDTO dto, Long jobId);
 }

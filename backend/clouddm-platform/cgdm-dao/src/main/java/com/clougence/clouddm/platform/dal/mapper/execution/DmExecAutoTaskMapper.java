@@ -23,6 +23,7 @@ import com.baomidou.mybatisplus.core.mapper.BaseMapper;
 import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.clougence.clouddm.platform.dal.model.execution.AutoExecTaskStatus;
+import com.clougence.clouddm.platform.dal.model.execution.AutoExecTaskStatusCountDO;
 import com.clougence.clouddm.platform.dal.model.execution.DmExecAutoTaskDO;
 
 public interface DmExecAutoTaskMapper extends BaseMapper<DmExecAutoTaskDO> {
@@ -48,6 +49,10 @@ public interface DmExecAutoTaskMapper extends BaseMapper<DmExecAutoTaskDO> {
     DmExecAutoTaskDO queryOneByJobIdAndStatus(@Param("jobId") Long jobId, @Param("status") AutoExecTaskStatus status);
 
     List<DmExecAutoTaskDO> queryPackageTasks(@Param("jobId") Long jobId, @Param("afterExecOrder") int afterExecOrder, @Param("batchSize") int batchSize);
+
+    DmExecAutoTaskDO queryFirstExecutingByJobId(@Param("jobId") Long jobId);
+
+    List<AutoExecTaskStatusCountDO> countByStatus(@Param("jobId") Long jobId);
 
     int countUnsafeReplayTasks(@Param("jobId") Long jobId);
 

@@ -168,6 +168,10 @@ public abstract class ResultSetInputStream extends InputStream {
         }
 
         RowHeader nextRow = this.getRowHeader(nextRowPos);
+        if (nextRow.getLength() < 17 || nextRow.getLength() > this.fileSize - nextRowPos) {
+            throw new IOException("Invalid result row length: " + nextRow.getLength());
+        }
+
         this.lastDataHeadPos = nextRow.rowDataPos;
         this.currentPos = nextRow.rowDataPos;
         this.readingRow = nextRow;

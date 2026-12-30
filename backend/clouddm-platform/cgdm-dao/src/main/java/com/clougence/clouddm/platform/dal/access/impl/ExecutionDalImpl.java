@@ -37,6 +37,8 @@ public class ExecutionDalImpl implements ExecutionDal {
     private DmExecAutoTaskMapper       autoTaskMapper;
 
     @Resource
+    private DmExecAutoTaskFileMapper   autoTaskFileMapper;
+    @Resource
     private DmExecFileMapper           fileMapper;
 
     @Resource
@@ -67,6 +69,11 @@ public class ExecutionDalImpl implements ExecutionDal {
     @Override
     public DmExecAutoTaskMapper autoTaskMapper() {
         return autoTaskMapper;
+    }
+
+    @Override
+    public DmExecAutoTaskFileMapper autoTaskFileMapper() {
+        return autoTaskFileMapper;
     }
 
     @Override

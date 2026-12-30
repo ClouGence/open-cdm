@@ -93,6 +93,40 @@ import lombok.extern.slf4j.Slf4j;
 @Slf4j
 public class DmHomeController {
 
+    // Table export shortcut targets MySQL, PostgreSQL, SQLServer, Oracle and their compatible dialects.
+    static final Set<DataSourceType>     TABLE_EXPORT_SUPPORTED_DS_TYPES = Collections.unmodifiableSet(EnumSet.of(//
+            DataSourceType.MySQL, //
+            DataSourceType.MariaDB, //
+            DataSourceType.TiDB, //
+            DataSourceType.OceanBase, //
+            DataSourceType.PolarDbMySQL, //
+            DataSourceType.PolarDbX, //
+            DataSourceType.GoldenDBMySQL, //
+            DataSourceType.KingbaseESMySQL, //
+            DataSourceType.YashanDBMySQL, //
+            DataSourceType.AdbForMySQL, //
+            DataSourceType.Doris, //
+            DataSourceType.SelectDB, //
+            DataSourceType.StarRocks, //
+            DataSourceType.PostgreSQL, //
+            DataSourceType.PolarDBPg, //
+            DataSourceType.KingbaseESPostgreSQL, //
+            DataSourceType.CockroachDB, //
+            DataSourceType.Halo, //
+            DataSourceType.Greenplum, //
+            DataSourceType.Cloudberry, //
+            DataSourceType.Hologres, //
+            DataSourceType.GaussDB, //
+            DataSourceType.GaussDBForOpenGauss, //
+            DataSourceType.SQLServer, //
+            DataSourceType.KingbaseESSQLServer, //
+            DataSourceType.Oracle, //
+            DataSourceType.ObForOracle, //
+            DataSourceType.GoldenDBOracle, //
+            DataSourceType.KingbaseESOracle, //
+            DataSourceType.YashanDBOracle //
+    ));
+
     @Resource
     private DmAuthServiceForBiz          authServiceForBiz;
 
@@ -359,6 +393,7 @@ public class DmHomeController {
         String puid = (String) request.getAttribute(RdpUserService.PUID);
         String uid = (String) request.getAttribute(RdpUserService.UID);
         boolean isSubAccount = !StringUtils.equalsIgnoreCase(puid, uid);
+        boolean canRequestTicket = this.authServiceForBiz.checkRoleAuth(puid, uid, SecRoleAuthLabel.RDP_WORKER_ORDER_REQUEST);
 
         ConsoleSettingsVO settings = null;
         if (this.authServiceForBiz.checkRoleAuth(puid, uid, SecRoleAuthLabel.DM_DS_MAINTENANCE)) {
@@ -372,7 +407,7 @@ public class DmHomeController {
             settings = new ConsoleSettingsVO();
             settings.setMenus(new HashMap<>());
             settings.getMenus().put(DsMenuType.Env.getTypeName(), envMenus);
-            settings.setDsSettingDef(filterMenuBy(m -> whiteListService.checkMenuMaintenance(m.getMenuId()), isSubAccount));
+            settings.setDsSettingDef(filterMenuBy(m -> whiteListService.checkMenuMaintenance(m.getMenuId()), isSubAccount, canRequestTicket));
         }
 
         if (settings == null && this.authServiceForBiz.checkRoleAuth(puid, uid, SecRoleAuthLabel.DM_OBJECT_MANAGER)) {
@@ -382,7 +417,7 @@ public class DmHomeController {
             settings = new ConsoleSettingsVO();
             settings.setMenus(new HashMap<>());
             settings.getMenus().put(DsMenuType.Env.getTypeName(), envMenus);
-            settings.setDsSettingDef(filterMenuBy(m -> whiteListService.checkMenuManager(m.getMenuId()), isSubAccount));
+            settings.setDsSettingDef(filterMenuBy(m -> whiteListService.checkMenuManager(m.getMenuId()), isSubAccount, canRequestTicket));
         }
 
         if (settings == null) {
@@ -392,7 +427,7 @@ public class DmHomeController {
             settings = new ConsoleSettingsVO();
             settings.setMenus(new HashMap<>());
             settings.getMenus().put(DsMenuType.Env.getTypeName(), envMenus);
-            settings.setDsSettingDef(filterMenuBy(m -> whiteListService.checkMenuQuery(m.getMenuId()), isSubAccount));
+            settings.setDsSettingDef(filterMenuBy(m -> whiteListService.checkMenuQuery(m.getMenuId()), isSubAccount, canRequestTicket));
         }
 
         Map<String, Boolean> pluginAvailability = new HashMap<>();
@@ -473,19 +508,31 @@ public class DmHomeController {
         return name;
     }
 
-    private Map<DataSourceType, DsConfig> filterMenuBy(Predicate<DsMenu> predicate, boolean isSubAccount) {
+    static boolean supportsTableExport(DataSourceType dsType) {
+        return dsType != null && TABLE_EXPORT_SUPPORTED_DS_TYPES.contains(dsType);
+    }
+
+    boolean supportsDataEditor(DataSourceType dsType) {
+        return PluginManager.findDataEditorSpi(dsType) != null;
+    }
+
+    Map<DataSourceType, DsConfig> filterMenuBy(Predicate<DsMenu> predicate, boolean isSubAccount, boolean canRequestTicket) {
         Map<DataSourceType, DsConfig> dsConfigMap = this.dmDsConfigService.dsConstantSettings();
         dsConfigMap.forEach((dsType, dsConfig) -> {
             if (dsConfig == null) {
                 return;
             }
 
-            boolean supportDataEditor = PluginManager.findDataEditorSpi(dsType) != null;
+            boolean supportDataEditor = this.supportsDataEditor(dsType);
+            boolean supportTableExport = canRequestTicket && supportsTableExport(dsType);
             Map<String, List<DsMenu>> copy = new HashMap<>();
             dsConfig.getMenus().forEach((k, v) -> {
                 List<DsMenu> dsMenus = v.stream().filter(predicate).filter(m -> {
                     if (!supportDataEditor
                         && (RdbUiMenuDef.MENU_BROWSE_TABLE_DATA.equalsIgnoreCase(m.getMenuId()) || RdbUiMenuDef.MENU_BROWSE_VIEW_DATA.equalsIgnoreCase(m.getMenuId()))) {
+                        return false;
+                    }
+                    if (!supportTableExport && RdbUiMenuDef.MENU_BROWSE_TABLE_EXPORT.equalsIgnoreCase(m.getMenuId())) {
                         return false;
                     }
                     return isSubAccount || !RdbUiMenuDef.MENU_BROWSE_PERMISSIONS.equalsIgnoreCase(m.getMenuId());

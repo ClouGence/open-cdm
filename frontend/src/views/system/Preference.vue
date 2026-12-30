@@ -29,10 +29,18 @@
               <FormItem
                 v-for="field in section.fields"
                 :key="field.key"
-                :label="$t(field.labelKey)"
+                :label="field.tooltipKey ? undefined : $t(field.labelKey)"
                 :label-for="field.widget === 'switch' ? undefined : field.key"
                 :prop="field.key"
               >
+                <template v-if="field.tooltipKey" #label>
+                  <span class="preference-field-label-with-tip">
+                    <span>{{ $t(field.labelKey) }}</span>
+                    <Poptip trigger="hover" transfer popper-class="description-popup" :content="$t(field.tooltipKey)">
+                      <Icon type="ios-help-circle-outline" :size="15" class="preference-field-tip-icon" role="img" :aria-label="$t('shuo-ming')" />
+                    </Poptip>
+                  </span>
+                </template>
                 <PreferenceSettingField
                   :field="field"
                   :options="resolveFieldOptions(field)"
@@ -673,6 +681,17 @@ export default {
   color: var(--text-tertiary);
   font-size: 12px;
   line-height: 1.5;
+}
+
+.preference-field-label-with-tip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.preference-field-tip-icon {
+  color: var(--text-tertiary);
+  cursor: help;
 }
 
 .preference-trust-store-actions {

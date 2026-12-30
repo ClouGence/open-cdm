@@ -30,6 +30,7 @@ import com.clougence.clouddm.sdk.openapi.account.OpenApiAccountService;
 import com.clougence.clouddm.sdk.openapi.data.OpenApiDataService;
 import com.clougence.clouddm.sdk.openapi.datasource.OpenApiDataSourceService;
 import com.clougence.clouddm.sdk.openapi.metadata.OpenApiMetadataService;
+import com.clougence.clouddm.sdk.openapi.role.OpenApiRoleService;
 import com.clougence.clouddm.sdk.service.approval.ApprovalRefreshService;
 import com.clougence.clouddm.sdk.service.cache.CacheService;
 import com.clougence.clouddm.sdk.service.config.ConfigService;
@@ -59,6 +60,8 @@ public class DmConsolePluginLoader {
     @Resource
     private OpenApiAccountService    openApiAccountService;
     @Resource
+    private OpenApiRoleService       openApiRoleService;
+    @Resource
     private OpenApiDataService       openApiDataService;
     @Resource
     private SqlAuditExportService    sqlAuditExportService;
@@ -78,6 +81,7 @@ public class DmConsolePluginLoader {
         PluginManager.putService(OpenApiMetadataService.class, this.openApiMetadataService);
         PluginManager.putService(OpenApiDataSourceService.class, this.openApiDataSourceService);
         PluginManager.putService(OpenApiAccountService.class, this.openApiAccountService);
+        PluginManager.putService(OpenApiRoleService.class, this.openApiRoleService);
         PluginManager.putService(OpenApiDataService.class, this.openApiDataService);
         PluginManager.putService(SqlAuditExportService.class, this.sqlAuditExportService);
         PluginManager.putService(ApprovalRefreshService.class, this.refreshService);

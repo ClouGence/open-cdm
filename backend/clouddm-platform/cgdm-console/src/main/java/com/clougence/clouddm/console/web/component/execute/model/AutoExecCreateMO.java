@@ -16,6 +16,7 @@
 package com.clougence.clouddm.console.web.component.execute.model;
 
 import com.clougence.clouddm.api.console.autoexec.ErrorStrategy;
+import com.clougence.clouddm.api.console.autoexec.ExportFormat;
 import com.clougence.clouddm.console.web.component.dsconfig.mode.DsLevels;
 import com.clougence.clouddm.platform.dal.model.execution.AutoExecType;
 
@@ -42,4 +43,5 @@ public class AutoExecCreateMO {
     private final Boolean       enableRollbackBackup;
 
     private final String        primaryUid;
+    private final ExportFormat  exportFormat;
 }

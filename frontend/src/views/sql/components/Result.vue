@@ -849,7 +849,7 @@ export default {
       appLogger.debug(event, tab);
       this.contextData = tab;
       ContextMenu.showContextMenu({
-        zIndex: 999,
+        zIndex: 1050,
         x: event.x,
         y: event.y,
         theme: 'flat',
@@ -1079,7 +1079,7 @@ export default {
         ],
         event,
         customClass: 'sql-context-menu',
-        zIndex: 99,
+        zIndex: 1050,
         minWidth: 176
       });
     },
