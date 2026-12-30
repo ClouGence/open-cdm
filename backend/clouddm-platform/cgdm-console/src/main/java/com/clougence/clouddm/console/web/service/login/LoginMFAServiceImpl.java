@@ -26,6 +26,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.clougence.clouddm.api.common.DmTime;
 import com.clougence.clouddm.api.common.crypt.CryptService;
 import com.clougence.clouddm.api.common.exception.ErrorMessageException;
 import com.clougence.clouddm.console.web.constants.MfaAccountType;
@@ -266,7 +267,8 @@ public class LoginMFAServiceImpl implements LoginMFAService {
         if (modified == null) {
             return;
         }
-        if (System.currentTimeMillis() - modified.getTime() > MFA_SETTING_EXPIRE_MS) {
+
+        if (DmTime.now().getTime() - modified.getTime() > MFA_SETTING_EXPIRE_MS) {
             throw new ErrorMessageException(DmI18nUtils.getMessage(MFA_SETTING_EXPIRED.name()));
         }
     }

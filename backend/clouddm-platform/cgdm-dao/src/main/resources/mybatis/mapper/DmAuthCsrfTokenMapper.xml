@@ -48,7 +48,6 @@
         UPDATE
             dm_auth_csrf_token
         SET
-            gmt_modified = NOW(),
             jump_url     = #{data.jumpUrl},
             secret_token = #{data.secretToken}
         WHERE

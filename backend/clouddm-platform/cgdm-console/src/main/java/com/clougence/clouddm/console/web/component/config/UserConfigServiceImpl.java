@@ -103,6 +103,7 @@ public class UserConfigServiceImpl implements UserConfigService {
             if (userConfigBlack.contains(configDO.getConfigName())) {
                 continue;
             }
+
             resultConfigs.add(toUserConfigVO(configDO, configMap.get(configDO.getConfigName())));
         }
 
@@ -163,13 +164,20 @@ public class UserConfigServiceImpl implements UserConfigService {
             // Serialize saves and their derived updates for this account across Console instances.
             DmAuthUserDO owner = this.authDal.userMapper().lockByUid(ownerUid);
             this.validateConfig(config);
-            List<UserConfigKvDef> writableConfigs = new ArrayList<>();
-            for (UserConfigKvDef definition : buildDefaultConfigs(ownerUid, owner)) {
-                if (!definition.isReadOnly()) {
-                    writableConfigs.add(definition);
-                }
+
+            Set<String> unavailableConfigs = new HashSet<>();
+            for (PluginConfigService<?> plugin : this.pluginConfigServices) {
+                unavailableConfigs.addAll(plugin.unavailableConfigNames());
             }
 
+            List<UserConfigKvDef> writableConfigs = new ArrayList<>();
+            for (UserConfigKvDef definition : buildDefaultConfigs(ownerUid, owner)) {
+                if (definition.isReadOnly() || unavailableConfigs.contains(definition.getConfigName())) {
+                    continue;
+                }
+
+                writableConfigs.add(definition);
+            }
             return saveConfigValues(ownerUid, writableConfigs, config.getUpdateConfigs(), config.getNeedCreateConfigs(), configList);
         });
 
@@ -243,6 +251,7 @@ public class UserConfigServiceImpl implements UserConfigService {
             configLO.setOldConfigValue(oldConfig.getConfigValue());
             configLO.setConfigValue(newValue);
         }
+
         configLOs.add(configLO);
 
         UserConfigMO configMO = new UserConfigMO();
@@ -267,6 +276,7 @@ public class UserConfigServiceImpl implements UserConfigService {
         if (!defaultConfig.isSecret()) {
             configLO.setConfigValue(newValue);
         }
+
         configLOs.add(configLO);
 
         UserConfigMO configMO = new UserConfigMO();
@@ -315,12 +325,12 @@ public class UserConfigServiceImpl implements UserConfigService {
                 if (configDO == null) {
                     continue;
                 }
+
                 configDO.setConfigName(configName);
                 normalizedConfigs.add(configDO);
             }
             return normalizedConfigs;
         }
-
         return Collections.emptyList();
     }
 
@@ -391,14 +401,26 @@ public class UserConfigServiceImpl implements UserConfigService {
             throw new ErrorMessageException(DmI18nUtils.getMessage(I18nDmMsgKeys.EXPORT_SETTINGS_INVALID));
         }
 
-        if (!merged.containsKey(RootUserConfig.Fields.approvalAiAnalysisEnabled) && !merged.containsKey(RootUserConfig.Fields.approvalAiAnalysisEngineId)) {
+        String enabledKey = RootUserConfig.Fields.approvalAiAnalysisEnabled;
+        String engineKey = RootUserConfig.Fields.approvalAiAnalysisEngineId;
+        if (!merged.containsKey(enabledKey) && !merged.containsKey(engineKey)) {
             return;
         }
 
-        boolean effectiveEnabled = merged.containsKey(RootUserConfig.Fields.approvalAiAnalysisEnabled) ? Boolean
-            .parseBoolean(merged.get(RootUserConfig.Fields.approvalAiAnalysisEnabled)) : this.approvalAiAnalysisEnabled();
-        String effectiveEngineId = merged.containsKey(RootUserConfig.Fields.approvalAiAnalysisEngineId) ? merged.get(RootUserConfig.Fields.approvalAiAnalysisEngineId) : this
-            .approvalAiAnalysisEngineId();
+        boolean effectiveEnabled;
+        if (merged.containsKey(enabledKey)) {
+            effectiveEnabled = Boolean.parseBoolean(merged.get(enabledKey));
+        } else {
+            effectiveEnabled = this.approvalAiAnalysisEnabled();
+        }
+
+        String effectiveEngineId;
+        if (merged.containsKey(engineKey)) {
+            effectiveEngineId = merged.get(engineKey);
+        } else {
+            effectiveEngineId = this.approvalAiAnalysisEngineId();
+        }
+
         if (effectiveEnabled && StringUtils.isBlank(effectiveEngineId)) {
             throw new ErrorMessageException("AI engine model is required when AI Approval Analysis is enabled");
         }
@@ -454,7 +476,7 @@ public class UserConfigServiceImpl implements UserConfigService {
                 collectConfigs(instance, uid, clazz.getSuperclass(), configs);
             }
         } catch (Exception e) {
-            String msg = "collect field value failed,msg:" + ExceptionUtils.getRootCauseMessage(e);
+            String msg = "Collect field value failed,msg:" + ExceptionUtils.getRootCauseMessage(e);
             log.error(msg, e);
             throw new RuntimeException(msg, e);
         }
@@ -498,7 +520,6 @@ public class UserConfigServiceImpl implements UserConfigService {
         for (DmSysUserConfDO config : configs) {
             userConfigs.add(RdpConvertUtils.convertToUserConfigVO(config));
         }
-
         return userConfigs;
     }
 }

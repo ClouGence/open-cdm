@@ -36,6 +36,7 @@
     </select>
 
     <insert id="reserveNonce">
+        <bind name="_nowMs" value="@com.clougence.clouddm.api.common.DmTime@now().getTime()"/>
         INSERT INTO
             dm_openapi_nonce (access_key_id, nonce_hash, expire_time_ms)
         SELECT
@@ -44,14 +45,15 @@
             #{expireTimeMs}
         <include refid="activeCredential"/>
             AND
-            #{expireTimeMs} <![CDATA[ >= ]]> UNIX_TIMESTAMP(CURRENT_TIMESTAMP(3)) * 1000
+            #{expireTimeMs} <![CDATA[ >= ]]> #{_nowMs}
     </insert>
 
     <delete id="deleteExpiredNonces">
+        <bind name="_nowMs" value="@com.clougence.clouddm.api.common.DmTime@now().getTime()"/>
         DELETE FROM
             dm_openapi_nonce
         WHERE
-            expire_time_ms <![CDATA[ < ]]> UNIX_TIMESTAMP(CURRENT_TIMESTAMP(3)) * 1000
+            expire_time_ms <![CDATA[ < ]]> #{_nowMs}
         ORDER BY
             expire_time_ms
         LIMIT #{limit}

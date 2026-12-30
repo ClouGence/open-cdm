@@ -144,10 +144,9 @@ export default {
       this.$router.push(`/integrations/im/${row.imId}/edit`);
     },
     handleImDelete(row) {
-      this.$Modal.confirm({
-        title: this.$t('que-ren'),
+      this.$confirmDelete({
+        target: row.display || row.imId,
         content: this.$t('shi-fou-yao-shan-chu'),
-        className: 'dm-modal-destructive',
         onOk: async () => {
           const res = await this.$services.dmDevopsImDelete({
             data: {
@@ -179,10 +178,5 @@ export default {
   display: inline-flex;
   align-items: center;
   gap: 12px;
-
-  a:hover {
-    border-bottom: none;
-    box-shadow: inset 0 -1px 0 currentColor;
-  }
 }
 </style>

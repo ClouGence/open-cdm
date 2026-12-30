@@ -15,7 +15,6 @@
  */
 package com.clougence.clouddm.platform.dal.mapper.ai;
 
-import java.util.Date;
 import java.util.List;
 
 import org.apache.ibatis.annotations.Param;
@@ -34,15 +33,13 @@ public interface DmAiHistoryMapper extends BaseMapper<DmAiHistoryDO> {
 
     List<DmAiHistoryDO> findByUuids(@Param("uuids") List<String> uuids);
 
-    long findCurrentTimeMillis();
-
     DmAiHistoryDO findByUuid(@Param("uuid") String uuid);
 
     DmAiHistoryDO findByUuidForUpdate(@Param("uuid") String uuid);
 
     DmAiHistoryDO findBySessionIdAndRequestId(@Param("sessionId") Long sessionId, @Param("requestId") String requestId, @Param("lock") boolean lock);
 
-    int updateUsageById(@Param("id") Long id, @Param("usageJson") String usageJson, @Param("gmtModified") Date gmtModified);
+    int updateUsageById(@Param("id") Long id, @Param("usageJson") String usageJson);
 
     int updateReferencesById(@Param("id") Long id, @Param("references") String references);
 

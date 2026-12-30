@@ -41,17 +41,14 @@
         />
       </div>
     </div>
-    <CCModal v-model="showConfirmDelete" :title="$t('shan-chu-ji-qun-que-ren')">
-      <div>
-        <p>
-          {{ $t('que-ren-yao-shan-chu-ji-qun-ming-cheng-wei-selectedclusterclustername-de-ji-qun-ma', [selectedCluster.clusterName]) }}
-        </p>
-      </div>
-      <template #footer>
-        <Button @click="handleCancel">{{ $t('qu-xiao') }}</Button>
-        <Button type="primary" @click="handleConfirmDeleteCluster">{{ $t('que-ren') }}</Button>
-      </template>
-    </CCModal>
+    <ActionConfirmModal
+      v-if="showConfirmDelete"
+      deletion
+      :title="$t('shan-chu-ji-qun-que-ren')"
+      :content="$t('que-ren-yao-shan-chu-ji-qun-ming-cheng-wei-selectedclusterclustername-de-ji-qun-ma', [selectedCluster.clusterName])"
+      @cancel="handleCancel"
+      @confirm="handleConfirmDeleteCluster"
+    />
     <CCModal v-model="showAddCluster" :title="isEdit ? $t('bian-ji-ji-qun') : $t('xin-zeng-ji-qun')" width="800px">
       <div style="padding: 10px">
         <Form :model="addCluster" label-position="right" :label-width="120">
@@ -104,6 +101,7 @@
   </div>
 </template>
 <script>
+import ActionConfirmModal from '@/components/modal/ActionConfirmModal';
 import _ from '@/utils/lodash';
 import { handleCopy as handleCopyUtil } from '@/utils/clipboard';
 import { mapState } from 'vuex';
@@ -113,6 +111,7 @@ import UtilMapping from '../util';
 
 export default {
   components: {
+    ActionConfirmModal,
     ClusterHeader
   },
   computed: {

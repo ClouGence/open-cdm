@@ -138,6 +138,7 @@ public class DmHomeControllerTableExportMenuTest {
         ReflectionTestUtils.setField(controller, "whiteListService", whiteList);
         ReflectionTestUtils.setField(controller, "dmDsConfigService", dsConfigService);
         ReflectionTestUtils.setField(controller, "userConfigService", userConfigService);
+        ReflectionTestUtils.setField(controller, "pluginConfigServices", List.of());
 
         MockHttpServletRequest request = new MockHttpServletRequest();
         request.setAttribute(RdpUserService.PUID, "root");

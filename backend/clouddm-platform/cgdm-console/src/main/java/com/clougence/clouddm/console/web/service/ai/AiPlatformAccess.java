@@ -15,11 +15,11 @@
  */
 package com.clougence.clouddm.console.web.service.ai;
 
-import java.time.Instant;
 import java.util.*;
 
 import org.springframework.stereotype.Component;
 
+import com.clougence.clouddm.api.common.DmTime;
 import com.clougence.clouddm.api.common.exception.ErrorMessageException;
 import com.clougence.clouddm.base.metadata.ds.DataSourceType;
 import com.clougence.clouddm.console.web.component.auth.DmAuthServiceForBiz;
@@ -179,18 +179,20 @@ public class AiPlatformAccess {
         List<AiColumn> columns = new ArrayList<>();
         List<String> objectPath = new ArrayList<>(levels.dbLevels());
         objectPath.add(object.getName());
-        boolean fullTable = authorization
-            .checkResAuthWithoutError(puid, uid, levels.dsDO().getId(), RdpAuthUtils.genResPathByList(objectPath), SecDataAuthLabel.DM_DAUTH_QUERY, AuthKind.DataSource);
+        boolean fullTable = canQuery(puid, uid, levels, RdpAuthUtils.genResPathByList(objectPath));
+
         for (RdbColumn column : table.getColumns().values()) {
-            if (!fullTable && !authorization.checkResAuthWithoutError(puid, uid, levels.dsDO().getId(), RdpAuthUtils
-                .genResPathByList(objectPath, column.getName()), SecDataAuthLabel.DM_DAUTH_QUERY, AuthKind.DataSource)) {
+            String columnName = column.getName();
+            if (!fullTable && !canQuery(puid, uid, levels, RdpAuthUtils.genResPathByList(objectPath, columnName))) {
                 continue;
             }
+
             String type = null;
             if (column.getSqlType() != null) {
                 type = column.getSqlType().name();
             }
-            columns.add(new AiColumn(column.getName(),
+
+            columns.add(new AiColumn(columnName,
                 type,
                 column.getCharLength(),
                 column.getNumericPrecision(),
@@ -200,6 +202,7 @@ public class AiPlatformAccess {
                 column.getDatetimePrecision(),
                 column.getComment()));
         }
+
         List<String> primaryKey = List.of();
         Set<String> visibleColumns = new HashSet<>();
         columns.forEach(column -> visibleColumns.add(column.getName()));
@@ -211,6 +214,7 @@ public class AiPlatformAccess {
                 primaryKey = List.copyOf(table.getPrimaryKey().getColumnList());
             }
         }
+
         // UMI currently has no completeness marker. An empty key list cannot prove that no keys exist.
         AiTableSchema result = new AiTableSchema(object,
             table.getComment(),
@@ -219,7 +223,8 @@ public class AiPlatformAccess {
             primaryKey,
             List.of(),
             false,
-            Instant.now());
+            DmTime.now().toInstant());
+
         return result;
     }
 
@@ -252,19 +257,27 @@ public class AiPlatformAccess {
             if (reference.getColumns().isEmpty()) {
                 continue;
             }
-            List<String> path = new ArrayList<>(levels.dbLevels());
-            path.add(reference.getName());
-            if (authorization
-                .checkResAuthWithoutError(puid, uid, levels.dsDO().getId(), RdpAuthUtils.genResPathByList(path), SecDataAuthLabel.DM_DAUTH_QUERY, AuthKind.DataSource)) {
-                continue;
-            }
-            for (String column : reference.getColumns()) {
-                if (!authorization.checkResAuthWithoutError(puid, uid, levels.dsDO().getId(), RdpAuthUtils
-                    .genResPathByList(path, column), SecDataAuthLabel.DM_DAUTH_QUERY, AuthKind.DataSource)) {
-                    throw AiError.CONTEXT_REVOKED.exception();
-                }
+
+            requireColumnAccess(puid, uid, levels, reference);
+        }
+    }
+
+    private void requireColumnAccess(String puid, String uid, DsLevels levels, AiContextReference reference) {
+        List<String> path = new ArrayList<>(levels.dbLevels());
+        path.add(reference.getName());
+        if (canQuery(puid, uid, levels, RdpAuthUtils.genResPathByList(path))) {
+            return;
+        }
+
+        for (String column : reference.getColumns()) {
+            if (!canQuery(puid, uid, levels, RdpAuthUtils.genResPathByList(path, column))) {
+                throw AiError.CONTEXT_REVOKED.exception();
             }
         }
+    }
+
+    private boolean canQuery(String puid, String uid, DsLevels levels, DsResPath path) {
+        return authorization.checkResAuthWithoutError(puid, uid, levels.dsDO().getId(), path, SecDataAuthLabel.DM_DAUTH_QUERY, AuthKind.DataSource);
     }
 
     private void requireBrowse(String puid, String uid, DsLevels levels, DsResPath path) {

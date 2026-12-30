@@ -184,17 +184,18 @@ public class AiAnalysisPreInitHandlerTest {
         when(approvalDal.processMapper()).thenReturn(processMapper);
         when(approvalDal.activityMapper()).thenReturn(activityMapper);
         when(processMapper.queryByStage(101L, ApprovalStage.EXPLAIN)).thenReturn(process);
-        when(activityMapper.claimPreInitTask(eq(202L), eq(ApprovalAnalysisStateMO.TYPE_AI_ANALYSIS), any(Date.class), anyString(), any(Date.class))).thenReturn(1);
+        when(activityMapper.claimPreInitTask(eq(202L), eq(ApprovalAnalysisStateMO.TYPE_AI_ANALYSIS), anyLong(), anyString())).thenReturn(1);
 
         PreInitContext context = new PreInitContext(approval, mock(DataSourceConfig.class), mock(DsLevels.class), ApprovalAnalysisStateMO.TYPE_AI_ANALYSIS, approvalDal);
+        long before = System.currentTimeMillis();
         assertTrue(context.claim());
+        long now = System.currentTimeMillis();
 
-        ArgumentCaptor<Date> expiredBeforeCaptor = ArgumentCaptor.forClass(Date.class);
-        ArgumentCaptor<Date> gmtModifiedCaptor = ArgumentCaptor.forClass(Date.class);
-        verify(activityMapper).claimPreInitTask(eq(202L), eq(ApprovalAnalysisStateMO.TYPE_AI_ANALYSIS), expiredBeforeCaptor.capture(), anyString(), gmtModifiedCaptor.capture());
-        assertEquals(PreInitContext.TASK_LEASE_TIMEOUT_MILLIS, gmtModifiedCaptor.getValue().getTime() - expiredBeforeCaptor.getValue().getTime());
+        ArgumentCaptor<Long> expiredBeforeCaptor = ArgumentCaptor.forClass(Long.class);
+        verify(activityMapper).claimPreInitTask(eq(202L), eq(ApprovalAnalysisStateMO.TYPE_AI_ANALYSIS), expiredBeforeCaptor.capture(), anyString());
+        long claimTime = expiredBeforeCaptor.getValue() + PreInitContext.TASK_LEASE_TIMEOUT_MILLIS;
+        assertTrue(claimTime >= before && claimTime <= now);
 
-        long now = gmtModifiedCaptor.getValue().getTime();
         DmApprovalProcessActivityDO activity = new DmApprovalProcessActivityDO();
         activity.setActivityId(ApprovalAnalysisStateMO.TYPE_AI_ANALYSIS);
         activity.setTaskStatus(ApprovalAnalysisStateMO.STATUS_RUNNING);

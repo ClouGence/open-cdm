@@ -37,9 +37,9 @@ public interface DmAiSessionMapper extends BaseMapper<DmAiSessionDO> {
                                     @Param("compactAnchorHistoryId") Long compactAnchorHistoryId);
 
     int updateModelBySessionId(@Param("sessionId") String sessionId, @Param("engineId") String engineId, @Param("engineVersion") int engineVersion,
-                               @Param("engineName") String engineName, @Param("gmtModified") Date gmtModified);
+                               @Param("engineName") String engineName);
 
-    int updateModifiedBySessionId(@Param("id") String id, @Param("gmtModified") Date gmtModified);
+    int updateModifiedBySessionId(@Param("id") String id);
 
     int updateTitleBySessionId(@Param("id") String id, @Param("title") String title);
 

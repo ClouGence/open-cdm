@@ -23,6 +23,7 @@ function applyMenuItems(state, myCatLog = state.myCatLog, myAuth = state.myAuth)
     myCatLog,
     myAuth,
     isDesktop,
+    pluginAvailability: state.dmGlobalSetting.pluginAvailability,
     accountType: state.userInfo?.accountType,
     canManageAi: state.aiCapabilities?.canManageEngines === true && myAuth.includes('DM_AI_ENGINE_MANAGE')
   });
@@ -106,6 +107,7 @@ export default {
   [UPDATE_DM_GLOBAL_SETTING](state, dmGlobalSetting = {}) {
     state.dmGlobalSetting = dmGlobalSetting;
     state.globalDsSetting = dmGlobalSetting.dsSettingDef;
+    applyMenuItems(state);
   },
   [UPDATE_EDITOR_SET](state, data) {
     const { id, model, state: mState } = data;

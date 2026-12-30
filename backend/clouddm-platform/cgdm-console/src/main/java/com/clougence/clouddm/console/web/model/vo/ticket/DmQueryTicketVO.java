@@ -45,7 +45,7 @@ public class DmQueryTicketVO {
     private String                      statusMessage;
     private Long                        expectedAffectedRows;
     private Boolean                     immediately;
-    private String                      rollBackSql;
+
     private String                      ticketMessage;
     private boolean                     autoExec;
     private List<TicketRuleCheckResult> checkedList;

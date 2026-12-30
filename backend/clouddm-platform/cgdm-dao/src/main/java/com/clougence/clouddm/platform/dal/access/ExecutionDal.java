@@ -39,5 +39,8 @@ public interface ExecutionDal {
 
     DmExecSqlScriptMapper sqlScriptMapper();
 
+    /** Provide access to backup metadata and the stored checkpoint. */
+    DmExecRollbackBackupMapper rollbackBackupMapper();
+
     // ---------- dal service methods ----------
 }

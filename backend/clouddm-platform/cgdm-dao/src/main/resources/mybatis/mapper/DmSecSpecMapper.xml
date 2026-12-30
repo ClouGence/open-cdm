@@ -86,8 +86,7 @@
         UPDATE
             dm_sec_spec
         SET
-            enable       = 1,
-            gmt_modified = NOW()
+            enable = 1
         WHERE
             owner_uid = #{ownerUid}
             AND
@@ -99,8 +98,7 @@
         UPDATE
             dm_sec_spec
         SET
-            enable       = 0,
-            gmt_modified = NOW()
+            enable = 0
         WHERE
             owner_uid = #{ownerUid}
             AND
@@ -112,9 +110,8 @@
         UPDATE
             dm_sec_spec
         SET
-            spec_name    = #{newName},
-            description  = #{newDesc},
-            gmt_modified = NOW()
+            spec_name   = #{newName},
+            description = #{newDesc}
         WHERE
             owner_uid = #{ownerUid}
             AND

@@ -36,8 +36,7 @@
                 #{context}
             )
         ON DUPLICATE KEY UPDATE
-            context      = #{context},
-            gmt_modified = NOW()
+            context = #{context}
     </insert>
 
     <delete id="deleteByPath">

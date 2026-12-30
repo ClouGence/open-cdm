@@ -41,7 +41,8 @@ public interface DmExecSqlAuditMapper extends BaseMapper<DmExecSqlAuditDO> {
 
     DmExecSqlAuditDO queryByQueryId(@Param("queryId") String queryId);
 
-    List<DmExecSqlAuditDO> lockWaitConfirmBySessionId(@Param("sessionId") String sessionId, @Param("time") Date time);
+    List<DmExecSqlAuditDO> lockWaitConfirmBySessionId(@Param("sessionId") String sessionId, @Param("time") Date time, @Param("afterId") long afterId,
+                                                      @Param("details") boolean details);
 
     List<DmExecSqlAuditDO> lockUnfinishedByWorker(@Param("wsn") String wsn);
 

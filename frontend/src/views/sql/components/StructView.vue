@@ -523,7 +523,7 @@ export default {
       if (!this.isDirty) {
         return;
       }
-      Modal.confirm({
+      this.$confirmAction({
         title: this.$t('table-editor-cancel-title'),
         content: this.$t('table-editor-cancel-content'),
         okText: this.$t('que-ding'),

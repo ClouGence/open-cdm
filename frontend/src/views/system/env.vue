@@ -206,17 +206,9 @@
                 <Button v-if="myAuth.includes('RDP_ENV_MANAGE')" size="small" type="text" @click="handleEdit(row)">
                   {{ $t('bian-ji') }}
                 </Button>
-                <Poptip
-                  confirm
-                  transfer
-                  :title="$t('que-ding-shan-chu-gai-huan-jing-ma')"
-                  :ok-text="$t('que-ding')"
-                  :cancel-text="$t('qu-xiao')"
-                  v-if="myAuth.includes('RDP_ENV_MANAGE')"
-                  @on-ok="handleDeleteEnv(row)"
-                >
-                  <Button type="text" size="small">{{ $t('shan-chu') }}</Button>
-                </Poptip>
+                <Button v-if="myAuth.includes('RDP_ENV_MANAGE')" type="text" size="small" @click="confirmDeleteEnv(row)">
+                  {{ $t('shan-chu') }}
+                </Button>
               </template>
             </Table>
           </div>
@@ -633,6 +625,13 @@ export default {
         }
       });
     },
+    confirmDeleteEnv(row) {
+      this.$confirmDelete({
+        target: row.envName,
+        content: this.$t('que-ding-shan-chu-gai-huan-jing-ma'),
+        onOk: () => this.handleDeleteEnv(row)
+      });
+    },
     async handleDeleteEnv(row) {
       const res = await this.$services.rdpDsEnvDelete({
         data: {
@@ -810,8 +809,8 @@ export default {
       window.open(url, '_blank');
     },
     removeTemplate(index) {
-      this.$Modal.confirm({
-        title: this.$t('ti-shi'),
+      this.$confirmDelete({
+        target: this.templateList[index].approTemplateName,
         content: this.$t('que-ren-yao-shan-chu-ci-mo-ban-ma'),
         onOk: () => {
           this.templateList.splice(index, 1);

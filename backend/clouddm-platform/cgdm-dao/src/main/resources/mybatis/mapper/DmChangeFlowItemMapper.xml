@@ -63,8 +63,6 @@
         INSERT INTO
             dm_change_flow_item
             (
-                gmt_create,
-                gmt_modified,
                 owner_uid,
                 ref_flow_id,
                 content_name,
@@ -72,8 +70,6 @@
                 content
             )
         SELECT
-            CURRENT_TIMESTAMP,
-            CURRENT_TIMESTAMP,
             owner_uid,
             #{flowId},
             content_name,

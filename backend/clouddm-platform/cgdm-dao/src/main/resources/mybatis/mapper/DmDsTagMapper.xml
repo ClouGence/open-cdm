@@ -50,11 +50,11 @@
     <insert id="insertByDsAndUser">
         INSERT INTO
             dm_ds_tag (
-            gmt_create, gmt_modified, uid, data_source_id, instance_desc
+            uid, data_source_id, instance_desc
             )
         VALUES
             (
-                NOW(), NOW(), #{uid}, #{dsId}, #{remark}
+                #{uid}, #{dsId}, #{remark}
             )
     </insert>
 
@@ -62,7 +62,6 @@
         UPDATE
             dm_ds_tag
         SET
-            gmt_modified  = NOW(),
             instance_desc = #{remark}
         WHERE
             data_source_id = #{dsId}
@@ -83,7 +82,6 @@
         UPDATE
             data_source_tag
         SET
-            gmt_modified = NOW(),
-            uid          = #{uid}
+            uid = #{uid}
     </update>
 </mapper>

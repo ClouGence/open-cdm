@@ -74,8 +74,7 @@
         UPDATE
             dm_git_ops_scm
         SET
-            scm_display  = #{newData},
-            gmt_modified = NOW()
+            scm_display = #{newData}
         WHERE
             owner_uid = #{ownerUid}
             AND
@@ -86,8 +85,7 @@
         UPDATE
             dm_git_ops_scm
         SET
-            scm_access_token = #{newData},
-            gmt_modified     = NOW()
+            scm_access_token = #{newData}
         WHERE
             owner_uid = #{ownerUid}
             AND
@@ -98,8 +96,7 @@
         UPDATE
             dm_git_ops_scm
         SET
-            scm_service_url = #{newData},
-            gmt_modified    = NOW()
+            scm_service_url = #{newData}
         WHERE
             owner_uid = #{ownerUid}
             AND

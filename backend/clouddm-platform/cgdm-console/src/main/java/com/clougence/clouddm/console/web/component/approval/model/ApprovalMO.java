@@ -29,11 +29,18 @@ import lombok.Setter;
 @JsonIgnoreProperties(ignoreUnknown = true)
 public class ApprovalMO {
 
+    private Long             rollbackBackupId;
+
     private String           message;
+
     private boolean          autoExec;
+
     private String           changeOwnerUid;
+
     private Long             changeId;
+
     private SqlTicketPurpose purpose;
+
     private ExportFormat     exportFormat;
 
     public static ApprovalMO fromTicketInfo(String ticketInfo) {

@@ -20,6 +20,8 @@ import java.util.concurrent.ConcurrentHashMap;
 
 import org.springframework.web.socket.WebSocketSession;
 
+import com.clougence.clouddm.api.common.DmTime;
+
 import lombok.Getter;
 
 @Getter
@@ -44,7 +46,7 @@ public class WsSessionState {
     public boolean isFresh() {
         return !revoked //
                && (System.nanoTime() - checkedAtNanos) < FRESH_WINDOW_NANOS //
-               && System.currentTimeMillis() < hardExpireTimeMs;
+               && DmTime.now().getTime() < hardExpireTimeMs;
     }
 
     // callers synchronize on this state; never overwrite a newer stamp, never un-revoke

@@ -492,11 +492,10 @@ export default {
       }
     },
     confirmDelete(script) {
-      this.$Modal.confirm({
+      this.$confirmDelete({
+        target: script.name || script.scriptId,
         title: this.$t('sql-favorites-delete-title'),
         content: this.$t('sql-favorites-delete-description'),
-        okText: this.$t('shan-chu'),
-        cancelText: this.$t('qu-xiao'),
         onOk: async () => {
           const res = await this.$services.dmQueryScriptDelete({ data: { scriptId: script.scriptId } });
           if (!res.success) {

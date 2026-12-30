@@ -53,15 +53,25 @@
             status    = 'Ready'
     </select>
 
+    <select id="queryModifiedTime" resultType="java.util.Date">
+        SELECT
+            gmt_modified
+        FROM
+            dm_exec_sql_script
+        WHERE
+            id        = #{scriptId}
+            AND
+            owner_uid = #{ownerUid}
+    </select>
+
     <update id="updateByVersion">
         UPDATE
             dm_exec_sql_script
         SET
-            name         = #{name},
-            ds_type      = #{dsType},
-            sql_content  = #{sqlContent},
-            version      = version + 1,
-            gmt_modified = #{gmtModified}
+            name        = #{name},
+            ds_type     = #{dsType},
+            sql_content = #{sqlContent},
+            version     = version + 1
         WHERE
             id        = #{scriptId}
             AND
@@ -76,9 +86,8 @@
         UPDATE
             dm_exec_sql_script
         SET
-            name         = NULL,
-            status       = 'Deleting',
-            gmt_modified = #{gmtModified}
+            name   = NULL,
+            status = 'Deleting'
         WHERE
             id        = #{scriptId}
             AND
@@ -138,10 +147,9 @@
         UPDATE
             dm_exec_sql_script
         SET
-            owner_uid    = #{targetUid},
-            name         = #{targetName},
-            version      = version + 1,
-            gmt_modified = CURRENT_TIMESTAMP
+            owner_uid = #{targetUid},
+            name      = #{targetName},
+            version   = version + 1
         WHERE
             id        = #{scriptId}
             AND

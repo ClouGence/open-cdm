@@ -27,6 +27,7 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
+import com.clougence.clouddm.api.common.DmTime;
 import com.clougence.clouddm.api.common.ResultEnum;
 import com.clougence.clouddm.api.common.exception.ErrorMessageException;
 import com.clougence.clouddm.api.sidecar.session.execute.ResultPageDTO;
@@ -2361,7 +2362,7 @@ public class DmConvertUtils {
     public static WsQueryFO convertToWsQueryFO(DmApiDsQueryFO fo, String clientIp) {
         WsQueryFO q = new WsQueryFO();
         q.setQueryType(fo.getQueryType());
-        q.setRequestTime(System.currentTimeMillis());
+        q.setRequestTime(DmTime.now().getTime());
         q.setClientIp(clientIp);
         q.setLevels(fo.getLevels());
         q.setQueryString(fo.getQueryString());

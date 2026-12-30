@@ -24,7 +24,8 @@ public interface LocalFileService {
 
     <T> T consumeLocked(long fileId, Path cacheFile, EFunction<Path, T, Exception> visitor);
 
-    long addAsLocked(String userUid, Path sourceFile, String fileName, SysAttachmentType attachmentType, long approvalId);
+    /** Store the file as a confirmed attachment for the approval and return its ID. */
+    long addAsConfirmed(String userUid, Path sourceFile, String fileName, SysAttachmentType attachmentType, long approvalId);
 
     //
 

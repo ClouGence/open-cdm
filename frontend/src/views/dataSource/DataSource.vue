@@ -410,15 +410,14 @@
         <Button @click="confirmEditAccount" type="primary">{{ $t('que-ding') }}</Button>
       </template>
     </CCModal>
-    <CCModal v-model="showDeleteAccountModal" :title="$t('shan-chu-shu-ju-yuan-zhang-hao-que-ren')" :mask-closable="false">
-      <div>
-        {{ $t('que-ren-yao-shan-chu-rowinstanceid-de-zhang-hao-ma', [sourceDetail.instanceId]) }}
-      </div>
-      <template #footer>
-        <Button @click="handleCloseDeleteAccountModal">{{ $t('guan-bi') }}</Button>
-        <Button type="primary" @click="handleDeleteAccount">{{ $t('que-ding') }}</Button>
-      </template>
-    </CCModal>
+    <ActionConfirmModal
+      v-if="showDeleteAccountModal"
+      deletion
+      :title="$t('shan-chu-shu-ju-yuan-zhang-hao-que-ren')"
+      :content="$t('que-ren-yao-shan-chu-rowinstanceid-de-zhang-hao-ma', [sourceDetail.instanceId])"
+      @cancel="handleCloseDeleteAccountModal"
+      @confirm="handleDeleteAccount"
+    />
   </div>
 </template>
 <script>
@@ -428,6 +427,7 @@ import _ from '@/utils/lodash';
 import DataSourceHeader from '@/components/function/addDataSource/DataSourceHeader';
 import { isOracle } from '@/utils';
 import { SECOND_CONFIRM_EVENT_LIST } from '@/const';
+import ActionConfirmModal from '@/components/modal/ActionConfirmModal';
 import SecondConfirmModal from '@/components/modal/SecondConfirmModal';
 import DataSourceIcon from '@/components/function/DataSourceIcon';
 import DataSourceTypeModal from '@/components/function/addDataSource/DataSourceTypeModal';
@@ -436,6 +436,7 @@ export default {
   name: 'DataSource',
   components: {
     DataSourceTypeModal,
+    ActionConfirmModal,
     SecondConfirmModal,
     DataSourceHeader,
     DataSourceIcon

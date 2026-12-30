@@ -34,8 +34,7 @@ public interface DmAiModelConfigMapper extends BaseMapper<DmAiModelConfigDO> {
 
     int updateByCodeAndVersion(@Param("modelCode") String modelCode, @Param("label") String label, @Param("upstreamModelName") String upstreamModelName,
                                @Param("updatedBy") String updatedBy, @Param("version") int version, @Param("verificationStatus") AiVerificationStatus verificationStatus,
-                               @Param("verifiedVersion") Integer verifiedVersion, @Param("verifiedAt") Date verifiedAt, @Param("expectedVersion") int expectedVersion,
-                               @Param("gmtModified") Date gmtModified);
+                               @Param("verifiedVersion") Integer verifiedVersion, @Param("verifiedAt") Date verifiedAt, @Param("expectedVersion") int expectedVersion);
 
     int updateVerificationByCodeAndVersion(@Param("code") String code, @Param("version") int version, @Param("status") AiVerificationStatus status,
                                            @Param("verifiedAt") Date verifiedAt);

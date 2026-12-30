@@ -31,10 +31,12 @@ public interface DmExecSqlScriptMapper extends BaseMapper<DmExecSqlScriptDO> {
 
     DmExecSqlScriptDO detail(@Param("scriptId") long scriptId, @Param("ownerUid") String ownerUid);
 
-    int updateByVersion(@Param("scriptId") long scriptId, @Param("ownerUid") String ownerUid, @Param("version") long version, @Param("name") String name,
-                        @Param("dsType") String dsType, @Param("sqlContent") String sqlContent, @Param("gmtModified") Date gmtModified);
+    Date queryModifiedTime(@Param("scriptId") long scriptId, @Param("ownerUid") String ownerUid);
 
-    int markDeleting(@Param("scriptId") long scriptId, @Param("ownerUid") String ownerUid, @Param("version") long version, @Param("gmtModified") Date gmtModified);
+    int updateByVersion(@Param("scriptId") long scriptId, @Param("ownerUid") String ownerUid, @Param("version") long version, @Param("name") String name,
+                        @Param("dsType") String dsType, @Param("sqlContent") String sqlContent);
+
+    int markDeleting(@Param("scriptId") long scriptId, @Param("ownerUid") String ownerUid, @Param("version") long version);
 
     IPage<DmExecSqlScriptDO> listDeleting(Page<?> page, @Param("expireBefore") Date expireBefore);
 

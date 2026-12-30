@@ -25,16 +25,27 @@ import lombok.Setter;
 public class DmAutoExecTaskVO {
 
     private Long               taskId;
+
     private Integer            transactionGroup;
+
     private Long               affectLine;
+
     private AutoExecTaskStatus status;
+
     private String             execSql;
+
     private Integer            execCount;
+
     private Integer            executeOrder;
+
+    private Integer            sourceLine;
+
     private String             actualStartTime;
+
     private String             actualEndTime;
 
     private boolean            canSkip;
+
     private boolean            canCancelSkip;
 
 }

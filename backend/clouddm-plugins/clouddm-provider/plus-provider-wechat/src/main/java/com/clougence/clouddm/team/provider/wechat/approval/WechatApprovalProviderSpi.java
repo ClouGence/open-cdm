@@ -136,7 +136,7 @@ public class WechatApprovalProviderSpi implements ApprovalProviderSpi {
         if (this.clientMap.containsKey(primaryUid)) {
             return this.clientMap.get(primaryUid).getBindApi();
         } else {
-            throw new UnsupportedOperationException("wechatApprovalService is was closed");
+            throw new UnsupportedOperationException("The wechatApprovalService is closed");
         }
     }
 
@@ -147,7 +147,7 @@ public class WechatApprovalProviderSpi implements ApprovalProviderSpi {
         WechatApi approvalApi = this.wechatApi(ownerUid);
         ApprovalTmpDetailResponse template = approvalApi.getTemplate(form.getTemplateIdentity());
         List<TmpControl<? extends ControlConfig>> controls = template.getTemplateContent().getControls();
-        List<ContentDataValue> dataValues = getContentDataValues(form);
+        List<ContentDataValue> dataValues = getContentDataValues(form, controls.size());
         List<Summary> summaryList = new ArrayList<>();
         Summary summary1 = Summary.summary(ApprovalTitle.zhCN(safeLength(WechatConstant.TICKET_TITLE + form.getTicketTitle(), 200, true)));
         Summary summary2 = Summary.summary(ApprovalTitle.zhCN(safeLength(WechatConstant.TICKET_DESCRIPTION + form.getTicketDesc(), 2000, false)));
@@ -168,17 +168,20 @@ public class WechatApprovalProviderSpi implements ApprovalProviderSpi {
         return result;
     }
 
-    private static List<ContentDataValue> getContentDataValues(ApprovalForm form) {
-        if (form instanceof QueryForm) {
-            QueryForm queryForm = (QueryForm) form;
-            return Arrays.asList(//
-                    TextValue.from(safeLength(queryForm.getTicketTitle(), 400, true)),   //
-                    TextValue.from(safeLength(queryForm.getTargetDs(), 400, true)),      //
-                    TextValue.from(safeLength(queryForm.getTicketDesc(), 4000, false)),  //
-                    TextValue.from(safeLength(queryForm.getExecuteSql(), 4000, false)),  //
-                    TextValue.from(safeLength(queryForm.getRollBackSql(), 4000, false)), //
-                    queryForm.getAffectCount() == null ? TextValue.nullValue() : TextValue.from(queryForm.getAffectCount().toString())//
-            );
+    private static List<ContentDataValue> getContentDataValues(ApprovalForm form, int controlCount) {
+        if (form instanceof QueryForm queryForm) {
+            List<ContentDataValue> values = new ArrayList<>();
+            values.add(TextValue.from(safeLength(queryForm.getTicketTitle(), 400, true)));
+            values.add(TextValue.from(safeLength(queryForm.getTargetDs(), 400, true)));
+            values.add(TextValue.from(safeLength(queryForm.getTicketDesc(), 4000, false)));
+            values.add(TextValue.from(safeLength(queryForm.getExecuteSql(), 4000, false)));
+            // Legacy templates reserve the fifth control for rollback SQL.
+            if (controlCount == 6) {
+                values.add(TextValue.nullValue());
+            }
+
+            values.add(queryForm.getAffectCount() == null ? TextValue.nullValue() : TextValue.from(queryForm.getAffectCount().toString()));
+            return values;
         } else if (form instanceof AuthForm) {
             AuthForm authForm = (AuthForm) form;
             ListContentDataValue tableDataValue = ListContentDataValue.of();
@@ -305,7 +308,6 @@ public class WechatApprovalProviderSpi implements ApprovalProviderSpi {
         if (!tasks.isEmpty()) {
             map.put(WechatConstant.DEFAULT_ACTIVITY_ID, tasks);
         }
-
         return info;
     }
 

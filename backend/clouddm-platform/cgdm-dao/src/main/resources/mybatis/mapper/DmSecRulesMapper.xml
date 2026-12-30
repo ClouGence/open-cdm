@@ -68,8 +68,7 @@
             ds_range     = #{ruleDO.ruleDsRange, typeHandler=com.baomidou.mybatisplus.extension.handlers.JacksonTypeHandler},
             rule_target  = #{ruleDO.ruleTarget, javaType=com.clougence.clouddm.platform.dal.model.secrule.RuleTarget},
             inner_share  = #{ruleDO.innerShare},
-            deprecated   = #{ruleDO.deprecated},
-            gmt_modified = NOW()
+            deprecated   = #{ruleDO.deprecated}
         WHERE
             id          = #{ruleId}
             AND
@@ -77,18 +76,17 @@
         LIMIT 1
     </update>
 
-    <delete id="markInnerDeprecatedById">
+    <update id="markInnerDeprecatedById">
         UPDATE
             dm_sec_rules
         SET
-            deprecated   = 1,
-            gmt_modified = NOW()
+            deprecated = 1
         WHERE
             rule_id     = #{ruleStrId}
             AND
             inner_share = 1
         LIMIT 1
-    </delete>
+    </update>
 
     <select id="searchRules" resultMap="dmSecRulesDO">
         SELECT
@@ -167,8 +165,7 @@
             rule_content = #{ruleDO.scriptContent},
             rule_md5     = #{ruleDO.scriptMD5},
             ds_range     = #{ruleDO.ruleDsRange, typeHandler=com.baomidou.mybatisplus.extension.handlers.JacksonTypeHandler},
-            rule_target  = #{ruleDO.ruleTarget, javaType=com.clougence.clouddm.platform.dal.model.secrule.RuleTarget},
-            gmt_modified = NOW()
+            rule_target  = #{ruleDO.ruleTarget, javaType=com.clougence.clouddm.platform.dal.model.secrule.RuleTarget}
         WHERE
             owner_uid   = #{ownerUid}
             AND

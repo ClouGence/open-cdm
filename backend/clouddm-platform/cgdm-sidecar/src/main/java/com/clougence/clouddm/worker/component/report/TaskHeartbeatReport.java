@@ -19,6 +19,7 @@ import java.util.Date;
 
 import org.springframework.stereotype.Component;
 
+import com.clougence.clouddm.api.common.DmTime;
 import com.clougence.clouddm.api.console.status.ConsoleStatusRService;
 import com.clougence.clouddm.api.console.status.WorkerState;
 import com.clougence.clouddm.comm.model.auth.WorkerIdentity;
@@ -57,7 +58,7 @@ public class TaskHeartbeatReport implements Runnable {
     }
 
     private void requestAndHandle() throws Exception {
-        Date now = new Date();
+        Date now = DmTime.now();
         WorkerState state = this.statusRService.fetchStatusAndHeartbeat(this.identity(), now);
         switch (state) {
             case WAIT_TO_OFFLINE: {

@@ -22,6 +22,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.clougence.clouddm.api.common.DmTime;
 import com.clougence.clouddm.api.common.boot.UnifiedPostConstruct;
 import com.clougence.clouddm.api.common.crypt.CryptService;
 import com.clougence.clouddm.api.common.exception.ErrorMessageException;
@@ -384,7 +385,7 @@ public class WorkerServiceImpl implements WorkerService, UnifiedPostConstruct {
         worker.setOwnerInstanceId(identity.getOwnerConsoleId());
         worker.setConnectionGeneration(identity.getConnectionGeneration());
         worker.setWorkerIp(identity.getLocalIp());
-        worker.setLastHeartbeatReportMs(System.currentTimeMillis());
+        worker.setLastHeartbeatReportMs(DmTime.now().getTime());
         this.systemDal.workerMapper().updateConnectionByWsnAndOwner(worker);
     }
 
@@ -418,7 +419,7 @@ public class WorkerServiceImpl implements WorkerService, UnifiedPostConstruct {
         }
 
         List<DmSysWorkerDO> connectedWorkers = this.systemDal.workerMapper().queryByConnStatus(WorkerConnStatus.CONNECTED);
-        long heartbeatCutoffMillis = System.currentTimeMillis() - HEARTBEAT_TIMEOUT_MS;
+        long heartbeatCutoffMillis = DmTime.now().getTime() - HEARTBEAT_TIMEOUT_MS;
         for (DmSysWorkerDO worker : connectedWorkers) {
             if (!cluster.getInstanceId().equals(worker.getOwnerInstanceId())) {
                 if (cluster.isAlive(worker.getOwnerInstanceId())) {

@@ -41,7 +41,7 @@ public class DmAddTicketFO {
     private SqlContentType   contentType;
     private Long             attachmentId;
     private String           description;
-    private String           rollBackSql;
+
     @NotBlank(message = "{ticket.title.notblank}")
     private String           ticketTitle;
     private boolean          force;

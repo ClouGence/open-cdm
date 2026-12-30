@@ -18,8 +18,6 @@ package com.clougence.clouddm.platform.dal.model.secrule;
 import java.util.Date;
 
 import com.baomidou.mybatisplus.annotation.*;
-import com.clougence.clouddm.platform.dal.model.secrule.RuleScriptType;
-import com.clougence.clouddm.platform.dal.model.secrule.RuleSensitiveMode;
 
 import lombok.Getter;
 import lombok.Setter;

@@ -78,8 +78,7 @@
         UPDATE
             dm_sys_messenger
         SET
-            im_display   = #{newData},
-            gmt_modified = NOW()
+            im_display = #{newData}
         WHERE
             id        = #{imId}
             AND
@@ -90,9 +89,8 @@
         UPDATE
             dm_sys_messenger
         SET
-            webhook      = #{newData},
-            secret       = #{newSecret},
-            gmt_modified = NOW()
+            webhook = #{newData},
+            secret  = #{newSecret}
         WHERE
             id        = #{imId}
             AND

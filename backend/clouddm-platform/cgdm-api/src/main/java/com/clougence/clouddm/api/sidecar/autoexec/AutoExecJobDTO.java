@@ -19,6 +19,7 @@ import com.clougence.clouddm.api.console.autoexec.AutoExecTaskPackageInfo;
 import com.clougence.clouddm.api.console.autoexec.ErrorStrategy;
 import com.clougence.clouddm.api.console.autoexec.ExportFormat;
 import com.clougence.clouddm.sdk.execute.session.SessionContextDTO;
+import com.clougence.clouddm.sdk.rollback.RollbackPolicyConfig;
 
 import lombok.Getter;
 import lombok.Setter;
@@ -28,12 +29,26 @@ import lombok.Setter;
 public class AutoExecJobDTO {
 
     private Long                    jobId;
+
     private Long                    dsId;
+
     private SessionContextDTO       contextDTO;
+
     private AutoExecTaskPackageInfo taskPackage;
+
     private boolean                 enableTransactional;
+
     private ErrorStrategy           errorStrategy;
+
     private Long                    retryWaitTime;
+
     private Long                    retryCount;
+
+    private Boolean                 enableRollbackBackup;
+
+    private RollbackPolicyConfig    rollbackPolicy;
+
+    private Boolean                 rollbackReplay;
+
     private ExportFormat            exportFormat;
 }

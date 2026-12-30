@@ -15,7 +15,6 @@
  */
 package com.clougence.clouddm.platform.dal.mapper.ai;
 
-import java.util.Date;
 import java.util.List;
 
 import org.apache.ibatis.annotations.Param;
@@ -32,8 +31,7 @@ public interface DmAiProviderConfigMapper extends BaseMapper<DmAiProviderConfigD
     DmAiProviderConfigDO findByCode(@Param("code") String code);
 
     int updateByCode(@Param("providerCode") String providerCode, @Param("displayName") String displayName, @Param("adapterType") AiPreset adapterType,
-                     @Param("baseUrl") String baseUrl, @Param("accessToken") String accessToken, @Param("replaceApiKey") boolean replaceApiKey,
-                     @Param("gmtModified") Date gmtModified);
+                     @Param("baseUrl") String baseUrl, @Param("accessToken") String accessToken, @Param("replaceApiKey") boolean replaceApiKey);
 
     int deleteByCode(@Param("code") String code);
 

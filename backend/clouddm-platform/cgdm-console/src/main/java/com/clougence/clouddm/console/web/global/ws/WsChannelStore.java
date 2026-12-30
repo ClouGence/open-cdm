@@ -23,6 +23,7 @@ import org.springframework.web.socket.handler.ConcurrentWebSocketSessionDecorato
 import org.springframework.web.socket.handler.ConcurrentWebSocketSessionDecorator.OverflowStrategy;
 
 import com.alibaba.fastjson.JSONObject;
+import com.clougence.clouddm.api.common.DmTime;
 import com.clougence.clouddm.console.web.global.events.DmGlobalEventBus;
 import com.clougence.clouddm.console.web.global.jwtsession.WebSoInterceptor;
 import com.clougence.clouddm.console.web.model.fo.editor.language.WsLanguageFO;
@@ -84,7 +85,7 @@ public class WsChannelStore {
                 qfo.setChannelKey(channelKey);
                 qfo.setPrimaryUserId((String) ws.getAttributes().get(WebSoInterceptor.WS_PUSER_ID));
                 qfo.setCurrentUserId((String) ws.getAttributes().get(WebSoInterceptor.WS_USER_ID));
-                qfo.setRequestTime(System.currentTimeMillis());
+                qfo.setRequestTime(DmTime.now().getTime());
                 qfo.setClientIp(getHost(ws));
                 this.editorService.offerQueryRequest(qfo, DmGlobalEventBus::triggerQueryResultEvent);
                 return;
@@ -93,7 +94,7 @@ public class WsChannelStore {
                 lfo.setChannelKey(channelKey);
                 lfo.setPrimaryUserId((String) ws.getAttributes().get(WebSoInterceptor.WS_PUSER_ID));
                 lfo.setCurrentUserId((String) ws.getAttributes().get(WebSoInterceptor.WS_USER_ID));
-                lfo.setRequestTime(System.currentTimeMillis());
+                lfo.setRequestTime(DmTime.now().getTime());
                 lfo.setClientIp(getHost(ws));
                 this.editorService.offerLanguageRequest(lfo, DmGlobalEventBus::triggerLanguageResultEvent);
                 return;
