@@ -229,6 +229,12 @@
             )
             AND
             #{date} <![CDATA[ > ]]> end_time
+            <!--
+                Details are deleted only after their day is archived into the report statistics,
+                otherwise a day that is not archived yet would be summarized from incomplete details.
+            -->
+            AND
+            <![CDATA[ gmt_create < ]]> #{archivedUntil}
         LIMIT 500
     </delete>
 
@@ -329,5 +335,84 @@
         WHERE
             1 = 1
             <include refid="sqlAuditCondition"/>
+    </select>
+
+    <!-- Report statistics read execution facts only; SQL text and messages are never loaded. -->
+    <sql id="statTeamScope">
+        AND uid IN (
+        SELECT
+            scoped_user.uid
+        FROM
+            dm_auth_user scoped_user
+        LEFT JOIN
+            dm_auth_user primary_user
+        ON
+            primary_user.id = scoped_user.parent_id
+        WHERE
+            scoped_user.uid  = #{puid}
+            OR
+            primary_user.uid = #{puid}
+            )
+    </sql>
+
+    <!--
+        Report statistics put a statement on the day its audit row was created, because that time never changes:
+        operate_time moves to the latest attempt when a failed statement is retried on a later day.
+        Pages by (gmt_create, id) so every page is a range scan on idx_exec_sql_audit_gmt_create.
+    -->
+    <select id="listForStat" resultMap="dmSqlAudit">
+        SELECT
+            id,
+            gmt_create,
+            uid,
+            affect_line,
+            query_count,
+            ds_id,
+            ds_desc,
+            status,
+            behaviors
+        FROM
+            dm_exec_sql_audit
+        WHERE
+            <![CDATA[ gmt_create >= #{startTime} ]]>
+            AND
+            <![CDATA[ gmt_create < #{endTime} ]]>
+            AND
+            (
+                <![CDATA[ gmt_create > #{cursorTime} ]]>
+                OR
+                (
+                    gmt_create = #{cursorTime}
+                    AND
+                    <![CDATA[ id > #{cursorId} ]]>
+                )
+            )
+            <include refid="statTeamScope"/>
+        ORDER BY
+            gmt_create,
+            id
+        LIMIT #{limit}
+    </select>
+
+    <!-- Seek the next nonempty day. Java advances startTime to the next midnight. -->
+    <select id="queryNextStatTime" resultType="java.util.Date">
+        SELECT
+            gmt_create
+        FROM
+            dm_exec_sql_audit
+        WHERE
+            <![CDATA[ gmt_create < ]]> #{endTime}
+            <if test="startTime != null">
+                AND
+                <![CDATA[ gmt_create >= ]]> #{startTime}
+            </if>
+            <if test="changedSince != null">
+                AND
+                <![CDATA[ gmt_modified >= ]]> #{changedSince}
+            </if>
+            <include refid="statTeamScope"/>
+        ORDER BY
+            gmt_create
+        LIMIT 1
     </select>
 </mapper>

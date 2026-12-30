@@ -39,7 +39,7 @@ export function buildSidebarMenu({ myCatLog, myAuth, isDesktop, accountType, can
   const groups = [];
 
   const managementChildren = [];
-  const hasLogSection = myCatLog.includes('CAT_RDP_OP_AUDIT') || myCatLog.includes('CAT_DM_SQL_AUDIT');
+  const hasLogSection = myCatLog.includes('CAT_RDP_OP_AUDIT') || myCatLog.includes('CAT_DM_SQL_AUDIT') || myCatLog.includes('CAT_DM_AUDIT_REPORT');
 
   if (myCatLog.includes('CAT_RDP_USER')) {
     managementChildren.push(linkItem('/manager/account', '/#/manager/account', 'nav-zhang-hu', 'icon-v2-sub_account'));

@@ -214,6 +214,33 @@
         OFFSET #{offset}
     </select>
 
+    <!-- Only fetch the account and time for each operation. Failed logins do not count as usage. -->
+    <select id="listActiveUsers" resultMap="rdpOperationAuditDO">
+        SELECT
+            id,
+            operate_date,
+            uid
+        FROM
+            dm_mon_op_audit
+        WHERE
+            owner_uid = #{ownerUid}
+            AND
+            <![CDATA[ operate_date >= ]]> #{dateStart}
+            AND
+            <![CDATA[ operate_date < ]]> #{dateEnd}
+            AND
+            (
+                audit_type IS NULL
+                OR
+                audit_type != 'LOGIN_FAIL'
+            )
+            AND
+            <![CDATA[ id > ]]> #{cursorId}
+        ORDER BY
+            id
+        LIMIT #{limit}
+    </select>
+
     <select id="countByCondition" resultType="long">
         SELECT
             COUNT(*)
