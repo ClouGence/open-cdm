@@ -15,6 +15,10 @@
  */
 package com.clougence.clouddm.init.component.scripts;
 
+import java.sql.Connection;
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.sql.Statement;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -60,8 +64,43 @@ public class V202612230001__database_timestamps extends AbstractUpgradeJavaMigra
         scripts.add("ALTER TABLE dm_sec_range MODIFY COLUMN gmt_modified DATETIME NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP");
         scripts.add("ALTER TABLE dm_sys_env_param MODIFY COLUMN gmt_modified DATETIME NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP");
 
-        // Session expiry uses Unix milliseconds for the absolute deadline.
-        scripts.add("ALTER TABLE dm_auth_session ALTER COLUMN gmt_create SET DEFAULT (UNIX_TIMESTAMP(CURRENT_TIMESTAMP(3)) * 1000)");
         return scripts;
+    }
+
+    @Override
+    protected void afterMigrate(Connection connection) throws SQLException {
+        try (Statement statement = connection.createStatement()) {
+            // DDL commits independently. A retry may find the converted column already in place.
+            try (ResultSet column = statement.executeQuery("""
+                    SELECT DATA_TYPE FROM information_schema.columns
+                    WHERE table_schema = DATABASE() AND table_name = 'dm_auth_session' AND column_name = 'gmt_create'
+                    """)) {
+                if (!column.next()) {
+                    throw new SQLException("Missing dm_auth_session.gmt_create");
+                }
+                if ("datetime".equalsIgnoreCase(column.getString(1))) {
+                    return;
+                }
+            }
+
+            // Keep the original epoch milliseconds until every creation time round-trips exactly.
+            safeExecute(connection, "ALTER TABLE dm_auth_session ADD COLUMN gmt_create_dt DATETIME(3) NULL AFTER gmt_create");
+            statement.executeUpdate("UPDATE dm_auth_session SET gmt_create_dt = FROM_UNIXTIME(gmt_create / 1000.000)");
+            try (ResultSet invalid = statement.executeQuery("""
+                    SELECT 1 FROM dm_auth_session
+                    WHERE NOT (UNIX_TIMESTAMP(gmt_create_dt) * 1000 <=> gmt_create)
+                    LIMIT 1
+                    """)) {
+                if (invalid.next()) {
+                    throw new SQLException("Cannot preserve dm_auth_session creation time in milliseconds");
+                }
+            }
+
+            statement.execute("""
+                    ALTER TABLE dm_auth_session
+                        DROP COLUMN gmt_create,
+                        CHANGE COLUMN gmt_create_dt gmt_create DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3)
+                    """);
+        }
     }
 }
