@@ -167,9 +167,7 @@ public class UserConfigServiceImpl implements UserConfigService {
 
             Set<String> unavailableConfigs = new HashSet<>();
             for (PluginConfigService<?> plugin : this.pluginConfigServices) {
-                if (!plugin.isPluginAvailable()) {
-                    unavailableConfigs.addAll(plugin.configNames());
-                }
+                unavailableConfigs.addAll(plugin.unavailableConfigNames());
             }
 
             List<UserConfigKvDef> writableConfigs = new ArrayList<>();

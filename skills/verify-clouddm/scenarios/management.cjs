@@ -256,7 +256,7 @@ module.exports = {
     }
   },
   'audit-logs': {
-    routes: ['/manager/logs', '/manager/logs/sql', '/system/management/logs', '/system/management/logs/operation',
+    routes: ['/manager/logs', '/manager/logs/sql', '/manager/logs/report', '/system/management/logs', '/system/management/logs/operation',
       '/system/management/logs/sql', '/system/operation_log', '/system/sql_log'],
     async run({ page, open, capture, requireState }) {
       await open('/manager/logs');
@@ -274,6 +274,20 @@ module.exports = {
         assert.equal(new URL(page.url()).hash.split('?')[0], '#' + route);
         await capture(header);
       }
+      await requireState(tab(page, '审计报表'), '需要审计报表查看权限');
+      await selectTab(page, '审计报表');
+      const report = page.locator('.sql-audit-report');
+      await report.locator('.report-body').waitFor();
+      assert.equal(new URL(page.url()).hash.split('?')[0], '#/manager/logs/report');
+      assert.equal(await report.locator('.report-metric').count(), 4);
+      await text(report.locator('.report-quick-range'), '昨天').click();
+      await text(report, '24 小时分布').waitFor();
+      const metrics = report.locator('.report-switch');
+      for (const name of ['使用人数', '变更语句数', '查询结果行数', '执行 SQL 数']) {
+        await button(metrics, name).click();
+        await metrics.getByRole('button', {name, exact: true, pressed: true}).waitFor();
+      }
+      await capture('report');
     }
   },
   'console-nodes': {

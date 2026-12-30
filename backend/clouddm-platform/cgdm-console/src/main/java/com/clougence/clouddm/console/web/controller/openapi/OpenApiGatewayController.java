@@ -30,6 +30,7 @@ import org.springframework.http.*;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+import com.clougence.clouddm.console.web.component.config.OpenApiPluginConfigService;
 import com.clougence.clouddm.console.web.service.openapi.OpenApiIdempotencyService;
 import com.clougence.clouddm.console.web.service.openapi.OpenApiRequestAuthenticator;
 import com.clougence.clouddm.console.web.util.RdpWebUtils;
@@ -54,6 +55,9 @@ public class OpenApiGatewayController {
 
     @Resource
     private OpenApiIdempotencyService   idempotencyService;
+
+    @Resource
+    private OpenApiPluginConfigService  openApiPluginConfigService;
 
     @RequestMapping({ OPEN_API_V1_PREFIX, OPEN_API_V1_PREFIX + "/**" })
     public CompletionStage<ResponseEntity<String>> dispatch(HttpServletRequest request) {
@@ -82,6 +86,10 @@ public class OpenApiGatewayController {
             OpenApiCaller caller = authenticator.authenticate(request, path, idempotencyKey, body);
             if (caller == null) {
                 return completedError(HttpStatus.UNAUTHORIZED, requestId, "UNAUTHENTICATED", "OpenAPI authentication failed.");
+            }
+
+            if (!openApiPluginConfigService.isOpenApiEnabled(caller.puid())) {
+                return completedError(HttpStatus.FORBIDDEN, requestId, "FORBIDDEN", "OpenAPI access is disabled.");
             }
 
             String jsonBody = StandardCharsets.UTF_8.newDecoder().decode(ByteBuffer.wrap(body)).toString();

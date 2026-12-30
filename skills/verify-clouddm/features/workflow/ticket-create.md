@@ -28,6 +28,10 @@ Preconditions: 需要申请权限。完整提交需专用 MySQL、已启用工�
   - 提交契约：`POST /api/entry/approval/create` 请求体须包含 `dbLevels`、`contentType: "INLINE"`、`rawSql`、`description`、`ticketTitle`、`force: true`（防缺失报 `contentType is null`）；成功后关闭提交与预览弹窗，提示“提交成功”并带“点击跳转至工单”按钮（进入 `/#/ticket/:id`，不点击约 8 秒后消失）。
   - 校验、防重与拒绝：标题/描述任一为空点“确定”分别提示“标题不能为空”/“需求描述不能为空”，不发请求、无未捕获 Promise 异常且按钮不停在 loading；快速连点“确定”仅发 1 次请求建 1 张工单；数据源被删触发 `DS_NOT_EXIST_ERROR`（`success: false`）时只弹 1 个错误提示显示 `msg`（空时“系统异常”），不叠全局弹窗、不关窗口、保留输入并解除 loading。
 
+- **角色资源范围（扩展）。** 用有创建数据库工单权限的自定义角色子账号测试并记录初始配置。角色未配置资源时应显示全部可申请实例和库。再勾选整个 env_b，env_a 下勾选整个 DS-A、DS-B 的库 `s1` 和库 `s2` 里的一张表，保留 DS-C 未勾选。
+  - 刷新后应只显示 env_b 的全部实例及 env_a 的 DS-A、DS-B，空环境不显示。DS-A 显示全部库，DS-B 只显示 `s1` 和 `s2`，刷新缓存后结果不变。空列表只显示控件默认提示。
+  - 主账号和内置角色能看到全部实例和库。范围子账号在 `/#/system/permission?type=apply` 的资源树仍看不到 DS-C。完成后恢复原角色配置。
+
 ## Gotchas
 
 主账号不能发起权限申请。自动路径不强制提交，不验证创建成功。工作台提单若看到“立即执行”严禁点击；扩展用例仅关闭本轮未完成工单。附件上传见[上传和预览 SQL 附件](./ticket-upload.md)，工单流转与详情见[工单详情、审批与执行](./ticket-detail.md)。

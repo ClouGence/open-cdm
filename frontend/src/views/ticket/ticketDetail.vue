@@ -1527,9 +1527,10 @@ export default {
   },
   computed: {
     showRollbackBackup() {
-      if (this.isExportTicket) return false;
       const { pluginAvailable, enabled, supported } = this.rollbackBackup;
-      return Boolean(this.confirmInfo.autoExecConfig?.autoExecType !== 'MANUAL_EXEC' && pluginAvailable && enabled && supported);
+      return Boolean(
+        !this.isExportTicket && this.confirmInfo.autoExecConfig?.autoExecType !== 'MANUAL_EXEC' && pluginAvailable && enabled && supported
+      );
     },
     rollbackStatus() {
       return rollbackStatuses[this.rollbackBackup.status];
@@ -4722,39 +4723,8 @@ export default {
   white-space: nowrap;
 }
 
-.ticket-execution-actions :deep(.dm-button) {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-}
-
 .ticket-execution-actions :deep(.ivu-icon) {
   margin-right: 4px;
-  font-size: 15px;
-  line-height: 1;
-}
-
-.ticket-execution-actions :deep(.ivu-btn) {
-  min-height: 30px;
-  padding: 0 8px;
-  border: 0;
-  border-radius: 6px;
-  color: var(--text-secondary);
-  background: transparent;
-  box-shadow: none;
-  transition:
-    color 0.2s ease,
-    background-color 0.2s ease,
-    transform 0.2s ease;
-}
-
-.ticket-execution-actions :deep(.ivu-btn:hover) {
-  color: var(--primary-color);
-  background: color-mix(in srgb, var(--primary-color) 8%, var(--bg-card));
-}
-
-.ticket-execution-actions :deep(.ivu-btn:active) {
-  transform: translateY(1px);
 }
 
 .ticket-execution-actions :deep(.ant-btn-link:focus-visible) {
@@ -5466,7 +5436,6 @@ export default {
   .analysis-result-collapse,
   .analysis-result-details,
   .analysis-summary-row__expand :deep(.ivu-icon),
-  .ticket-execution-actions :deep(.ivu-btn),
   .ticket-execution-progress-track__fill {
     transition-duration: 0.01ms;
   }

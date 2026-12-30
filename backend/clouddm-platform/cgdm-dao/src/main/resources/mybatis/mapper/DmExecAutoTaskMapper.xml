@@ -251,17 +251,6 @@
             status           = #{status}
     </select>
 
-    <select id="countUnsafeReplayTasks" resultType="int">
-        SELECT
-            COUNT(1)
-        FROM
-            dm_exec_auto_task
-        WHERE
-            auto_exec_job_id = #{jobId}
-            AND
-            status NOT IN ('WAIT_EXEC', 'FAILED', 'ROLLBACK')
-    </select>
-
     <select id="queryFirstExecutingByJobId" resultMap="taskDO">
         SELECT
             id,
@@ -288,6 +277,17 @@
         WHERE
             auto_exec_job_id = #{jobId}
         GROUP BY status
+    </select>
+
+    <select id="countUnsafeReplayTasks" resultType="int">
+        SELECT
+            COUNT(1)
+        FROM
+            dm_exec_auto_task
+        WHERE
+            auto_exec_job_id = #{jobId}
+            AND
+            status NOT IN ('WAIT_EXEC', 'FAILED', 'ROLLBACK')
     </select>
 
     <select id="queryNeedExecTaskCount" resultType="java.lang.Integer">

@@ -30,6 +30,7 @@ import com.clougence.clouddm.api.common.exception.ErrorMessageException;
 import com.clougence.clouddm.api.sidecar.session.execute.ResultList;
 import com.clougence.clouddm.console.web.component.auth.DmAuthServiceForBiz;
 import com.clougence.clouddm.console.web.component.auth.DmResAuthService;
+import com.clougence.clouddm.console.web.component.config.OpenApiPluginConfigService;
 import com.clougence.clouddm.console.web.component.dsconfig.DmDsConfigService;
 import com.clougence.clouddm.console.web.component.dsconfig.mode.DsLevels;
 import com.clougence.clouddm.console.web.component.execute.QueryService;
@@ -57,15 +58,14 @@ import lombok.extern.slf4j.Slf4j;
 @Service
 public class ConsoleOpenApiDataService implements OpenApiDataService {
 
-    private static final int         MAX_ROWS                  = 1000;
-    private static final int         TIMEOUT_SECONDS           = 25;
-    private static final int         SESSION_IDLE_SECONDS      = 60;
-    private static final int         MAX_CONCURRENT_OPERATIONS = 8;
+    private static final int           TIMEOUT_SECONDS           = 25;
+    private static final int           SESSION_IDLE_SECONDS      = 60;
+    private static final int           MAX_CONCURRENT_OPERATIONS = 8;
 
     // Namespace names are also used by driver connection and session setup.
-    private static final Pattern     NAMESPACE_SEGMENT         = Pattern.compile("[\\p{L}\\p{M}\\p{N}_$-]+");
+    private static final Pattern       NAMESPACE_SEGMENT         = Pattern.compile("[\\p{L}\\p{M}\\p{N}_$-]+");
 
-    private final ThreadPoolExecutor executor                  = new ThreadPoolExecutor(0,
+    private final ThreadPoolExecutor   executor                  = new ThreadPoolExecutor(0,
         MAX_CONCURRENT_OPERATIONS,
         30,
         TimeUnit.SECONDS,
@@ -73,29 +73,30 @@ public class ConsoleOpenApiDataService implements OpenApiDataService {
         ThreadUtils.daemonThreadFactory(ConsoleOpenApiDataService.class.getClassLoader(), "OpenAPI-Query-%s"));
 
     @Resource
-    private DmDsConfigService        configService;
+    private DmDsConfigService          configService;
     @Resource
-    private DmAuthServiceForBiz      authorization;
+    private DmAuthServiceForBiz        authorization;
     @Resource
-    private DmResAuthService         resourceAuth;
+    private DmResAuthService           resourceAuth;
     @Resource
-    private ConsoleQueryService      consoleQueryService;
+    private ConsoleQueryService        consoleQueryService;
     @Resource
-    private QueryService             queryService;
+    private QueryService               queryService;
     @Resource
-    private AuditService             auditService;
+    private AuditService               auditService;
+    @Resource
+    private OpenApiPluginConfigService openApiPluginConfigService;
 
     @Override
     public CompletionStage<List<OpenApiOperationResult>> executeOperation(OpenApiCaller caller, long dataSourceId, List<String> namespacePath, String sql, Integer maxRows) {
-        int rowLimit = maxRows == null ? MAX_ROWS : Math.min(maxRows, MAX_ROWS);
-        if (rowLimit <= 0) {
+        if (maxRows != null && maxRows <= 0) {
             throw new OpenApiException(INVALID_ARGUMENT);
         }
 
         long start = System.nanoTime();
         var result = new CompletableFuture<List<OpenApiOperationResult>>();
         try {
-            this.executor.execute(() -> this.execute(caller, dataSourceId, namespacePath, sql, rowLimit, start, result));
+            this.executor.execute(() -> this.execute(caller, dataSourceId, namespacePath, sql, maxRows, start, result));
         } catch (RejectedExecutionException e) {
             throw new OpenApiException(RATE_LIMITED);
         }
@@ -113,7 +114,8 @@ public class ConsoleOpenApiDataService implements OpenApiDataService {
         this.executor.shutdownNow();
     }
 
-    private void execute(OpenApiCaller caller, long dataSourceId, List<String> path, String sql, int rowLimit, long start, CompletableFuture<List<OpenApiOperationResult>> result) {
+    private void execute(OpenApiCaller caller, long dataSourceId, List<String> path, String sql, Integer requestedMaxRows, long start,
+                         CompletableFuture<List<OpenApiOperationResult>> result) {
         String sessionId = UUID.randomUUID().toString().replace("-", "");
         String uid = caller.uid();
         boolean openingSession = false;
@@ -140,10 +142,14 @@ public class ConsoleOpenApiDataService implements OpenApiDataService {
             context.setMaxIdleTimeSec(positiveCap(context.getMaxIdleTimeSec(), SESSION_IDLE_SECONDS));
 
             // Analysis may need brief metadata sessions to resolve objects and column lineage.
+            int rowLimit = resolveEffectiveRowLimit(caller.puid(), requestedMaxRows);
+            long fetchRowLimit = rowLimit == Integer.MAX_VALUE ? -1L : (long) rowLimit + 1L;
+            int maxResponseBytes = resolveApiMaxResponseBytes(caller.puid());
+
             SqlParserParameters parameters = this.configService.fetchSqlParserParameters(dataSourceId, levels.levelsParam());
-            QueryRequest request = this.consoleQueryService.prepareOpenApiQuery(query, ctx, parameters);
-            request.getResultConf().setFetchRecordCountLimit(rowLimit + 1L);
-            request.getResultConf().setFetchEchoBytesLimit(OpenApiResultCollector.MAX_RESPONSE_BYTES);
+            QueryRequest request = this.consoleQueryService.prepareOpenApiQuery(query, ctx, parameters, caller.requester());
+            request.getResultConf().setFetchRecordCountLimit(fetchRowLimit);
+            request.getResultConf().setFetchEchoBytesLimit(maxResponseBytes);
             checkDeadline(result, deadline);
 
             openingSession = true;
@@ -162,7 +168,7 @@ public class ConsoleOpenApiDataService implements OpenApiDataService {
                 throw new OpenApiException(SQL_EXECUTION_FAILED);
             }
 
-            OpenApiResultCollector collector = new OpenApiResultCollector(batchId, rowLimit, request.getResultConf().getFetchRecordCountLimit());
+            OpenApiResultCollector collector = new OpenApiResultCollector(batchId, rowLimit, request.getResultConf().getFetchRecordCountLimit(), maxResponseBytes);
             this.readResults(uid, sessionId, batchId, result, deadline, collector);
             cancel = false;
             success = collector.finish();
@@ -182,6 +188,26 @@ public class ConsoleOpenApiDataService implements OpenApiDataService {
         } else if (success != null) {
             result.complete(success);
         }
+    }
+
+    private int resolveEffectiveRowLimit(String primaryUid, Integer requestedMaxRows) {
+        int configuredMaxRows = this.openApiPluginConfigService.resolveOnlineMaxRecordCount(primaryUid);
+        if (configuredMaxRows <= 0) {
+            if (requestedMaxRows == null) {
+                return Integer.MAX_VALUE;
+            }
+            return requestedMaxRows;
+        }
+
+        if (requestedMaxRows == null) {
+            return configuredMaxRows;
+        }
+
+        return Math.min(requestedMaxRows, configuredMaxRows);
+    }
+
+    private int resolveApiMaxResponseBytes(String primaryUid) {
+        return this.openApiPluginConfigService.resolveApiMaxResponseBytes(primaryUid);
     }
 
     private DsLevels authorizeNamespace(OpenApiCaller caller, long dataSourceId, List<String> path) {

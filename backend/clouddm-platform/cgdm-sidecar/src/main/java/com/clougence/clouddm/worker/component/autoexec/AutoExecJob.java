@@ -40,7 +40,6 @@ import com.clougence.clouddm.api.console.configs.ConfigRService;
 import com.clougence.clouddm.api.console.rollback.DataRollbackRService;
 import com.clougence.clouddm.api.sidecar.autoexec.*;
 import com.clougence.clouddm.api.sidecar.session.execute.AsyncWaitResult;
-import com.clougence.clouddm.api.sidecar.session.execute.ResultPhaseOfBatch;
 import com.clougence.clouddm.base.metadata.ds.DataSourceConfig;
 import com.clougence.clouddm.comm.model.auth.WorkerIdentity;
 import com.clougence.clouddm.sdk.execute.dsconf.DsConfigField;
@@ -383,6 +382,7 @@ public class AutoExecJob implements Runnable {
     }
 
     private void executeTaskPackage(Path taskPackageFile) throws Exception {
+        String runId = UUID.randomUUID().toString();
         // Each JSON parser owns one entry. The ZIP stream belongs to the entire package.
         ObjectReader reader = JsonUtils.defaultObjectMapper().readerFor(QueryRequest.class).without(JsonParser.Feature.AUTO_CLOSE_SOURCE);
         try (ZipInputStream zipInput = new ZipInputStream(Files.newInputStream(taskPackageFile), StandardCharsets.UTF_8)) {
@@ -392,21 +392,20 @@ public class AutoExecJob implements Runnable {
                     continue;
                 }
 
-                executeEntry(zipInput, reader);
+                executeEntry(zipInput, reader, runId);
             }
         }
     }
 
-    private void executeEntry(ZipInputStream input, ObjectReader reader) throws Exception {
+    private void executeEntry(ZipInputStream input, ObjectReader reader, String runId) throws Exception {
         try (JsonParser parser = reader.createParser(input); MappingIterator<QueryRequest> requests = reader.readValues(parser)) {
             while (requests.hasNextValue()) {
-                executeRequest(requests.nextValue());
+                executeRequest(runId, requests.nextValue());
             }
         }
     }
 
-    private void executeRequest(QueryRequest request) {
-        String runId = UUID.randomUUID().toString();
+    private void executeRequest(String runId, QueryRequest request) {
         String queryId = request.getQueryId();
         int retryCount = 0;
         while (true) {
@@ -419,8 +418,7 @@ public class AutoExecJob implements Runnable {
                 return;
             } catch (Throwable e) {
                 boolean canContinue = job.getExportFormat() == null || (!sessionAgent.isExecuting() && !sessionAgent.hasMore());
-
-                ErrorStrategy strategy = requiresCompleteExecution() || !canContinue ? null : job.getErrorStrategy();
+                ErrorStrategy strategy = requiresCompleteExecution() || !canContinue ? ErrorStrategy.NONE : job.getErrorStrategy();
                 if (strategy == ErrorStrategy.RETRY && retryCount < job.getRetryCount()) {
                     log.warn("SQL exec failed, retry count: {}, error: {}", retryCount + 1, e.getMessage());
                     sendMessage(AutoExecMessageDTO.taskRetryMessage(queryId), true);
@@ -460,36 +458,31 @@ public class AutoExecJob implements Runnable {
                 return;
             }
 
-            QueryRequest submittedRequest = requiresCompleteExecution() ? rollbackSession.prepareQuery(request) : request;
-            AsyncWaitResult submitted = sessionAgent.submitQueries(batchId, Collections.singletonList(submittedRequest));
-            if (!submitted.isSuccess()) {
-                throw new IllegalStateException(submitted.getMessage());
-            }
-
-            long affectLine = awaitResult(request, batchId);
-
-            log.info("SQL exec success,affect line: {}", affectLine);
-            if (requiresTransaction()) {
-                sendMessage(AutoExecMessageDTO.taskWaitConfirmMessage(queryId, affectLine, attempt), false);
-            } else {
-                sendMessage(AutoExecMessageDTO.taskFinishMessage(queryId, affectLine, attempt), false);
-            }
+            executeStatement(request, batchId, attempt);
         } finally {
+            // Do not expose the previous attempt during a retry delay or after termination.
             progress = null;
         }
     }
 
-    private long awaitResult(QueryRequest request, String batchId) throws Exception {
-        AutoExecStatementResult statement = new AutoExecStatementResult();
+    private void executeStatement(QueryRequest request, String batchId, int attempt) throws Exception {
+        String queryId = request.getQueryId();
         boolean complete = requiresCompleteExecution();
-        boolean fileOnly = request.getResultConf() != null && request.getResultConf().isFileOnly();
+        QueryRequest submittedRequest = complete ? rollbackSession.prepareQuery(request) : request;
+
+        AsyncWaitResult submitted = sessionAgent.submitQueries(batchId, Collections.singletonList(submittedRequest));
+        if (!submitted.isSuccess()) {
+            throw new IllegalStateException(submitted.getMessage());
+        }
+
+        AutoExecStatementResult statement = new AutoExecStatementResult();
         do {
             for (Result result : sessionAgent.popList()) {
-                statement.accept(result, complete || (fileOnly && result instanceof ResultPhaseOfBatch));
+                statement.accept(result, complete, request.getResultConf() != null && request.getResultConf().isFileOnly());
                 if (result instanceof ResultCount) {
-                    progress = AutoExecProgress.rows(request.getQueryId(), batchId, AutoExecPhase.EXECUTING, statement.getAffectedRows(), null);
+                    progress = AutoExecProgress.rows(queryId, batchId, AutoExecPhase.EXECUTING, statement.getAffectedRows(), null);
                 } else if (result instanceof ResultSetCount count) {
-                    progress = AutoExecProgress.rows(request.getQueryId(), batchId, AutoExecPhase.QUERYING, count.getFetchCount(), null);
+                    progress = AutoExecProgress.rows(queryId, batchId, AutoExecPhase.QUERYING, count.getFetchCount(), null);
                 }
             }
 
@@ -501,12 +494,17 @@ public class AutoExecJob implements Runnable {
         if (statement.getErrorMessage() != null) {
             throw new IllegalStateException(statement.getErrorMessage());
         }
-
-        long affectLine = statement.getAffectedRows();
         if (complete) {
             rollbackSession.recordStatement(request, statement);
         }
-        return affectLine;
+
+        long affectLine = statement.getAffectedRows();
+        log.info("SQL exec success,affect line: {}", affectLine);
+        if (requiresTransaction()) {
+            sendMessage(AutoExecMessageDTO.taskWaitConfirmMessage(queryId, affectLine, attempt), false);
+        } else {
+            sendMessage(AutoExecMessageDTO.taskFinishMessage(queryId, affectLine, attempt), false);
+        }
     }
 
     //

@@ -35,6 +35,8 @@ public interface ExecutionDal {
 
     DmExecSqlAuditOutboxMapper sqlAuditOutboxMapper();
 
+    DmExecSqlAuditStatMapper sqlAuditStatMapper();
+
     DmExecSqlScriptMapper sqlScriptMapper();
 
     /** Provide access to backup metadata and the stored checkpoint. */

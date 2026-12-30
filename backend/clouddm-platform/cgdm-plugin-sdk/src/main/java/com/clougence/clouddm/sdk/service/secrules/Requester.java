@@ -22,10 +22,12 @@ package com.clougence.clouddm.sdk.service.secrules;
 public enum Requester {
 
     CONSOLE,
+    OPENAPI,
+    MCP,
     TICKET,
     CHANGE;
 
-    public boolean isOnline() { return this == CONSOLE; }
+    public boolean isOnline() { return this == CONSOLE || this == OPENAPI || this == MCP; }
 
-    public boolean isTask() { return this != CONSOLE; }
+    public boolean isTask() { return !this.isOnline(); }
 }

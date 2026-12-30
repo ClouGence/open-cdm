@@ -20,7 +20,7 @@ import java.util.List;
 
 import com.clougence.clouddm.init.component.flyway.AbstractUpgradeJavaMigration;
 
-public class V202612160001__dm_exec_rollback_backup extends AbstractUpgradeJavaMigration {
+public class V202612240001__dm_exec_rollback_backup extends AbstractUpgradeJavaMigration {
 
     @Override
     public List<String> collectScript() {
