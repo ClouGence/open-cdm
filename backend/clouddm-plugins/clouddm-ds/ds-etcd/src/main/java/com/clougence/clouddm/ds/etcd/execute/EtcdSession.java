@@ -22,20 +22,15 @@ import java.util.Map;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.locks.ReentrantLock;
 
+import com.clougence.clouddm.api.common.DmTime;
 import com.clougence.clouddm.ds.etcd.command.EtcdCommand;
 import com.clougence.clouddm.ds.etcd.command.EtcdCommandKind;
 import com.clougence.clouddm.ds.etcd.command.EtcdCommandParser;
 import com.clougence.clouddm.ds.etcd.dsconf.EtcdConfig;
 import com.clougence.clouddm.ds.etcd.i18n.EtcdDsI18nKeys;
 import com.clougence.clouddm.sdk.execute.meta.DsMetaService;
-import com.clougence.clouddm.sdk.execute.session.MessageLevel;
-import com.clougence.clouddm.sdk.execute.session.QueryRequest;
-import com.clougence.clouddm.sdk.execute.session.ResultBuilder;
+import com.clougence.clouddm.sdk.execute.session.*;
 import com.clougence.clouddm.sdk.execute.session.ResultBuilder.ResultMessageBuild;
-import com.clougence.clouddm.sdk.execute.session.Session;
-import com.clougence.clouddm.sdk.execute.session.SessionCallback;
-import com.clougence.clouddm.sdk.execute.session.SessionCloseListener;
-import com.clougence.clouddm.sdk.execute.session.SessionContextDTO;
 import com.clougence.clouddm.sdk.execute.session.rdb.RdbIsolation;
 import com.clougence.clouddm.sdk.model.exception.ThirdPartyApiException;
 import com.clougence.drivers.DsObject;
@@ -59,7 +54,7 @@ public class EtcdSession implements Session {
     private final ReentrantLock              executionLock  = new ReentrantLock();
     private final List<SessionCloseListener> closeListeners = new CopyOnWriteArrayList<>();
     @Getter
-    private volatile long                    lastQueryTime  = System.currentTimeMillis();
+    private volatile long                    lastQueryTime  = DmTime.millis();
     @Getter
     private volatile String                  currentQueryId;
     @Getter
@@ -93,7 +88,7 @@ public class EtcdSession implements Session {
         try {
             checkOpen();
             this.executing = true;
-            this.lastQueryTime = System.currentTimeMillis();
+            this.lastQueryTime = DmTime.millis();
             return operation.run(this.clients);
         } catch (Exception e) {
             if (e instanceof InterruptedException) {
@@ -116,7 +111,7 @@ public class EtcdSession implements Session {
 
     @Override
     public void executeQuery(QueryRequest query, ResultBuilder builder) {
-        long start = System.currentTimeMillis();
+        long start = DmTime.millis();
         try {
             executeCommand(query, builder);
         } catch (Exception e) {
@@ -132,7 +127,7 @@ public class EtcdSession implements Session {
             ResultMessageBuild message = builder.newMessage(query);
             // SessionAgent uses notify=true errors to finish the prepared audit as FAILURE.
             message.receiveMessage(MessageLevel.Error, detail, true);
-            message.collectCost(System.currentTimeMillis() - start);
+            message.collectCost(DmTime.millis() - start);
             message.finishRecord(false, detail, failure);
             throw failure;
         }
@@ -232,9 +227,7 @@ public class EtcdSession implements Session {
     }
 
     @Override
-    public boolean isAutoCommit() {
-        return true;
-    }
+    public boolean isAutoCommit() { return true; }
 
     @Override
     public boolean hasUnCommitted() {
@@ -242,9 +235,7 @@ public class EtcdSession implements Session {
     }
 
     @Override
-    public RdbIsolation getIsolation() {
-        return RdbIsolation.DEFAULT;
-    }
+    public RdbIsolation getIsolation() { return RdbIsolation.DEFAULT; }
 
     @Override
     public void setReadOnly(boolean readOnly) {

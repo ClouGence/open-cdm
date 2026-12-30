@@ -13,9 +13,16 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package com.clougence.clouddm.file.convert.sql.ds;
+package com.clougence.clouddm.component.dataimport.reader.json;
 
-public interface SqlValueHandler {
+public class NestedJson {
+    private final String text;
 
-    String literal(byte type, String data);
+    public NestedJson(String text){
+        this.text = text;
+    }
+
+    public String text() {
+        return text;
+    }
 }

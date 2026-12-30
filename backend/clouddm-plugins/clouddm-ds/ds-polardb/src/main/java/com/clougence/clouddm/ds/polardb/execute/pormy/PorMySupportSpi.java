@@ -46,7 +46,7 @@ public class PorMySupportSpi implements RdbSupportSpi {
 
     @Override
     public RdbSupportLevel supportChangeAutoCommit(DataSourceConfig dsConfig) {
-        return RdbSupportLevel.No;
+        return RdbSupportLevel.Allow;
     }
 
     @Override

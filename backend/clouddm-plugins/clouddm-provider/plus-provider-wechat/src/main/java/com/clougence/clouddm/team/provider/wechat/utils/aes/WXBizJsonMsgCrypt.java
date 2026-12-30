@@ -25,8 +25,9 @@ import javax.crypto.spec.SecretKeySpec;
 
 import org.apache.commons.codec.binary.Base64;
 
-import com.clougence.clouddm.team.provider.wechat.constants.WechatI18nKeys;
+import com.clougence.clouddm.api.common.DmTime;
 import com.clougence.clouddm.sdk.model.exception.ThirdPartyApiException;
+import com.clougence.clouddm.team.provider.wechat.constants.WechatI18nKeys;
 
 /**
  * Provide encryption and decryption interfaces (UTF8 encoded strings) for receiving and pushing enterprise WeChat messages
@@ -210,7 +211,7 @@ public class WXBizJsonMsgCrypt {
         String encrypt = encrypt(getRandomStr(), replyMsg);
 
         if (timeStamp == "") {
-            timeStamp = Long.toString(System.currentTimeMillis());
+            timeStamp = Long.toString(DmTime.millis());
         }
 
         String signature = Sha1.getSHA1(token, timeStamp, nonce, encrypt);

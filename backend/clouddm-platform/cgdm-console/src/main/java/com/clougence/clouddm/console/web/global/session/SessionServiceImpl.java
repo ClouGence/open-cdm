@@ -66,7 +66,7 @@ public class SessionServiceImpl implements SessionService, UnifiedPostConstruct 
     public String create(String uid, LoginAuthType loginType) {
         String token = SessionTokens.newToken();
 
-        long now = DmTime.now().getTime();
+        long now = DmTime.millis();
         DmAuthSessionDO session = new DmAuthSessionDO();
         session.setUid(uid);
         session.setTokenHash(SessionTokens.sha256Hex(token));
@@ -98,7 +98,7 @@ public class SessionServiceImpl implements SessionService, UnifiedPostConstruct 
             return null;
         }
 
-        long now = DmTime.now().getTime();
+        long now = DmTime.millis();
         if (session.getExpireTimeMs() <= now) {
             return null;
         }
@@ -124,7 +124,7 @@ public class SessionServiceImpl implements SessionService, UnifiedPostConstruct 
 
     @Override
     public void renewIfNeeded(SessionPrincipal principal) {
-        long now = DmTime.now().getTime();
+        long now = DmTime.millis();
         long absoluteDeadline = sessionConfig.absoluteDeadlineMs(principal.getCreatedTimeMs());
         if (principal.getExpireTimeMs() <= now || absoluteDeadline <= now) {
             return;
@@ -182,7 +182,7 @@ public class SessionServiceImpl implements SessionService, UnifiedPostConstruct 
         }
 
         try {
-            long now = DmTime.now().getTime();
+            long now = DmTime.millis();
             int deleted = authDal.sessionMapper().deleteExpiredByExpire(now, CLEAN_BATCH);
             if (deleted > 0) {
                 log.info("Deleted {} expired auth sessions.", deleted);

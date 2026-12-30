@@ -64,12 +64,7 @@ public class ConsoleFileStore {
             throw new IllegalStateException("Rollback artifact size mismatch, expected=" + size + ", actual=" + actualSize);
         }
 
-        MessageDigest digest = sha256();
-        try (InputStream input = new DigestInputStream(Files.newInputStream(file, LinkOption.NOFOLLOW_LINKS), digest)) {
-            input.transferTo(OutputStream.nullOutputStream());
-        }
-
-        String actual = HexFormat.of().formatHex(digest.digest());
+        String actual = sha256(file, LinkOption.NOFOLLOW_LINKS);
         if (!actual.equalsIgnoreCase(hash)) {
             throw new IllegalStateException("Rollback artifact SHA-256 mismatch.");
         }
@@ -147,7 +142,15 @@ public class ConsoleFileStore {
         }
     }
 
-    private MessageDigest sha256() {
+    public static String sha256(Path file, OpenOption... options) throws IOException {
+        MessageDigest digest = sha256();
+        try (InputStream input = new DigestInputStream(Files.newInputStream(file, options), digest)) {
+            input.transferTo(OutputStream.nullOutputStream());
+        }
+        return HexFormat.of().formatHex(digest.digest());
+    }
+
+    private static MessageDigest sha256() {
         try {
             return MessageDigest.getInstance("SHA-256");
         } catch (NoSuchAlgorithmException e) {

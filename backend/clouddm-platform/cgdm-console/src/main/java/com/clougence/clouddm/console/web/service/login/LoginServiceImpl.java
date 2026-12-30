@@ -169,7 +169,7 @@ public class LoginServiceImpl implements LoginService {
                 user.setLoginLocked(false);
                 user.setLoginFailCount(0);
             } else {
-                long needWaitSeconds = Integer.parseInt(config.getResetLoginLimitationWaitTimeMin()) * 60L - (DmTime.now().getTime() - user.getLastTryLoginTime().getTime()) / 1000;
+                long needWaitSeconds = Integer.parseInt(config.getResetLoginLimitationWaitTimeMin()) * 60L - (DmTime.millis() - user.getLastTryLoginTime().getTime()) / 1000;
                 String i18nKey = I18nRdpMsgKeys.LOGIN_FAIL_ACCOUNT_LOCK_BY_PWD_ERROR.name();
                 String expireMessage = DmI18nUtils.getMessage(i18nKey, config.getRetryLoginMaxCount(), String.valueOf(needWaitSeconds));
                 throw new ErrorMessageException(expireMessage);
@@ -323,7 +323,7 @@ public class LoginServiceImpl implements LoginService {
         }
         checkPasswordExpiration(user);
 
-        long nowMs = DmTime.now().getTime();
+        long nowMs = DmTime.millis();
         this.authDal.userMapper().updateLoginLimitInfo(new Date(nowMs), 0, false, user.getId());
 
         LoginMO re = new LoginMO();
@@ -449,17 +449,16 @@ public class LoginServiceImpl implements LoginService {
     private LoginMO loginFailed(DmAuthUserDO user, ErrorMessageException e) {
         String errorMsg = e.getErrorMessage();
         if (isExceedLoginFailCount(user)) {
-            long nowMs = DmTime.now().getTime();
+            long nowMs = DmTime.millis();
             this.authDal.userMapper().updateLoginLimitInfo(new Date(nowMs), user.getLoginFailCount() + 1, true, user.getId());
 
-            long needWaitSeconds = Integer.parseInt(this.config.getResetLoginLimitationWaitTimeMin()) * 60L -
-                                   (DmTime.now().getTime() - user.getLastTryLoginTime().getTime()) / 1000;
+            long needWaitSeconds = Integer.parseInt(this.config.getResetLoginLimitationWaitTimeMin()) * 60L - (DmTime.millis() - user.getLastTryLoginTime().getTime()) / 1000;
 
             String failCnt = String.valueOf(Math.min(user.getLoginFailCount() + 1, config.getRetryLoginMaxCount()));
             String i18nKey = I18nRdpMsgKeys.LOGIN_FAIL_ACCOUNT_LOCK_BY_PWD_ERROR.name();
             errorMsg = DmI18nUtils.getMessage(i18nKey, failCnt, String.valueOf(needWaitSeconds));
         } else {
-            long nowMs = DmTime.now().getTime();
+            long nowMs = DmTime.millis();
             this.authDal.userMapper().updateLoginLimitInfo(new Date(nowMs), user.getLoginFailCount() + 1, false, user.getId());
         }
 
@@ -570,7 +569,7 @@ public class LoginServiceImpl implements LoginService {
     }
 
     private boolean isAccountLockTimeExpire(DmAuthUserDO userDO) {
-        return DmTime.now().getTime() - userDO.getLastTryLoginTime().getTime() > Long.parseLong(this.config.getResetLoginLimitationWaitTimeMin()) * 60 * 1000;
+        return DmTime.millis() - userDO.getLastTryLoginTime().getTime() > Long.parseLong(this.config.getResetLoginLimitationWaitTimeMin()) * 60 * 1000;
     }
 
 }

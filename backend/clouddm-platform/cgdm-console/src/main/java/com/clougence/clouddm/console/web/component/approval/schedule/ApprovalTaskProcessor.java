@@ -311,7 +311,7 @@ public class ApprovalTaskProcessor implements UnifiedPostConstruct {
 
     private void getLastInfoIfNecessary(DmApprovalProcessDO processDO, DmApprovalDO ticketDO) {
         long last = processDO.getGmtModified().getTime();
-        long now = DmTime.now().getTime();
+        long now = DmTime.millis();
         long timeInterval = now - last;
         long diff = TimeUnit.SECONDS.convert(timeInterval, TimeUnit.MILLISECONDS);
         long intervalTime;

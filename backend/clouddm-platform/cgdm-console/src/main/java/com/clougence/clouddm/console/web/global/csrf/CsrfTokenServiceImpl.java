@@ -57,7 +57,7 @@ public class CsrfTokenServiceImpl implements CsrfTokenService, UnifiedPostConstr
         log.info("[RdpCsrfTokenService] Init csrfTokenCleaner worker intervalSec " + interval + ", tokenTimeoutSec " + dataTimeout);
         while (true) {
             try {
-                int updated = authDal.csrfTokenMapper().deleteBeforeTime(new Date(DmTime.now().getTime() - (dataTimeout * 1000)));
+                int updated = authDal.csrfTokenMapper().deleteBeforeTime(new Date(DmTime.millis() - (dataTimeout * 1000)));
                 log.info("[RdpCsrfTokenService] CsrfTokenCleaner " + updated + " expired tokens were deleted.");
             } catch (Exception e) {
                 log.error("[RdpCsrfTokenService] CsrfTokenCleaner failed " + e.getMessage(), e);

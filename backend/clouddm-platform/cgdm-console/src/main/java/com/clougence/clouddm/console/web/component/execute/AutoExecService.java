@@ -53,8 +53,6 @@ public interface AutoExecService {
 
     void endJob(String bizId);
 
-    void stopJob(String bizId);
-
     DmAutoExecJobVO queryAutoExecJob(String bizId, boolean canOperate);
 
     DmAutoExecProgressVO queryAutoExecProgress(String bizId);

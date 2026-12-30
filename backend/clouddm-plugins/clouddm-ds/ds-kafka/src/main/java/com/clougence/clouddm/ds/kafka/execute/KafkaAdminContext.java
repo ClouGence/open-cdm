@@ -22,6 +22,7 @@ import java.util.function.IntFunction;
 import org.apache.kafka.clients.admin.Admin;
 import org.apache.kafka.common.KafkaFuture;
 
+import com.clougence.clouddm.api.common.DmTime;
 import com.clougence.clouddm.ds.kafka.i18n.KafkaDsI18nKeys;
 import com.clougence.clouddm.sdk.execute.session.QueryRequest;
 import com.clougence.clouddm.sdk.execute.session.ResultBuilder;
@@ -38,7 +39,7 @@ public class KafkaAdminContext {
     private final KafkaResultWriter writer;
     private final long              deadline;
     private final int               apiTimeoutMs;
-    private final long              start = System.currentTimeMillis();
+    private final long              start = DmTime.millis();
 
     public KafkaAdminContext(KafkaSession session, Admin admin, QueryRequest query, ResultBuilder builder){
         this.session = session;
@@ -89,7 +90,7 @@ public class KafkaAdminContext {
     public void affected(long count) {
         var result = builder.newResultCount(query);
         result.receiveUpdateCount(count);
-        result.collectCost(System.currentTimeMillis() - start);
+        result.collectCost(DmTime.millis() - start);
         result.finishRecord(true);
     }
 }

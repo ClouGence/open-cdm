@@ -13,18 +13,22 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package com.clougence.clouddm.file.convert.sql.ds;
+package com.clougence.clouddm.sdk.sql.value;
 
 import com.clougence.adapter.hana.HanaSqlValues;
 import com.clougence.adapter.hana.HanaTypes;
+import com.clougence.clouddm.base.metadata.ds.DataSourceType;
 import com.clougence.clouddm.sdk.model.exception.ThirdPartyApiException;
 import com.clougence.utils.io.result.EntityType;
 
-public class HanaValueHandler implements SqlValueHandler {
-    public static final HanaValueHandler HANDLER = new HanaValueHandler();
+public class HanaValueHandler extends ValueHandler {
+
+    public HanaValueHandler(){
+        super(DataSourceType.Hana);
+    }
 
     @Override
-    public String literal(byte entityType, String data) {
+    public String fmtLiteral(byte entityType, String data, String columnType) {
         HanaTypes type;
         switch (entityType) {
             case EntityType.Boolean:

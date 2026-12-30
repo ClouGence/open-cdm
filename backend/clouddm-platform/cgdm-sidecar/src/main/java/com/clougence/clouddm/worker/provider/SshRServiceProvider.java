@@ -20,6 +20,7 @@ import java.util.List;
 
 import org.springframework.stereotype.Service;
 
+import com.clougence.clouddm.api.common.DmTime;
 import com.clougence.clouddm.api.sidecar.session.ssh.SshRService;
 import com.clougence.clouddm.api.sidecar.session.ssh.TestResultDTO;
 import com.clougence.clouddm.base.metadata.ds.SshConfig;
@@ -69,7 +70,7 @@ public class SshRServiceProvider implements SshRService {
 
     @Override
     public TestResultDTO testConnection(RSocketSendDTO sendDTO, SshConfig config) {
-        long start = System.currentTimeMillis();
+        long start = DmTime.millis();
         String wsnString = (sendDTO == null) ? null : sendDTO.getWorkerSeqNumber();
         Session session = null;
 
@@ -78,12 +79,12 @@ public class SshRServiceProvider implements SshRService {
             TestResultDTO result = new TestResultDTO();
             result.setSuccess(true);
             result.setMessage("connection successful");
-            result.setCostMs(System.currentTimeMillis() - start);
+            result.setCostMs(DmTime.millis() - start);
             log.info("finish test ssh connection in sidecar, workerSeqNumber={}, host={}, port={}, success=true, costMs={}",//
                     wsnString, config.getHost(), config.getPort(), result.getCostMs());
             return result;
         } catch (Exception e) {
-            long costMs = System.currentTimeMillis() - start;
+            long costMs = DmTime.millis() - start;
             log.warn("test ssh connection failed in sidecar, workerSeqNumber={}, host={}, port={}, costMs={}",//
                     wsnString, config.getHost(), config.getPort(), costMs, e);
             TestResultDTO result = new TestResultDTO();

@@ -21,7 +21,6 @@ import java.io.InterruptedIOException;
 import java.util.List;
 import java.util.Set;
 import java.util.concurrent.TimeUnit;
-import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 
 import com.clougence.clouddm.api.console.autoexec.ExportFormat;
@@ -47,22 +46,31 @@ import com.clougence.utils.ThreadUtils;
 /** One statement attempt. The session owns its typed result until conversion finishes. */
 final class AutoExecExport {
     private final SessionAgent               session;
-    private final BooleanSupplier            paused;
+
     private final String                     batchId;
+
     private final String                     queryId;
+
     private final long                       started = System.nanoTime();
+
     private final int                        timeoutSec;
+
     private final long                       timeout;
+
     private final Consumer<AutoExecProgress> reportProgress;
+
     private AutoExecPhase                    phase   = AutoExecPhase.QUERYING;
+
     private long                             processedRows;
+
     private ResultSetMeta                    metadata;
+
     private ResultSet                        rows;
+
     private boolean                          completed;
 
-    AutoExecExport(SessionAgent session, BooleanSupplier paused, String batchId, QueryRequest request, Consumer<AutoExecProgress> reportProgress){
+    public AutoExecExport(SessionAgent session, String batchId, QueryRequest request, Consumer<AutoExecProgress> reportProgress){
         this.session = session;
-        this.paused = paused;
         this.batchId = batchId;
         this.queryId = request.getQueryId();
         this.timeoutSec = request.getResultConf().getQueryTimeoutSec();
@@ -190,7 +198,7 @@ final class AutoExecExport {
     }
 
     private void checkActive() throws InterruptedIOException {
-        if (paused.getAsBoolean() || Thread.currentThread().isInterrupted()) {
+        if (Thread.currentThread().isInterrupted()) {
             throw new InterruptedIOException("Ticket export cancelled");
         }
 

@@ -27,6 +27,7 @@ import java.nio.file.StandardOpenOption;
 import java.security.DigestOutputStream;
 import java.security.MessageDigest;
 import java.util.*;
+import java.util.concurrent.TimeUnit;
 import java.util.stream.Stream;
 import java.util.zip.Deflater;
 import java.util.zip.ZipEntry;
@@ -72,7 +73,6 @@ import com.clougence.clouddm.console.web.global.i18n.I18nDmMsgKeys;
 import com.clougence.clouddm.console.web.model.vo.DmPageVO;
 import com.clougence.clouddm.console.web.model.vo.ticket.*;
 import com.clougence.clouddm.console.web.service.security.AuditService;
-import com.clougence.clouddm.console.web.util.CallUtils;
 import com.clougence.clouddm.console.web.util.DmDsUtils;
 import com.clougence.clouddm.console.web.util.DmTeamUtils;
 import com.clougence.clouddm.console.web.util.MessageUtils;
@@ -232,6 +232,10 @@ public class AutoExecServiceImpl implements AutoExecService {
         boolean replay = dataRollbackConsoleService.isRollbackReplay(request.getRollbackBackupId(), dataSourceId);
         jobConfig.setRollbackReplay(replay);
         jobConfig.setExportFormat(request.getExportFormat());
+        if (request.getExportFormat() != null && (enableRollback || replay)) {
+            throw new ErrorMessageException(DmI18nUtils.getMessage(I18nDmMsgKeys.TICKET_EXPORT_EXECUTION_INVALID.name()));
+        }
+
         boolean transactional = false;
         if (request.getExportFormat() == null) {
             transactional = enableRollback || replay || request.isTransactional();
@@ -532,7 +536,7 @@ public class AutoExecServiceImpl implements AutoExecService {
 
             String md5 = HexFormat.of().formatHex(digest.digest());
             long fileSize = Files.size(writingFile);
-            long attachmentId = this.localFileService.addAsEditing(job.getUid(), writingFile, packageFileName, SysAttachmentType.SQL_FILE_TASK);
+            long attachmentId = this.localFileService.addAsEditing(job.getUid(), writingFile, packageFileName, SysAttachmentType.SQL_FILE_TASK).getId();
 
             AutoExecTaskPackageInfo info = new AutoExecTaskPackageInfo();
             info.setAttachmentId(attachmentId);
@@ -696,7 +700,7 @@ public class AutoExecServiceImpl implements AutoExecService {
         }
 
         DmExecAutoJobDO job = this.requireJob(jobId);
-        return this.localFileService.consumeEditing(job.getUid(), attachmentId, packageFile -> {
+        return this.localFileService.consumeEditing(job.getUid(), attachmentId, SysAttachmentType.SQL_FILE_TASK, packageFile -> {
             try (FileChannel channel = FileChannel.open(packageFile, StandardOpenOption.READ)) {
                 long fileSize = channel.size();
                 if (offset >= fileSize) {
@@ -750,13 +754,13 @@ public class AutoExecServiceImpl implements AutoExecService {
     private AutoExecJobDTO prepareJobData(DmExecAutoJobDO job, AutoExecTaskPackageInfo taskPackage) {
         RsExecAutoJobConfigObj config = job.getConfig();
         AutoExecJobDTO job4Auto = new AutoExecJobDTO();
-        job4Auto.setExportFormat(config.getExportFormat());
         job4Auto.setErrorStrategy(config.getErrorStrategy());
         job4Auto.setRetryCount(config.getRetryCount());
         job4Auto.setRetryWaitTime(config.getRetryWaitTime());
         job4Auto.setEnableTransactional(config.isEnableTransactional());
         job4Auto.setEnableRollbackBackup(config.getEnableRollbackBackup());
         job4Auto.setRollbackReplay(config.getRollbackReplay());
+        job4Auto.setExportFormat(config.getExportFormat());
         DmDsDO dsDO = this.dsDal.dsMapper().queryDsIdentityById(job.getDataSourceId());
         DataSourceConfig dsConfig = this.configService.fetchDsConfigFromExists(dsDO.getId());
 
@@ -779,8 +783,7 @@ public class AutoExecServiceImpl implements AutoExecService {
         Map<UmiTypes, Object> levelsParam = this.configService.parseLevels(levels).levelsParam();
 
         SessionContextDTO context = createSessionContext(dsConfig, levelsParam);
-        if (job.getConfig().getExportFormat() != null) {
-            // Conversion can outlast the idle timeout. The job closes the session and its result files.
+        if (job.getConfig() != null && job.getConfig().getExportFormat() != null) {
             context.setMaxIdleTimeSec(0);
             context.setRdbReadOnly(true);
             context.setRdbAutoCommit(true);
@@ -1004,12 +1007,6 @@ public class AutoExecServiceImpl implements AutoExecService {
         }
 
         switch (job.getStatus()) {
-            case INIT:
-            case WAIT_EXEC:
-            case EXECUTING: {
-                vo.setCanPause(true);
-                break;
-            }
             case PAUSE: {
                 vo.setCanRestart(true);
                 vo.setCanEnd(true);
@@ -1033,7 +1030,7 @@ public class AutoExecServiceImpl implements AutoExecService {
         if (job.getStatus() != AutoExecJobStatus.EXECUTING && job.getStatus() != AutoExecJobStatus.PAUSING) {
             return false;
         }
-        return job.getLastReportTime().before(DateTimeUtils.plusMinuteDate(DmTime.now(), -5));
+        return job.getLastReportTime().before(new Date(DmTime.millis() - TimeUnit.MINUTES.toMillis(5)));
     }
 
     @Override
@@ -1148,7 +1145,7 @@ public class AutoExecServiceImpl implements AutoExecService {
             return List.of();
         }
 
-        long nowMs = System.currentTimeMillis();
+        long nowMs = DmTime.millis();
         List<DmAutoExecExportFileVO> result = new ArrayList<>(records.size());
         for (DmExecAutoTaskFileDO file : records) {
             AutoExecTaskFileStatus effectiveStatus = AutoExecService.effectiveFileStatus(file, nowMs);
@@ -1168,13 +1165,6 @@ public class AutoExecServiceImpl implements AutoExecService {
         }
 
         return result;
-    }
-
-    @Transactional(rollbackFor = Throwable.class, propagation = Propagation.REQUIRED)
-    @Override
-    public void stopJob(String bizId) {
-        DmExecAutoJobDO job = requireJob(bizId);
-        this.stopJob(job.getId());
     }
 
     @Transactional(rollbackFor = Throwable.class, propagation = Propagation.REQUIRED)
@@ -1308,39 +1298,13 @@ public class AutoExecServiceImpl implements AutoExecService {
         return job;
     }
 
-    @Transactional(rollbackFor = Throwable.class, propagation = Propagation.REQUIRED)
-    private void stopJob(Long jobId) {
-        DmExecAutoJobDO job = execDal.autoJobMapper().queryByIdForUpdate(jobId);
-
-        AutoExecJobStatus status = job.getStatus();
-        if (status == AutoExecJobStatus.INIT || status == AutoExecJobStatus.PACKAGING) {
-            job.setStatus(AutoExecJobStatus.PAUSE);
-            this.execDal.autoJobMapper().updateById(job);
-            return;
-        }
-
-        if (status == AutoExecJobStatus.PAUSE || status == AutoExecJobStatus.FAILED || status == AutoExecJobStatus.FINISH || status == AutoExecJobStatus.TERMINATION) {
-            log.warn("Job {} was already stopped", jobId);
-            return;
-        }
-
-        if (status == AutoExecJobStatus.PAUSING) {
-            return;
-        }
-
-        this.execRService.pauseJob(CallUtils.buildSendDTO(job.getWorkerSeqNumber()), jobId);
-
-        job.setStatus(AutoExecJobStatus.PAUSING);
-        this.execDal.autoJobMapper().updateById(job);
-    }
-
     private RSocketSendDTO buildRSocketSendDTO(long bindClusterId) {
         List<DmSysWorkerDO> workers = this.systemDal.workerMapper().queryConnectedByClusterId(bindClusterId);
         if (workers.isEmpty()) {
             throw new ErrorMessageException(DmErrorCode.CLUSTER_HAVE_NO_WORKS_ERROR.code(), MessageUtils.getClusterHaveNoWorksErrorMessage(bindClusterId));
         }
 
-        DmSysWorkerDO worker = workers.get(new Random(System.currentTimeMillis()).nextInt(workers.size()));
+        DmSysWorkerDO worker = workers.get(new Random(DmTime.millis()).nextInt(workers.size()));
 
         RSocketSendDTO sendDTO = new RSocketSendDTO();
         sendDTO.setClusterId(worker.getClusterId());

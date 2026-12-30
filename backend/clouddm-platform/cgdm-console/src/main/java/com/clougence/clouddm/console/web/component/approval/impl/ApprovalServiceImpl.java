@@ -23,12 +23,15 @@ import org.springframework.stereotype.Service;
 
 import com.clougence.clouddm.api.common.GlobalConfUtils;
 import com.clougence.clouddm.api.common.exception.ErrorMessageException;
+import com.clougence.clouddm.api.console.autoexec.SqlTicketPurpose;
 import com.clougence.clouddm.console.web.component.approval.ApprovalService;
+import com.clougence.clouddm.console.web.component.approval.model.ApprovalMO;
 import com.clougence.clouddm.console.web.component.file.LocalFileService;
 import com.clougence.clouddm.console.web.global.i18n.DmI18nUtils;
 import com.clougence.clouddm.console.web.global.i18n.I18nDmMsgKeys;
 import com.clougence.clouddm.platform.dal.access.ApprovalDal;
 import com.clougence.clouddm.platform.dal.access.SystemDal;
+import com.clougence.clouddm.platform.dal.model.approval.ApprovalBiz;
 import com.clougence.clouddm.platform.dal.model.approval.DmApprovalDO;
 import com.clougence.clouddm.platform.dal.model.approval.SqlContentType;
 import com.clougence.clouddm.platform.dal.model.system.DmSysAttachmentDO;
@@ -45,8 +48,10 @@ public class ApprovalServiceImpl implements ApprovalService {
 
     @Resource
     private ApprovalDal      approvalDal;
+
     @Resource
     private SystemDal        systemDal;
+
     @Resource
     private LocalFileService localFileService;
 
@@ -73,13 +78,18 @@ public class ApprovalServiceImpl implements ApprovalService {
         String date = new SimpleDateFormat("yyyyMMdd").format(approval.getGmtCreate());
         Path cacheFile = Paths.get(GlobalConfUtils.getTempDataHome(), "sqlfile", date, "approval-" + approval.getBizId() + ".sql");
 
+        ApprovalMO info = approval.getApproBiz() == ApprovalBiz.DM_QUERY ? ApprovalMO.fromTicketInfo(approval.getTicketInfo()) : null;
+        boolean importing = info != null && info.getPurpose() == SqlTicketPurpose.IMPORT;
+        if (importing && approval.getContentType() != SqlContentType.ATTACHMENT) {
+            throw new ErrorMessageException(DmI18nUtils.getMessage(I18nDmMsgKeys.TICKET_IMPORT_INVALID.name()));
+        }
+
         if (approval.getContentType() == SqlContentType.ATTACHMENT) {
             DmSysAttachmentDO attachment = this.systemDal.attachmentMapper().selectConfirmedByApprovalId(approvalId);
-            if (attachment == null) {
+            if (attachment == null || (importing && !approval.getOwnerUid().equals(attachment.getOwnerUid()))) {
                 throw new ErrorMessageException(DmI18nUtils.getMessage(I18nDmMsgKeys.TICKET_SQL_FILE_NOT_FOUND_ERROR.name()));
             }
-
-            return this.localFileService.consumeLocked(attachment.getId(), cacheFile, visitor);
+            return this.localFileService.consumeLocked(attachment, cacheFile, visitor);
         } else {
             Path file = this.prepareSqlFile(approval, cacheFile);
             try {
@@ -87,7 +97,7 @@ public class ApprovalServiceImpl implements ApprovalService {
             } catch (ErrorMessageException e) {
                 throw e;
             } catch (Exception e) {
-                throw new IllegalStateException("consume approval SQL file failed, approvalId: " + approvalId, e);
+                throw new IllegalStateException("Consume approval SQL file failed, approvalId: " + approvalId, e);
             }
         }
     }
@@ -114,8 +124,8 @@ public class ApprovalServiceImpl implements ApprovalService {
             }
             return target;
         } catch (Exception e) {
-            log.error("prepare approval SQL file failed, approvalId: " + approval.getId(), e);
-            throw new IllegalStateException("prepare approval SQL file failed", e);
+            log.error("Prepare approval SQL file failed, approvalId: {}", approval.getId(), e);
+            throw new IllegalStateException("Prepare approval SQL file failed", e);
         }
     }
 

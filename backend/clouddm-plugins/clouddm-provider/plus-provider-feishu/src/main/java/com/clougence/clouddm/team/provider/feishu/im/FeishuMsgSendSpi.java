@@ -20,11 +20,12 @@ import java.nio.charset.StandardCharsets;
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
 
-import com.clougence.clouddm.sdk.messenger.*;
 import org.apache.commons.codec.binary.Base64;
 
-import com.clougence.clouddm.team.provider.feishu.constants.FeishuI18nKeys;
+import com.clougence.clouddm.api.common.DmTime;
+import com.clougence.clouddm.sdk.messenger.*;
 import com.clougence.clouddm.sdk.model.exception.ThirdPartyApiException;
+import com.clougence.clouddm.team.provider.feishu.constants.FeishuI18nKeys;
 import com.clougence.utils.JsonUtils;
 import com.clougence.utils.StringUtils;
 import com.lark.oapi.okhttp.*;
@@ -70,7 +71,7 @@ public class FeishuMsgSendSpi implements MsgSendSpi {
         RequestContent content = new RequestContent();
 
         if (config.getSecret() != null) {
-            long l = System.currentTimeMillis() / 1000;
+            long l = DmTime.millis() / 1000;
             content.setTimestamp(String.valueOf(l));
             content.setSign(getSign(config.getSecret(), l));
         }

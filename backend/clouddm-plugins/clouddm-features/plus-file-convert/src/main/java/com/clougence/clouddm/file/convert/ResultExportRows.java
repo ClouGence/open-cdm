@@ -19,6 +19,7 @@ import java.io.IOException;
 import java.io.InterruptedIOException;
 import java.util.*;
 
+import com.clougence.clouddm.api.common.DmTime;
 import com.clougence.clouddm.base.metadata.ds.ColMetaData;
 import com.clougence.clouddm.file.convert.config.ExportOption;
 import com.clougence.clouddm.sdk.execute.resultset.echo.ResultSetValue;
@@ -117,6 +118,27 @@ public final class ResultExportRows implements AutoCloseable {
         }
     }
 
+    public String columnType(int index) {
+        return metadata[index].getColumnType();
+    }
+
+    public String sourceTable() {
+        if (metadata.length == 0 || metadata[0].getTable() == null || metadata[0].getTable().isBlank()) {
+            return null;
+        }
+
+        ColMetaData first = metadata[0];
+        for (ColMetaData column : metadata) {
+            boolean sameTable = first.getTable().equals(column.getTable()) && Objects.equals(first.getCatalog(), column.getCatalog())
+                                && Objects.equals(first.getSchema(), column.getSchema());
+
+            if (!sameTable) {
+                return null;
+            }
+        }
+        return first.getTable();
+    }
+
     public boolean next() throws IOException {
         if (count >= total) {
             return false;
@@ -160,7 +182,7 @@ public final class ResultExportRows implements AutoCloseable {
         }
 
         count++;
-        long now = System.currentTimeMillis();
+        long now = DmTime.millis();
         if (count < total && now - lastReport >= 1000) {
             lastReport = now;
             report.reportProcess("Processing[" + exportId + "] " + count + " rows", 0, total, count);

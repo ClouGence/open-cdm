@@ -47,12 +47,12 @@ export function parseTableExportTicketQuery(query) {
   const purpose = normalizeQueryValue(query.purpose).toUpperCase();
   const instanceId = normalizeQueryValue(query.instanceId);
   const table = normalizeQueryValue(query.table);
-  if (purpose !== 'EXPORT' || !instanceId || !table) {
+  if (!['EXPORT', 'IMPORT'].includes(purpose) || !instanceId || !table) {
     return null;
   }
 
   return {
-    purpose: 'EXPORT',
+    purpose,
     instanceId,
     catalog: normalizeQueryValue(query.catalog),
     schema: normalizeQueryValue(query.schema),

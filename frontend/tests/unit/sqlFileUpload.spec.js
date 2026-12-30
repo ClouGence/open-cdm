@@ -25,6 +25,17 @@ describe('SQL file upload helpers', () => {
     });
   });
 
+  it('accepts exactly 64 MB by default and respects a lower configured limit', () => {
+    const limit = 64 * 1024 * 1024;
+    const file = sqlFile('limit.sql', limit);
+    expect(validateSqlFiles([file])).toEqual({ files: [file] });
+    expect(validateSqlFiles([sqlFile('large.sql', limit + 1)])).toMatchObject({
+      errorKey: 'ticket-sql-upload-limit',
+      errorParams: { size: 64 }
+    });
+    expect(validateSqlFiles([file], { maxMegaByte: 20 })).toMatchObject({ errorParams: { size: 20 } });
+  });
+
   it('formats selected file sizes consistently', () => {
     expect(formatSqlFileSize(12)).toBe('12 B');
     expect(formatSqlFileSize(1536)).toBe('1.5 KB');

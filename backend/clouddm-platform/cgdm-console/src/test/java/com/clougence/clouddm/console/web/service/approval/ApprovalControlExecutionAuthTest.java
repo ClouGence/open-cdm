@@ -105,8 +105,8 @@ public class ApprovalControlExecutionAuthTest {
     public void subAccountWithoutExecuteRoleCannotOperateEvenWithQueryGrantsOnDatasource() {
         DmAuthUserDO mike = subAccount("mike-uid", 1L, 10L);
         DmAuthRoleDO devRole = role(10L, Arrays.asList(SecRoleAuthLabel.RDP_WORKER_ORDER_REQUEST, SecRoleAuthLabel.RDP_WORKER_ORDER_READ));
-        RsAuthPersonObj mikeQueryOnly = authPerson("mike-uid", devRole.getRoleAuthLabels(),
-            Arrays.asList(SecDataAuthLabel.DM_DAUTH_QUERY, SecDataAuthLabel.DM_DAUTH_DML, SecDataAuthLabel.DM_DAUTH_DDL));
+        List<String> grants = Arrays.asList(SecDataAuthLabel.DM_DAUTH_QUERY, SecDataAuthLabel.DM_DAUTH_DML, SecDataAuthLabel.DM_DAUTH_DDL);
+        RsAuthPersonObj mikeQueryOnly = authPerson("mike-uid", devRole.getRoleAuthLabels(), grants);
 
         when(authUserMapper.queryByUid("mike-uid")).thenReturn(mike);
         when(authRoleMapper.selectById(10L)).thenReturn(devRole);
@@ -126,7 +126,6 @@ public class ApprovalControlExecutionAuthTest {
 
         assertExecutionDenied(() -> controlService.endAutoExecJob("primary-uid", "mike-uid", 100L));
         assertExecutionDenied(() -> controlService.retryJob("primary-uid", "mike-uid", 100L));
-        assertExecutionDenied(() -> controlService.stopJob("primary-uid", "mike-uid", 100L));
         assertExecutionDenied(() -> controlService.skipTask("primary-uid", "mike-uid", taskFO));
         assertExecutionDenied(() -> controlService.canceledSkipTask("primary-uid", "mike-uid", taskFO));
         verify(authServiceForManage, never()).hasGlobalAuth(anyString(), any(), anyString());
@@ -136,8 +135,7 @@ public class ApprovalControlExecutionAuthTest {
     public void subAccountWithExecuteRoleButNoDatasourceTicketGrantCannotOperateOtherUsersTicket() {
         DmAuthUserDO ops = subAccount("ops-uid", 1L, 20L);
         DmAuthRoleDO execRole = role(20L, Collections.singletonList(SecRoleAuthLabel.RDP_WORKER_ORDER_EXECUTE));
-        RsAuthPersonObj opsQueryOnly = authPerson("ops-uid", execRole.getRoleAuthLabels(),
-            Arrays.asList(SecDataAuthLabel.DM_DAUTH_QUERY, SecDataAuthLabel.DM_DAUTH_DML));
+        RsAuthPersonObj opsQueryOnly = authPerson("ops-uid", execRole.getRoleAuthLabels(), Arrays.asList(SecDataAuthLabel.DM_DAUTH_QUERY, SecDataAuthLabel.DM_DAUTH_DML));
 
         when(authUserMapper.queryByUid("ops-uid")).thenReturn(ops);
         when(authRoleMapper.selectById(20L)).thenReturn(execRole);
@@ -155,8 +153,7 @@ public class ApprovalControlExecutionAuthTest {
     public void subAccountWithExecuteRoleAndDatasourceTicketGrantCanOperate() {
         DmAuthUserDO dba = subAccount("dba-uid", 1L, 20L);
         DmAuthRoleDO execRole = role(20L, Collections.singletonList(SecRoleAuthLabel.RDP_WORKER_ORDER_EXECUTE));
-        RsAuthPersonObj dbaTicketAuth = authPerson("dba-uid", execRole.getRoleAuthLabels(),
-            Arrays.asList(SecDataAuthLabel.DM_DAUTH_QUERY, SecDataAuthLabel.DM_DAUTH_TICKET));
+        RsAuthPersonObj dbaTicketAuth = authPerson("dba-uid", execRole.getRoleAuthLabels(), Arrays.asList(SecDataAuthLabel.DM_DAUTH_QUERY, SecDataAuthLabel.DM_DAUTH_TICKET));
 
         when(authUserMapper.queryByUid("dba-uid")).thenReturn(dba);
         when(authRoleMapper.selectById(20L)).thenReturn(execRole);
@@ -219,7 +216,6 @@ public class ApprovalControlExecutionAuthTest {
     @Test
     public void executionControlEndpointsRequireExecuteRolePermission() throws Exception {
         assertRequiresExecuteRole("retryAutoExecJob", DmTicketFO.class);
-        assertRequiresExecuteRole("stopAutoExecJob", DmTicketFO.class);
         assertRequiresExecuteRole("endAutoExecJob", DmTicketFO.class);
         assertRequiresExecuteRole("skipAutoExecTask", DmQueryAutoExecFO.class);
         assertRequiresExecuteRole("continueAutoExecTask", DmQueryAutoExecFO.class);

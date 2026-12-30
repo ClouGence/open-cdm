@@ -170,7 +170,7 @@ async function start() {
   }
   record('plugins', {count: fs.readdirSync(plugins).length, rollbackPlugin: Boolean(rollbackPluginJar)});
   await launch('/', 'index.');
-  browser = await chromium.launch();
+  browser = await chromium.launch(selected.has('ticket-create') ? {ignoreDefaultArgs: ['--hide-scrollbars']} : {});
   const context = await browser.newContext({locale: 'zh-CN', colorScheme: 'light', viewport: {width: 1440, height: 900}});
   page = await context.newPage();
   page.setDefaultTimeout(15000);
@@ -385,7 +385,8 @@ async function drive(name, action) {
     const ctx = {
       page:tab, open, capture:save, requireState, id:name, runId:id, target, record, proofOfConnection,
       rollbackPlugin: Boolean(rollbackPluginJar),
-      mysqlExec: rollbackPluginJar ? mysqlExec : null
+      frontend: path.join(work, "src/frontend"),
+      mysqlExec: rollbackPluginJar || name === "ticket-import" ? mysqlExec : null
     };
     if (operations && type) {
       const lookup = instanceName => {

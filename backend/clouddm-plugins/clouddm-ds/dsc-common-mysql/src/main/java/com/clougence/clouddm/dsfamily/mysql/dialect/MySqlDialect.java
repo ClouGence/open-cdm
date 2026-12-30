@@ -15,8 +15,11 @@
  */
 package com.clougence.clouddm.dsfamily.mysql.dialect;
 
+import java.util.List;
+
 import com.clougence.clouddm.dsfamily.language.completion.CompletionDialect;
 import com.clougence.clouddm.dsfamily.schema.dialect.AbstractDialect;
+import com.clougence.clouddm.sdk.sql.value.SqlLiterals;
 import com.clougence.utils.StringUtils;
 
 /**
@@ -48,6 +51,17 @@ public class MySqlDialect extends AbstractDialect implements CompletionDialect {
         }
 
         return str.replace("'", "''").replace("\\", "\\\\");
+    }
+
+    @Override
+    public String fmtValue(String value) {
+        return SqlLiterals.quoteBackslash(value);
+    }
+
+    @Override
+    public String fmtTableName(List<String> levels, String table) {
+        String name = super.fmtTableName(levels, table);
+        return levels.size() == 2 ? fmtName(true, levels.get(0)) + "." + name : name;
     }
 
     @Override

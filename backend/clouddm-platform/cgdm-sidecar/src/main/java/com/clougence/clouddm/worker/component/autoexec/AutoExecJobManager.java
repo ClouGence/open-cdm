@@ -23,6 +23,4 @@ public interface AutoExecJobManager {
     void submit(AutoExecJobDTO job);
 
     AutoExecProgress queryProgress(Long jobId);
-
-    void pauseJob(Long jobId) throws Exception;
 }

@@ -30,6 +30,7 @@ import javax.crypto.spec.SecretKeySpec;
 
 import org.springframework.stereotype.Component;
 
+import com.clougence.clouddm.api.common.DmTime;
 import com.clougence.clouddm.api.common.boot.UnifiedPostConstruct;
 import com.clougence.clouddm.api.common.exception.ErrorMessageException;
 import com.clougence.clouddm.console.web.component.cluster.model.BulkFileForwardRequest;
@@ -111,12 +112,12 @@ public class ConsoleInternalClient implements UnifiedPostConstruct {
         }
 
         ConsoleInternalRequest request = new ConsoleInternalRequest(action, payload);
-        return post(target, ConsoleInternalPaths.DISPATCH, request, System.currentTimeMillis() + timeoutMs);
+        return post(target, ConsoleInternalPaths.DISPATCH, request, DmTime.millis() + timeoutMs);
     }
 
     public String post(DmSysConsoleDO target, String path, Object value, long deadline) throws Exception {
         Request request = signedRequest(target, path, value, deadline);
-        long remaining = deadline - System.currentTimeMillis();
+        long remaining = deadline - DmTime.millis();
         if (remaining <= 0) {
             throw new IllegalStateException("cluster request deadline exceeded");
         }
@@ -137,7 +138,7 @@ public class ConsoleInternalClient implements UnifiedPostConstruct {
     public Flux<byte[]> forwardBulkFile(DmSysConsoleDO target, BulkFileForwardRequest forward) {
         return Flux.defer(() -> {
             // The signed deadline bounds admission only. A large transfer can outlive it.
-            Request request = signedRequest(target, ConsoleInternalPaths.FORWARD_BULK_FILE, forward, System.currentTimeMillis() + 15000);
+            Request request = signedRequest(target, ConsoleInternalPaths.FORWARD_BULK_FILE, forward, DmTime.millis() + 15000);
             Call call = bulkClient.newCall(request);
             return Flux.using(call::execute, response -> {
                 String contentType = StringUtils.substringBefore(response.header("Content-Type"), ";");
@@ -155,7 +156,7 @@ public class ConsoleInternalClient implements UnifiedPostConstruct {
         }
 
         String body = JsonUtils.toJson(value);
-        String timestamp = String.valueOf(System.currentTimeMillis());
+        String timestamp = String.valueOf(DmTime.millis());
         String nonce = UUID.randomUUID().toString();
         String deadlineValue = String.valueOf(deadline);
         String signature = signature(cluster.getInstanceId(), target.getInstanceId(), path, deadlineValue, timestamp, nonce, body);
@@ -182,7 +183,7 @@ public class ConsoleInternalClient implements UnifiedPostConstruct {
             String timestamp = request.getHeader(HEADER_TIME);
             String deadline = request.getHeader(HEADER_DEADLINE);
             String nonce = request.getHeader(HEADER_NONCE);
-            long now = System.currentTimeMillis();
+            long now = DmTime.millis();
             if (hasInvalidRequestIdentity(origin, target, timestamp, deadline, nonce, now)) {
                 throw new IllegalArgumentException("invalid cluster request identity");
             }

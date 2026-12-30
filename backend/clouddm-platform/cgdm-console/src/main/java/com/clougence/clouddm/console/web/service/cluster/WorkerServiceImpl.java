@@ -385,7 +385,7 @@ public class WorkerServiceImpl implements WorkerService, UnifiedPostConstruct {
         worker.setOwnerInstanceId(identity.getOwnerConsoleId());
         worker.setConnectionGeneration(identity.getConnectionGeneration());
         worker.setWorkerIp(identity.getLocalIp());
-        worker.setLastHeartbeatReportMs(DmTime.now().getTime());
+        worker.setLastHeartbeatReportMs(DmTime.millis());
         this.systemDal.workerMapper().updateConnectionByWsnAndOwner(worker);
     }
 
@@ -419,7 +419,7 @@ public class WorkerServiceImpl implements WorkerService, UnifiedPostConstruct {
         }
 
         List<DmSysWorkerDO> connectedWorkers = this.systemDal.workerMapper().queryByConnStatus(WorkerConnStatus.CONNECTED);
-        long heartbeatCutoffMillis = DmTime.now().getTime() - HEARTBEAT_TIMEOUT_MS;
+        long heartbeatCutoffMillis = DmTime.millis() - HEARTBEAT_TIMEOUT_MS;
         for (DmSysWorkerDO worker : connectedWorkers) {
             if (!cluster.getInstanceId().equals(worker.getOwnerInstanceId())) {
                 if (cluster.isAlive(worker.getOwnerInstanceId())) {
@@ -460,14 +460,14 @@ public class WorkerServiceImpl implements WorkerService, UnifiedPostConstruct {
         }
 
         try {
-            long startMs = System.currentTimeMillis();
+            long startMs = DmTime.millis();
             this.statusRService.ping(buildPingSendDTO(workerDO), startMs);
 
             DmSysWorkerDO updateDO = new DmSysWorkerDO();
             updateDO.setWorkerSeqNumber(workerDO.getWorkerSeqNumber());
             updateDO.setOwnerInstanceId(workerDO.getOwnerInstanceId());
             updateDO.setConnectionGeneration(workerDO.getConnectionGeneration());
-            updateDO.setLastHeartbeatPingMs(System.currentTimeMillis() - startMs);
+            updateDO.setLastHeartbeatPingMs(DmTime.millis() - startMs);
             this.systemDal.workerMapper().updateConnectionByWsnAndOwner(updateDO);
         } catch (Exception e) {
             log.debug("update worker ({}) ping failed, root cause: {}", workerDO.getWorkerSeqNumber(), e.getMessage());

@@ -387,17 +387,15 @@ public class MyMetaProviderUtils {
                     } else {
                         column.setAttribute(CURRENT_UPDATE_TYPE, null);
                     }
-                    if (extra.equalsIgnoreCase("auto_increment")) {
-                        column.setAttribute(AUTO_INCREMENT, "true");
-                    } else {
-                        column.setAttribute(AUTO_INCREMENT, "false");
-                    }
 
-                    if (extra.contains("GENERATED")) {
-                        column.setAttribute(GENERATED, "true");
-                    } else {
-                        column.setAttribute(GENERATED, "false");
-                    }
+                    String auto = Boolean.toString(extra.equalsIgnoreCase("auto_increment"));
+                    column.setAttribute(AUTO_INCREMENT, auto);
+                    column.setAttribute(RdbAttributeNames.AUTO_INCREMENT, auto);
+
+                    // DEFAULT_GENERATED is a writable column with an expression default.
+                    String generated = Boolean.toString(extra.contains("VIRTUAL GENERATED") || extra.contains("STORED GENERATED"));
+                    column.setAttribute(GENERATED, generated);
+                    column.setAttribute(RdbAttributeNames.GENERATED, generated);
 
                 } else {
                     column.setAttribute(CURRENT_UPDATE_TYPE, null);

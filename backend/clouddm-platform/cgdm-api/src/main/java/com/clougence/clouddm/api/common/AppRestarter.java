@@ -40,7 +40,7 @@ public final class AppRestarter {
 
     public static void scheduleRestart(long delayMs) throws IOException {
         Path restartFlag = resolveRestartFlagPath();
-        Files.write(restartFlag, String.valueOf(System.currentTimeMillis()).getBytes(StandardCharsets.UTF_8));
+        Files.write(restartFlag, String.valueOf(DmTime.millis()).getBytes(StandardCharsets.UTF_8));
         log.info("[App Restart Service] Restart flag written: {}", restartFlag);
 
         if (RESTART_SCHEDULED.compareAndSet(false, true)) {
@@ -77,7 +77,7 @@ public final class AppRestarter {
         try {
             String flagValue = Files.readString(restartFlag, StandardCharsets.UTF_8).trim();
             long restartAt = Long.parseLong(flagValue);
-            return System.currentTimeMillis() - restartAt <= RESTART_FLAG_TTL_MS;
+            return DmTime.millis() - restartAt <= RESTART_FLAG_TTL_MS;
         } catch (IOException | NumberFormatException e) {
             return false;
         }

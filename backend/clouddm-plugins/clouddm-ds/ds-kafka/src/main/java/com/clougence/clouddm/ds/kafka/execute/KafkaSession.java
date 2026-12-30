@@ -26,6 +26,7 @@ import org.apache.kafka.clients.admin.DescribeClusterOptions;
 import org.apache.kafka.clients.consumer.Consumer;
 import org.apache.kafka.common.KafkaFuture;
 
+import com.clougence.clouddm.api.common.DmTime;
 import com.clougence.clouddm.ds.kafka.dsconf.KafkaConfig;
 import com.clougence.clouddm.ds.kafka.i18n.KafkaDsI18nKeys;
 import com.clougence.clouddm.sdk.execute.meta.DsMetaService;
@@ -58,7 +59,7 @@ public class KafkaSession implements Session {
     private final Object                     stateLock      = new Object();
     private final List<SessionCloseListener> closeListeners = new CopyOnWriteArrayList<>();
     @Getter
-    private volatile long                    lastQueryTime  = System.currentTimeMillis();
+    private volatile long                    lastQueryTime  = DmTime.millis();
     @Getter
     private volatile String                  currentQueryId;
     @Getter
@@ -83,7 +84,7 @@ public class KafkaSession implements Session {
 
     @Override
     public void executeQuery(QueryRequest query, ResultBuilder builder) {
-        long start = System.currentTimeMillis();
+        long start = DmTime.millis();
         boolean acquired = executionLock.tryLock();
         try {
             if (!acquired) {
@@ -110,7 +111,7 @@ public class KafkaSession implements Session {
             ResultMessageBuild message = builder.newMessage(query);
             // SessionAgent uses notify=true errors to finish the prepared audit as FAILURE.
             message.receiveMessage(MessageLevel.Error, detail, true);
-            message.collectCost(System.currentTimeMillis() - start);
+            message.collectCost(DmTime.millis() - start);
             message.finishRecord(false, detail, failure);
             throw failure;
         } finally {
@@ -154,7 +155,7 @@ public class KafkaSession implements Session {
         ResultMessageBuild message = builder.newMessage(query);
         String help = i18n.getMessage("KAFKA_HELP_" + command.getType().name()) + "\n" + i18n.getMessage(KafkaSqlI18nKeys.KAFKA_HELP_COMMON);
         message.receiveMessage(MessageLevel.Info, help, false);
-        message.collectCost(System.currentTimeMillis() - start);
+        message.collectCost(DmTime.millis() - start);
         message.finishRecord(true);
     }
 
@@ -171,7 +172,7 @@ public class KafkaSession implements Session {
                 checkOpen();
                 cancelled = false;
                 executing = true;
-                lastQueryTime = System.currentTimeMillis();
+                lastQueryTime = DmTime.millis();
             }
             return await(() -> operation.apply(clients.getAdmin()), dsConfig.getApiTimeoutMs());
         } catch (Exception e) {

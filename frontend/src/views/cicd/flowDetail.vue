@@ -623,6 +623,7 @@ import copyMixin from '@/mixins/copyMixin';
 import { encryptMixin } from '@/mixins/encryptMixin';
 import { handleCopy } from '@/utils/clipboard';
 import TicketEditor from '@/components/editor/TicketEditor';
+import { DEFAULT_SQL_FILE_MAX_MB } from '@/components/function/sqlFileUpload';
 import SqlFileUploadModal from '@/components/function/SqlFileUploadModal.vue';
 import ChangeRecordList from './changeRecordList.vue';
 import FlowDependencyModal from './components/FlowDependencyModal.vue';
@@ -697,7 +698,7 @@ export default {
       return this.isBuiltInRoot ? this.$t('nei-zhi-gen-bian-geng-liu-shuo-ming') : this.$t('nei-zhi-bian-geng-liu-shuo-ming');
     },
     sqlFileMaxMegaByte() {
-      return this.dmGlobalSetting?.sqlFileMaxSize || 20;
+      return this.dmGlobalSetting?.sqlFileMaxSize || DEFAULT_SQL_FILE_MAX_MB;
     },
     triggerChangeDisabledReason() {
       if (this.flowInfo?.cascadeRunning) {

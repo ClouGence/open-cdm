@@ -20,6 +20,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
 
+import com.clougence.clouddm.api.common.DmTime;
 import com.clougence.clouddm.ds.opensearch.dsconf.OpenSearchConfig;
 import com.clougence.clouddm.ds.opensearch.i18n.OpenSearchDsI18nKeys;
 import com.clougence.clouddm.sdk.execute.meta.DsMetaService;
@@ -54,7 +55,7 @@ public class OpenSearchSession implements Session {
     private final List<SessionCloseListener> closeListeners = new ArrayList<>();
     private final AtomicInteger              executing      = new AtomicInteger();
     @Getter
-    private volatile long                    lastQueryTime  = System.currentTimeMillis();
+    private volatile long                    lastQueryTime  = DmTime.millis();
     @Getter
     private volatile boolean                 readOnly;
     private boolean                          closed;
@@ -78,7 +79,7 @@ public class OpenSearchSession implements Session {
             }
             sequence = client.cancellationSequence();
             executing.incrementAndGet();
-            lastQueryTime = System.currentTimeMillis();
+            lastQueryTime = DmTime.millis();
         }
         try {
             String version = client.probe(sequence);
@@ -99,7 +100,7 @@ public class OpenSearchSession implements Session {
             activeExecution = execution;
             currentQueryId = queryId;
             executing.incrementAndGet();
-            lastQueryTime = System.currentTimeMillis();
+            lastQueryTime = DmTime.millis();
             return execution;
         }
     }
@@ -188,7 +189,7 @@ public class OpenSearchSession implements Session {
 
     @Override
     public void executeQuery(QueryRequest query, ResultBuilder builder) {
-        long start = System.currentTimeMillis();
+        long start = DmTime.millis();
         boolean started = false;
         try {
             long timeout = dsConfig.getRequestTimeoutMs();
@@ -214,7 +215,7 @@ public class OpenSearchSession implements Session {
                 var message = builder.newMessage(query);
                 // SessionAgent uses notify=true errors to finish the prepared audit as FAILURE.
                 message.receiveMessage(MessageLevel.Error, detail, true);
-                message.collectCost(System.currentTimeMillis() - start);
+                message.collectCost(DmTime.millis() - start);
                 message.finishRecord(false, detail, failure);
             } catch (Exception reportingFailure) {
                 failure.addSuppressed(reportingFailure);

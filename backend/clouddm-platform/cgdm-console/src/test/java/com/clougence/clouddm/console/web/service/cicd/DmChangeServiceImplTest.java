@@ -33,6 +33,7 @@ import org.springframework.transaction.UnexpectedRollbackException;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.SimpleTransactionStatus;
 
+import com.clougence.clouddm.api.common.DmTime;
 import com.clougence.clouddm.api.common.exception.ErrorMessageException;
 import com.clougence.clouddm.api.common.rpc.ResWebData;
 import com.clougence.clouddm.console.web.component.approval.handler.ChangeApprovalHandler;
@@ -311,7 +312,7 @@ public class DmChangeServiceImplTest {
         ReflectionTestUtils.invokeMethod(scheduler, "scanPendingJob");
 
         verifyNoInteractions(changeMapper, cascade);
-        long before = System.currentTimeMillis();
+        long before = DmTime.millis();
         when(cluster.isSchedulerLeader()).thenReturn(true);
 
         ReflectionTestUtils.invokeMethod(scheduler, "scanPendingJob");
@@ -319,7 +320,7 @@ public class DmChangeServiceImplTest {
         ArgumentCaptor<Date> staleBefore = ArgumentCaptor.forClass(Date.class);
         verify(cascade).recoverStaleTransfers(staleBefore.capture());
         assertTrue(staleBefore.getValue().getTime() >= before - 15 * 60 * 1000);
-        assertTrue(staleBefore.getValue().getTime() <= System.currentTimeMillis() - 15 * 60 * 1000);
+        assertTrue(staleBefore.getValue().getTime() <= DmTime.millis() - 15 * 60 * 1000);
         verify(cascade).finishCompletedBatches();
         verify(cascade).queryReadyTransfers(any(Date.class), eq(50));
     }

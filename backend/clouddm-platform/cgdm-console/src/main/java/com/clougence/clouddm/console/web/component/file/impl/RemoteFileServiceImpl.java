@@ -107,7 +107,7 @@ public class RemoteFileServiceImpl implements RemoteFileService, UnifiedPostCons
                 connectedWorkers.put(worker.getWorkerSeqNumber(), worker);
             }
 
-            Date activeFileSafePoint = new Date(DmTime.now().getTime() - TimeUnit.MINUTES.toMillis(ACTIVE_FILE_PROTECTION_MINUTES));
+            Date activeFileSafePoint = new Date(DmTime.millis() - TimeUnit.MINUTES.toMillis(ACTIVE_FILE_PROTECTION_MINUTES));
 
             for (Map.Entry<String, List<DmExecFileDO>> entry : filesByWorker.entrySet()) {
                 if (!connectedWorkers.containsKey(entry.getKey())) {

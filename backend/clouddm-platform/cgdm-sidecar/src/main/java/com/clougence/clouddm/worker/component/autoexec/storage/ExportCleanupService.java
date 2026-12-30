@@ -24,6 +24,7 @@ import java.util.concurrent.TimeUnit;
 
 import org.springframework.stereotype.Service;
 
+import com.clougence.clouddm.api.common.DmTime;
 import com.clougence.clouddm.api.common.boot.UnifiedPostConstruct;
 import com.clougence.clouddm.api.console.autoexec.ExecJobRService;
 import com.clougence.clouddm.api.console.autoexec.ExpiredExportFile;
@@ -36,12 +37,11 @@ import lombok.extern.slf4j.Slf4j;
 @Slf4j
 @Service
 public class ExportCleanupService implements UnifiedPostConstruct {
-    private final LocalExportStorage storage;
-    private final ExecJobRService service;
-    private final ScheduledExecutorService executor = Executors.newSingleThreadScheduledExecutor(
-        ThreadUtils.daemonThreadFactory(getClass().getClassLoader(), "export-cleanup-%s"));
+    private final LocalExportStorage       storage;
+    private final ExecJobRService          service;
+    private final ScheduledExecutorService executor = Executors.newSingleThreadScheduledExecutor(ThreadUtils.daemonThreadFactory(getClass().getClassLoader(), "export-cleanup-%s"));
 
-    public ExportCleanupService(LocalExportStorage storage, ExecJobRService service) {
+    public ExportCleanupService(LocalExportStorage storage, ExecJobRService service){
         this.storage = storage;
         this.service = service;
     }
@@ -58,7 +58,7 @@ public class ExportCleanupService implements UnifiedPostConstruct {
 
     private void clean() {
         try {
-            storage.cleanLocalFiles(System.currentTimeMillis());
+            storage.cleanLocalFiles(DmTime.millis());
         } catch (Exception e) {
             log.error("Failed to scan local export files", e);
         }

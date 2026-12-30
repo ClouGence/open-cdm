@@ -55,7 +55,7 @@ public class PreInitContext {
     private final String                      taskType;
     private final ApprovalDal                 approvalDal;
     private final String                      runId                        = UUID.randomUUID().toString();
-    private final long                        startedAt                    = System.currentTimeMillis();
+    private final long                        startedAt                    = DmTime.millis();
     private long                              processedCount;
     private long                              processedBytes;
     private long                              totalBytes;
@@ -76,7 +76,7 @@ public class PreInitContext {
         DmApprovalProcessDO processDO = this.queryExplainProcess();
         ApprovalAnalysisStateMO state = new ApprovalAnalysisStateMO(this.taskType);
         state.setRunId(this.runId);
-        long expiredBeforeMs = DmTime.now().getTime() - TASK_LEASE_TIMEOUT_MILLIS;
+        long expiredBeforeMs = DmTime.millis() - TASK_LEASE_TIMEOUT_MILLIS;
         String stateJson = JsonUtils.toJson(state);
         boolean claimed = this.approvalDal.activityMapper().claimPreInitTask(processDO.getId(), this.taskType, expiredBeforeMs, stateJson) == 1;
         if (claimed) {
@@ -157,7 +157,7 @@ public class PreInitContext {
         this.processedBytes = this.totalBytes;
         this.completeState(ApprovalAnalysisStateMO.STATUS_FINISHED, state -> {
             state.setAnalysisStatus(ApprovalAnalysisStateMO.STATUS_FINISHED);
-            state.setFinishTimeUtc(DmTime.now().getTime());
+            state.setFinishTimeUtc(DmTime.millis());
             state.setProcessedCount(this.processedCount);
             state.setProcessedBytes(this.processedBytes);
             state.setTotalBytes(this.totalBytes);
@@ -167,18 +167,18 @@ public class PreInitContext {
         });
 
         log.info( //
-                "[TicketAnalysis] Task ticketId={}, analysisType={}, status=FINISHED, processedCount={}, elapsedMs={}", //
+                "[TicketAnalysis] ticketId={}, analysisType={}, status=FINISHED, processedCount={}, elapsedMs={}", //
                 this.approval.getId(), //
                 this.taskType, //
                 this.processedCount, //
-                System.currentTimeMillis() - this.startedAt //
+                DmTime.millis() - this.startedAt //
         );
     }
 
     public void fail(Exception error) {
         this.completeState(ApprovalAnalysisStateMO.STATUS_FAILED, state -> {
             state.setAnalysisStatus(ApprovalAnalysisStateMO.STATUS_FAILED);
-            state.setFinishTimeUtc(DmTime.now().getTime());
+            state.setFinishTimeUtc(DmTime.millis());
             state.setProcessedCount(this.processedCount);
             state.setProcessedBytes(this.processedBytes);
             state.setTotalBytes(this.totalBytes);
@@ -188,11 +188,11 @@ public class PreInitContext {
         });
 
         log.error( //
-                "[TicketAnalysis] Task ticketId={}, analysisType={}, status=FAILED, processedCount={}, elapsedMs={}", //
+                "[TicketAnalysis] ticketId={}, analysisType={}, status=FAILED, processedCount={}, elapsedMs={}", //
                 this.approval.getId(), //
                 this.taskType, //
                 this.processedCount, //
-                System.currentTimeMillis() - this.startedAt, //
+                DmTime.millis() - this.startedAt, //
                 error //
         );
     }

@@ -25,24 +25,33 @@ public final class SqlFilePreviewReader {
 
     private static final int MAX_PREVIEW_LINE_CHARS = 65536;
 
+    private static final int MAX_PAGE_CHARS         = 2 * 1024 * 1024;
+
     private SqlFilePreviewReader(){
     }
 
     public static SqlFilePreviewData read(Path file, int startLine, int lineCount) throws IOException {
+        return readPage(file, startLine, lineCount, false);
+    }
+
+    public static SqlFilePreviewData readCompleteLines(Path file, int startLine, int lineCount) throws IOException {
+        return readPage(file, startLine, lineCount, true);
+    }
+
+    private static SqlFilePreviewData readPage(Path file, int startLine, int lineCount, boolean complete) throws IOException {
         int requestedStartLine = Math.max(1, startLine);
         int requestedLineCount = Math.max(1, lineCount);
-        PreviewContent preview = readLines(file, requestedStartLine, requestedLineCount);
+        PreviewContent preview = readLines(file, requestedStartLine, requestedLineCount, complete);
 
-        if (preview.content().isEmpty() && preview.totalLines() > 0) {
+        if (preview.returnedLines() == 0 && preview.totalLines() > 0) {
             int lastPageStart = Math.max(1, preview.totalLines() - requestedLineCount + 1);
-            preview = readLines(file, lastPageStart, requestedLineCount);
+            preview = readLines(file, lastPageStart, requestedLineCount, complete);
             requestedStartLine = lastPageStart;
         }
-
         return new SqlFilePreviewData(requestedStartLine, preview.totalLines(), preview.content(), requestedStartLine + preview.returnedLines() > preview.totalLines());
     }
 
-    private static PreviewContent readLines(Path file, int startLine, int lineCount) throws IOException {
+    private static PreviewContent readLines(Path file, int startLine, int lineCount, boolean complete) throws IOException {
         StringBuilder content = new StringBuilder();
         int totalLines = 0;
         int returnedLines = 0;
@@ -50,17 +59,21 @@ public final class SqlFilePreviewReader {
             String line;
             while ((line = reader.readLine()) != null) {
                 totalLines++;
-                if (totalLines < startLine || returnedLines >= lineCount) {
+                boolean pageFull = returnedLines >= lineCount || (complete && content.length() >= MAX_PAGE_CHARS);
+                if (totalLines < startLine || pageFull) {
                     continue;
                 }
+
                 if (returnedLines > 0) {
                     content.append('\n');
                 }
-                if (line.length() > MAX_PREVIEW_LINE_CHARS) {
+
+                if (!complete && line.length() > MAX_PREVIEW_LINE_CHARS) {
                     content.append(line, 0, MAX_PREVIEW_LINE_CHARS).append('…');
                 } else {
                     content.append(line);
                 }
+
                 returnedLines++;
             }
         }

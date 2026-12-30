@@ -15,47 +15,13 @@
  */
 package com.clougence.clouddm.ds.gauss.dialect;
 
-import com.clougence.clouddm.dsfamily.language.completion.CompletionDialect;
-import com.clougence.clouddm.dsfamily.schema.dialect.AbstractDialect;
-import com.clougence.utils.StringUtils;
+import com.clougence.clouddm.dsfamily.postgres.dialect.PostgreDialect;
 
-public class GaussDBDialect extends AbstractDialect implements CompletionDialect {
-
+public class GaussDBDialect extends PostgreDialect {
     public static GaussDBDialect INSTANCE = new GaussDBDialect();
-
-    public int maxArg() {
-        return 32767;
-    }
 
     @Override
     protected String keyWordsResource() {
         return "/META-INF/clougence/db-keywords/gaussdb.keywords";
-    }
-
-    @Override
-    protected String defaultQualifier() {
-        return "\"";
-    }
-
-    public String fmtComment(String str) {
-        if (StringUtils.isBlank(str)) {
-            return str;
-        }
-
-        return str.replace("'", "''");
-    }
-
-    @Override
-    public boolean isIdentifierChar(char c) {
-        return Character.isLetterOrDigit(c) || c == '_' || c == '$' || c == '"';
-    }
-
-    @Override
-    public String unquoteIdentifier(String value) {
-        String text = StringUtils.toString(value).trim();
-        if (text.length() >= 2 && text.startsWith("\"") && text.endsWith("\"")) {
-            return text.substring(1, text.length() - 1).replace("\"\"", "\"");
-        }
-        return text;
     }
 }

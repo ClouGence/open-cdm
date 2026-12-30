@@ -38,6 +38,7 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.SimpleTransactionStatus;
 
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+import com.clougence.clouddm.api.common.DmTime;
 import com.clougence.clouddm.api.common.exception.ErrorMessageException;
 import com.clougence.clouddm.api.console.autoexec.AutoExecTaskPackageInfo;
 import com.clougence.clouddm.api.console.autoexec.ExportStorageType;
@@ -587,7 +588,7 @@ public class ExecJobRServiceProviderTest {
         backup.setTicketId(ticket.getId());
         backup.setJobId(7L);
         backup.setStatus(BackupStatus.PREPARING);
-        backup.setExpireTime(new Date(System.currentTimeMillis() + 3600_000L));
+        backup.setExpireTime(new Date(DmTime.millis() + 3600_000L));
         Page<DmExecRollbackBackupDO> page = new Page<>(1, 20, 1);
         page.setRecords(List.of(backup));
         when(captureBackups.listBackups(any(), eq(Set.of(ticket.getId())), eq(Set.of(7L)))).thenReturn(page);
@@ -620,7 +621,7 @@ public class ExecJobRServiceProviderTest {
         backup.setJobId(7L);
         backup.setStatus(BackupStatus.CAPTURE_FAILED);
         backup.setCheckpoint(CHECKPOINT);
-        backup.setExpireTime(new Date(System.currentTimeMillis() + 3600_000L));
+        backup.setExpireTime(new Date(DmTime.millis() + 3600_000L));
         when(captureBackups.queryById(42L)).thenReturn(backup);
         when(captureBackups.queryByJobIdForUpdate(7L)).thenReturn(backup);
         when(captureBackups.reopenForCapture(42L)).thenReturn(1);
@@ -638,7 +639,7 @@ public class ExecJobRServiceProviderTest {
         assertEquals(3, capture.getAttempts());
         assertEquals(Integer.valueOf(4), capture.getMaxAttempts());
         assertFalse(capture.retriesExhausted());
-        assertTrue(capture.retryDue(new Date(System.currentTimeMillis() + 1000L)));
+        assertTrue(capture.retryDue(new Date(DmTime.millis() + 1000L)));
     }
 
     @Test
@@ -857,7 +858,7 @@ public class ExecJobRServiceProviderTest {
         job.getConfig().setRollbackPolicy(new RollbackPolicyConfig(37, 12));
         job.getConfig().setRollbackAttemptId(42L);
         RollbackCaptureState capture = new RollbackCaptureState();
-        capture.setExpiresAt(System.currentTimeMillis() + TimeUnit.HOURS.toMillis(12));
+        capture.setExpiresAt(DmTime.millis() + TimeUnit.HOURS.toMillis(12));
         job.getConfig().setCapture(capture);
         return job;
     }
@@ -1722,7 +1723,7 @@ public class ExecJobRServiceProviderTest {
     @Test
     public void shouldOfferOnlyManualEndForStaleRunningJob() {
         DmExecAutoJobDO job = jobMapper.queryById(6L);
-        job.setLastReportTime(new Date(System.currentTimeMillis() - 6 * 60 * 1000));
+        job.setLastReportTime(new Date(DmTime.millis() - 6 * 60 * 1000));
         for (AutoExecJobStatus status : new AutoExecJobStatus[] { AutoExecJobStatus.EXECUTING, AutoExecJobStatus.PAUSING }) {
             job.setStatus(status);
 
@@ -1734,7 +1735,6 @@ public class ExecJobRServiceProviderTest {
             assertTrue(result.isCanEnd());
             assertFalse(result.isCanRetry());
             assertFalse(result.isCanRestart());
-            assertFalse(result.isCanPause());
             assertEquals(status, job.getStatus());
         }
 
@@ -1745,12 +1745,11 @@ public class ExecJobRServiceProviderTest {
     @Test
     public void shouldKeepLongRunningJobActiveWhileHeartbeatsContinue() {
         DmExecAutoJobDO job = jobMapper.queryById(6L);
-        job.setScheduleTime(new Date(System.currentTimeMillis() - 60 * 60 * 1000));
+        job.setScheduleTime(new Date(DmTime.millis() - 60 * 60 * 1000));
 
         DmAutoExecJobVO result = dispatchService.queryAutoExecJob("approval-biz", true);
 
         assertTrue(result.isNormal());
-        assertTrue(result.isCanPause());
         assertFalse(result.isCanEnd());
         assertFalse(result.isCanRetry());
     }
@@ -1758,7 +1757,7 @@ public class ExecJobRServiceProviderTest {
     @Test
     public void shouldEndStaleRunningJobWithoutSendingOrResubmittingSql() {
         DmExecAutoJobDO job = jobMapper.queryById(6L);
-        job.setLastReportTime(new Date(System.currentTimeMillis() - 6 * 60 * 1000));
+        job.setLastReportTime(new Date(DmTime.millis() - 6 * 60 * 1000));
         AutoExecRService execRService = mock(AutoExecRService.class);
         ReflectionTestUtils.setField(dispatchService, "execRService", execRService);
         for (AutoExecJobStatus status : new AutoExecJobStatus[] { AutoExecJobStatus.EXECUTING, AutoExecJobStatus.PAUSING }) {
@@ -1781,7 +1780,7 @@ public class ExecJobRServiceProviderTest {
     @Test
     public void shouldRejectManualEndWhenHeartbeatResumesBeforeLock() {
         DmExecAutoJobDO observed = jobMapper.queryById(6L);
-        observed.setLastReportTime(new Date(System.currentTimeMillis() - 6 * 60 * 1000));
+        observed.setLastReportTime(new Date(DmTime.millis() - 6 * 60 * 1000));
         DmExecAutoJobDO current = new DmExecAutoJobDO();
         current.setId(6L);
         current.setStatus(AutoExecJobStatus.EXECUTING);
@@ -1803,7 +1802,7 @@ public class ExecJobRServiceProviderTest {
     @Test
     public void shouldRejectRetryForStaleRunningJob() {
         DmExecAutoJobDO job = jobMapper.queryById(6L);
-        job.setLastReportTime(new Date(System.currentTimeMillis() - 6 * 60 * 1000));
+        job.setLastReportTime(new Date(DmTime.millis() - 6 * 60 * 1000));
         for (AutoExecJobStatus status : new AutoExecJobStatus[] { AutoExecJobStatus.EXECUTING, AutoExecJobStatus.PAUSING }) {
             job.setStatus(status);
             try {
@@ -1816,20 +1815,6 @@ public class ExecJobRServiceProviderTest {
 
         verify(jobMapper, never()).retryJob(anyLong());
         verify(taskMapper, never()).retryTask(anyLong());
-    }
-
-    @Test
-    public void shouldIgnoreLatePauseAfterManualTermination() {
-        DmExecAutoJobDO job = jobMapper.queryById(6L);
-        job.setStatus(AutoExecJobStatus.TERMINATION);
-        AutoExecRService execRService = mock(AutoExecRService.class);
-        ReflectionTestUtils.setField(dispatchService, "execRService", execRService);
-
-        dispatchService.stopJob("approval-biz");
-
-        assertEquals(AutoExecJobStatus.TERMINATION, job.getStatus());
-        verify(jobMapper, never()).updateById(any(DmExecAutoJobDO.class));
-        verifyNoInteractions(execRService, approvalStateService);
     }
 
     @Test
@@ -2376,7 +2361,7 @@ public class ExecJobRServiceProviderTest {
 
         // Stale heartbeat (unknown execution) skips Worker RPC.
         reset(execRService);
-        job.setLastReportTime(new Date(System.currentTimeMillis() - 6 * 60 * 1000));
+        job.setLastReportTime(new Date(DmTime.millis() - 6 * 60 * 1000));
         DmAutoExecProgressVO unknownExec = dispatchService.queryAutoExecProgress("approval-biz");
         assertEquals(Long.valueOf(15L), unknownExec.getCurrentTask().getTaskId());
         verifyNoInteractions(execRService);
@@ -2404,7 +2389,7 @@ public class ExecJobRServiceProviderTest {
         DmExecAutoTaskFileMapper fileMapper = mock(DmExecAutoTaskFileMapper.class);
         when(executionDal.autoTaskFileMapper()).thenReturn(fileMapper);
 
-        long now = System.currentTimeMillis();
+        long now = DmTime.millis();
         DmExecAutoTaskFileDO ready = exportFileRecord(101L, 9L, 1, "result-1.csv", "CSV", 512L, 20L, AutoExecTaskFileStatus.READY, now + 60_000L);
         DmExecAutoTaskFileDO expiredByTime = exportFileRecord(102L, 10L, 2, "result-2.csv", "CSV", 0L, 0L, AutoExecTaskFileStatus.READY, now - 1_000L);
         DmExecAutoTaskFileDO deleted = exportFileRecord(103L, 11L, 3, "result-3.csv", "CSV", 128L, 3L, AutoExecTaskFileStatus.DELETED, now - 60_000L);

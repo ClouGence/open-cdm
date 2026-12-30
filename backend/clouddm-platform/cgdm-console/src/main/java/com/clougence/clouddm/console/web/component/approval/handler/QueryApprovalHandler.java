@@ -243,8 +243,12 @@ public class QueryApprovalHandler implements ApprovalHandler {
         // do nothing
     }
 
-    private String resolvePurposeLabel(String ticketInfo, Locale locale) {
+    private String purposeLabel(String ticketInfo, Locale locale) {
         ApprovalMO info = ApprovalMO.fromTicketInfo(ticketInfo);
+        if (info.getPurpose() == SqlTicketPurpose.IMPORT) {
+            return DmI18nUtils.getMessage(I18nDmMsgKeys.TICKET_IMPORT_PURPOSE.name(), locale, info.getImportFormat().name());
+        }
+
         if (info.getPurpose() == SqlTicketPurpose.EXPORT) {
             return DmI18nUtils.getMessage(I18nDmMsgKeys.TICKET_PURPOSE_EXPORT.name(), locale, info.getExportFormat());
         }
@@ -253,7 +257,7 @@ public class QueryApprovalHandler implements ApprovalHandler {
 
     private QueryForm buildExternalApprovalForm(DmApprovalDO approvalDO, String templateId) {
         Locale locale = I18nUtils.getLocale(this.userConfigService.defaultLanguage());
-        String purpose = resolvePurposeLabel(approvalDO.getTicketInfo(), locale);
+        String purpose = purposeLabel(approvalDO.getTicketInfo(), locale);
         QueryForm form = new QueryForm();
 
         DmAuthUserDO userDO = this.authDal.userMapper().queryByUid(approvalDO.getOwnerUid());

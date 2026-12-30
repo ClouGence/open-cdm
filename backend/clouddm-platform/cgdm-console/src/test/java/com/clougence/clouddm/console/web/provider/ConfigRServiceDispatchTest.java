@@ -69,6 +69,7 @@ import org.springframework.transaction.support.SimpleTransactionStatus;
 import org.springframework.web.context.support.GenericWebApplicationContext;
 import org.springframework.web.servlet.DispatcherServlet;
 
+import com.clougence.clouddm.api.common.DmTime;
 import com.clougence.clouddm.api.common.GlobalConfUtils;
 import com.clougence.clouddm.api.common.boot.UnifiedPostConstruct;
 import com.clougence.clouddm.api.common.boot.UnifiedPostConstructUtils;
@@ -2132,7 +2133,7 @@ public class ConfigRServiceDispatchTest {
             request.setOriginConsoleId("console-a");
             request.setTargetConsoleId("console-b");
             request.setForwardCount(1);
-            request.setDeadline(System.currentTimeMillis() + 10000);
+            request.setDeadline(DmTime.millis() + 10000);
             request.setRoute("test.worker.ping");
             request.setLocale("en-US");
             request.setParams(List.of());
@@ -2279,8 +2280,8 @@ public class ConfigRServiceDispatchTest {
                         String origin = "console-a";
                         String target = "console-b";
                         String path = ConsoleInternalPaths.DISPATCH;
-                        String timestamp = String.valueOf(System.currentTimeMillis());
-                        String deadline = String.valueOf(System.currentTimeMillis() + 30000);
+                        String timestamp = String.valueOf(DmTime.millis());
+                        String deadline = String.valueOf(DmTime.millis() + 30000);
                         String nonce = "concurrent-" + workerId + "-" + round;
                         String body = "{\"message\":\"并发中文🔐\",\"worker\":" + workerId + ",\"round\":" + round + "}";
                         String canonical = origin + "\n" + target + "\nPOST\n" + path + "\n" + deadline + "\n" + timestamp + "\n" + nonce + "\n" + body;
@@ -3120,7 +3121,7 @@ public class ConfigRServiceDispatchTest {
         local.setWorkerSeqNumber("local");
         local.setOwnerInstanceId("console-a");
         local.setConnectionGeneration(9);
-        local.setLastHeartbeatReportMs(System.currentTimeMillis());
+        local.setLastHeartbeatReportMs(DmTime.millis());
         when(workers.queryByConnStatus(WorkerConnStatus.CONNECTED)).thenReturn(List.of(expired, live, legacy, local));
         WorkerStatusRService status = mock(WorkerStatusRService.class);
         DmServerSideRegistry registry = mock(DmServerSideRegistry.class);
@@ -3536,7 +3537,7 @@ public class ConfigRServiceDispatchTest {
             downloadService.init();
             tomcat.start();
             String baseUrl = "http://127.0.0.1:" + tomcat.getConnector().getLocalPort() + "/api/entry/approval/downloadAutoExecExportFile";
-            long futureExpire = System.currentTimeMillis() + 600_000L;
+            long futureExpire = DmTime.millis() + 600_000L;
 
             // 1. Multi-chunk CSV download (> 128 KiB)
             byte[] csvData = new byte[BulkFileReader.CHUNK_BYTES * 2 + 17];
@@ -3943,7 +3944,7 @@ public class ConfigRServiceDispatchTest {
             byte[] payload = new byte[BulkFileReader.CHUNK_BYTES + 123];
             new Random(77).nextBytes(payload);
             Files.write(directory.resolve("export-1.csv"), payload);
-            long futureExpire = System.currentTimeMillis() + 600_000L;
+            long futureExpire = DmTime.millis() + 600_000L;
             AuthorizedExportFile forwardedFile = new AuthorizedExportFile(11L,
                 "TKT-11",
                 20L,

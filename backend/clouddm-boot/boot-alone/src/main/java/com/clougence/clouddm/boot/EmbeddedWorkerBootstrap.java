@@ -208,7 +208,7 @@ public class EmbeddedWorkerBootstrap {
         worker.setOwnerInstanceId(this.consoleCluster.getInstanceId());
         worker.setConnectionGeneration(worker.getConnectionGeneration() + 1);
         worker.setConnStatus(WorkerConnStatus.CONNECTED);
-        worker.setLastHeartbeatReportMs(DmTime.now().getTime());
+        worker.setLastHeartbeatReportMs(DmTime.millis());
         worker.setLastHeartbeatPingMs(null);
         this.systemDal.workerMapper().updateById(worker);
     }

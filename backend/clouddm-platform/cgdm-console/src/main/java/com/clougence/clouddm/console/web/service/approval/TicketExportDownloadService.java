@@ -34,6 +34,7 @@ import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor;
 import org.springframework.stereotype.Service;
 import org.springframework.web.context.request.async.WebAsyncTask;
 
+import com.clougence.clouddm.api.common.DmTime;
 import com.clougence.clouddm.api.common.boot.UnifiedPostConstruct;
 import com.clougence.clouddm.api.common.exception.ErrorMessageException;
 import com.clougence.clouddm.api.common.rpc.ResWebDataUtils;
@@ -146,7 +147,7 @@ public class TicketExportDownloadService implements UnifiedPostConstruct {
 
     private void streamExportFile(String puid, String uid, String requestUri, String remoteAddr, String protocol, Locale locale, AuthorizedExportFile file,
                                   HttpServletResponse response) {
-        long startedAt = System.currentTimeMillis();
+        long startedAt = DmTime.millis();
         long expectedBytes = file.fileSize();
         long writtenBytes = 0L;
         boolean headersCommitted = false;
@@ -237,7 +238,7 @@ public class TicketExportDownloadService implements UnifiedPostConstruct {
                     .workerSeqNumber(), writtenBytes, expectedBytes, cause);
             }
         } finally {
-            long durationMs = Math.max(0L, System.currentTimeMillis() - startedAt);
+            long durationMs = Math.max(0L, DmTime.millis() - startedAt);
             recordTransferAudit(puid, uid, requestUri, remoteAddr, file, writtenBytes, durationMs, result, auditError);
         }
     }
@@ -312,7 +313,7 @@ public class TicketExportDownloadService implements UnifiedPostConstruct {
     }
 
     private I18nDmMsgKeys classifyStartupError(AuthorizedExportFile file, Throwable cause) {
-        if (file.expireTimeMs() <= System.currentTimeMillis()) {
+        if (file.expireTimeMs() <= DmTime.millis()) {
             return I18nDmMsgKeys.TICKET_EXPORT_FILE_EXPIRED;
         }
 
