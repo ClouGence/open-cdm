@@ -72,6 +72,8 @@ public class DeleteDomainBuilder extends AbstractDomainBuilder {
                     rdbSelectDomain.setMode(RdbQueryMode.SUB_WHERE);
                     rdbDeleteDomain.addChild(rdbSelectDomain);
                     rdbDeleteDomain.setSelectInWhere(true);
+                } else if (domain instanceof RdbCallDomain rdbCallDomain) {
+                    rdbDeleteDomain.addWhereColumns(rdbCallDomain);
                 }
             }
         } else if (type == DomainSource.SELECT) {
