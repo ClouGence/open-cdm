@@ -70,19 +70,6 @@ public class V202612230001__database_timestamps extends AbstractUpgradeJavaMigra
     @Override
     protected void afterMigrate(Connection connection) throws SQLException {
         try (Statement statement = connection.createStatement()) {
-            // DDL commits independently. A retry may find the converted column already in place.
-            try (ResultSet column = statement.executeQuery("""
-                    SELECT DATA_TYPE FROM information_schema.columns
-                    WHERE table_schema = DATABASE() AND table_name = 'dm_auth_session' AND column_name = 'gmt_create'
-                    """)) {
-                if (!column.next()) {
-                    throw new SQLException("Missing dm_auth_session.gmt_create");
-                }
-                if ("datetime".equalsIgnoreCase(column.getString(1))) {
-                    return;
-                }
-            }
-
             // Keep the original epoch milliseconds until every creation time round-trips exactly.
             safeExecute(connection, "ALTER TABLE dm_auth_session ADD COLUMN gmt_create_dt DATETIME(3) NULL AFTER gmt_create");
             statement.executeUpdate("UPDATE dm_auth_session SET gmt_create_dt = FROM_UNIXTIME(gmt_create / 1000.000)");
