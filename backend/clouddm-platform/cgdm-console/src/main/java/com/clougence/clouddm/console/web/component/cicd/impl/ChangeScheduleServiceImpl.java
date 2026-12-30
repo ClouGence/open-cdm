@@ -118,7 +118,7 @@ public class ChangeScheduleServiceImpl implements UnifiedPostConstruct {
     }
 
     private void scanPendingJob() {
-        Date date = new Date(DmTime.now().getTime() - TimeUnit.SECONDS.toMillis(5));
+        Date date = new Date(DmTime.millis() - TimeUnit.SECONDS.toMillis(5));
 
         try {
             if (!this.cluster.isSchedulerLeader()) {
@@ -126,7 +126,7 @@ public class ChangeScheduleServiceImpl implements UnifiedPostConstruct {
             }
 
             recoverFailedFinishChanges();
-            int recovered = this.changeCascadeService.recoverStaleTransfers(new Date(DmTime.now().getTime() - STALE_TRANSFER_MILLIS));
+            int recovered = this.changeCascadeService.recoverStaleTransfers(new Date(DmTime.millis() - STALE_TRANSFER_MILLIS));
             if (recovered > 0) {
                 log.warn("recovered " + recovered + " stale change transfers");
             }

@@ -85,7 +85,7 @@ public class WsChannelStore {
                 qfo.setChannelKey(channelKey);
                 qfo.setPrimaryUserId((String) ws.getAttributes().get(WebSoInterceptor.WS_PUSER_ID));
                 qfo.setCurrentUserId((String) ws.getAttributes().get(WebSoInterceptor.WS_USER_ID));
-                qfo.setRequestTime(DmTime.now().getTime());
+                qfo.setRequestTime(DmTime.millis());
                 qfo.setClientIp(getHost(ws));
                 this.editorService.offerQueryRequest(qfo, DmGlobalEventBus::triggerQueryResultEvent);
                 return;
@@ -94,7 +94,7 @@ public class WsChannelStore {
                 lfo.setChannelKey(channelKey);
                 lfo.setPrimaryUserId((String) ws.getAttributes().get(WebSoInterceptor.WS_PUSER_ID));
                 lfo.setCurrentUserId((String) ws.getAttributes().get(WebSoInterceptor.WS_USER_ID));
-                lfo.setRequestTime(DmTime.now().getTime());
+                lfo.setRequestTime(DmTime.millis());
                 lfo.setClientIp(getHost(ws));
                 this.editorService.offerLanguageRequest(lfo, DmGlobalEventBus::triggerLanguageResultEvent);
                 return;

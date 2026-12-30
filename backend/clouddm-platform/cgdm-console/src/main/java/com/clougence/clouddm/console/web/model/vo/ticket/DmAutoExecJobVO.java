@@ -28,25 +28,34 @@ import lombok.Setter;
 public class DmAutoExecJobVO {
 
     private Long              id;
+
     private AutoExecJobStatus status;
+
     private String            lastReportTime;
+
     private AutoExecType      execType;
+
     private String            execTime;
 
     // use for kill query
     private String            queryId;
 
     private String            workerSeqNumber;
+
     private String            workerIP;
+
     private WorkerConnStatus  workerStatus;
 
     private boolean           canRestart;
+
     private boolean           canRetry;
-    private boolean           canPause;
+
     private boolean           canEnd;
 
     private boolean           normal = true;
+
     private String            message;
+
     private boolean           enableTransactional;
     private DdlExecType       ddlExecType;
 }

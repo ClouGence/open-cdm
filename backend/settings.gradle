@@ -14,6 +14,7 @@ include 'cg-drivers'; project(":cg-drivers").projectDir = file('clouddm-utils/cg
 // clouddm:com
 include 'cg-com-cache'; project(":cg-com-cache").projectDir = file('clouddm-platform/cgdm-components/cg-com-cache')
 include 'cg-com-results-file'; project(":cg-com-results-file").projectDir = file('clouddm-platform/cgdm-components/cg-com-results-file')
+include 'cg-com-import'; project(":cg-com-import").projectDir = file('clouddm-platform/cgdm-components/cg-com-import')
 
 // clouddm:platform
 include 'cgdm-plugin-loader'; project(":cgdm-plugin-loader").projectDir = file('clouddm-platform/cgdm-plugin-loader')

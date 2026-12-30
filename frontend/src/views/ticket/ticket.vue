@@ -8,62 +8,53 @@
     <div class="create-content-container" :inert="prefillLoading || prefillError">
       <div class="create-ticket-editor">
         <div class="create-ticket-editor-toolbar">
-          <div class="create-ticket-editor-operator">
-            <DsSelect
-              :ticketData="ticketData"
-              :handleChangeInstance="handleChangeInstance"
-              :allDsList="allDsList"
-              :allEnvList="allEnvList"
-              :handle-catalog-change="handleCatalogChange"
-              :selectedDs="selectedDs"
-              required
-              :error="instanceRequiredError"
-              @restore-schema="restoreSchema"
-              @restore-catalog="restoreCatalog"
-            ></DsSelect>
-          </div>
-          <div class="sql-mode-actions">
-            <Button size="small" :type="contentType === 'INLINE' ? 'primary' : 'default'" @click="switchToInline">
-              {{ $t('ticket-sql-online-edit') }}
-            </Button>
-            <Button size="small" :type="contentType === 'ATTACHMENT' ? 'primary' : 'default'" @click="handleAttachmentModeAction">
-              {{ $t(contentType === 'ATTACHMENT' && sqlAttachment ? 'ticket-sql-reupload' : 'ticket-sql-file-upload') }}
-            </Button>
-          </div>
+          <div class="page-section__title">{{ $t('mu-biao') }}</div>
+          <DsSelect
+            :ticketData="ticketData"
+            :handleChangeInstance="handleChangeInstance"
+            :allDsList="allDsList"
+            :allEnvList="allEnvList"
+            :handle-catalog-change="handleCatalogChange"
+            :selectedDs="selectedDs"
+            required
+            :error="instanceRequiredError"
+            @restore-schema="restoreSchema"
+            @restore-catalog="restoreCatalog"
+            :show-table="!!tablePickerLevels"
+            :tables="importTables"
+            :tables-loading="tablesLoading"
+            @refresh-tables="loadImportTables(true)"
+          />
         </div>
-        <div class="editor">
-          <div class="collapse raw">
-            <div v-if="contentType === 'ATTACHMENT' && sqlAttachment" class="sql-file-meta">
-              <span class="sql-file-name">{{ sqlAttachment.fileName }}</span>
-              <span>{{ formatFileSize(sqlAttachment.fileSize) }}</span>
-              <span>{{ $t('ticket-sql-readonly') }}</span>
+        <ImportPanel
+          v-if="ticketData.purpose === 'IMPORT'"
+          :key="prefillRouteKey"
+          :target-table="ticketData.importTable || ''"
+          :data-source-type="ticketData.dataSourceType"
+          @show-target="showImportTable = $event"
+          :target-ready="importTargetReady"
+          :limit="sqlFileMaxMegaByte"
+          @ready="importReady = $event"
+        />
+        <div v-show="ticketData.purpose !== 'IMPORT'" class="editor">
+          <div class="ticket-sql-heading">
+            <div class="page-section__title">
+              {{ $t('sql-gong-dan') }}
+              <Poptip v-if="isExport" trigger="hover" transfer popper-class="description-popup" :content="$t('ticket-export-hint')">
+                <Icon class="ticket-export-hint" type="ios-help-circle-outline" :size="16" role="img" :aria-label="$t('shuo-ming')" />
+              </Poptip>
             </div>
-            <div v-if="partialSqlNotice && contentType === 'INLINE'" class="partial-sql-notice">
-              <span>{{ $t('ticket-sql-partial-loaded') }}</span>
-              <button type="button" @click="partialSqlNotice = false" :aria-label="$t('guan-bi')">
-                <Icon type="md-close" />
-              </button>
+            <div v-if="isExport" class="ticket-export-format">
+              <label for="ticket-export-format">{{ $t('dao-chu-ge-shi') }}</label>
+              <a-select id="ticket-export-format" v-model:value="ticketData.exportFormat">
+                <a-select-option v-for="format in ['CSV', 'SQL', 'JSON', 'XLSX']" :key="format" :value="format">
+                  {{ $t('ticket-export-format.' + format) }}
+                </a-select-option>
+              </a-select>
             </div>
-            <div class="content sql-editor-content" @wheel="handlePreviewWheel">
-              <ticket-editor
-                ref="rawSqlEditor"
-                :data-source-type="ticketData.dataSourceType"
-                :read-only="contentType === 'ATTACHMENT'"
-                :virtual-scroll-mode="contentType === 'ATTACHMENT'"
-              />
-              <input
-                v-if="contentType === 'ATTACHMENT' && sqlAttachment"
-                v-model.number="previewStartLine"
-                class="virtual-scrollbar"
-                type="range"
-                min="1"
-                :max="previewMaxStartLine"
-                step="1"
-                :aria-label="$t('ticket-sql-virtual-scrollbar')"
-                aria-orientation="vertical"
-                @input="schedulePreview"
-              />
-            </div>
+          </div>
+          <div class="sql-editor-content">
+            <ticket-editor ref="rawSqlEditor" :data-source-type="ticketData.dataSourceType" />
           </div>
         </div>
       </div>
@@ -72,25 +63,9 @@
           <a-form-item :label="$t('ticket-purpose')" name="purpose">
             <RadioGroup v-model="ticketData.purpose" vertical class="ticket-purpose-radio-group" @on-change="handleCloseValidationResult">
               <Radio :label="'EXECUTE'">{{ $t('ticket-purpose-execute') }}</Radio>
+              <Radio :label="'IMPORT'">{{ $t('imp-title') }}</Radio>
               <Radio :label="'EXPORT'">{{ $t('shu-ju-dao-chu') }}</Radio>
             </RadioGroup>
-          </a-form-item>
-          <a-form-item v-if="ticketData.purpose === 'EXPORT'" name="exportFormat">
-            <template #label>
-              <span class="ticket-export-format-label">
-                {{ $t('dao-chu-ge-shi') }}
-                <Poptip trigger="click" transfer popper-class="description-popup" :content="$t('ticket-export-hint')">
-                  <button type="button" class="ticket-export-hint-btn" :aria-label="$t('shuo-ming')" @click.prevent>
-                    <Icon type="ios-help-circle-outline" :size="16" />
-                  </button>
-                </Poptip>
-              </span>
-            </template>
-            <a-select v-model:value="ticketData.exportFormat">
-              <a-select-option v-for="format in ['CSV', 'SQL', 'JSON', 'XLSX']" :key="format" :value="format">
-                {{ $t('ticket-export-format.' + format) }}
-              </a-select-option>
-            </a-select>
           </a-form-item>
           <a-form-item :label="$t('biao-ti')" name="ticketTitle">
             <Input v-model="ticketData.ticketTitle" />
@@ -103,7 +78,7 @@
           <Button
             type="primary"
             :loading="loading"
-            :disabled="loading || prefillLoading || prefillError || !ticketData.ticketEnable"
+            :disabled="loading || prefillLoading || prefillError || !ticketData.ticketEnable || (ticketData.purpose === 'IMPORT' && !importReady)"
             @click="handleSubmitTicket(false)"
           >
             {{ $t('jiao-yan-0') }}
@@ -145,13 +120,13 @@
         <Button :disabled="loading" @click="handleCloseValidationResult">{{ $t('guan-bi') }}</Button>
       </template>
     </CCModal>
-    <SqlFileUploadModal v-model="showSqlUploadModal" :loading="sqlUploading" :max-mega-byte="sqlFileMaxMegaByte" @confirm="uploadSqlFile" />
   </div>
 </template>
 <script lang="js">
+import { DEFAULT_SQL_FILE_MAX_MB } from '@/components/function/sqlFileUpload';
 import DsSelect from '@/views/ticket/components/DsSelect';
 import TicketEditor from '@/components/editor/TicketEditor';
-import SqlFileUploadModal from '@/components/function/SqlFileUploadModal.vue';
+import ImportPanel from './ImportPanel.vue';
 import {
   buildTableExportSelectSql,
   hasTableExportTicketQuery,
@@ -164,15 +139,32 @@ import { mapGetters, mapState } from 'vuex';
 export default {
   name: 'Ticket',
   components: {
+    ImportPanel,
     TicketEditor,
-    DsSelect,
-    SqlFileUploadModal
+    DsSelect
   },
   computed: {
     ...mapState(['dmGlobalSetting']),
     ...mapGetters(['hasCatalogAndSchema']),
+    isExport() {
+      return this.ticketData.purpose === 'EXPORT';
+    },
+    importTargetReady() {
+      return Boolean(this.ticketData.schema || this.instanceOnly);
+    },
+    tablePickerLevels() {
+      if (this.prefillLoading || this.ticketData.purpose !== 'IMPORT' || !this.showImportTable || !this.ticketData.schema) return null;
+      return this.importLevels;
+    },
+    importLevels() {
+      const { envId, instanceId, catalog, schema, dataSourceType } = this.ticketData;
+      const path = [envId, instanceId];
+      if (catalog && this.hasCatalogAndSchema(dataSourceType)) path.push(catalog);
+      if (schema) path.push(schema);
+      return path;
+    },
     sqlFileMaxMegaByte() {
-      return this.dmGlobalSetting?.sqlFileMaxSize || 20;
+      return this.dmGlobalSetting?.sqlFileMaxSize || DEFAULT_SQL_FILE_MAX_MB;
     },
     hasError() {
       return this.noPassedRuleList.some((rule) => rule.ruleLevel !== 'SUGGEST');
@@ -215,9 +207,6 @@ export default {
 
       return columns;
     },
-    previewMaxStartLine() {
-      return Math.max(1, this.previewTotalLines - this.previewLineCount + 1);
-    },
     prefillRouteKey() {
       const query = this.$route.query || {};
       return JSON.stringify([
@@ -233,6 +222,12 @@ export default {
   },
   data() {
     return {
+      importReady: null,
+      importTables: [],
+      tablesLoading: false,
+      tablesRequest: 0,
+      showImportTable: true,
+      instanceOnly: false,
       prefillGeneration: 0,
       prefillLoading: Boolean(this.$route.query.sourceTicketId || hasTableExportTicketQuery(this.$route.query)),
       prefillError: false,
@@ -244,15 +239,6 @@ export default {
       showCheckedOnlyError: false,
       checkedSql: '',
       loading: false,
-      contentType: 'INLINE',
-      showSqlUploadModal: false,
-      sqlUploading: false,
-      sqlAttachment: null,
-      previewStartLine: 1,
-      previewTotalLines: 1,
-      previewLineCount: 30,
-      previewTimer: null,
-      partialSqlNotice: false,
       currentMethod: '',
       allDsList: [],
       allEnvList: [],
@@ -273,6 +259,7 @@ export default {
         envId: '',
         approPersonUids: [],
         purpose: 'EXECUTE',
+        importTable: '',
         exportFormat: 'CSV',
         ticketTitle: ''
       },
@@ -295,7 +282,19 @@ export default {
     };
   },
   watch: {
+    importLevels() {
+      if (!this.prefillLoading) this.ticketData.importTable = '';
+    },
+    tablePickerLevels() {
+      this.loadImportTables();
+    },
+    'ticketData.purpose'() {
+      this.showImportTable = true;
+      this.importReady = null;
+      this.showForceBtn = false;
+    },
     prefillRouteKey() {
+      this.importReady = null;
       this.initializeForm();
     }
   },
@@ -307,13 +306,11 @@ export default {
   },
   beforeUnmount() {
     this.prefillGeneration++;
-    clearTimeout(this.previewTimer);
     window.removeEventListener('resize', this.handleWindowResize);
   },
   methods: {
     async initializeForm() {
       const generation = this.prefillGeneration + 1;
-      clearTimeout(this.previewTimer);
       Object.assign(this.$data, this.$options.data.call(this), { prefillGeneration: generation });
       this.ticketData.ticketTitle = `${this.$t('gong-dan')}${new Date().getTime()}`;
       if (this.$route.query.sourceTicketId) {
@@ -356,9 +353,11 @@ export default {
         await this.listAllDs();
         if (generation !== this.prefillGeneration) return;
 
-        this.ticketData.purpose = 'EXPORT';
+        this.ticketData.purpose = prefill.purpose;
         this.ticketData.exportFormat = 'CSV';
-        this.ticketData.description = this.$t('ticket-export-table-description', { table: prefill.table });
+        this.ticketData.description = this.$t(prefill.purpose === 'IMPORT' ? 'imp-description' : 'ticket-export-table-description', {
+          table: prefill.table
+        });
 
         const ds = this.allDsList.find((item) => String(item.objId) === String(prefill.instanceId));
         const resolvedDsType = ds?.objAttr?.dsType || prefill.dsType;
@@ -377,7 +376,7 @@ export default {
         await this.$nextTick();
         await this.$refs.rawSqlEditor.createEditor();
         if (generation !== this.prefillGeneration) return;
-        this.$refs.rawSqlEditor.setSql(exportSql);
+        this.$refs.rawSqlEditor.setSql(prefill.purpose === 'IMPORT' ? '' : exportSql);
 
         if (ds) {
           this.ticketData.instanceId = ds.objId;
@@ -385,6 +384,9 @@ export default {
           if (generation !== this.prefillGeneration) return;
           if (this.ticketData.ticketEnable) {
             await this.selectTargetLevels(prefill.catalog, prefill.schema, generation);
+            if (generation === this.prefillGeneration && prefill.purpose === 'IMPORT' && this.ticketData.schema === prefill.schema) {
+              this.ticketData.importTable = prefill.table;
+            }
           }
         } else {
           this.$Message.warning(this.$t('ticket-export-target-unavailable'));
@@ -471,124 +473,6 @@ export default {
         if (generation === this.prefillGeneration) this.prefillLoading = false;
       }
     },
-    openSqlUploadModal() {
-      this.showSqlUploadModal = true;
-    },
-    async uploadSqlFile(files) {
-      const file = files?.[0];
-      if (!file || this.sqlUploading) {
-        return;
-      }
-
-      this.sqlUploading = true;
-      try {
-        const data = new FormData();
-        data.append('file', file);
-        const res = await this.$services.dmTicketUploadSqlFile({
-          data,
-          headers: {
-            'Content-Type': 'multipart/form-data'
-          }
-        });
-        if (res.success) {
-          this.sqlAttachment = res.data;
-          this.contentType = 'ATTACHMENT';
-          this.previewStartLine = 1;
-          this.previewTotalLines = 1;
-          this.partialSqlNotice = false;
-          this.showSqlUploadModal = false;
-          await this.$nextTick();
-          await this.loadSqlPreview();
-        }
-      } finally {
-        this.sqlUploading = false;
-      }
-    },
-    async switchToInline() {
-      if (this.contentType === 'INLINE') {
-        return;
-      }
-      if (!this.sqlAttachment) {
-        this.contentType = 'INLINE';
-        return;
-      }
-      const res = await this.$services.dmTicketPreviewSqlFile({
-        data: {
-          attachmentId: this.sqlAttachment.attachmentId,
-          startLine: 1,
-          lineCount: 1000
-        }
-      });
-      if (res.success) {
-        this.contentType = 'INLINE';
-        await this.$nextTick();
-        this.$refs.rawSqlEditor?.setSql(res.data.content || '');
-        this.partialSqlNotice = res.data.totalLines >= 1000;
-      }
-    },
-    async switchToAttachment() {
-      if (!this.sqlAttachment) {
-        this.openSqlUploadModal();
-        return;
-      }
-      this.contentType = 'ATTACHMENT';
-      this.partialSqlNotice = false;
-      await this.$nextTick();
-      await this.loadSqlPreview();
-    },
-    async handleAttachmentModeAction() {
-      if (this.contentType === 'ATTACHMENT' && this.sqlAttachment) {
-        this.openSqlUploadModal();
-        return;
-      }
-      await this.switchToAttachment();
-    },
-    schedulePreview() {
-      clearTimeout(this.previewTimer);
-      this.previewTimer = setTimeout(() => {
-        this.loadSqlPreview();
-      }, 120);
-    },
-    async loadSqlPreview() {
-      if (this.contentType !== 'ATTACHMENT' || !this.sqlAttachment) {
-        return;
-      }
-      const generation = this.prefillGeneration;
-      const attachmentId = this.sqlAttachment.attachmentId;
-      this.previewLineCount = this.$refs.rawSqlEditor?.getVisibleLineCount() || 30;
-      const res = await this.$services.dmTicketPreviewSqlFile({
-        data: {
-          attachmentId: this.sqlAttachment.attachmentId,
-          startLine: this.previewStartLine,
-          lineCount: this.previewLineCount
-        }
-      });
-      if (generation !== this.prefillGeneration || attachmentId !== this.sqlAttachment?.attachmentId) return;
-      if (res.success) {
-        this.previewStartLine = res.data.startLine || 1;
-        this.previewTotalLines = res.data.totalLines || 1;
-        this.$refs.rawSqlEditor?.setSql(res.data.content || '', res.data.startLine || 1);
-      }
-    },
-    handlePreviewWheel(event) {
-      if (this.contentType !== 'ATTACHMENT' || !this.sqlAttachment) {
-        return;
-      }
-      event.preventDefault();
-      const step = Math.max(1, Math.floor(this.previewLineCount / 3));
-      const delta = event.deltaY > 0 ? step : -step;
-      this.previewStartLine = Math.max(1, Math.min(this.previewMaxStartLine, this.previewStartLine + delta));
-      this.schedulePreview();
-    },
-    formatFileSize(size) {
-      if (size < 1024) {
-        return `${size} B`;
-      }
-      if (size < 1024 * 1024) {
-        return `${(size / 1024).toFixed(1)} KB`;
-      }
-      return `${(size / 1024 / 1024).toFixed(1)} MB`;
-    },
     initializeHeights() {
       this.$nextTick(() => {
         this.layoutEditors();
@@ -611,8 +495,26 @@ export default {
       this.showForceBtn = false;
       this.noPassedRuleList = [];
     },
+    async loadImportTables(refreshCache = false) {
+      const levels = this.tablePickerLevels;
+      const request = ++this.tablesRequest;
+      this.importTables = [];
+      this.tablesLoading = Boolean(levels);
+      if (!levels) return;
+      try {
+        const res = await this.$services.dmTicketListImportTables({ data: { levels, refreshCache } });
+        if (request !== this.tablesRequest || levels !== this.tablePickerLevels || !res.success) return;
+        this.importTables = res.data;
+        if (!this.importTables.includes(this.ticketData.importTable)) this.ticketData.importTable = '';
+      } finally {
+        if (request === this.tablesRequest) this.tablesLoading = false;
+      }
+    },
     handleCatalogChange(isRefreshCache = false) {
       if (this.prefillLoading) return;
+      this.ticketData.schema = '';
+      this.ticketData.showSchemaSelect = false;
+      this.selectedDs.SCHEMA_LIST = [];
       const selectCatalog = this.selectedDs.CATALOG_LIST?.find((catalog) => catalog.objName === this.ticketData.catalog);
       if (selectCatalog) this.listLevels(selectCatalog.levels, isRefreshCache);
     },
@@ -646,7 +548,9 @@ export default {
       });
 
       if (generation !== this.prefillGeneration || selectedDs !== this.selectedDs) return;
+      if (levels.length > 2 && this.ticketData.catalog !== levels[2]) return;
       if (res.success) {
+        this.instanceOnly = levels.length === 2 && !res.data?.length;
         if (res.data && res.data.length) {
           if (res.data[0].objType === 'SCHEMA') {
             this.ticketData.showSchemaSelect = true;
@@ -682,10 +586,8 @@ export default {
         this.$Message.error(this.$t('qing-xuan-ze-shu-ju-yuan-shi-li'));
         return;
       }
-      if (this.contentType === 'ATTACHMENT' && !this.sqlAttachment) {
-        this.$Message.error(this.$t('ticket-sql-select-file'));
-        return;
-      }
+      const importing = this.ticketData.purpose === 'IMPORT';
+      if (importing && !this.importReady) return;
       this.loading = true;
 
       try {
@@ -704,9 +606,8 @@ export default {
           approvalType: this.ticketData.approvalType,
           dbLevels,
           purpose: this.ticketData.purpose,
-          contentType: this.contentType,
-          attachmentId: this.contentType === 'ATTACHMENT' ? this.sqlAttachment.attachmentId : null,
-          rawSql: this.contentType === 'INLINE' && this.$refs.rawSqlEditor ? this.$refs.rawSqlEditor?.getSql() : null,
+          contentType: importing ? 'ATTACHMENT' : 'INLINE',
+          rawSql: importing ? null : this.$refs.rawSqlEditor.getSql(),
           description: this.ticketData.description,
           ticketTitle: this.ticketData.ticketTitle,
           immediately: this.ticketData.immediately === 'immediately',
@@ -715,10 +616,14 @@ export default {
           force
         };
 
-        if (this.ticketData.purpose === 'EXPORT') {
+        if (this.isExport) {
           data.exportFormat = this.ticketData.exportFormat;
         }
 
+        if (importing) {
+          if (!this.importReady) return;
+          Object.assign(data, this.importReady);
+        }
         const res = await this.$services.dmTicketCreate({ data });
         if (res.success) {
           if (res.data.failure || res.data.confirm) {
@@ -792,6 +697,7 @@ export default {
       const generation = this.prefillGeneration;
       const instanceId = this.ticketData.instanceId;
       this.instanceRequiredError = false;
+      this.instanceOnly = false;
       this.ticketData.database = null;
       this.ticketData.catalog = '';
       this.ticketData.schema = null;
@@ -888,173 +794,72 @@ export default {
       display: flex;
       flex-direction: column;
 
-      .create-ticket-editor-toolbar {
-        flex-shrink: 0;
-        padding-bottom: 16px;
+      .page-section__title {
         display: flex;
         align-items: center;
-        justify-content: space-between;
-        gap: 16px;
+        gap: 9px;
+        margin-bottom: 12px;
+        color: var(--text-primary);
+        font-size: 16px;
+        font-weight: 500;
+        line-height: 24px;
 
-        .create-ticket-editor-operator {
-          min-width: 0;
-        }
-
-        .sql-mode-actions {
-          flex: none;
-          display: flex;
-          align-items: center;
-          gap: 8px;
+        &::before {
+          content: '';
+          width: 3px;
+          height: 16px;
+          border-radius: 2px;
+          background: var(--primary-color);
         }
       }
 
+      .create-ticket-editor-toolbar {
+        flex-shrink: 0;
+        padding-bottom: 24px;
+      }
+
       .editor {
-        flex: 1;
-        min-height: 0;
         display: flex;
         flex-direction: column;
+        flex: 1;
+        min-height: 0;
+      }
 
-        .collapse {
-          display: flex;
-          flex-direction: column;
-          min-height: 0;
+      .ticket-sql-heading {
+        display: flex;
+        min-height: 32px;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 8px 12px;
+        margin-bottom: 12px;
 
-          &.raw {
-            flex: 1;
-            min-height: 200px;
-            overflow: hidden;
-          }
-
-          .title {
-            position: relative;
-            height: 36px;
-            display: flex;
-            align-items: center;
-            margin-bottom: 8px;
-            padding-left: 12px;
-            font-size: 14px;
-            font-weight: 500;
-            color: #181d26;
-
-            &::before {
-              content: '';
-              position: absolute;
-              top: 50%;
-              left: 0;
-              width: 3px;
-              height: 14px;
-              border-radius: 2px;
-              background: #18b566;
-              transform: translateY(-50%);
-            }
-          }
-
-          .sql-file-meta {
-            flex: none;
-            display: flex;
-            min-width: 0;
-            min-height: 36px;
-            align-items: center;
-            gap: 12px;
-            padding: 0 12px;
-            margin-bottom: 8px;
-            background: var(--bg-secondary, #f8fafc);
-            color: var(--text-secondary, #707070);
-            font-size: 13px;
-            font-weight: 400;
-
-            .sql-file-name {
-              max-width: 320px;
-              overflow: hidden;
-              text-overflow: ellipsis;
-              white-space: nowrap;
-            }
-          }
-
-          .partial-sql-notice {
-            flex: none;
-            min-height: 36px;
-            display: flex;
-            align-items: center;
-            gap: 12px;
-            padding: 8px 12px;
-            margin-bottom: 8px;
-            background: var(--bg-secondary, #f8fafc);
-            color: var(--text-primary, #333840);
-            font-size: 13px;
-
-            button {
-              margin-left: auto;
-              border: 0;
-              background: transparent;
-              cursor: pointer;
-              color: var(--text-secondary, #41454d);
-            }
-          }
-
-          .content {
-            flex: 1;
-            min-height: 0;
-            border: 1px solid #eaeaea;
-            border-radius: 6px;
-            overflow: hidden;
-          }
-
-          .sql-editor-content {
-            position: relative;
-
-            .virtual-scrollbar {
-              position: absolute;
-              z-index: 3;
-              top: 8px;
-              right: 4px;
-              width: 14px;
-              height: calc(100% - 16px);
-              margin: 0;
-              writing-mode: vertical-lr;
-              direction: ltr;
-              appearance: none;
-              background: transparent;
-              cursor: pointer;
-
-              &::-webkit-slider-runnable-track {
-                width: 10px;
-                height: 100%;
-                background: transparent;
-              }
-
-              &::-webkit-slider-thumb {
-                width: 10px;
-                height: 20px;
-                border: 0;
-                border-radius: 0;
-                appearance: none;
-                background: rgba(100, 100, 100, 0.45);
-              }
-
-              &::-moz-range-track {
-                width: 10px;
-                background: transparent;
-              }
-
-              &::-moz-range-thumb {
-                width: 10px;
-                height: 20px;
-                border: 0;
-                border-radius: 0;
-                background: rgba(100, 100, 100, 0.45);
-              }
-
-              &:hover::-webkit-slider-thumb {
-                background: rgba(100, 100, 100, 0.7);
-              }
-
-              &:hover::-moz-range-thumb {
-                background: rgba(100, 100, 100, 0.7);
-              }
-            }
-          }
+        .page-section__title {
+          margin: 0;
         }
+      }
+
+      .ticket-export-hint {
+        color: var(--text-secondary);
+        cursor: help;
+      }
+
+      .ticket-export-format {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        margin-left: auto;
+
+        .ant-select {
+          width: 144px;
+        }
+      }
+
+      .sql-editor-content {
+        flex: 1;
+        min-height: 0;
+        border: 1px solid var(--border-primary);
+        border-radius: 6px;
+        overflow: hidden;
       }
     }
 
@@ -1070,34 +875,6 @@ export default {
         display: flex;
         flex-direction: column;
         gap: 8px;
-      }
-
-      .ticket-export-format-label {
-        display: inline-flex;
-        align-items: center;
-        gap: 4px;
-      }
-
-      .ticket-export-hint-btn {
-        display: inline-flex;
-        align-items: center;
-        justify-content: center;
-        padding: 0;
-        border: 0;
-        background: transparent;
-        color: var(--text-secondary);
-        cursor: pointer;
-        line-height: 1;
-
-        &:hover {
-          color: var(--primary-color);
-        }
-
-        &:focus-visible {
-          outline: 2px solid var(--primary-color);
-          outline-offset: 2px;
-          border-radius: 50%;
-        }
       }
 
       .ticket-template-container {
@@ -1121,21 +898,6 @@ export default {
   }
 }
 
-@media (max-width: 1279px) {
-  .ticket-create-container .create-content-container .create-ticket-editor .create-ticket-editor-toolbar {
-    flex-wrap: wrap;
-
-    .ticket-ds-select {
-      flex-wrap: wrap;
-      gap: 8px 0;
-    }
-
-    .sql-mode-actions {
-      flex-wrap: wrap;
-    }
-  }
-}
-
 @media (max-width: 767px) {
   .ticket-create-container .create-content-container {
     flex-direction: column;
@@ -1145,7 +907,19 @@ export default {
 
     .create-ticket-editor {
       flex: none;
-      min-height: 360px;
+
+      .editor {
+        flex: none;
+      }
+
+      .sql-editor-content {
+        flex: none;
+        height: clamp(240px, 36vh, 360px);
+      }
+
+      .ticket-export-format .ant-select {
+        width: 128px;
+      }
     }
 
     .create-ticket-content {

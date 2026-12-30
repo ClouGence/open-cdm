@@ -20,6 +20,8 @@ import java.text.SimpleDateFormat;
 import java.util.Date;
 import java.util.Locale;
 import java.util.TimeZone;
+
+import com.clougence.clouddm.api.common.DmTime;
 /* ------------------------------------------------------------ */
 
 /** Date Format Cache.
@@ -238,7 +240,7 @@ class DateCache {
 
     /* ------------------------------------------------------------ */
     public String now() {
-        long now = System.currentTimeMillis();
+        long now = DmTime.millis();
         _lastMs = (int) (now % 1000);
         return format(now);
     }

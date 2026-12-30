@@ -31,6 +31,11 @@ public class HanaDialect extends AbstractDialect implements CompletionDialect {
     public static HanaDialect INSTANCE = new HanaDialect();
 
     @Override
+    public boolean supportsMultiRowInsert() {
+        return false;
+    }
+
+    @Override
     protected String keyWordsResource() {
         return "/META-INF/clougence/db-keywords/hana.keywords";
     }

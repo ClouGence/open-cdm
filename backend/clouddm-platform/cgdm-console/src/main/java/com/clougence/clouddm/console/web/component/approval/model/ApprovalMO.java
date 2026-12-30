@@ -17,6 +17,7 @@ package com.clougence.clouddm.console.web.component.approval.model;
 
 import com.clougence.clouddm.api.console.autoexec.ExportFormat;
 import com.clougence.clouddm.api.console.autoexec.SqlTicketPurpose;
+import com.clougence.clouddm.component.dataimport.reader.ImportFormat;
 import com.clougence.utils.JsonUtils;
 import com.clougence.utils.StringUtils;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
@@ -28,6 +29,7 @@ import lombok.Setter;
 @Setter
 @JsonIgnoreProperties(ignoreUnknown = true)
 public class ApprovalMO {
+    private ImportFormat     importFormat = ImportFormat.SQL;
 
     private Long             rollbackBackupId;
 
@@ -42,6 +44,8 @@ public class ApprovalMO {
     private SqlTicketPurpose purpose;
 
     private ExportFormat     exportFormat;
+
+    public ImportFormat getImportFormat() { return purpose == SqlTicketPurpose.IMPORT ? importFormat : null; }
 
     public static ApprovalMO fromTicketInfo(String ticketInfo) {
         ApprovalMO info = new ApprovalMO();

@@ -48,7 +48,7 @@ public class RdpVerifyServiceImpl implements RdpVerifyService, UnifiedPostConstr
         ScheduledExecutorService verifyCleanExecutor = Executors.newSingleThreadScheduledExecutor(new NamedThreadFactory("clouddm-auth-integrity-check", true));
         verifyCleanExecutor.scheduleAtFixedRate(() -> {
             try {
-                authDal.verifyMapper().deleteOldData(new Date(DmTime.now().getTime() - TimeUnit.MINUTES.toMillis(10)));
+                authDal.verifyMapper().deleteOldData(new Date(DmTime.millis() - TimeUnit.MINUTES.toMillis(10)));
                 log.info("[Rdp Verify Service] Verify info cleaned.");
             } catch (Throwable e) {
                 log.error("Clean verify info failed, but ignore. msg:" + ExceptionUtils.getRootCauseMessage(e), e);

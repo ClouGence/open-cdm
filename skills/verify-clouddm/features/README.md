@@ -103,8 +103,9 @@
 | ID | 功能 | 关联路由 |
 | --- | --- | --- |
 | ticket-list | [检索工单与切换处理范围](workflow/ticket-list.md) | `/ticket` |
+| ticket-import | [从文件导入数据](workflow/ticket-import.md) | `/ticket_create`、`/ticket/:id` |
 | ticket-create | [创建 SQL 工单与校验](workflow/ticket-create.md) | `/ticket_create` |
-| ticket-upload | [上传和预览 SQL 附件](workflow/ticket-upload.md) | `/ticket_create` |
+| ticket-upload | [工单编辑与导入文件入口](workflow/ticket-upload.md) | `/ticket_create` |
 | ticket-detail | [工单详情、审批与执行](workflow/ticket-detail.md) | `/ticket/:id` |
 | ticket-similar | [创建相似工单](workflow/ticket-similar.md) | `/ticket/:id`、`/ticket_create` |
 | rollback-backups | [备份管理与数据回滚](workflow/rollback-backups.md) | `/data-access/backups` |
@@ -140,6 +141,7 @@
 | query-parameters | [旧版查询参数配置](management/query-parameters.md) | `/system/user/config` |
 | preference-account | [账号安全偏好](management/preference-account.md) | `/settings/preferences`、`/system/preference` |
 | preference-cicd | [CI/CD 偏好](management/preference-cicd.md) | `/settings/preferences`、`/system/preference` |
+| preference-export | [数据导出偏好](management/preference-export.md) | `/settings/preferences`、`/system/preference` |
 | preference-query | [数据查询偏好](management/preference-query.md) | `/settings/preferences`、`/system/preference` |
 | preference-approval | [工单偏好](management/preference-approval.md) | `/settings/preferences`、`/system/preference` |
 | preference-audit | [SQL 审计投递偏好](management/preference-audit.md) | `/settings/preferences`、`/system/preference` |

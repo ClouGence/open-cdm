@@ -32,14 +32,24 @@ public class BitValueFetcher extends StringAsClobFetcher {
             if (str == null) {
                 fcd = StringValueFCD.ofInMemory(true, 0, 0, null, null);
             } else {
-                str = new BigInteger(str, 10).toString(2);
+                str = bitString(str);
                 byte[] b = str.getBytes();
                 fcd = StringValueFCD.ofInMemory(true, str.length(), str.length(), str, b);
             }
+
             ctx.setContext(fcd);
         } else {
             fcd = (StringValueFCD) ctx.getContext();
         }
         return fcd;
+    }
+
+    private String bitString(String str) {
+        // Connector/J may expose BIT(64) as a signed long when the high bit is set.
+        BigInteger bits = new BigInteger(str);
+        if (bits.signum() < 0) {
+            bits = bits.add(BigInteger.ONE.shiftLeft(Long.SIZE));
+        }
+        return bits.toString(2);
     }
 }

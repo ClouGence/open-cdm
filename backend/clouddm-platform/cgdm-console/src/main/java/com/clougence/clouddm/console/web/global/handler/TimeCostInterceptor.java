@@ -18,6 +18,8 @@ package com.clougence.clouddm.console.web.global.handler;
 import org.slf4j.MDC;
 import org.springframework.web.servlet.AsyncHandlerInterceptor;
 
+import com.clougence.clouddm.api.common.DmTime;
+
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import lombok.extern.slf4j.Slf4j;
@@ -29,7 +31,7 @@ public class TimeCostInterceptor implements AsyncHandlerInterceptor {
     public boolean preHandle(HttpServletRequest request, HttpServletResponse response, Object handler) {
         Long startTime = (Long) request.getAttribute("req_start_time");
         if (startTime == null) {
-            startTime = System.currentTimeMillis();
+            startTime = DmTime.millis();
             request.setAttribute("req_start_time", startTime);
         }
         MDC.put("req_start_time", String.valueOf(startTime));
@@ -43,7 +45,7 @@ public class TimeCostInterceptor implements AsyncHandlerInterceptor {
 
     public void afterCompletion(HttpServletRequest request, HttpServletResponse response, Object handler, Exception arg3) {
         long startTime = (Long) request.getAttribute("req_start_time");
-        long endTime = System.currentTimeMillis();
+        long endTime = DmTime.millis();
         long executeTime = endTime - startTime;
 
         if (executeTime > 1500) {

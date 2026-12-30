@@ -34,6 +34,7 @@ import org.springframework.web.bind.annotation.*;
 import org.springframework.web.context.request.async.WebAsyncTask;
 import org.springframework.web.server.ResponseStatusException;
 
+import com.clougence.clouddm.api.common.DmTime;
 import com.clougence.clouddm.api.common.boot.UnifiedPostConstruct;
 import com.clougence.clouddm.comm.component.server.RSocketServerSender;
 import com.clougence.clouddm.comm.model.RSocketRespDTO;
@@ -122,7 +123,7 @@ public class ConsoleInternalController implements UnifiedPostConstruct {
 
         long deadline = Long.parseLong(request.getHeader(ConsoleInternalClient.HEADER_DEADLINE));
         return new WebAsyncTask<>(0L, bulkWrites, () -> {
-            if (System.currentTimeMillis() >= deadline) {
+            if (DmTime.millis() >= deadline) {
                 throw new ResponseStatusException(HttpStatus.GATEWAY_TIMEOUT, "cluster request deadline exceeded");
             }
 
@@ -240,7 +241,7 @@ public class ConsoleInternalController implements UnifiedPostConstruct {
             }
 
             LocaleContextHolder.setLocale(Locale.forLanguageTag(locale));
-            if (System.currentTimeMillis() >= deadline) {
+            if (DmTime.millis() >= deadline) {
                 throw new ResponseStatusException(HttpStatus.GATEWAY_TIMEOUT, "cluster request deadline exceeded");
             }
             return action.get();

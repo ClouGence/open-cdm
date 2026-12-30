@@ -16,7 +16,8 @@
 
 Preconditions: 有偏好设置读写权限。完整验证需回滚插件、专用实例和测试 AI 引擎。
 
-- **脚本。** 执行 `"$S/scripts/verify" "$BUILD" preference-approval`。核对 `tab=approval` 及五个分区。修改工单附件大小，取消并确认原值恢复，刷新核对页签。
+- **脚本。** 执行 `"$S/scripts/verify" "$BUILD" preference-approval`。核对 `tab=approval` 及五个分区。核对新装环境工单附件默认 64 MB，修改并取消后确认恢复 64 MB，刷新核对页签。
+- **上传边界复测。** 在隔离实例先下调至 20 MB，再保存 64 MB，刷新后核对工单附件配置和导入提示。上传 63 MB 的 CSV、SQL，核对字段映射和 SQL 预览。文件恰好 64 MB 时，含表单字段和分隔符的请求超过 64 MB，应由服务端拒绝。文件多 1 字节时应由前端拦截。最后恢复原设置。
 - **插件可用性、状态提示与保留边界。**
   - “数据回滚”分区顶部状态提示（`.preference-section-status`）区分三态：插件未加载时显“插件未加载，配置未生效。”且 3 个控件全部禁用；插件已加载但“启用”开关关闭时显“当前配置未生效。”且 `单个工单回滚 SQL 大小上限`（1–2048 MB，默认 500）与 `备份保留时长`（1–8760 小时，默认 168）保持禁用；开启并保存后显“当前配置已生效。”。
   - 核对 `dmConsoleSettings.pluginAvailability['data-rollback']`：仅当为 `true` 且非桌面端、具备 `RDP_WORKER_ORDER_READ` 时侧栏显示“备份管理”，否则隐藏菜单且直达 `/#/data-access/backups` 提示不可用、不请求列表。

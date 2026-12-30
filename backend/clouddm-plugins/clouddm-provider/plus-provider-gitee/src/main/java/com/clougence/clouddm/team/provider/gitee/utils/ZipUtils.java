@@ -26,6 +26,7 @@ import java.util.zip.ZipEntry;
 import org.apache.commons.compress.archivers.zip.ZipArchiveEntry;
 import org.apache.commons.compress.archivers.zip.ZipFile;
 
+import com.clougence.clouddm.api.common.DmTime;
 import com.clougence.clouddm.sdk.model.exception.ThirdPartyApiException;
 import com.clougence.clouddm.sdk.scm.ScmUtils;
 import com.clougence.clouddm.team.provider.gitee.constants.GiteeI18nKeys;
@@ -58,13 +59,13 @@ public class ZipUtils {
     private void printProcess(ZipEntry entry, String currentFile, long total) {
         if (!StringUtils.equals(this.currentFile, currentFile)) {
             this.currentFile = currentFile;
-            this.time = System.currentTimeMillis();
+            this.time = DmTime.millis();
             log.info("unZip " + entry.getName() + " to " + currentFile);
             return;
         }
 
-        if ((this.time + 2000) <= System.currentTimeMillis()) {
-            this.time = System.currentTimeMillis();
+        if ((this.time + 2000) <= DmTime.millis()) {
+            this.time = DmTime.millis();
             log.info("unZip " + currentFile + "... compression size " + FileUtils.readableFileSize(total));
         }
     }
@@ -80,7 +81,7 @@ public class ZipUtils {
         targetDir.mkdirs();
         log.info("unZip " + sourceFile);
 
-        long start = System.currentTimeMillis();
+        long start = DmTime.millis();
 
         try (ZipFile zipFile = ZipFile.builder().setFile(sourceFile).get()) {
             Enumeration<ZipArchiveEntry> entries = zipFile.getEntries();
@@ -146,14 +147,14 @@ public class ZipUtils {
                         printProcess(entry, currentFile, bytesReadTotal);
 
                         if (!watchdog.eGet()) {
-                            log.info("unZip interrupt cost " + (System.currentTimeMillis() - start) + " ms");
+                            log.info("unZip interrupt cost " + (DmTime.millis() - start) + " ms");
                             throw new IOException("archive extraction interrupted");
                         }
                     }
                 }
             }
 
-            log.info("unZip cost " + (System.currentTimeMillis() - start) + " ms");
+            log.info("unZip cost " + (DmTime.millis() - start) + " ms");
         } catch (Exception e) {
             throw ThirdPartyApiException.as().with(e, GiteeI18nKeys.GITEE_UNZIP_ERROR, e.getMessage());
         }

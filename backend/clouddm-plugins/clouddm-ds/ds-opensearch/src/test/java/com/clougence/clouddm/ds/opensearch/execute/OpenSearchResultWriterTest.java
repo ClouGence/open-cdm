@@ -22,6 +22,7 @@ import java.util.List;
 
 import org.junit.Test;
 
+import com.clougence.clouddm.api.common.DmTime;
 import com.clougence.clouddm.ds.opensearch.i18n.OpenSearchDsI18nKeys;
 import com.clougence.clouddm.sdk.execute.session.QueryRequest;
 import com.clougence.clouddm.sdk.execute.session.QueryResultConf;
@@ -167,6 +168,6 @@ public class OpenSearchResultWriterTest {
         var operation = EsRequestPolicy.analyze(request, parameters).operation();
         var mapper = JsonMapper.builder().enable(DeserializationFeature.USE_BIG_DECIMAL_FOR_FLOATS).build();
         var response = new OpenSearchJsonResponse(status, mapper.readTree(body));
-        new OpenSearchResultWriter(query, results.builder(), new OpenSearchExecutionContext(5000, 0), System.currentTimeMillis()).write(request, operation, response);
+        new OpenSearchResultWriter(query, results.builder(), new OpenSearchExecutionContext(5000, 0), DmTime.millis()).write(request, operation, response);
     }
 }

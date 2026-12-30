@@ -27,6 +27,7 @@ import java.util.concurrent.atomic.AtomicReference;
 
 import org.slf4j.Logger;
 
+import com.clougence.clouddm.api.common.DmTime;
 import com.clougence.clouddm.faker.config.OpsType;
 import com.clougence.clouddm.faker.generator.BoundQuery;
 import com.clougence.clouddm.faker.generator.SqlArg;
@@ -186,7 +187,7 @@ public class FakerMonitor {
         synchronized (this.lastException) {
             if (this.lastException.contains(msg)) {
                 ErrorMessage message = this.lastException.get(this.lastException.indexOf(msg));
-                if ((message.getTimestamp() + KEEP_TIME_MS) > System.currentTimeMillis()) {
+                if ((message.getTimestamp() + KEEP_TIME_MS) > DmTime.millis()) {
                     return;
                 } else {
                     message.updateTimestamp();
@@ -222,26 +223,26 @@ public class FakerMonitor {
     public synchronized void startCost() {
         if (this.monitorCostStatus.compareAndSet(FakerRunStatus.INIT, FakerRunStatus.RUNNING)) {
             this.workingTimeMs.set(0);
-            this.startCostTimeMs = System.currentTimeMillis();
+            this.startCostTimeMs = DmTime.millis();
         }
     }
 
     public synchronized void pauseCost() {
         if (this.monitorCostStatus.compareAndSet(FakerRunStatus.RUNNING, FakerRunStatus.PAUSE)) {
-            long addon = System.currentTimeMillis() - this.startCostTimeMs;
+            long addon = DmTime.millis() - this.startCostTimeMs;
             this.workingTimeMs.getAndAdd(addon);
         }
     }
 
     public synchronized void resumeCost() {
         if (this.monitorCostStatus.compareAndSet(FakerRunStatus.PAUSE, FakerRunStatus.RUNNING)) {
-            this.startCostTimeMs = System.currentTimeMillis();
+            this.startCostTimeMs = DmTime.millis();
         }
     }
 
     public synchronized void stopCost() {
         if (this.monitorCostStatus.compareAndSet(FakerRunStatus.RUNNING, FakerRunStatus.INIT)) {
-            long addon = System.currentTimeMillis() - this.startCostTimeMs;
+            long addon = DmTime.millis() - this.startCostTimeMs;
             this.workingTimeMs.getAndAdd(addon);
         } else if (this.monitorCostStatus.compareAndSet(FakerRunStatus.PAUSE, FakerRunStatus.INIT)) {
             // there is nothing todo
@@ -250,8 +251,8 @@ public class FakerMonitor {
 
     private synchronized void refreshCost() {
         if (this.monitorCostStatus.get() == FakerRunStatus.RUNNING) {
-            long addon = System.currentTimeMillis() - this.startCostTimeMs;
-            this.startCostTimeMs = System.currentTimeMillis();
+            long addon = DmTime.millis() - this.startCostTimeMs;
+            this.startCostTimeMs = DmTime.millis();
             this.workingTimeMs.getAndAdd(addon);
         }
     }

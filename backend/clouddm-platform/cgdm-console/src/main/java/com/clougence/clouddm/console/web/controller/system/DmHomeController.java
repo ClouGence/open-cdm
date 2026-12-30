@@ -532,7 +532,9 @@ public class DmHomeController {
                         && (RdbUiMenuDef.MENU_BROWSE_TABLE_DATA.equalsIgnoreCase(m.getMenuId()) || RdbUiMenuDef.MENU_BROWSE_VIEW_DATA.equalsIgnoreCase(m.getMenuId()))) {
                         return false;
                     }
-                    if (!supportTableExport && RdbUiMenuDef.MENU_BROWSE_TABLE_EXPORT.equalsIgnoreCase(m.getMenuId())) {
+
+                    if (!supportTableExport
+                        && (RdbUiMenuDef.MENU_BROWSE_TABLE_EXPORT.equalsIgnoreCase(m.getMenuId()) || RdbUiMenuDef.MENU_BROWSE_TABLE_IMPORT.equalsIgnoreCase(m.getMenuId()))) {
                         return false;
                     }
                     return isSubAccount || !RdbUiMenuDef.MENU_BROWSE_PERMISSIONS.equalsIgnoreCase(m.getMenuId());
@@ -550,8 +552,10 @@ public class DmHomeController {
 
                 copy.put(k, dsMenus);
             });
+
             dsConfig.setMenus(copy);
         });
+
         return dsConfigMap;
     }
 }

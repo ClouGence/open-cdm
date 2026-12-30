@@ -514,7 +514,7 @@ public class RdpOpAuditServiceImpl implements RdpOpAuditService {
                 }
 
                 offset += auditDOs.size();
-                long now = System.currentTimeMillis();
+                long now = DmTime.millis();
                 if (now - lastReportTime > 1000) {
                     lastReportTime = now;
                     this.sendOpAuditExportProgress(requesterUid, exportId, OpAuditExportStage.PREPARING, preparedRows, 0, 0, 0, "Prepared " + preparedRows

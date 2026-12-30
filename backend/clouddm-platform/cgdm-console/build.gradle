@@ -22,6 +22,7 @@ dependencies {
     implementation project(':cgdm-api')
     implementation project(':cg-com-cache')
     implementation project(':cg-com-results-file')
+    implementation project(':cg-com-import')
     implementation project(':cgdm-plugin-loader')
     implementation project(':cgdm-dao')
     implementation project(':dsc-common')
@@ -70,6 +71,10 @@ dependencies {
     implementation 'org.codehaus.plexus:plexus-classworlds:2.6.0'
 
     // for debug or test
+    testImplementation project(':dsc-common-mysql')
+    testImplementation project(':dsc-common-oracle')
+    testImplementation project(':dsc-common-postgres')
+    testImplementation project(':dsc-common-sqlserver')
     testImplementation 'uk.co.jemos.podam:podam:7.2.3.RELEASE'
     testImplementation "org.springframework.boot:spring-boot-starter-test:${SPRINGBOOT_VERSION}"
 }

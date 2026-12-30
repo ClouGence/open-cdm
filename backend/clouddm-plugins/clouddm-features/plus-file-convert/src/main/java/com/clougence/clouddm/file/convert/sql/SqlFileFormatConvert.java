@@ -25,11 +25,11 @@ import com.clougence.clouddm.file.convert.ResultExportRows;
 import com.clougence.clouddm.file.convert.config.ExportColumn;
 import com.clougence.clouddm.file.convert.config.ExportOption;
 import com.clougence.clouddm.file.convert.i18n.ConvertI18nKeys;
-import com.clougence.clouddm.file.convert.sql.ds.*;
 import com.clougence.clouddm.sdk.execute.resultset.file.ResultType;
 import com.clougence.clouddm.sdk.execute.session.QueryRequest;
 import com.clougence.clouddm.sdk.service.config.ConfigService;
 import com.clougence.clouddm.sdk.service.execute.SessionService;
+import com.clougence.clouddm.sdk.sql.value.ValueHandler;
 import com.clougence.schema.dialect.Dialect;
 import com.clougence.utils.format.WellKnowFormat;
 
@@ -79,13 +79,7 @@ public class SqlFileFormatConvert extends AbstractResultFileFormatConvert {
         }
 
         Dialect dialect = configService.findDialectByDsType(dsType);
-        SqlValueHandler handler = switch (dsType) {
-            case Hana -> HanaValueHandler.HANDLER;
-            case Oracle, ObForOracle -> OracleValueHandler.HANDLER;
-            case SQLServer -> SqlServerValueHandler.HANDLER;
-            case MaxCompute -> McValueHandler.HANDLER;
-            default -> new DefaultValueHandler(dsType);
-        };
+        ValueHandler handler = ValueHandler.forType(dsType);
 
         StringJoiner header = new StringJoiner(",");
         for (ExportColumn column : option.getColumns()) {
@@ -94,7 +88,8 @@ public class SqlFileFormatConvert extends AbstractResultFileFormatConvert {
             }
         }
 
-        String table = formatIdentifier(dialect, option.getTableName(), true);
+        String source = query.getResultConf().isFileOnly() ? rows.sourceTable() : null;
+        String table = source == null ? formatIdentifier(dialect, option.getTableName(), true) : formatIdentifier(dialect, source, false);
         String insert = "INSERT INTO " + table + " (" + header + ") VALUES ";
 
         writer.write("/*");
@@ -131,7 +126,7 @@ public class SqlFileFormatConvert extends AbstractResultFileFormatConvert {
         return dialect.fmtName(true, name);
     }
 
-    private void writeInserts(Writer writer, ResultExportRows rows, List<ExportColumn> columns, SqlValueHandler handler, String insert, long batchSize) throws IOException {
+    private void writeInserts(Writer writer, ResultExportRows rows, List<ExportColumn> columns, ValueHandler handler, String insert, long batchSize) throws IOException {
         // Stream tuples even for merged INSERTs so the batch size never determines memory usage.
         long batchLength = 0;
         while (rows.next()) {
@@ -153,13 +148,7 @@ public class SqlFileFormatConvert extends AbstractResultFileFormatConvert {
                 }
 
                 first = false;
-                String data = rows.getValues().get(i);
-                byte type = rows.getTypes()[i];
-                if (type == ResultType.JsonDoc) {
-                    type = ResultType.String;
-                }
-
-                String literal = data == null ? "NULL" : handler.literal(type, data);
+                String literal = literal(rows, i, handler);
                 writer.write(literal);
                 batchLength += literal.length();
             }
@@ -174,5 +163,20 @@ public class SqlFileFormatConvert extends AbstractResultFileFormatConvert {
         if (batchLength > 0) {
             writer.write(";\n");
         }
+    }
+
+    private String literal(ResultExportRows rows, int index, ValueHandler handler) throws IOException {
+        String data = rows.getValues().get(index);
+        if (data == null) {
+            return "NULL";
+        }
+
+        byte type = rows.getTypes()[index];
+        if (type == ResultType.JsonDoc) {
+            type = ResultType.String;
+        }
+
+        String columnType = rows.getMasked().get(index) ? null : rows.columnType(index);
+        return handler.fmtLiteral(type, data, columnType);
     }
 }

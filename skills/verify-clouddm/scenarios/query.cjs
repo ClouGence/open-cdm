@@ -334,6 +334,24 @@ sql('sql-objects', async ctx => {
   await list.locator('.object-refresh-button').click();
   await list.locator('.table-list-tree[aria-busy="false"] .tree-node-label').filter({ hasText: /^probe$/ }).waitFor();
   await ctx.capture('reloaded');
+  await list.locator('.tree-node-label').filter({ hasText: /^probe$/ }).click({ button: 'right' });
+  const [ticket] = await Promise.all([
+    ctx.page.context().waitForEvent('page', {timeout: 15000}),
+    ctx.page.getByText('数据导入', {exact: true}).click()
+  ]);
+  try {
+    await ticket.waitForURL('**/#/ticket_create?**');
+    const panel = ticket.locator('.import-panel');
+    await panel.locator('.import-file__drop').waitFor();
+    const target = ticket.locator('.ticket-ds-select__table .ivu-select-input');
+    await ticket.locator('.ticket-ds-select__table .ivu-select-input:enabled').waitFor();
+    assert.equal(await target.inputValue(), 'probe');
+    assert.equal(await ticket.locator('.ticket-ds-select .ivu-select-input').nth(1).inputValue(), 'codex_lab');
+    assert(await ticket.locator('.create-ticket-form-btn button').last().isDisabled());
+    ctx.record('import-prefill', {table:'probe', database:'codex_lab'});
+  } finally {
+    await ticket.close();
+  }
 });
 
 sql('sql-design', async ctx => {

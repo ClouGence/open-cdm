@@ -25,6 +25,7 @@ import java.time.Duration;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
+import com.clougence.clouddm.api.common.DmTime;
 import com.clougence.utils.function.EFunction;
 import com.clougence.utils.io.FileUtils;
 
@@ -129,7 +130,7 @@ public class LocalCacheComponent {
 
     private long expireAt(Duration ttl) {
         Duration resolvedTtl = ttl == null || ttl.isNegative() || ttl.isZero() ? Duration.ofMinutes(1) : ttl;
-        return System.currentTimeMillis() + resolvedTtl.toMillis();
+        return DmTime.millis() + resolvedTtl.toMillis();
     }
 
     private String sha256(byte[] data) {
@@ -180,7 +181,7 @@ public class LocalCacheComponent {
             if (this.expireAt <= 0) {
                 return false;
             }
-            return System.currentTimeMillis() >= this.expireAt;
+            return DmTime.millis() >= this.expireAt;
         }
     }
 

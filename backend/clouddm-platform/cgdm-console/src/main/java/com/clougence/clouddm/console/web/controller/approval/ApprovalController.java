@@ -19,9 +19,12 @@ import static com.clougence.clouddm.console.web.global.jwtsession.RequestAuth.Au
 import static com.clougence.clouddm.platform.dal.model.monitor.SecurityLevel.HIGH;
 import static com.clougence.clouddm.sdk.security.auth.def.SecRoleAuthLabel.*;
 
+import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
 
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.context.request.async.WebAsyncTask;
 
@@ -78,29 +81,39 @@ import lombok.extern.slf4j.Slf4j;
 @RequestMapping(value = DmControllerUrlPrefix.CONSOLE_PREFIX + "/approval")
 @Slf4j
 public class ApprovalController {
-
     @Resource
     private CustomApprovalService       customApprovalService;
+
     @Resource
     private ApprovalDal                 approvalDal;
+
     @Resource
     private ApprovalControlService      approvalControlService;
+
     @Resource
     private TicketExportDownloadService ticketExportDownloadService;
+
     @Resource
     private ApprovalFlowService         approvalFlowService;
+
     @Resource
     private BrowseService               browseService;
+
     @Resource
     private DmResAuthService            dmDsAuthService;
+
     @Resource
     private DmDsConfigService           dmDsConfigService;
+
     @Resource
     private ObjectQueryDao              objectQueryDao;
+
     @Resource
     private AuthDal                     authDal;
+
     @Resource
     private ExecutionDal                executionDal;
+
     @Resource
     private MonitorDal                  monitorDal;
 
@@ -232,27 +245,6 @@ public class ApprovalController {
         return ResWebDataUtils.buildSuccess();
     }
 
-    @RequestAuth(level = HIGH, value = { RDP_WORKER_ORDER_EXECUTE })
-    @RequestMapping(value = "/stopAutoExecJob", method = RequestMethod.POST)
-    public ResWebData<?> stopAutoExecJob(@Valid @RequestBody DmTicketFO fo, HttpServletRequest request) {
-        checkTicketAccess((String) request.getAttribute(RdpUserService.PUID), (String) request.getAttribute(RdpUserService.UID), fo.getTicketId());
-        String puid = (String) request.getAttribute(RdpUserService.PUID);
-        String uid = (String) request.getAttribute(RdpUserService.UID);
-        DmExecAutoJobDO job = this.queryAutoExecJob(puid, uid, fo.getTicketId());
-        boolean directPause = job.getStatus() == AutoExecJobStatus.INIT || job.getStatus() == AutoExecJobStatus.PACKAGING;
-
-        this.approvalControlService.stopJob(puid, uid, fo.getTicketId());
-        DmAuthUserDO user = this.authDal.userMapper().queryByUid(uid);
-        String messageKey = I18nDmMsgKeys.AUTO_EXEC_JOB_CONSOLE_PAUSE_MESSAGE.name();
-        if (directPause) {
-            messageKey = I18nDmMsgKeys.AUTO_EXEC_JOB_CONSOLE_DIRECT_PAUSE_MESSAGE.name();
-        }
-
-        String message = DmI18nUtils.getMessage(messageKey, user.getUsername(), user.getUid());
-        this.monitorDal.bizLogMapper().insert(new DmMonBizLogDO(Loglevel.INFO, message, LogDependBizType.AUTO_EXEC_JOB, job.getBizId()));
-        return ResWebDataUtils.buildSuccess();
-    }
-
     @RequestAuth(level = HIGH, value = RDP_WORKER_ORDER_EXECUTE)
     @RequestMapping(value = "/endAutoExecJob", method = RequestMethod.POST)
     public ResWebData<?> endAutoExecJob(@Valid @RequestBody DmTicketFO fo, HttpServletRequest request) {
@@ -293,6 +285,20 @@ public class ApprovalController {
         List<BrowseLevelsVO> levels = this.browseService.listDsIncludeAllEnv(puid, uid);
         levels = this.dmDsAuthService.filterDsByRoleRes(this.dmDsAuthService.getRoleResScope(uid), levels);
         return ResWebDataUtils.buildSuccess(levels);
+    }
+
+    @RequestAuth(RDP_WORKER_ORDER_REQUEST)
+    @RequestMapping(value = "/listImportTables", method = RequestMethod.POST)
+    public ResWebData<List<String>> listImportTables(@Valid @RequestBody BrowseLevelsFO fo, HttpServletRequest request) {
+        String puid = (String) request.getAttribute(RdpUserService.PUID);
+        String uid = (String) request.getAttribute(RdpUserService.UID);
+        DsLevels levels = this.dmDsConfigService.parseLevels(fo.getLevels());
+        List<BrowseLevelsVO> tables = browseService.listVisibleLeaves(puid, uid, levels, List.of(UmiTypes.Table), null, fo.isRefreshCache());
+        List<String> names = new ArrayList<>(tables.size());
+        for (BrowseLevelsVO table : tables) {
+            names.add(table.getObjName());
+        }
+        return ResWebDataUtils.buildSuccess(names);
     }
 
     @RequestAuth(RDP_WORKER_ORDER_REQUEST)
@@ -337,6 +343,15 @@ public class ApprovalController {
 
         DmQueryTicketVO vo = this.approvalControlService.queryTicketDetail(puid, fo);
         return ResWebDataUtils.buildSuccess(vo);
+    }
+
+    @RequestAuth(level = HIGH, value = RDP_WORKER_ORDER_READ)
+    @RequestMapping(value = "/downloadSqlFile", method = RequestMethod.POST)
+    public void downloadSqlFile(@Valid @RequestBody DmApprovalSqlPreviewFO fo, HttpServletRequest request, HttpServletResponse response) throws IOException {
+        checkTicketAccess((String) request.getAttribute(RdpUserService.PUID), (String) request.getAttribute(RdpUserService.UID), fo.getTicketId());
+        response.setHeader(HttpHeaders.CACHE_CONTROL, "no-store");
+        response.setContentType(MediaType.APPLICATION_OCTET_STREAM_VALUE);
+        this.approvalControlService.downloadImportSql(fo.getTicketId(), response.getOutputStream());
     }
 
     @RequestAuth(level = HIGH, value = RDP_WORKER_ORDER_READ)

@@ -67,7 +67,7 @@ public class UploadService4CertificateImpl extends AbstractUploadService impleme
         try {
             staging = this.createStagingFile(".cert");
             long fileSize = this.copyWithLimit(file.getInputStream(), staging, maxSize, UploadService4CertificateImpl::fileTooLarge);
-            long attachmentId = this.localFileService.addAsEditing(uid, staging, fileName, SysAttachmentType.CERTIFICATE_FILE);
+            long attachmentId = this.localFileService.addAsEditing(uid, staging, fileName, SysAttachmentType.CERTIFICATE_FILE).getId();
             staging = null;
 
             ConsoleUploadVO vo = new ConsoleUploadVO();
@@ -137,9 +137,10 @@ public class UploadService4CertificateImpl extends AbstractUploadService impleme
         if (StringUtils.isBlank(format) || StringUtils.isBlank(attachmentIdValue)) {
             throw new ErrorMessageException(DmI18nUtils.getMessage(I18nDmMsgKeys.CONSOLE_UPLOAD_CERT_VALUE_INVALID_ERROR.name()));
         }
+
         try {
             long attachmentId = Long.parseLong(attachmentIdValue);
-            return this.localFileService.consumeEditing(uid, attachmentId, path -> {
+            return this.localFileService.consumeEditing(uid, attachmentId, SysAttachmentType.CERTIFICATE_FILE, path -> {
                 String storedFormat = fileFormat(path, format);
                 String data = Base64.getEncoder().encodeToString(Files.readAllBytes(path));
                 if (StringUtils.isBlank(data)) {
@@ -174,10 +175,10 @@ public class UploadService4CertificateImpl extends AbstractUploadService impleme
         }
 
         try {
-            this.localFileService.consumeEditing(uid, attachmentId, path -> null);
+            this.localFileService.consumeEditing(uid, attachmentId, SysAttachmentType.CERTIFICATE_FILE, path -> null);
             this.localFileService.deleteRecord(attachmentId);
         } catch (Exception e) {
-            log.warn("delete temporary certificate failed, attachmentId: {}", attachmentId, e);
+            log.warn("Delete temporary certificate failed, attachmentId: {}", attachmentId, e);
         }
     }
 

@@ -15,6 +15,7 @@
  */
 package com.clougence.schema.dialect;
 
+import java.util.List;
 import java.util.Set;
 
 /**
@@ -24,9 +25,11 @@ import java.util.Set;
  */
 public interface Dialect {
 
-    default int maxArg() {
-        return Integer.MAX_VALUE;
-    }
+    /** Returns the maximum number of bind parameters allowed in a statement. */
+    int maxArg();
+
+    /** Return false when the import writer must start a new INSERT for each source row. */
+    boolean supportsMultiRowInsert();
 
     /** Cannot be used as a key for column names. when column name is key words, Generate SQL using Qualifier warp it. */
     Set<String> keywords();
@@ -40,6 +43,9 @@ public interface Dialect {
     String fmtValue(String value);
 
     String fmtComment(String str);
+
+    /** Quotes a table in the current connection using the selected database levels. */
+    String fmtTableName(List<String> levels, String table);
 
     String fmtTableName(boolean useDelimited, String catalog, String schema, String table);
 }

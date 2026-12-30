@@ -57,28 +57,41 @@ import lombok.extern.slf4j.Slf4j;
 public class UserConfigServiceImpl implements UserConfigService {
 
     private static final int                  DEFAULT_LANGUAGE_MAX_REQUESTS         = 8;
+
     private static final int                  DEFAULT_LANGUAGE_MAX_REQUESTS_BY_USER = 4;
+
     private static final int                  DEFAULT_LANGUAGE_MAX_REQUEST_KB       = 1024;
-    private static final int                  DEFAULT_SQL_FILE_MAX_SIZE             = 20;
+
+    private static final int                  DEFAULT_SQL_FILE_MAX_SIZE             = 64;
+
     private static final int                  DEFAULT_DML_EXPLAIN_MAX_STATEMENTS    = 100;
+
     private static final int                  DEFAULT_AI_ANALYSIS_TIMEOUT_SEC       = 90;
+
     private static final String               DEFAULT_LANGUAGE                      = "zh_CN";
 
     @Resource
     private PlatformTransactionManager        txManager;
+
     @Resource
     @Lazy
     private ProviderConfigRefresh             providerConfig;
+
     @Resource
     private SystemDal                         systemDal;
+
     @Resource
     private AuthDal                           authDal;
+
     @Resource
     private ConsoleConfig                     rdpConfig;
+
     @Resource
     private List<PluginConfigService<?>>      pluginConfigServices;
+
     @Resource
     private SqlAuditExportPluginConfigService sqlAuditExportPluginConfigService;
+
     @Resource
     @Lazy
     private List<RdpNotifyService>            notifyServices;

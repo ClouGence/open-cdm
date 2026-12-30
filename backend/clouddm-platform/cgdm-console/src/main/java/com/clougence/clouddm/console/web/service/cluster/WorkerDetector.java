@@ -65,6 +65,6 @@ public class WorkerDetector {
     }
 
     protected Duration fromLastUpdataToNow(Long lastHeartbeatReportMs) {
-        return Duration.ofMillis(DmTime.now().getTime() - lastHeartbeatReportMs);
+        return Duration.ofMillis(DmTime.millis() - lastHeartbeatReportMs);
     }
 }

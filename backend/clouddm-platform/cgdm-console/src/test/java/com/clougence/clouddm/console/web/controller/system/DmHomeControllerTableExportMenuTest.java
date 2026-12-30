@@ -50,6 +50,7 @@ public class DmHomeControllerTableExportMenuTest {
 
         assertTrue(editDataIndex >= 0);
         assertEquals(editDataIndex + 1, exportIndex);
+        assertEquals(editDataIndex - 1, RdbUiMenuDef.DEFAULT_RDB_TABLE.indexOf(DsFeatureIDs.MENU_BROWSE_TABLE_IMPORT));
         assertTrue(DsMenuUtils.NEED_TARGET_MENU_IDS.contains(DsFeatureIDs.MENU_BROWSE_TABLE_EXPORT));
     }
 
@@ -96,6 +97,7 @@ public class DmHomeControllerTableExportMenuTest {
                 DataSourceType.PostgreSQL, DataSourceType.GaussDB, DataSourceType.SQLServer, //
                 DataSourceType.KingbaseESSQLServer, DataSourceType.Oracle, DataSourceType.ObForOracle)) {
             List<String> menuIds = tableMenuIds(allowed.get(supported));
+            assertTrue(menuIds.contains(DsFeatureIDs.MENU_BROWSE_TABLE_IMPORT));
             assertTrue("Expected export menu for " + supported, menuIds.contains(DsFeatureIDs.MENU_BROWSE_TABLE_EXPORT));
             assertEquals(menuIds.indexOf(DsFeatureIDs.MENU_BROWSE_TABLE_DATA) + 1, menuIds.indexOf(DsFeatureIDs.MENU_BROWSE_TABLE_EXPORT));
             assertEquals(DsFeatureIDs.MENU_BROWSE_COPY_NAME, menuIds.get(menuIds.indexOf(DsFeatureIDs.MENU_BROWSE_TABLE_EXPORT) + 1));
@@ -104,12 +106,14 @@ public class DmHomeControllerTableExportMenuTest {
         for (DataSourceType unsupported : Arrays.asList(//
                 DataSourceType.ClickHouse, DataSourceType.Dameng, DataSourceType.Db2, DataSourceType.Hana, DataSourceType.MongoDB)) {
             List<String> menuIds = tableMenuIds(allowed.get(unsupported));
+            assertFalse(menuIds.contains(DsFeatureIDs.MENU_BROWSE_TABLE_IMPORT));
             assertFalse("Unexpected export menu for " + unsupported, menuIds.contains(DsFeatureIDs.MENU_BROWSE_TABLE_EXPORT));
         }
 
         Map<DataSourceType, DsConfig> denied = controller.filterMenuBy(m -> whiteList.checkMenuMaintenance(m.getMenuId()), true, false);
         for (DataSourceType supported : Arrays.asList(DataSourceType.MySQL, DataSourceType.PostgreSQL, DataSourceType.SQLServer, DataSourceType.Oracle)) {
             List<String> menuIds = tableMenuIds(denied.get(supported));
+            assertFalse(menuIds.contains(DsFeatureIDs.MENU_BROWSE_TABLE_IMPORT));
             assertFalse("Expected export menu hidden without ticket request auth for " + supported, menuIds.contains(DsFeatureIDs.MENU_BROWSE_TABLE_EXPORT));
         }
     }

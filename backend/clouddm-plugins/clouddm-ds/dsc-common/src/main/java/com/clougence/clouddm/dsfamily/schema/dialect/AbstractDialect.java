@@ -19,13 +19,13 @@ import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.*;
 
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
-
+import com.clougence.clouddm.sdk.sql.value.SqlLiterals;
 import com.clougence.schema.dialect.Dialect;
 import com.clougence.utils.ResourcesUtils;
 import com.clougence.utils.StringUtils;
 import com.clougence.utils.io.IOUtils;
+
+import lombok.extern.slf4j.Slf4j;
 
 /**
  * Base SQLDialect implementation.
@@ -33,12 +33,24 @@ import com.clougence.utils.io.IOUtils;
  * @version : 2020-10-31
  * @author 赵永春 (zyc@hasor.net)
  */
+@Slf4j
 public abstract class AbstractDialect implements Dialect {
 
-    private static final Logger logger = LoggerFactory.getLogger(AbstractDialect.class);
-    private Set<String>         firstCharKeywords;
-    private char[]              containsCharKeywords;
-    private Set<String>         keyWords;
+    private Set<String> firstCharKeywords;
+
+    private char[]      containsCharKeywords;
+
+    private Set<String> keyWords;
+
+    @Override
+    public int maxArg() {
+        return Integer.MAX_VALUE;
+    }
+
+    @Override
+    public boolean supportsMultiRowInsert() {
+        return true;
+    }
 
     @Override
     public final Set<String> keywords() {
@@ -62,9 +74,10 @@ public abstract class AbstractDialect implements Dialect {
                             }
                         }
                     } catch (Exception e) {
-                        logger.error("load {}.keywords failed.{}", keyWordsResource, e.getMessage(), e);
+                        log.error("Loading keywords from {} failed.", keyWordsResource, e);
                     }
                 }
+
                 this.keyWords = keyWords;
             }
         }
@@ -128,12 +141,22 @@ public abstract class AbstractDialect implements Dialect {
         return leftQualifier + fmtNameValue(useQualifier, fmtString) + rightQualifier;
     }
 
+    @Override
     public String fmtValue(String value) {
-        return value;
+        return SqlLiterals.quote(value);
     }
 
     protected String fmtNameValue(boolean useQualifier, String fmtString) {
+        if (useQualifier && ("\"".equals(rightQualifier()) || "`".equals(rightQualifier()))) {
+            String quote = rightQualifier();
+            return fmtString.replace(quote, quote + quote);
+        }
         return fmtString;
+    }
+
+    @Override
+    public String fmtTableName(List<String> levels, String table) {
+        return fmtTableName(true, null, levels.get(levels.size() - 1), table);
     }
 
     @Override

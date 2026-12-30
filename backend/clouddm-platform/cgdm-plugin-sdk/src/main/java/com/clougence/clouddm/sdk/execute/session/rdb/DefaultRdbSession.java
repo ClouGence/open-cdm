@@ -23,10 +23,10 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicBoolean;
 
+import com.clougence.clouddm.api.common.DmTime;
 import com.clougence.clouddm.base.metadata.ds.ColMetaData;
 import com.clougence.clouddm.base.metadata.ds.DataSourceConfig;
 import com.clougence.clouddm.sdk.execute.meta.DsMetaService;
-import com.clougence.clouddm.sdk.model.exception.ThirdPartyApiException;
 import com.clougence.clouddm.sdk.execute.resource.DsResourceManager;
 import com.clougence.clouddm.sdk.execute.resultset.echo.ReceiveMode;
 import com.clougence.clouddm.sdk.execute.resultset.echo.ResultPhaseType;
@@ -34,6 +34,7 @@ import com.clougence.clouddm.sdk.execute.session.*;
 import com.clougence.clouddm.sdk.execute.session.ResultBuilder.*;
 import com.clougence.clouddm.sdk.execute.session.result.ColReader;
 import com.clougence.clouddm.sdk.execute.session.result.fetcher.ValueFetcher;
+import com.clougence.clouddm.sdk.model.exception.ThirdPartyApiException;
 import com.clougence.clouddm.sdk.sql.parser.SplitQueryType;
 import com.clougence.drivers.DsObject;
 import com.clougence.utils.CollectionUtils;
@@ -80,7 +81,7 @@ public class DefaultRdbSession extends AbstractDsSession implements Session, Kil
         this.rdbReadOnly = this.rdbHook().isReadOnly(conn);
         this.rdbIsolation = this.rdbHook().getIsolation(conn);
         this.rdbHasUnCommitted = false;
-        this.rdbLastTestTime = System.currentTimeMillis();
+        this.rdbLastTestTime = DmTime.millis();
     }
 
     public DsMetaService getMetaService() { return super.getMetaService(); }
@@ -102,7 +103,7 @@ public class DefaultRdbSession extends AbstractDsSession implements Session, Kil
             rdbHook().commit(this.dsObject.getTarget());
             this.rdbHasUnCommitted = false;
         } catch (Exception e) {
-            log.error("commit failed", e);
+            log.error("Commit failed.msg:{}", ExceptionUtils.getRootCauseMessage(e), e);
             throw ThirdPartyApiException.as().with(e);
         }
     }
@@ -113,7 +114,7 @@ public class DefaultRdbSession extends AbstractDsSession implements Session, Kil
             rdbHook().rollback(this.dsObject.getTarget());
             this.rdbHasUnCommitted = false;
         } catch (Exception e) {
-            log.error("rollback failed", e);
+            log.error("Rollback failed.msg:{}", ExceptionUtils.getRootCauseMessage(e), e);
             throw ThirdPartyApiException.as().with(e);
         }
     }
@@ -123,7 +124,7 @@ public class DefaultRdbSession extends AbstractDsSession implements Session, Kil
         try {
             rdbHook().setCurrentCatalog(this.dsObject.getTarget(), catalog);
         } catch (Exception e) {
-            log.error("setCurrentSchema: " + e.getMessage(), e);
+            log.error("SetCurrentSchema: {}", e.getMessage(), e);
             throw ExceptionUtils.toRuntime(e);
         }
     }
@@ -133,7 +134,7 @@ public class DefaultRdbSession extends AbstractDsSession implements Session, Kil
         try {
             rdbHook().setCurrentSchema(this.dsObject.getTarget(), schemaName);
         } catch (Exception e) {
-            log.error("setCurrentSchema: " + e.getMessage(), e);
+            log.error("SetCurrentSchema: {}", e.getMessage(), e);
             throw ExceptionUtils.toRuntime(e);
         }
     }
@@ -150,7 +151,7 @@ public class DefaultRdbSession extends AbstractDsSession implements Session, Kil
                 this.rdbHasUnCommitted = false;
             }
         } catch (Exception e) {
-            log.error("setAutoCommit: " + e.getMessage(), e);
+            log.error("SetAutoCommit: {}", e.getMessage(), e);
             throw ExceptionUtils.toRuntime(e);
         }
     }
@@ -164,7 +165,7 @@ public class DefaultRdbSession extends AbstractDsSession implements Session, Kil
             rdbHook().setIsolation(this.dsObject.getTarget(), isolation);
             this.rdbIsolation = rdbHook().getIsolation(this.dsObject.getTarget());
         } catch (Exception e) {
-            log.error("setIsolation: " + e.getMessage(), e);
+            log.error("SetIsolation: {}", e.getMessage(), e);
             throw ExceptionUtils.toRuntime(e);
         }
     }
@@ -178,7 +179,7 @@ public class DefaultRdbSession extends AbstractDsSession implements Session, Kil
             rdbHook().setReadOnly(this.dsObject.getTarget(), readOnly);
             this.rdbReadOnly = rdbHook().isReadOnly(this.dsObject.getTarget());
         } catch (Exception e) {
-            log.error("setReadOnly: " + e.getMessage(), e);
+            log.error("SetReadOnly: {}", e.getMessage(), e);
             throw ExceptionUtils.toRuntime(e);
         }
     }
@@ -199,7 +200,7 @@ public class DefaultRdbSession extends AbstractDsSession implements Session, Kil
             this.rdbConnectionId = rdbSessionHook.getQueryID(this.dsObject.getTarget());
             return this.rdbConnectionId;
         } catch (Exception e) {
-            log.error("getCurrentQueryId: " + e.getMessage(), e);
+            log.error("GetCurrentQueryId: {}", e.getMessage(), e);
             throw ExceptionUtils.toRuntime(e);
         }
     }
@@ -215,13 +216,13 @@ public class DefaultRdbSession extends AbstractDsSession implements Session, Kil
             try {
                 killCurrentQuery();
             } catch (Exception e) {
-                log.error("cancel: " + e.getMessage(), e);
+                log.error("Cancel: {}", e.getMessage(), e);
                 throw ExceptionUtils.toRuntime(e);
             } finally {
                 this.rdbCancelSignal.set(false);
             }
         } else {
-            throw new IllegalStateException("the last cancel operation is in progress.");
+            throw new IllegalStateException("The last cancel operation is in progress.");
         }
     }
 
@@ -239,7 +240,7 @@ public class DefaultRdbSession extends AbstractDsSession implements Session, Kil
                 this.cancel();
             }
         } catch (Exception e) {
-            log.error("cancel session {} before close failed", this.getSessionId(), e);
+            log.error("Cancel session {} before close failed", this.getSessionId(), e);
         } finally {
             doClose();
         }
@@ -283,7 +284,7 @@ public class DefaultRdbSession extends AbstractDsSession implements Session, Kil
     }
 
     private void executeAndReceive(Connection conn, QueryRequest query, ResultBuilder builder, AtomicBoolean receiveSignal) throws Exception {
-        long exeStartTime = System.currentTimeMillis();
+        long exeStartTime = DmTime.millis();
         Statement ps = null;
         boolean retVal;
         Exception ex = null;
@@ -310,23 +311,23 @@ public class DefaultRdbSession extends AbstractDsSession implements Session, Kil
 
         try {
             if (ex == null) {
-                long fetchTimeMs = System.currentTimeMillis();
+                long fetchTimeMs = DmTime.millis();
                 try {
                     PhaseBuild rb = builder.newPhase(query);
                     rb.onPhase(ResultPhaseType.BeginReceive);
-                    rb.collectCost(System.currentTimeMillis() - exeStartTime);
+                    rb.collectCost(DmTime.millis() - exeStartTime);
                     rb.finishRecord(true);
 
                     handleRs(query, retVal, ps, builder, this);
                 } finally {
                     PhaseBuild rb = builder.newPhase(query);
                     rb.onPhase(ResultPhaseType.FinishReceive);
-                    rb.collectCost(System.currentTimeMillis() - fetchTimeMs);
+                    rb.collectCost(DmTime.millis() - fetchTimeMs);
                     rb.finishRecord(true);
                 }
             } else {
                 ResultMessageBuild rb = builder.newMessage(query);
-                rb.collectCost(System.currentTimeMillis() - exeStartTime);
+                rb.collectCost(DmTime.millis() - exeStartTime);
                 rb.receiveMessage(MessageLevel.Error, ex.getMessage());
                 rb.finishRecord(true);
                 throw ex;
@@ -334,7 +335,7 @@ public class DefaultRdbSession extends AbstractDsSession implements Session, Kil
 
             if (this.reportCancellation(query, builder)) {
                 ResultMessageBuild rb = builder.newMessage(query);
-                rb.collectCost(System.currentTimeMillis() - exeStartTime);
+                rb.collectCost(DmTime.millis() - exeStartTime);
                 rb.receiveMessage(MessageLevel.Error, "The query has been cancelled.");
                 rb.finishRecord(true);
             }
@@ -426,7 +427,7 @@ public class DefaultRdbSession extends AbstractDsSession implements Session, Kil
 
     protected void handleRs(QueryRequest query, boolean retVal, //
                             Statement ps, ResultBuilder builder, KillCurrentQueryAble killAble) throws SQLException, IOException {
-        long fetchTimeMs = System.currentTimeMillis();
+        long fetchTimeMs = DmTime.millis();
         QueryResultConf resultConf = query.getResultConf();
 
         if (retVal) {
@@ -436,7 +437,7 @@ public class DefaultRdbSession extends AbstractDsSession implements Session, Kil
             } catch (Throwable e) {
                 ResultMessageBuild rb = builder.newMessage(query);
                 rb.receiveMessage(MessageLevel.Error, e.getMessage());
-                rb.collectCost(System.currentTimeMillis() - fetchTimeMs);
+                rb.collectCost(DmTime.millis() - fetchTimeMs);
                 rb.finishRecord(false, e.getMessage(), e);
                 throw e;
             }
@@ -451,10 +452,10 @@ public class DefaultRdbSession extends AbstractDsSession implements Session, Kil
                     }
                 }
 
-                rb.collectCost(System.currentTimeMillis() - fetchTimeMs);
+                rb.collectCost(DmTime.millis() - fetchTimeMs);
                 rb.finishRecord(true);
             } catch (Exception e) {
-                rb.collectCost(System.currentTimeMillis() - fetchTimeMs);
+                rb.collectCost(DmTime.millis() - fetchTimeMs);
                 rb.finishRecord(false, e.getMessage(), e);
                 throw e;
             }
@@ -466,7 +467,7 @@ public class DefaultRdbSession extends AbstractDsSession implements Session, Kil
                     rbOut = builder.newOutput(query);
                     receiveOutParams((CallableStatement) ps, rbOut, query);
 
-                    rbOut.collectCost(System.currentTimeMillis() - fetchTimeMs);
+                    rbOut.collectCost(DmTime.millis() - fetchTimeMs);
                     rbOut.finishRecord(true);
                 }
             } catch (Exception e) {
@@ -476,7 +477,7 @@ public class DefaultRdbSession extends AbstractDsSession implements Session, Kil
                     rbMsg.receiveMessage(MessageLevel.Error, e.getMessage());
                     rbMsg.finishRecord(true);
                 } else {
-                    rbOut.collectCost(System.currentTimeMillis() - fetchTimeMs);
+                    rbOut.collectCost(DmTime.millis() - fetchTimeMs);
                     rbOut.finishRecord(false, e.getMessage(), e);
                 }
                 throw e;
@@ -498,7 +499,7 @@ public class DefaultRdbSession extends AbstractDsSession implements Session, Kil
                 } catch (Throwable e) {
                     ResultMessageBuild rb = builder.newMessage(query);
                     rb.receiveMessage(MessageLevel.Error, e.getMessage());
-                    rb.collectCost(System.currentTimeMillis() - fetchTimeMs);
+                    rb.collectCost(DmTime.millis() - fetchTimeMs);
                     rb.finishRecord(false, e.getMessage(), e);
                     throw e;
                 }
@@ -512,7 +513,7 @@ public class DefaultRdbSession extends AbstractDsSession implements Session, Kil
                 ResultCountBuild rb = builder.newResultCount(query);
                 rb.receiveUpdateCount(updateCount);
 
-                rb.collectCost(System.currentTimeMillis() - fetchTimeMs);
+                rb.collectCost(DmTime.millis() - fetchTimeMs);
                 rb.finishRecord(true);
                 continue;
             }
@@ -552,8 +553,8 @@ public class DefaultRdbSession extends AbstractDsSession implements Session, Kil
 
     protected void receiveResultRows(QueryRequest query, String resultId, ResultSet rs, ResultBuilder b) throws SQLException, IOException {
         int fetchCount = 0;
-        long beginFetchTimeMs = System.currentTimeMillis();
-        long lastFetchTimeMs = System.currentTimeMillis();
+        long beginFetchTimeMs = DmTime.millis();
+        long lastFetchTimeMs = DmTime.millis();
         long maxFetchCountLimit = query.getResultConf().getFetchRecordCountLimit();
         long maxPageSize = query.getResultConf().getFetchPageSize();
         ReceiveMode receiveMode = query.getResultConf().getReceiveMode();
@@ -566,16 +567,8 @@ public class DefaultRdbSession extends AbstractDsSession implements Session, Kil
             meta.finishRecord(true);
 
             if (query.getResultConf().isFileOnly()) {
-                // Read to EOF. The receiver enforces row and byte limits without emitting pages.
-                while (!this.reportCancellation(query, b)) {
-                    if (!rs.next()) {
-                        rb.collectCost(System.currentTimeMillis() - beginFetchTimeMs);
-                        rb.finishRecord(true);
-                        return;
-                    }
-                    rb.receiveRow(true, rs);
-                }
-                throw new SQLException("The query has been cancelled.");
+                this.receiveFileRows(query, rs, b, rb, beginFetchTimeMs);
+                return;
             }
 
             // process rows
@@ -590,7 +583,7 @@ public class DefaultRdbSession extends AbstractDsSession implements Session, Kil
                 switch (receiveMode) {
                     case STREAM: {
                         rb.collectMetric(fetchCount);
-                        rb.collectCost(System.currentTimeMillis() - beginFetchTimeMs);
+                        rb.collectCost(DmTime.millis() - beginFetchTimeMs);
                         rb.flushData();
                         rb.finishAndContinue();
                         lastPageFetchCount = 0;
@@ -599,7 +592,7 @@ public class DefaultRdbSession extends AbstractDsSession implements Session, Kil
                     case PAGINATED:
                     case PAGE_FULL: {
                         if (!silentReceive && maxPageSize > 0 && lastPageFetchCount >= maxPageSize) {
-                            rb.collectCost(System.currentTimeMillis() - beginFetchTimeMs);
+                            rb.collectCost(DmTime.millis() - beginFetchTimeMs);
                             rb.collectMetric(fetchCount);
                             rb.flushData();
                             rb.finishAndContinue();
@@ -608,58 +601,84 @@ public class DefaultRdbSession extends AbstractDsSession implements Session, Kil
                         }
 
                         if (silentReceive) {
-                            if ((lastFetchTimeMs + 1500) < System.currentTimeMillis()) {
-                                lastFetchTimeMs = System.currentTimeMillis();
-                                ResultSetRowCountUpdateBuild cb = rb.newRowCountUpdate();
-                                cb.collectCost(System.currentTimeMillis() - beginFetchTimeMs);
-                                cb.collectMetric(fetchCount);
-                                cb.finishRecord(true);
-                                rb.flushData();
-                            }
+                            lastFetchTimeMs = this.updateSilentProgress(rb, fetchCount, beginFetchTimeMs, lastFetchTimeMs);
                         }
+
                         break;
                     }
                     default: {
-                        ResultMessageBuild mb = b.newMessage(query);
-                        mb.receiveMessage(MessageLevel.Error, "the receive mode " + receiveMode + " not support.");
-                        mb.finishRecord(true);
-                        throw new SQLException("the receive mode " + receiveMode + " not support.");
+                        this.reportResultMessage(query, b, MessageLevel.Error, "the receive mode " + receiveMode + " not support.");
+                        throw new SQLException("The receive mode " + receiveMode + " not support.");
                     }
                 }
 
                 // fetch exit
                 if (maxFetchCountLimit > 0 && fetchCount >= maxFetchCountLimit) {
-                    ResultMessageBuild mb = b.newMessage(query);
-                    mb.receiveMessage(MessageLevel.Warn, "maximum number of receive rows limit " + maxFetchCountLimit + ", other rows will be skipped.");
-                    mb.finishRecord(true);
+                    this.reportResultMessage(query, b, MessageLevel.Warn, "maximum number of receive rows limit " + maxFetchCountLimit + ", other rows will be skipped.");
                     break;
                 }
             }
 
-            if (silentReceive) {
-                ResultSetRowCountUpdateBuild cb = rb.newRowCountUpdate();
-                cb.collectMetric(fetchCount);
-                cb.collectCost(System.currentTimeMillis() - beginFetchTimeMs);
-                cb.finishRecord(true);
-                rb.flushData();
-                rb.finishAndSilent(true);
-                ResultMessageBuild mb = b.newMessage(query);
-                mb.receiveMessage(MessageLevel.Info, fetchCount + " row retrieved finish.");
-                mb.finishRecord(true);
-            } else {
-                rb.collectMetric(fetchCount);
-                rb.collectCost(System.currentTimeMillis() - beginFetchTimeMs);
-                rb.flushData();
-                rb.finishRecord(true);
-            }
-
+            this.finishResultRows(query, b, rb, fetchCount, beginFetchTimeMs, silentReceive);
             if (this.rdbCancelSignal.get()) {
-                log.warn("queryId " + query.getQueryId() + ", resultId " + resultId + ", cancel the query and block receive data.");
+                log.warn("QueryId {}, resultId {}, cancel the query and block receive data.", query.getQueryId(), resultId);
             }
         } catch (Exception e) {
-            rb.collectCost(System.currentTimeMillis() - beginFetchTimeMs);
+            rb.collectCost(DmTime.millis() - beginFetchTimeMs);
             rb.finishRecord(false, e.getMessage(), e);
             throw e;
+        }
+    }
+
+    private void receiveFileRows(QueryRequest query, ResultSet rs, ResultBuilder builder, ResultSetRowsBuild rows, long beginFetchTimeMs) throws SQLException, IOException {
+        // Read to EOF. The receiver enforces row and byte limits without emitting pages.
+        while (!this.reportCancellation(query, builder)) {
+            if (!rs.next()) {
+                rows.collectCost(DmTime.millis() - beginFetchTimeMs);
+                rows.finishRecord(true);
+                return;
+            }
+
+            rows.receiveRow(true, rs);
+        }
+
+        throw new SQLException("The query has been cancelled.");
+    }
+
+    private long updateSilentProgress(ResultSetRowsBuild rows, int fetchCount, long beginFetchTimeMs, long lastFetchTimeMs) {
+        if (lastFetchTimeMs + 1500 >= DmTime.millis()) {
+            return lastFetchTimeMs;
+        }
+
+        long updateTimeMs = DmTime.millis();
+        ResultSetRowCountUpdateBuild update = rows.newRowCountUpdate();
+        update.collectCost(DmTime.millis() - beginFetchTimeMs);
+        update.collectMetric(fetchCount);
+        update.finishRecord(true);
+        rows.flushData();
+        return updateTimeMs;
+    }
+
+    private void reportResultMessage(QueryRequest query, ResultBuilder builder, MessageLevel level, String message) {
+        ResultMessageBuild result = builder.newMessage(query);
+        result.receiveMessage(level, message);
+        result.finishRecord(true);
+    }
+
+    private void finishResultRows(QueryRequest query, ResultBuilder builder, ResultSetRowsBuild rows, int fetchCount, long beginFetchTimeMs, boolean silentReceive) {
+        if (silentReceive) {
+            ResultSetRowCountUpdateBuild cb = rows.newRowCountUpdate();
+            cb.collectMetric(fetchCount);
+            cb.collectCost(DmTime.millis() - beginFetchTimeMs);
+            cb.finishRecord(true);
+            rows.flushData();
+            rows.finishAndSilent(true);
+            this.reportResultMessage(query, builder, MessageLevel.Info, fetchCount + " row retrieved finish.");
+        } else {
+            rows.collectMetric(fetchCount);
+            rows.collectCost(DmTime.millis() - beginFetchTimeMs);
+            rows.flushData();
+            rows.finishRecord(true);
         }
     }
 

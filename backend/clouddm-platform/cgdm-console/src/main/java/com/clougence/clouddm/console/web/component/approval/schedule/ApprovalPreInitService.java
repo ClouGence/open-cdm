@@ -122,7 +122,7 @@ public class ApprovalPreInitService {
             .filter(a -> a.getTaskStatus() != null)
             .collect(Collectors.toMap(DmApprovalProcessActivityDO::getActivityId, a -> a, (left, right) -> left));
 
-        long now = DmTime.now().getTime();
+        long now = DmTime.millis();
         this.preInitHandlers.stream()//
             .filter(h -> PreInitContext.isClaimable(tasks.get(h.taskType()), now))
             .filter(h -> this.isDependenciesSatisfied(h, tasks))

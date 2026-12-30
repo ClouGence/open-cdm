@@ -29,6 +29,7 @@ import org.springframework.web.socket.WebSocketSession;
 import org.springframework.web.socket.handler.TextWebSocketHandler;
 
 import com.alibaba.fastjson.JSONObject;
+import com.clougence.clouddm.api.common.DmTime;
 import com.clougence.clouddm.api.common.boot.UnifiedPostConstruct;
 import com.clougence.clouddm.console.web.component.cluster.ConsoleClusterService;
 import com.clougence.clouddm.console.web.component.cluster.ConsoleInternalClient;
@@ -281,7 +282,7 @@ public class WsChannel extends TextWebSocketHandler implements UnifiedPostConstr
                 }
 
                 try {
-                    internalClient.post(member, ConsoleInternalPaths.DISPATCH, request, System.currentTimeMillis() + 3000);
+                    internalClient.post(member, ConsoleInternalPaths.DISPATCH, request, DmTime.millis() + 3000);
                 } catch (Exception e) {
                     log.warn("User notification delivery failed: target={}, uid={}, type={}", member.getInstanceId(), notification.getUid(), notification.getType(), e);
                 }

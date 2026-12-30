@@ -17,6 +17,7 @@ package com.clougence.clouddm.console.web.component.execute.control;
 
 import org.springframework.stereotype.Service;
 
+import com.clougence.clouddm.api.common.DmTime;
 import com.clougence.clouddm.api.common.exception.ErrorMessageException;
 import com.clougence.clouddm.console.web.component.cluster.ConsoleClusterService;
 import com.clougence.clouddm.console.web.component.cluster.ConsoleInternalClient;
@@ -58,8 +59,7 @@ public class ConsoleTaskRouter {
         request.setLocale(DmI18nUtils.getLocale().toLanguageTag());
 
         try {
-            this.internalClient
-                .post(target, ConsoleInternalPaths.DISPATCH, new ConsoleInternalRequest(ConsoleInternalAction.CONTROL_TASK, request), System.currentTimeMillis() + 60000);
+            this.internalClient.post(target, ConsoleInternalPaths.DISPATCH, new ConsoleInternalRequest(ConsoleInternalAction.CONTROL_TASK, request), DmTime.millis() + 60000);
         } catch (Exception e) {
             log.error("Console task control outcome unknown: action={}, taskId={}, target={}", request.getAction(), request.getTaskId(), target.getInstanceId(), e);
             throw new ErrorMessageException(DmI18nUtils.getMessage(I18nDmMsgKeys.CLUSTER_EXECUTION_UNKNOWN.name()));

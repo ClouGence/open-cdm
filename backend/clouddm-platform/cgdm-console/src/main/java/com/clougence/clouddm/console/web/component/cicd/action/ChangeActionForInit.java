@@ -27,6 +27,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.clougence.clouddm.api.common.DmTime;
 import com.clougence.clouddm.console.web.component.cicd.CicdSqlFileUtils;
 import com.clougence.clouddm.console.web.component.cicd.ImMessageType;
 import com.clougence.clouddm.console.web.component.file.LocalFileService;
@@ -134,7 +135,7 @@ public class ChangeActionForInit extends AbstractChangeAction {
         // download source.
         final long changeId = change.getId();
         final String changeOwnerUid = change.getOwnerUid();
-        final AtomicLong timestamp = new AtomicLong(System.currentTimeMillis());
+        final AtomicLong timestamp = new AtomicLong(DmTime.millis());
 
         ScmProvider scm = new ScmProvider();
         scm.setAccessToken(scmDO.getScmAccessToken());
@@ -162,7 +163,7 @@ public class ChangeActionForInit extends AbstractChangeAction {
             }
 
             // version heartbeat
-            if ((timestamp.get() + 1000) > System.currentTimeMillis()) {
+            if ((timestamp.get() + 1000) > DmTime.millis()) {
                 return true;
             }
 
@@ -172,7 +173,7 @@ public class ChangeActionForInit extends AbstractChangeAction {
                 return false;
             } else {
                 versionLock.incrementAndGet();
-                timestamp.set(System.currentTimeMillis());
+                timestamp.set(DmTime.millis());
             }
             return true;
         });

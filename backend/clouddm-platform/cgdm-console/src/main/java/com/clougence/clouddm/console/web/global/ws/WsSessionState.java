@@ -46,7 +46,7 @@ public class WsSessionState {
     public boolean isFresh() {
         return !revoked //
                && (System.nanoTime() - checkedAtNanos) < FRESH_WINDOW_NANOS //
-               && DmTime.now().getTime() < hardExpireTimeMs;
+               && DmTime.millis() < hardExpireTimeMs;
     }
 
     // callers synchronize on this state; never overwrite a newer stamp, never un-revoke

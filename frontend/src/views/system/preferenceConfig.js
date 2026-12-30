@@ -1,3 +1,4 @@
+import { DEFAULT_SQL_FILE_MAX_MB } from '@/components/function/sqlFileUpload';
 import { ACCOUNT_AUTH_TYPE_KEY, SSO_PROVIDERS } from '@/views/system/sso/constant';
 import { APPROVAL_MANAGED_FIELDS, APPROVAL_PROVIDERS } from '@/views/system/approval/constant';
 
@@ -351,9 +352,9 @@ export const PREFERENCE_TABS = [
             labelKey: 'preference-approval-sql-file-max-mb',
             helpKey: 'preference-approval-sql-file-max-mb-help',
             widget: 'number',
-            defaultValue: 20,
+            defaultValue: DEFAULT_SQL_FILE_MAX_MB,
             min: 1,
-            max: 20,
+            max: 64,
             unitKey: 'preference-unit-mb'
           }
         ]

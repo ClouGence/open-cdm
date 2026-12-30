@@ -27,6 +27,7 @@ import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.MDC;
 
+import com.clougence.clouddm.api.common.DmTime;
 import com.clougence.clouddm.faker.config.FakerEngineConfig;
 import com.clougence.clouddm.faker.generator.BoundQuery;
 import com.clougence.clouddm.faker.generator.SqlArg;
@@ -227,11 +228,11 @@ class WriteWorker implements ShutdownHook, Runnable {
         long writeStart = 0;
         long writeCost = 0;
         try {
-            writeStart = System.currentTimeMillis();
+            writeStart = DmTime.millis();
             events = this.ps.executeBatch().length;
-            writeCost = System.currentTimeMillis() - writeStart;
+            writeCost = DmTime.millis() - writeStart;
         } catch (BatchUpdateException e) {
-            writeCost = System.currentTimeMillis() - writeStart;
+            writeCost = DmTime.millis() - writeStart;
             this.monitor.recordFailed(this.threadName, useTranID, Objects.requireNonNull(eventA), e);
             logger.error(e.getMessage());
             for (int count : e.getUpdateCounts()) {

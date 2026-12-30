@@ -22,6 +22,7 @@ import java.util.concurrent.TimeUnit;
 
 import com.aliyun.odps.jdbc.OdpsPreparedStatement;
 import com.aliyun.odps.jdbc.OdpsStatement;
+import com.clougence.clouddm.api.common.DmTime;
 import com.clougence.clouddm.base.metadata.ds.ColMetaData;
 import com.clougence.clouddm.base.metadata.ds.DataSourceConfig;
 import com.clougence.clouddm.dsfamily.execute.AbstractColReader;
@@ -83,7 +84,7 @@ public class McSession extends DefaultRdbSession {
         mb.finishRecord(true);
 
         // fetch rows
-        long fetchTimeMs = System.currentTimeMillis();
+        long fetchTimeMs = DmTime.millis();
         try (ResultSet rs = ps.getResultSet()) {
             rs.next();
             String string = rs.getString("Info");
@@ -92,11 +93,11 @@ public class McSession extends DefaultRdbSession {
                 rb.receiveRow(false, valMap);
             }
 
-            rb.collectCost(System.currentTimeMillis() - fetchTimeMs);
+            rb.collectCost(DmTime.millis() - fetchTimeMs);
             rb.finishRecord(true);
         } catch (Throwable e) {
             log.error(e.getMessage(), e);
-            rb.collectCost(System.currentTimeMillis() - fetchTimeMs);
+            rb.collectCost(DmTime.millis() - fetchTimeMs);
             rb.finishRecord(false, e.getMessage(), e);
             throw e;
         }

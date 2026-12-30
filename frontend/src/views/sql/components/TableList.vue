@@ -2864,7 +2864,7 @@ export default {
         this.handleStruct();
       }
     },
-    openTableExportTicket(node, tableNode, table) {
+    openTableExportTicket(node, tableNode, table, purpose = 'EXPORT') {
       const rootTableNode = tableNode ? this.getRootNode(tableNode) : null;
       const tableName = rootTableNode?.objName || rootTableNode?.title || table?.title || '';
       const instanceId = node?.INSTANCE?.id;
@@ -2880,6 +2880,7 @@ export default {
         return;
       }
 
+      query.purpose = purpose;
       const route = this.$router.resolve({ path: '/ticket_create', query });
       window.open(route.href, '_blank', 'noopener');
     },
@@ -3135,6 +3136,9 @@ export default {
         case TABLE_RIGHT_CLICK_MENU_ITEM.MENU_BROWSE_TABLE_DATA:
         case TABLE_RIGHT_CLICK_MENU_ITEM.MENU_BROWSE_VIEW_DATA:
           this.handleAddTab(TAB_TYPE.DATA, node, { table });
+          break;
+        case TABLE_RIGHT_CLICK_MENU_ITEM.MENU_BROWSE_TABLE_IMPORT:
+          this.openTableExportTicket(node, tableNode, table, 'IMPORT');
           break;
         case TABLE_RIGHT_CLICK_MENU_ITEM.MENU_BROWSE_TABLE_EXPORT:
           this.openTableExportTicket(node, tableNode, table);

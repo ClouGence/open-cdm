@@ -25,7 +25,6 @@ import java.security.MessageDigest;
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.util.*;
-import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.stream.Stream;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
@@ -117,10 +116,7 @@ public class AutoExecJob implements Runnable {
 
     private RollbackSession           rollbackSession;
 
-    private final AtomicBoolean       pauseRequested          = new AtomicBoolean(false);
-
     private DataSourceConfig          dsConfig;
-    private volatile DdlExecHandle    runningDdlHandle;
     private final Set<String>         ddlTargets              = new HashSet<>();
 
     public void init(AutoExecJobDTO job) {
@@ -131,12 +127,6 @@ public class AutoExecJob implements Runnable {
         Path taskPackageFile = null;
         boolean completed = false;
         try {
-            if (this.pauseRequested.get()) {
-                sendMessage(AutoExecMessageDTO.jobPauseMessage(this.job.getJobId()), true);
-                log.info("Job paused");
-                return;
-            }
-
             // pull package
             try {
                 AutoExecTaskPackageInfo taskPackage = this.job.getTaskPackage();
@@ -149,19 +139,8 @@ public class AutoExecJob implements Runnable {
                 taskPackageFile = execDirectory.resolve(this.job.getJobId() + ".tasks.zip");
                 prepareTaskPackage(taskPackageFile, taskPackage);
             } catch (Throwable e) {
-                if (this.pauseRequested.get()) {
-                    sendMessage(AutoExecMessageDTO.jobPauseMessage(job.getJobId()), true);
-                    log.info("Job paused while pulling tasks");
-                } else {
-                    sendMessage(AutoExecMessageDTO.jobPrepareFailed(job.getJobId(), e.getMessage()), true);
-                    log.error("Prepare auto execution task file failed, jobId: {}.msg:{}", job.getJobId(), ExceptionUtils.getRootCauseMessage(e), e);
-                }
-                return;
-            }
-
-            if (this.pauseRequested.get()) {
-                sendMessage(AutoExecMessageDTO.jobPauseMessage(job.getJobId()), true);
-                log.info("Job paused after pulling tasks");
+                sendMessage(AutoExecMessageDTO.jobPrepareFailed(job.getJobId(), e.getMessage()), true);
+                log.error("Prepare auto execution task file failed, jobId: {}.msg:{}", job.getJobId(), ExceptionUtils.getRootCauseMessage(e), e);
                 return;
             }
 
@@ -213,10 +192,6 @@ public class AutoExecJob implements Runnable {
                     sendMessage(AutoExecMessageDTO.jobFailedMessage(job.getJobId(), runningQueryId), true);
                 }
             }
-            case PAUSED -> {
-                log.warn("Job paused");
-                sendMessage(AutoExecMessageDTO.jobPauseMessage(this.job.getJobId()), true);
-            }
         }
     }
 
@@ -247,10 +222,6 @@ public class AutoExecJob implements Runnable {
                 long offset = 0;
                 try (OutputStream output = Files.newOutputStream(downloading, StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE)) {
                     while (offset < expected.getFileSize()) {
-                        if (this.pauseRequested.get()) {
-                            throw new IllegalStateException("Auto execution job stopped while downloading task package.");
-                        }
-
                         int length = (int) Math.min(PACKAGE_READ_BLOCK_SIZE, expected.getFileSize() - offset);
                         byte[] block = this.execJobRService.readPackage(identity(), this.job.getJobId(), expected.getAttachmentId(), offset, length);
                         if (block.length == 0 || block.length > length) {
@@ -270,10 +241,6 @@ public class AutoExecJob implements Runnable {
                 log.warn("Auto execution task package MD5 mismatch, jobId: {}, attempt: {}", this.job.getJobId(), attempt);
             } catch (Exception e) {
                 lastError = e;
-                if (this.pauseRequested.get()) {
-                    throw e;
-                }
-
                 log.warn("Download auto execution task package failed, jobId: {}, attempt: {}", this.job.getJobId(), attempt, e);
             } finally {
                 Files.deleteIfExists(downloading);
@@ -336,12 +303,7 @@ public class AutoExecJob implements Runnable {
                 });
             }
 
-            // A pause racing with the final successful cut-over cannot undo it.
-            boolean completed = executeTaskPackage(taskPackageFile);
-            if (!completed || (!useDdlExec() && pauseRequested.get())) {
-                return rollbackBeforeCommit(transaction, null, "Job paused.");
-            }
-
+            executeTaskPackage(taskPackageFile);
             if (transaction) {
                 if (requiresCompleteExecution()) {
                     rollbackSession.authorizeCommit(identity(), sessionAgent, transactionConnection);
@@ -374,7 +336,7 @@ public class AutoExecJob implements Runnable {
                 }
                 return JobResult.FAILED;
             }
-            return rollbackBeforeCommit(transaction, e, e.getMessage());
+            return rollbackBeforeCommit(transaction, e);
         }
     }
 
@@ -387,18 +349,15 @@ public class AutoExecJob implements Runnable {
         }
     }
 
-    private JobResult rollbackBeforeCommit(boolean transaction, Throwable error, String reason) {
+    private JobResult rollbackBeforeCommit(boolean transaction, Throwable e) {
         if (transaction) {
             try {
                 sessionAgent.rollback();
                 log.warn("Transaction rollback");
                 sendMessage(AutoExecMessageDTO.transactionRollbackMessage(job.getJobId()), false);
             } catch (Exception rollbackError) {
-                if (error != null) {
-                    error.addSuppressed(rollbackError);
-                }
-
-                log.error("Auto execution rollback failed, jobId: {}", job.getJobId(), error == null ? rollbackError : error);
+                rollbackError.addSuppressed(e);
+                log.error("Auto execution rollback failed, jobId: {}", job.getJobId(), rollbackError);
                 if (isRollbackBackupEnabled()) {
                     reportRollbackOutcome("UNKNOWN", rollbackError.getMessage());
                 }
@@ -406,15 +365,11 @@ public class AutoExecJob implements Runnable {
             }
 
             if (isRollbackBackupEnabled()) {
-                reportRollbackOutcome("DISCARDED", reason);
+                reportRollbackOutcome("DISCARDED", e.getMessage());
             }
         }
 
-        if (error == null || pauseRequested.get()) {
-            return JobResult.PAUSED;
-        }
-
-        log.error("Auto execution job failed, jobId: {}.msg:{}", job.getJobId(), ExceptionUtils.getRootCauseMessage(error), error);
+        log.error("Auto execution job failed, jobId: {}.msg:{}", job.getJobId(), ExceptionUtils.getRootCauseMessage(e), e);
         return JobResult.FAILED;
     }
 
@@ -446,7 +401,7 @@ public class AutoExecJob implements Runnable {
         log.info("Created session, query id: {}", currentQueryId);
     }
 
-    private boolean executeTaskPackage(Path taskPackageFile) throws Exception {
+    private void executeTaskPackage(Path taskPackageFile) throws Exception {
         String runId = UUID.randomUUID().toString();
         // Each JSON parser owns one entry. The ZIP stream belongs to the entire package.
         ObjectReader reader = JsonUtils.defaultObjectMapper().readerFor(QueryRequest.class).without(JsonParser.Feature.AUTO_CLOSE_SOURCE);
@@ -457,61 +412,43 @@ public class AutoExecJob implements Runnable {
                     continue;
                 }
 
-                if (!executeEntry(zipInput, reader, runId)) {
-                    return false;
-                }
+                executeEntry(zipInput, reader, runId);
             }
         }
-        return true;
     }
 
-    private boolean executeEntry(ZipInputStream input, ObjectReader reader, String runId) throws Exception {
+    private void executeEntry(ZipInputStream input, ObjectReader reader, String runId) throws Exception {
         try (JsonParser parser = reader.createParser(input); MappingIterator<QueryRequest> requests = reader.readValues(parser)) {
             while (requests.hasNextValue()) {
-                if (pauseRequested.get() || !executeRequest(runId, requests.nextValue())) {
-                    return false;
-                }
+                executeRequest(runId, requests.nextValue());
             }
         }
-        return true;
     }
 
-    private boolean executeRequest(String runId, QueryRequest request) {
+    private void executeRequest(String runId, QueryRequest request) {
         String queryId = request.getQueryId();
         int retryCount = 0;
         while (true) {
-            if (pauseRequested.get()) {
-                return false;
-            }
-
             this.runningQueryId = queryId;
             String batchId = "autoexec-" + runId + "-" + queryId + "-" + retryCount;
             log.info("Sql start exec, query id: {}, batch id: {}", queryId, batchId);
             try {
                 if (useDdlExec()) {
-                    return ddlExec(request, retryCount);
+                    ddlExec(request, retryCount);
+                    return;
                 }
 
                 sendMessage(AutoExecMessageDTO.taskStartMessage(queryId), true);
                 executeAttempt(request, batchId, retryCount + 1);
-                return true;
+                return;
             } catch (Throwable e) {
-                if (pauseRequested.get()) {
-                    return false;
-                }
-
                 boolean canContinue = job.getExportFormat() == null || (!sessionAgent.isExecuting() && !sessionAgent.hasMore());
                 boolean stopOnError = useDdlExec() || requiresCompleteExecution() || !canContinue;
                 ErrorStrategy strategy = stopOnError ? ErrorStrategy.NONE : job.getErrorStrategy();
                 if (strategy == ErrorStrategy.RETRY && retryCount < job.getRetryCount()) {
                     log.warn("SQL exec failed, retry count: {}, error: {}", retryCount + 1, e.getMessage());
                     sendMessage(AutoExecMessageDTO.taskRetryMessage(queryId), true);
-                    long remaining = job.getRetryWaitTime() * 1000;
-                    while (remaining > 0 && !pauseRequested.get()) {
-                        long delay = Math.min(remaining, 200);
-                        ThreadUtils.safeSleep(delay);
-                        remaining -= delay;
-                    }
+                    ThreadUtils.safeSleep(job.getRetryWaitTime() * 1000L);
                     retryCount++;
                     continue;
                 }
@@ -519,7 +456,7 @@ public class AutoExecJob implements Runnable {
                 if (strategy == ErrorStrategy.SKIP) {
                     log.info("SQL skipped, query id: {}", queryId);
                     sendMessage(AutoExecMessageDTO.taskSkipMessage(job.getJobId(), this.runningQueryId), false);
-                    return true;
+                    return;
                 }
 
                 log.error("SQL exec failed, query id: {}, error msg:{}", queryId, e.getMessage(), e);
@@ -538,9 +475,8 @@ public class AutoExecJob implements Runnable {
         progress = AutoExecProgress.rows(queryId, batchId, phase, 0, null);
         try {
             if (job.getExportFormat() != null) {
-                AutoExecExport export = new AutoExecExport(sessionAgent, pauseRequested::get, batchId, request, snapshot -> progress = snapshot);
+                AutoExecExport export = new AutoExecExport(sessionAgent, batchId, request, snapshot -> progress = snapshot);
                 AutoExecExportFile file = export.execute(request, job.getExportFormat(), exportStorage);
-                // Publication commits this statement, even if a pause arrives during reporting.
                 AutoExecMessageDTO finish = AutoExecMessageDTO.taskFinishMessage(queryId, export.getRowCount(), attempt);
                 finish.setJobId(job.getJobId());
                 finish.setExportFile(file);
@@ -559,9 +495,6 @@ public class AutoExecJob implements Runnable {
         String queryId = request.getQueryId();
         boolean complete = requiresCompleteExecution();
         QueryRequest submittedRequest = complete ? rollbackSession.prepareQuery(request) : request;
-        if (pauseRequested.get()) {
-            return;
-        }
 
         AsyncWaitResult submitted = sessionAgent.submitQueries(batchId, Collections.singletonList(submittedRequest));
         if (!submitted.isSuccess()) {
@@ -575,18 +508,10 @@ public class AutoExecJob implements Runnable {
                 updateStatementProgress(queryId, batchId, statement, result);
             }
 
-            if (pauseRequested.get() && sessionAgent.isExecuting()) {
-                sessionAgent.cancel();
-            }
-
             if (sessionAgent.isExecuting()) {
                 ThreadUtils.safeSleep(20);
             }
         } while (sessionAgent.isExecuting() || sessionAgent.hasMore());
-
-        if (pauseRequested.get()) {
-            return;
-        }
 
         if (statement.getErrorMessage() != null) {
             throw new IllegalStateException(statement.getErrorMessage());
@@ -638,7 +563,7 @@ public class AutoExecJob implements Runnable {
      * Runs one statement through the DDL execution plugin chosen for the job. The plugin checks the current table, runs
      * the engine and cleans up after it, so nothing of the engine is left in the work directory when this returns.
      */
-    private boolean ddlExec(QueryRequest request, int retryCount) {
+    private void ddlExec(QueryRequest request, int retryCount) {
         String queryId = request.getQueryId();
         log.info("DDL execution started, query id: {}", queryId);
 
@@ -686,10 +611,6 @@ public class AutoExecJob implements Runnable {
                 throw new IllegalStateException(String.join(" ", failures));
             }
 
-            if (this.pauseRequested.get()) {
-                return false;
-            }
-
             AutoExecMessageDTO start = AutoExecMessageDTO.taskStartMessage(queryId);
             if (!warnings.isEmpty()) {
                 start.setMessage(String.join("\n", warnings));
@@ -698,26 +619,13 @@ public class AutoExecJob implements Runnable {
 
             DdlExecReportListener listener = new DdlExecReportListener(queryId);
             DdlExecHandle handle = spi.start(context, listener);
-            this.runningDdlHandle = handle;
 
             // A worker that shuts down has to stop the engine, or the engine outlives the platform and keeps changing the table.
             Thread stopOnExit = new Thread(() -> this.stopDdl(handle), "ddl-exec-stop-" + queryId);
-            Runtime.getRuntime().addShutdownHook(stopOnExit);
             try {
-                if (this.pauseRequested.get()) {
-                    handle.stop();
-                }
-
+                Runtime.getRuntime().addShutdownHook(stopOnExit);
                 handle.await();
-            } catch (Exception e) {
-                if (!this.pauseRequested.get()) {
-                    throw new IllegalStateException(e.getMessage(), e);
-                }
-
-                log.warn("DDL execution stopped, query id: {}, reason: {}", queryId, e.getMessage());
-                return false;
             } finally {
-                this.runningDdlHandle = null;
                 this.removeShutdownHook(stopOnExit);
                 handle.close();
             }
@@ -729,10 +637,8 @@ public class AutoExecJob implements Runnable {
             this.deleteWorkDir(workDir);
         }
 
-        // await() returned successfully, even if stop raced with the final rename.
         log.info("DDL execution succeeded, query id: {}", queryId);
         sendMessage(AutoExecMessageDTO.taskFinishMessage(queryId, 0L, retryCount + 1), false);
-        return true;
     }
 
     private void stopDdl(DdlExecHandle handle) {
@@ -770,22 +676,6 @@ public class AutoExecJob implements Runnable {
             Files.deleteIfExists(taskFile);
         } catch (IOException e) {
             log.warn("Delete auto execution task file failed: {}", taskFile, e);
-        }
-    }
-
-    public void pause() throws Exception {
-        if (!this.pauseRequested.compareAndSet(false, true)) {
-            return;
-        }
-        log.warn("job start pause");
-        // The export polling loop owns driver cancellation, including concurrent timeout and pause.
-        if (job.getExportFormat() == null && this.sessionAgent != null && this.sessionAgent.isExecuting()) {
-            sessionAgent.cancel();
-        }
-
-        DdlExecHandle ddlHandle = this.runningDdlHandle;
-        if (ddlHandle != null) {
-            ddlHandle.stop();
         }
     }
 

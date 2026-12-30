@@ -13,17 +13,18 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package com.clougence.clouddm.api.common;
+package com.clougence.clouddm.sdk.sql.value;
 
-import java.util.Date;
+public class SqlLiterals {
 
-/** Provides the JVM clock for application code and MyBatis statements. */
-public class DmTime {
-
-    private DmTime(){
+    private SqlLiterals(){
     }
 
-    public static Date now() {
-        return new Date();
+    public static String quote(String value) {
+        return value == null ? "NULL" : "'" + value.replace("'", "''") + "'";
+    }
+
+    public static String quoteBackslash(String value) {
+        return quote(value).replace("\\", "\\\\").replace("\0", "\\0");
     }
 }

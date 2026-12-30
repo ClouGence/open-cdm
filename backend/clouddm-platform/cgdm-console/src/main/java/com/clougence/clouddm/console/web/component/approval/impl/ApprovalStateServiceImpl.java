@@ -207,7 +207,7 @@ public class ApprovalStateServiceImpl implements ApprovalStateService {
         long totalCount = this.resolveStatementCount(ticketId);
         this.update(process.getId(), ApprovalExecutionStateMO.TYPE_PREPARATION, state -> {
             state.setExecutionStatus(ApprovalExecutionStateMO.STATUS_RUNNING);
-            state.setStartTimeUtc(DmTime.now().getTime());
+            state.setStartTimeUtc(DmTime.millis());
             state.setFinishTimeUtc(null);
             state.setProcessedCount(0L);
             state.setTotalCount(totalCount);
@@ -240,7 +240,7 @@ public class ApprovalStateServiceImpl implements ApprovalStateService {
             state.setFinishTimeUtc(null);
             state.setErrorMessage(null);
             if (state.getStartTimeUtc() == null) {
-                state.setStartTimeUtc(DmTime.now().getTime());
+                state.setStartTimeUtc(DmTime.millis());
             }
 
             state.setProcessedCount(processedCount);
@@ -265,7 +265,7 @@ public class ApprovalStateServiceImpl implements ApprovalStateService {
         this.update(process.getId(), ApprovalExecutionStateMO.TYPE_DISPATCH, state -> {
             state.setExecutionStatus(ApprovalExecutionStateMO.STATUS_RUNNING);
             if (state.getStartTimeUtc() == null) {
-                state.setStartTimeUtc(DmTime.now().getTime());
+                state.setStartTimeUtc(DmTime.millis());
             }
 
             state.setErrorMessage(null);
@@ -293,7 +293,7 @@ public class ApprovalStateServiceImpl implements ApprovalStateService {
         this.update(process.getId(), ApprovalExecutionStateMO.TYPE_RUNNING, state -> {
             state.setExecutionStatus(ApprovalExecutionStateMO.STATUS_RUNNING);
             if (state.getStartTimeUtc() == null) {
-                state.setStartTimeUtc(DmTime.now().getTime());
+                state.setStartTimeUtc(DmTime.millis());
             }
 
             state.setErrorMessage(null);
@@ -335,7 +335,7 @@ public class ApprovalStateServiceImpl implements ApprovalStateService {
             if (ApprovalExecutionStateMO.STATUS_RUNNING.equals(state.getExecutionStatus())) {
                 this.update(process.getId(), type, current -> {
                     current.setExecutionStatus(ApprovalExecutionStateMO.STATUS_FAILED);
-                    current.setFinishTimeUtc(DmTime.now().getTime());
+                    current.setFinishTimeUtc(DmTime.millis());
                     current.setErrorMessage(errorMessage);
                 });
 
@@ -365,7 +365,7 @@ public class ApprovalStateServiceImpl implements ApprovalStateService {
             if (ApprovalExecutionStateMO.STATUS_RUNNING.equals(state.getExecutionStatus())) {
                 this.update(process.getId(), type, current -> {
                     current.setExecutionStatus(ApprovalExecutionStateMO.STATUS_CANCELED);
-                    current.setFinishTimeUtc(DmTime.now().getTime());
+                    current.setFinishTimeUtc(DmTime.millis());
                 });
 
                 return;
@@ -424,7 +424,7 @@ public class ApprovalStateServiceImpl implements ApprovalStateService {
     private void finish(long processId, String type) {
         this.update(processId, type, state -> {
             state.setExecutionStatus(ApprovalExecutionStateMO.STATUS_FINISHED);
-            state.setFinishTimeUtc(DmTime.now().getTime());
+            state.setFinishTimeUtc(DmTime.millis());
             if (ApprovalExecutionStateMO.TYPE_PREPARATION.equals(type)) {
                 state.setProcessedCount(state.getTotalCount());
             }

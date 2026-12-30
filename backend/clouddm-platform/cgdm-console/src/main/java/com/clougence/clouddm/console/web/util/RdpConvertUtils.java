@@ -605,7 +605,7 @@ public class RdpConvertUtils {
         user.setEmail(loginUser.getEmail());
         user.setPhone(loginUser.getPhone());
         user.setAccount(loginUser.getAccount());
-        //user.setPassword(BCryptOneWayCryptService.getInstance().encrypt(Long.toHexString(System.currentTimeMillis())).getEncryptPassword());
+        //user.setPassword(BCryptOneWayCryptService.getInstance().encrypt(Long.toHexString(DmTime.millis())).getEncryptPassword());
         user.setLoginLocked(false);
         user.setAccountType(AccountType.SUB_ACCOUNT);
         user.setBindType(loginType.getBindType());
