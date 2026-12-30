@@ -47,14 +47,14 @@
     <update id="updateByCode">
         UPDATE
             dm_ai_provider_config
-        SET
+        <set>
             display_name = #{displayName},
             adapter_type = #{adapterType},
             base_url     = #{baseUrl},
         <if test="replaceApiKey">
             access_token = #{accessToken,typeHandler=com.clougence.clouddm.platform.dal.handler.encrypt.StrSecretTypeHandler},
         </if>
-            gmt_modified = #{gmtModified}
+        </set>
         WHERE
             provider_code = #{providerCode}
     </update>

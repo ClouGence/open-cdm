@@ -23,6 +23,7 @@ import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.util.*;
 
+import com.clougence.clouddm.api.common.DmTime;
 import com.clougence.clouddm.base.metadata.ds.*;
 import com.clougence.clouddm.base.metadata.ui.form.*;
 import com.clougence.clouddm.base.metadata.ui.form.value.FieldOptionValueDef;
@@ -238,15 +239,12 @@ public class DmDsConfigUiPanelFactory {
         DsConfigKvDef password = allFields.get(DataSourceConfig.Fields.password);
         return switch (type) {
             case NONE -> fieldOptionDef(SecurityType.NONE.getI18nKey(), SecurityType.NONE.name());
-            case ONLY_USER -> fieldOptionDef(SecurityType.ONLY_USER.getI18nKey(), SecurityType.ONLY_USER.name())//
-                .addField(requiredField(DsConfigGroup.GENERAL, userName));
-            case ONLY_PASSWD -> fieldOptionDef(SecurityType.ONLY_PASSWD.getI18nKey(), SecurityType.ONLY_PASSWD.name())//
-                .addField(requiredField(DsConfigGroup.GENERAL, password));
+            case ONLY_USER -> fieldOptionDef(type.getI18nKey(), type.name()).addField(requiredField(DsConfigGroup.GENERAL, userName));
+            case ONLY_PASSWD -> fieldOptionDef(type.getI18nKey(), type.name()).addField(requiredField(DsConfigGroup.GENERAL, password));
             case USER_PASSWD -> fieldOptionDef(SecurityType.USER_PASSWD.getI18nKey(), SecurityType.USER_PASSWD.name())//
                 .addField(requiredField(DsConfigGroup.GENERAL, userName))
                 .addField(requiredField(DsConfigGroup.GENERAL, password));
-            case API_KEY -> fieldOptionDef(SecurityType.API_KEY.getI18nKey(), SecurityType.API_KEY.name())//
-                .addField(secField(password, ConfigI18nKey.CONFIG_ADD_DS_API_KEY_LABEL));
+            case API_KEY -> fieldOptionDef(type.getI18nKey(), type.name()).addField(secField(password, ConfigI18nKey.CONFIG_ADD_DS_API_KEY_LABEL));
             case AK_SK -> fieldOptionDef(SecurityType.AK_SK.getI18nKey(), SecurityType.AK_SK.name())//
                 .addField(secField(userName, ConfigI18nKey.CONFIG_ADD_DS_ACCESS_KEY_LABEL))
                 .addField(secField(password, ConfigI18nKey.CONFIG_ADD_DS_SECRET_KEY_LABEL));
@@ -335,7 +333,7 @@ public class DmDsConfigUiPanelFactory {
 
     protected UiPanelField timeZoneField(DsConfigKvDef clientTimeZone) {
         UiPanelField field = createField(DsConfigGroup.OPTIONS, clientTimeZone);
-        Instant now = Instant.now();
+        Instant now = DmTime.now().toInstant();
         List<String> zoneIds = new ArrayList<>(ZoneId.getAvailableZoneIds());
         zoneIds.sort(Comparator.comparingInt((String zoneId) -> {
             return ZoneId.of(zoneId).getRules().getOffset(now).getTotalSeconds();
@@ -430,16 +428,28 @@ public class DmDsConfigUiPanelFactory {
                         break;
                     case TRUSTSTORE:
                         option.addField(createStoreField(configSpi, mode, sslCaDataField, ConfigI18nKey.CONFIG_DS_SSL_TRUSTSTORE_DATA_LABEL));
-                        option
-                            .addField(createOptionalStorePasswordField(sslCaPasswordField, ConfigI18nKey.CONFIG_DS_SSL_TRUSTSTORE_PASSWORD_LABEL, ConfigI18nKey.CONFIG_ADD_DS_SSL_TRUSTSTORE_PASSWORD_DESC));
+                        option.addField(createOptionalStorePasswordField( //
+                                sslCaPasswordField, //
+                                ConfigI18nKey.CONFIG_DS_SSL_TRUSTSTORE_PASSWORD_LABEL, //
+                                ConfigI18nKey.CONFIG_ADD_DS_SSL_TRUSTSTORE_PASSWORD_DESC //
+                        ));
+
                         break;
                     case KEYSTORE_TRUSTSTORE:
                         option.addField(createStoreField(configSpi, mode, sslCaDataField, ConfigI18nKey.CONFIG_DS_SSL_TRUSTSTORE_DATA_LABEL));
-                        option
-                            .addField(createOptionalStorePasswordField(sslCaPasswordField, ConfigI18nKey.CONFIG_DS_SSL_TRUSTSTORE_PASSWORD_LABEL, ConfigI18nKey.CONFIG_ADD_DS_SSL_TRUSTSTORE_PASSWORD_DESC));
+                        option.addField(createOptionalStorePasswordField( //
+                                sslCaPasswordField, //
+                                ConfigI18nKey.CONFIG_DS_SSL_TRUSTSTORE_PASSWORD_LABEL, //
+                                ConfigI18nKey.CONFIG_ADD_DS_SSL_TRUSTSTORE_PASSWORD_DESC //
+                        ));
+
                         option.addField(createStoreField(configSpi, mode, sslClientCertDataField, ConfigI18nKey.CONFIG_DS_SSL_KEYSTORE_DATA_LABEL));
-                        option
-                            .addField(createOptionalStorePasswordField(sslClientKeyPasswordField, ConfigI18nKey.CONFIG_DS_SSL_KEYSTORE_PASSWORD_LABEL, ConfigI18nKey.CONFIG_ADD_DS_SSL_KEYSTORE_PASSWORD_DESC));
+                        option.addField(createOptionalStorePasswordField( //
+                                sslClientKeyPasswordField, //
+                                ConfigI18nKey.CONFIG_DS_SSL_KEYSTORE_PASSWORD_LABEL, //
+                                ConfigI18nKey.CONFIG_ADD_DS_SSL_KEYSTORE_PASSWORD_DESC //
+                        ));
+
                         break;
                     case CLIENT_CERT:
                         option.addField(createCertificateField(configSpi, mode, sslCaDataField));
@@ -448,6 +458,7 @@ public class DmDsConfigUiPanelFactory {
                         option.addField(createField(DsConfigGroup.SSH_SSL, sslClientKeyPasswordField));
                         break;
                 }
+
                 values.add(option);
             }
         }

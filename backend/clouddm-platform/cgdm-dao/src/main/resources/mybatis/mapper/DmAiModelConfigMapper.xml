@@ -80,8 +80,7 @@
             version             = #{version},
             verification_status = #{verificationStatus},
             verified_version    = #{verifiedVersion},
-            verified_at         = #{verifiedAt},
-            gmt_modified        = #{gmtModified}
+            verified_at         = #{verifiedAt}
         WHERE
             model_code = #{modelCode}
             AND

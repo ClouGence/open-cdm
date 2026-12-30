@@ -46,27 +46,27 @@
     </select>
 
     <update id="updateStatusByUniqueId">
+        <bind name="_now" value="@com.clougence.clouddm.api.common.DmTime@now()"/>
         UPDATE
             dm_exec_file
         SET
-            status       = #{toStatus, javaType=com.clougence.clouddm.platform.dal.model.execution.FileStatus},
-            message      = #{message},
-            heartbeat    = NOW(),
-            gmt_modified = NOW(),
-            try_count    = 0
+            status    = #{toStatus, javaType=com.clougence.clouddm.platform.dal.model.execution.FileStatus},
+            message   = #{message},
+            heartbeat = #{_now},
+            try_count = 0
         WHERE
             unique_id = #{uniqueId}
     </update>
 
     <update id="updateStatusByQueryId">
+        <bind name="_now" value="@com.clougence.clouddm.api.common.DmTime@now()"/>
         UPDATE
             dm_exec_file
         SET
-            status       = #{toStatus, javaType=com.clougence.clouddm.platform.dal.model.execution.FileStatus},
-            message      = #{message},
-            heartbeat    = NOW(),
-            gmt_modified = NOW(),
-            try_count    = 0
+            status    = #{toStatus, javaType=com.clougence.clouddm.platform.dal.model.execution.FileStatus},
+            message   = #{message},
+            heartbeat = #{_now},
+            try_count = 0
         WHERE
             query_id = #{queryId}
     </update>
@@ -84,40 +84,42 @@
     </select>
 
     <update id="updateAccessTimeByUniqueId">
+        <bind name="_now" value="@com.clougence.clouddm.api.common.DmTime@now()"/>
         UPDATE
             dm_exec_file
         SET
-            heartbeat    = NOW(),
-            gmt_modified = NOW(),
-            try_count    = 0
+            heartbeat = #{_now},
+            try_count = 0
             <if test="message !=null">
                 ,
-                message = #{message}
+                message   = #{message}
             </if>
         WHERE
             unique_id = #{uniqueId}
     </update>
 
     <update id="updateHeartbeatByUniqueId">
+        <bind name="_now" value="@com.clougence.clouddm.api.common.DmTime@now()"/>
         UPDATE
             dm_exec_file
         SET
-            heartbeat = NOW(),
+            heartbeat = #{_now},
             try_count = 0
         WHERE
             unique_id = #{uniqueId}
     </update>
 
     <update id="incrementTryCountByUniqueId">
+        <bind name="_now" value="@com.clougence.clouddm.api.common.DmTime@now()"/>
         UPDATE
             dm_exec_file
-        SET
-            heartbeat = NOW(),
-            try_count = try_count + 1
+        <set>
+            heartbeat = #{_now},
+            try_count = try_count + 1,
             <if test="message !=null">
-                ,
-                message = #{message}
+                message   = #{message},
             </if>
+        </set>
         WHERE
             unique_id = #{uniqueId}
     </update>
@@ -130,10 +132,11 @@
     </delete>
 
     <update id="markFileDeletedByUniqueId">
+        <bind name="_now" value="@com.clougence.clouddm.api.common.DmTime@now()"/>
         UPDATE
             dm_exec_file
         SET
-            heartbeat = NOW(),
+            heartbeat = #{_now},
             status    = 'Delete'
         WHERE
             unique_id = #{uniqueId}

@@ -496,8 +496,8 @@ public class SysInitService {
                         long existingId = rs.getLong(1);
                         String existingEmail = rs.getString(2);
                         log.info("[SysInitService] Admin user found (id={}, email={}), updating...", existingId, existingEmail);
-                        try (PreparedStatement updateStmt = conn
-                            .prepareStatement("UPDATE dm_auth_user SET email = ?, phone = NULL, password = ?, username = ?, account = ?, allow_local = 1 WHERE uid = ?")) {
+                        String updateSql = "UPDATE dm_auth_user SET email = ?, phone = NULL, password = ?, username = ?, account = ?, allow_local = 1 WHERE uid = ?";
+                        try (PreparedStatement updateStmt = conn.prepareStatement(updateSql)) {
                             updateStmt.setString(1, adminEmail);
                             updateStmt.setString(2, encodedPassword);
                             updateStmt.setString(3, adminAccount);
@@ -509,8 +509,8 @@ public class SysInitService {
                     } else {
                         log.warn("[SysInitService] Admin user not found by uid={}, inserting new admin user...", InitSeedConstants.ADMIN_UID);
                         String encryptedSecretKey = CryptService.INSTANCE.encryptUseDefaultKeyAndSalt(InitSeedConstants.DEFAULT_PRIMARY_SECRET_KEY);
-                        try (PreparedStatement insertStmt = conn
-                            .prepareStatement("INSERT INTO dm_auth_user (uid, email, phone, password, username, account, allow_local, access_key, secret_key, account_type, gmt_create, gmt_modified) VALUES (?, ?, NULL, ?, ?, ?, 1, ?, ?, 'PRIMARY_ACCOUNT', now(), now())")) {
+                        String insertSql = "INSERT INTO dm_auth_user (uid, email, phone, password, username, account, allow_local, access_key, secret_key, account_type) VALUES (?, ?, NULL, ?, ?, ?, 1, ?, ?, 'PRIMARY_ACCOUNT')";
+                        try (PreparedStatement insertStmt = conn.prepareStatement(insertSql)) {
                             insertStmt.setString(1, InitSeedConstants.ADMIN_UID);
                             insertStmt.setString(2, adminEmail);
                             insertStmt.setString(3, encodedPassword);
@@ -520,6 +520,7 @@ public class SysInitService {
                             insertStmt.setString(7, encryptedSecretKey);
                             insertStmt.executeUpdate();
                         }
+
                         log.info("[SysInitService] New admin user inserted: {}", adminEmail);
                     }
                 }

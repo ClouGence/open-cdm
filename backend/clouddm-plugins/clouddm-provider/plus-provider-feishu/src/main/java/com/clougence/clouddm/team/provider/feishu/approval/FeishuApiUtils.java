@@ -78,10 +78,6 @@ public class FeishuApiUtils {
                     widget.setValue(safeLength(info.getExecuteSql(), 4000, false));
                     break;
                 }
-                case FeishuConstant.FORM_SQL_ROLLBACK_SQL: {
-                    widget.setValue(safeLength(info.getRollBackSql(), 4000, false));
-                    break;
-                }
                 case FeishuConstant.FORM_SQL_AFFECT_LINE: {
                     if (info.getAffectCount() != null) {
                         widget.setValue(info.getAffectCount().toString());
@@ -129,6 +125,7 @@ public class FeishuApiUtils {
                                     } else {
                                         time = ("从审批通过到 " + applyAuth.getEndTime() + " 结束");
                                     }
+
                                     child.setValue(safeLength(time, 400, true));
                                     break;
                                 }
@@ -137,8 +134,10 @@ public class FeishuApiUtils {
                                     break;
                                 }
                             }
+
                             rowData.add(child);
                         }
+
                         table.add(rowData);
                     }
 
@@ -183,7 +182,6 @@ public class FeishuApiUtils {
                 }
             }
         }
-
         return JsonUtils.toJson(widgets);
     }
 

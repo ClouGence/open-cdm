@@ -28,7 +28,7 @@ import com.clougence.clouddm.team.provider.dingtalk.domain.field.AuthApprovalTab
 import com.clougence.utils.JsonUtils;
 import com.clougence.utils.StringUtils;
 
-class DingApiUtils {
+public class DingApiUtils {
 
     private static String safeLength(String str, int length, boolean inline) {
         if (StringUtils.isBlank(str)) {
@@ -50,9 +50,6 @@ class DingApiUtils {
         params.add(new StartProcessInstanceRequestFormComponentValues().setName(DingConstant.FORM_SQL_TARGET).setValue(safeLength(form.getTargetDs(), 400, true)));
         params.add(new StartProcessInstanceRequestFormComponentValues().setName(DingConstant.FORM_DESCRIPTION).setValue(safeLength(form.getTicketDesc(), 4000, false)));
         params.add(new StartProcessInstanceRequestFormComponentValues().setName(DingConstant.FORM_SQL_EXECUTE_SQL).setValue(safeLength(form.getExecuteSql(), 4000, false)));
-        if (form.getRollBackSql() != null) {
-            params.add(new StartProcessInstanceRequestFormComponentValues().setName(DingConstant.FORM_SQL_ROLLBACK_SQL).setValue(safeLength(form.getRollBackSql(), 4000, false)));
-        }
         if (form.getAffectCount() != null) {
             params.add(new StartProcessInstanceRequestFormComponentValues().setName(DingConstant.FORM_SQL_AFFECT_LINE).setValue(String.valueOf(form.getAffectCount())));
         }
@@ -92,9 +89,6 @@ class DingApiUtils {
         params.add(new ProcessForecastRequestFormComponentValues().setName(DingConstant.FORM_SQL_TARGET).setValue(safeLength(form.getTargetDs(), 400, true)));
         params.add(new ProcessForecastRequestFormComponentValues().setName(DingConstant.FORM_DESCRIPTION).setValue(safeLength(form.getTicketDesc(), 4000, false)));
         params.add(new ProcessForecastRequestFormComponentValues().setName(DingConstant.FORM_SQL_EXECUTE_SQL).setValue(safeLength(form.getExecuteSql(), 4000, false)));
-        if (form.getRollBackSql() != null) {
-            params.add(new ProcessForecastRequestFormComponentValues().setName(DingConstant.FORM_SQL_ROLLBACK_SQL).setValue(safeLength(form.getRollBackSql(), 4000, false)));
-        }
         if (form.getAffectCount() != null) {
             params.add(new ProcessForecastRequestFormComponentValues().setName(DingConstant.FORM_SQL_AFFECT_LINE).setValue(String.valueOf(form.getAffectCount())));
         }
@@ -154,6 +148,7 @@ class DingApiUtils {
         } else {
             time.setValue(safeLength("从审批通过到 " + applyAuth.getEndTime() + " 结束", 400, true));
         }
+
         result.add(time);
 
         AuthApprovalTableField auth = new AuthApprovalTableField();

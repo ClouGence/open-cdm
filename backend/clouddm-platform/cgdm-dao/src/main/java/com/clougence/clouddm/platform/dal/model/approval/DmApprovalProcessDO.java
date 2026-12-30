@@ -18,8 +18,6 @@ package com.clougence.clouddm.platform.dal.model.approval;
 import java.util.Date;
 
 import com.baomidou.mybatisplus.annotation.*;
-import com.clougence.clouddm.platform.dal.model.approval.ApprovalProcessStatus;
-import com.clougence.clouddm.platform.dal.model.approval.ApprovalStage;
 
 import lombok.Data;
 
@@ -32,21 +30,21 @@ import lombok.Data;
 public class DmApprovalProcessDO {
 
     @TableId(type = IdType.AUTO)
-    private Long                   id;
+    private Long                  id;
 
     @TableField(insertStrategy = FieldStrategy.NOT_NULL, updateStrategy = FieldStrategy.NOT_NULL)
-    private Date                   gmtCreate;
+    private Date                  gmtCreate;
 
     @TableField(insertStrategy = FieldStrategy.NOT_NULL, updateStrategy = FieldStrategy.NOT_NULL)
-    private Date                   gmtModified;
+    private Date                  gmtModified;
 
-    private Long                   ticketId;
+    private Long                  ticketId;
 
     private ApprovalStage         ticketStage;
 
-    private Date                   finishTime;
+    private Date                  finishTime;
 
-    private String                 stageContext;
+    private String                stageContext;
 
     private ApprovalProcessStatus processStatus;
 }

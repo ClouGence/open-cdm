@@ -75,38 +75,38 @@ public class MySplitAnalysisSpi extends AbstractSplitAnalysisSpi {
             ParserRuleContext owner = findProgramOwner(context);
             ParserRuleContext body = programBody(owner);
             if (body != null) {
-                return List.of(programNode(body, tokens));
+                return List.of(programNode(body, tokens, new RoutineLocalNames()));
             }
         }
-        return viewQueryChild(context, tokens);
+        return viewQueryChild(context, tokens, new RoutineLocalNames());
     }
 
-    private SplitScript programNode(ParserRuleContext context, CommonTokenStream tokens) {
+    private SplitScript programNode(ParserRuleContext context, CommonTokenStream tokens, RoutineLocalNames localNames) {
         if (context instanceof MySqlParser.RoutineBodyContext || context instanceof MySqlParser.CompoundStatementContext) {
             ParserRuleContext child = firstRuleChild(context);
-            return programNode(child, tokens);
+            return programNode(child, tokens, localNames);
         }
         if (context instanceof MySqlParser.ProcedureSqlStatementContext) {
             ParserRuleContext statement = unwrapProgramStatement(firstRuleChild(context));
-            return createProgramNode(context, statement, tokens);
+            return createProgramNode(context, statement, tokens, localNames);
         }
-        return createProgramNode(context, context, tokens);
+        return createProgramNode(context, context, tokens, localNames);
     }
 
-    private SplitScript createProgramNode(ParserRuleContext range, ParserRuleContext statement, CommonTokenStream tokens) {
+    private SplitScript createProgramNode(ParserRuleContext range, ParserRuleContext statement, CommonTokenStream tokens, RoutineLocalNames localNames) {
         statement = unwrapProgramStatement(statement);
         Set<SplitQueryType> types;
         List<SplitScript> children;
         if (statement instanceof MySqlParser.BlockStatementContext) {
             types = Collections.singleton(SplitQueryType.BLOCK);
-            children = directProgramChildren(statement, tokens);
+            children = directProgramChildren(statement, tokens, localNames);
         } else if (isProgramControl(statement)) {
             types = Collections.singleton(SplitQueryType.PROGRAM_CONTROL);
-            children = directProgramChildren(statement, tokens);
+            children = directProgramChildren(statement, tokens, localNames);
         } else if (statement instanceof MySqlParser.DeclareVariableContext || statement instanceof MySqlParser.DeclareConditionContext
                    || statement instanceof MySqlParser.DeclareCursorContext || statement instanceof MySqlParser.DeclareHandlerContext) {
             types = statement instanceof MySqlParser.DeclareCursorContext ? cursorTypes() : Collections.singleton(SplitQueryType.PROGRAM_CONTROL);
-            children = statement instanceof MySqlParser.DeclareHandlerContext ? directProgramChildren(statement, tokens) : Collections.emptyList();
+            children = statement instanceof MySqlParser.DeclareHandlerContext ? directProgramChildren(statement, tokens, localNames) : Collections.emptyList();
         } else if (statement instanceof MySqlParser.CursorStatementContext) {
             types = cursorTypes();
             children = Collections.emptyList();
@@ -114,18 +114,18 @@ public class MySplitAnalysisSpi extends AbstractSplitAnalysisSpi {
             types = Collections.singleton(SplitQueryType.UPDATE);
             children = Collections.emptyList();
         } else if (!mayContainProgramOwner(statement) && findContext(statement, MySqlParser.SetVariableContext.class) instanceof MySqlParser.SetVariableContext setVariable) {
-            types = classifyRoutineSet(setVariable);
+            types = classifyRoutineSet(setVariable, localNames.visibleFrom(setVariable));
             children = Collections.emptyList();
         } else {
             types = new MySplitVisitor(this.provider.version()).collectTypes(statement);
             if (types.isEmpty()) {
                 types = Collections.singleton(SplitQueryType.UNKNOWN);
             }
-            children = viewQueryChild(statement, tokens);
+            children = viewQueryChild(statement, tokens, localNames);
             if (children.isEmpty()) {
                 ParserRuleContext nestedOwner = mayContainProgramOwner(statement) ? findProgramOwner(statement) : null;
                 ParserRuleContext nestedBody = programBody(nestedOwner);
-                children = nestedBody == null ? Collections.emptyList() : List.of(programNode(nestedBody, tokens));
+                children = nestedBody == null ? Collections.emptyList() : List.of(programNode(nestedBody, tokens, localNames));
             }
         }
         return createChild(range, tokens, new LinkedHashSet<>(types), children);
@@ -138,16 +138,15 @@ public class MySplitAnalysisSpi extends AbstractSplitAnalysisSpi {
         return types;
     }
 
-    private List<SplitScript> viewQueryChild(ParserRuleContext context, CommonTokenStream tokens) {
+    private List<SplitScript> viewQueryChild(ParserRuleContext context, CommonTokenStream tokens, RoutineLocalNames localNames) {
         if (context instanceof MySqlParser.ViewQueryStatementContext) {
             return Collections.emptyList();
         }
         ParserRuleContext viewQuery = findContext(context, MySqlParser.ViewQueryStatementContext.class);
-        return viewQuery == null ? Collections.emptyList() : List.of(programNode(viewQuery, tokens));
+        return viewQuery == null ? Collections.emptyList() : List.of(programNode(viewQuery, tokens, localNames));
     }
 
-    private Set<SplitQueryType> classifyRoutineSet(MySqlParser.SetVariableContext context) {
-        Set<String> localNames = routineLocalNames(context);
+    private Set<SplitQueryType> classifyRoutineSet(MySqlParser.SetVariableContext context, Set<String> localNames) {
         Set<SplitQueryType> result = new LinkedHashSet<>();
         for (MySqlParser.SetVariableAssignmentContext assignment : context.setVariableAssignment()) {
             if (assignment.variableClause() == null) {
@@ -173,19 +172,30 @@ public class MySplitAnalysisSpi extends AbstractSplitAnalysisSpi {
         return result.isEmpty() ? Collections.singleton(SplitQueryType.UNKNOWN) : result;
     }
 
-    private static Set<String> routineLocalNames(ParserRuleContext context) {
-        ParserRuleContext owner = context;
-        while (owner != null && !(owner instanceof MySqlParser.CreateProcedureContext) && !(owner instanceof MySqlParser.CreateFunctionContext)
-               && !(owner instanceof MySqlParser.CreateTriggerContext) && !(owner instanceof MySqlParser.CreateEventContext) && !(owner instanceof MySqlParser.AlterEventContext)) {
-            owner = owner.getParent();
-        }
-        if (owner == null) {
-            return Collections.emptySet();
-        }
+    /** Local names of the routine being split. A routine can hold many SET statements, so its tree is read once. */
+    private static final class RoutineLocalNames {
 
-        Set<String> names = new LinkedHashSet<>();
-        collectRoutineLocalNames(owner, names);
-        return names;
+        private ParserRuleContext owner;
+        private Set<String>       names = Collections.emptySet();
+
+        private Set<String> visibleFrom(ParserRuleContext context) {
+            ParserRuleContext current = context;
+            while (current != null && !(current instanceof MySqlParser.CreateProcedureContext) && !(current instanceof MySqlParser.CreateFunctionContext)
+                   && !(current instanceof MySqlParser.CreateTriggerContext) && !(current instanceof MySqlParser.CreateEventContext)
+                   && !(current instanceof MySqlParser.AlterEventContext)) {
+                current = current.getParent();
+            }
+            if (current == null) {
+                return Collections.emptySet();
+            }
+            if (current != this.owner) {
+                Set<String> collected = new LinkedHashSet<>();
+                collectRoutineLocalNames(current, collected);
+                this.names = collected;
+                this.owner = current;
+            }
+            return this.names;
+        }
     }
 
     private static void collectRoutineLocalNames(ParseTree tree, Set<String> names) {
@@ -217,13 +227,13 @@ public class MySplitAnalysisSpi extends AbstractSplitAnalysisSpi {
         return normalized.toLowerCase(Locale.ROOT);
     }
 
-    private List<SplitScript> directProgramChildren(ParserRuleContext context, CommonTokenStream tokens) {
+    private List<SplitScript> directProgramChildren(ParserRuleContext context, CommonTokenStream tokens, RoutineLocalNames localNames) {
         List<ParserRuleContext> contexts = new ArrayList<>();
         collectDirectProgramChildren(context, context, contexts);
         Set<ProgramTypeTree> seen = new LinkedHashSet<>();
         List<SplitScript> children = new ArrayList<>();
         for (ParserRuleContext childContext : contexts) {
-            SplitScript child = childContext instanceof MySqlParser.ExpressionContext ? programExpressionNode(childContext, tokens) : programNode(childContext, tokens);
+            SplitScript child = childContext instanceof MySqlParser.ExpressionContext ? programExpressionNode(childContext, tokens) : programNode(childContext, tokens, localNames);
             if (child != null && seen.add(ProgramTypeTree.from(child))) {
                 children.add(child);
             }

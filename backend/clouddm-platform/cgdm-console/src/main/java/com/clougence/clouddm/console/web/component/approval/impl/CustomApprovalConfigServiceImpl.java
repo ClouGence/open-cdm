@@ -221,7 +221,6 @@ public class CustomApprovalConfigServiceImpl implements CustomApprovalConfigServ
         engine.setEngineName(name);
         template.setTemplateName(name);
         template.setTemplateContent(serializeContext(request.getDefinition()));
-        template.setGmtModified(new Date());
         if (creating) {
             approvalDal.templateMapper().insert(template);
         } else {
@@ -379,8 +378,14 @@ public class CustomApprovalConfigServiceImpl implements CustomApprovalConfigServ
                 throw new ErrorMessageException(DmI18nUtils.getMessage(I18nDmMsgKeys.CUSTOM_APPROVAL_CONFIG_INVALID.name()));
             }
 
-            resolveParticipants(puid, executorConfig.getParticipantType(), executorConfig.getTeamId(), executorConfig
-                .getUserUid(), teams, SecRoleAuthLabel.RDP_WORKER_ORDER_EXECUTE);
+            resolveParticipants( //
+                    puid, //
+                    executorConfig.getParticipantType(), //
+                    executorConfig.getTeamId(), //
+                    executorConfig.getUserUid(), //
+                    teams, //
+                    SecRoleAuthLabel.RDP_WORKER_ORDER_EXECUTE //
+            );
         } else if (executorConfig != null) {
             throw new ErrorMessageException(DmI18nUtils.getMessage(I18nDmMsgKeys.CUSTOM_APPROVAL_CONFIG_INVALID.name()));
         }

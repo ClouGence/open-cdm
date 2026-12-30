@@ -23,6 +23,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 
 import org.springframework.stereotype.Service;
 
+import com.clougence.clouddm.api.common.DmTime;
 import com.clougence.clouddm.api.common.boot.UnifiedPostConstruct;
 import com.clougence.clouddm.console.web.util.DmDsUtils;
 import com.clougence.clouddm.platform.dal.access.AuthDal;
@@ -116,7 +117,7 @@ public class MetaDataServiceImpl implements MetaDataService, UnifiedPostConstruc
     }
 
     private void deleteTimeoutLog() {
-        Date now = new Date();
+        Date now = DmTime.now();
         int day = 10;
         Date date = new Date(now.getTime() - (long) day * 24 * 60 * 60 * 1000);
         int deleteCount;

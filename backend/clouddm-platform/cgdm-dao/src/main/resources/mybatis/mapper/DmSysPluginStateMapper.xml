@@ -57,9 +57,7 @@
                 `plugin_name`,
                 `version_id`,
                 `plugin_version`,
-                `loaded`,
-                `gmt_create`,
-                `gmt_modified`
+                `loaded`
             )
         VALUES
             <foreach collection="states" item="item" separator=",">
@@ -72,9 +70,7 @@
                     #{item.pluginName},
                     #{item.versionId},
                     #{item.pluginVersion},
-                    #{item.loaded},
-                    CURRENT_TIMESTAMP(3),
-                    CURRENT_TIMESTAMP(3)
+                    #{item.loaded}
                 )
             </foreach>
     </insert>

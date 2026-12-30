@@ -21,6 +21,7 @@ import java.util.stream.Collectors;
 
 import org.springframework.stereotype.Service;
 
+import com.clougence.clouddm.api.common.DmTime;
 import com.clougence.clouddm.api.common.exception.ErrorMessageException;
 import com.clougence.clouddm.console.web.component.auth.DmAuthServiceForBiz;
 import com.clougence.clouddm.console.web.component.config.AiProperties;
@@ -119,8 +120,15 @@ public class AiSessionService {
         if (context.getLevels() == null) {
             return new AiTurnContext(List.of(), List.of(), "", selection, answer, timezone, timezoneOffsetMin);
         }
-        return new AiTurnContext(List
-            .copyOf(names), List.copyOf(context.getLevels().dbLevels()), context.getLevels().dsDO().getDataSourceType().name(), selection, answer, timezone, timezoneOffsetMin);
+        return new AiTurnContext( //
+            List.copyOf(names), //
+            List.copyOf(context.getLevels().dbLevels()), //
+            context.getLevels().dsDO().getDataSourceType().name(), //
+            selection, //
+            answer, //
+            timezone, //
+            timezoneOffsetMin //
+        );
     }
 
     public void authorize(String puid, String uid, List<AiTurnRecordVO> values) {
@@ -143,10 +151,11 @@ public class AiSessionService {
         AiTurnRecordVO active = null;
         if (session.getActiveTurnId() != null) {
             active = store.find(session.getActiveTurnId());
-            if (active != null && active.getStatus() == AiTurnStatus.RUNNING && !active.getDeadline().after(store.now())) {
+            if (active != null && active.getStatus() == AiTurnStatus.RUNNING && !active.getDeadline().after(DmTime.now())) {
                 active = store.finish(session.getSessionId(), active.getId(), AiTurnStatus.EXPIRED, null, null, AiError.TURN_EXPIRED.name(), AiError.TURN_EXPIRED.message(), null);
             }
         }
+
         AiTurnRecordVO before = null;
         if (fo.getBeforeTurnId() != null) {
             before = store.find(fo.getBeforeTurnId());
@@ -209,7 +218,8 @@ public class AiSessionService {
             history,
             database,
             prompt,
-            Instant.now());
+            DmTime.now().toInstant());
+
         result.put(AiSqlConstants.FIELD_CONTEXT_USAGE, conversation.contextUsage(conversation.messages(), toolService.definitions(current)));
         result.put(AiSqlConstants.FIELD_ACCESSIBLE, true);
         result.put(AiSqlConstants.FIELD_ENGINE_ID, session.getEngineId());

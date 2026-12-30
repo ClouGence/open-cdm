@@ -53,6 +53,25 @@ public class OpenApiPluginConfigService implements PluginConfigService<OpenApiAc
     private final SystemDal     systemDal;
 
     @Override
+    public String pluginName() {
+        return OpenApiSpi.NAME;
+    }
+
+    @Override
+    public List<String> configNames() {
+        return List.of(Fields.openApiEnabled, Fields.mcpEnabled, Fields.apiMaxResponseMegaByte);
+    }
+
+    @Override
+    public List<String> unavailableConfigNames() {
+        // Both plugins share the response limit, but their switches are independent.
+        if (isPluginAvailable()) {
+            return isMcpPluginAvailable() ? List.of() : List.of(Fields.mcpEnabled);
+        }
+        return isMcpPluginAvailable() ? List.of(Fields.openApiEnabled) : configNames();
+    }
+
+    @Override
     public void applyStatus(DmAuthUserDO owner, Collection<RdpUserConfigVO> configs) {
         boolean openApiAvailable = isPluginAvailable();
         boolean mcpAvailable = isMcpPluginAvailable();

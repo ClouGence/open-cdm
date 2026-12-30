@@ -62,7 +62,22 @@ public class OnlineDdlPluginConfigService implements PluginConfigService<Map<Str
     }
 
     @Override
-    public boolean isPluginAvailable() { return PluginManager.isReady() && PluginManager.findSpi(DdlExecSpi.class, DdlExecSpi.ONLINE_DDL) != null; }
+    public String pluginName() {
+        return DdlExecSpi.ONLINE_DDL;
+    }
+
+    @Override
+    public List<String> configNames() {
+        return CONFIG_NAMES;
+    }
+
+    @Override
+    public List<String> unavailableConfigNames() {
+        return isPluginAvailable() ? List.of() : configNames();
+    }
+
+    @Override
+    public boolean isPluginAvailable() { return PluginManager.isReady() && PluginManager.findSpi(DdlExecSpi.class, pluginName()) != null; }
 
     @Override
     public Optional<Map<String, Object>> findEnabledConfig(String primaryUid) {

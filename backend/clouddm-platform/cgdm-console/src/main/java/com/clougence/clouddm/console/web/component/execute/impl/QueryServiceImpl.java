@@ -19,6 +19,7 @@ import java.util.*;
 
 import org.springframework.stereotype.Service;
 
+import com.clougence.clouddm.api.common.DmTime;
 import com.clougence.clouddm.api.common.exception.DmErrorCode;
 import com.clougence.clouddm.api.common.exception.ErrorMessageException;
 import com.clougence.clouddm.api.console.sqlaudit.SqlExecNotifyDTO;
@@ -183,8 +184,6 @@ public class QueryServiceImpl implements QueryService {
         sessionDO.setDatasourceId(dsDO.getId());
         sessionDO.setDatasourceType(dsDO.getDataSourceType().getShortName());
         sessionDO.setConfig(JsonUtils.toJson(context));
-        sessionDO.setGmtCreate(new Date());
-        sessionDO.setGmtModified(new Date());
 
         int insert = this.execDal.sessionMapper().insert(sessionDO);
         if (insert != 1) {
@@ -328,7 +327,7 @@ public class QueryServiceImpl implements QueryService {
                     audit.setQueryId(request.getQueryId());
                     audit.setSessionId(sessionId);
                     audit.setMessage(e.getMessage());
-                    audit.setTime(new Date());
+                    audit.setTime(DmTime.now());
                     this.auditService.recordAudit(audit, null);
                 } catch (Exception auditError) {
                     log.error("Complete undispatched query audit failed: sessionId={}, queryId={}", sessionId, request.getQueryId(), auditError);

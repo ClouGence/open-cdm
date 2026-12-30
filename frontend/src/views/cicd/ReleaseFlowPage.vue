@@ -2119,8 +2119,9 @@ export default {
   height: auto;
   padding: 0;
   color: #0f9f55;
+  font-family: inherit;
   font-size: 13px;
-  font-weight: 700;
+  font-weight: 400;
   line-height: 1;
 }
 

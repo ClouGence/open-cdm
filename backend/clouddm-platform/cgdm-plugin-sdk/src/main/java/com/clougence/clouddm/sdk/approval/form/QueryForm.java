@@ -27,6 +27,6 @@ public class QueryForm extends ApprovalForm {
     private String targetDs;
 
     private String executeSql;
-    private String rollBackSql;
+
     private Long   affectCount;
 }

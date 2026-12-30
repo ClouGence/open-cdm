@@ -29,22 +29,36 @@ public class ExecutionDalImpl implements ExecutionDal {
 
     @Resource
     private DmExecAsyncTaskMapper      asyncTaskMapper;
+
     @Resource
     private DmExecAutoJobMapper        autoJobMapper;
+
     @Resource
     private DmExecAutoTaskMapper       autoTaskMapper;
+
     @Resource
     private DmExecAutoTaskFileMapper   autoTaskFileMapper;
+
     @Resource
     private DmExecFileMapper           fileMapper;
+
     @Resource
     private DmExecSessionMapper        sessionMapper;
+
     @Resource
     private DmExecSqlAuditMapper       sqlAuditMapper;
+
     @Resource
     private DmExecSqlAuditOutboxMapper sqlAuditOutboxMapper;
+
+    @Resource
+    private DmExecSqlAuditStatMapper   sqlAuditStatMapper;
+
     @Resource
     private DmExecSqlScriptMapper      sqlScriptMapper;
+
+    @Resource
+    private DmExecRollbackBackupMapper rollbackBackupMapper;
 
     @Override
     public DmExecAsyncTaskMapper asyncTaskMapper() {
@@ -87,8 +101,18 @@ public class ExecutionDalImpl implements ExecutionDal {
     }
 
     @Override
+    public DmExecSqlAuditStatMapper sqlAuditStatMapper() {
+        return sqlAuditStatMapper;
+    }
+
+    @Override
     public DmExecSqlScriptMapper sqlScriptMapper() {
         return sqlScriptMapper;
+    }
+
+    @Override
+    public DmExecRollbackBackupMapper rollbackBackupMapper() {
+        return rollbackBackupMapper;
     }
 
     // ---------- dal service methods ----------

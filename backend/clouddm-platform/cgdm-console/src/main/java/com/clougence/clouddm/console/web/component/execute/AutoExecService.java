@@ -19,6 +19,7 @@ import java.util.List;
 import java.util.stream.Stream;
 
 import com.clougence.clouddm.api.console.autoexec.AutoExecTaskPackageInfo;
+import com.clougence.clouddm.api.console.rollback.RollbackCaptureDTO;
 import com.clougence.clouddm.console.web.component.execute.model.AutoExecCreateMO;
 import com.clougence.clouddm.console.web.model.vo.DmPageVO;
 import com.clougence.clouddm.console.web.model.vo.ticket.DmAutoExecExportFileVO;
@@ -40,6 +41,9 @@ public interface AutoExecService {
     void deleteJob(String jobBizId);
 
     void dispatchJob(Long jobId);
+
+    /** Reserve one eligible retry for the worker, or return null if none can be claimed. */
+    RollbackCaptureDTO pollRollbackCapture(String worker, List<Long> runningJobIds);
 
     boolean skipTask(String bizId, long taskId);
 

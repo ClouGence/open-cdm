@@ -51,8 +51,7 @@
         UPDATE
             dm_auth_mfa_challenge
         SET
-            retry_count  = retry_count + 1,
-            gmt_modified = NOW()
+            retry_count = retry_count + 1
         WHERE
             id                   = #{id}
             AND

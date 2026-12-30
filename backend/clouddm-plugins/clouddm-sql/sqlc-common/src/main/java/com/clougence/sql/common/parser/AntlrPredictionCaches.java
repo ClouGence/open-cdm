@@ -26,7 +26,7 @@ import org.antlr.v4.runtime.atn.PredictionContextCache;
 import org.antlr.v4.runtime.dfa.DFA;
 
 /** Fixed-size pool of exclusively leased ANTLR prediction caches. */
-final class AntlrPredictionCaches {
+public final class AntlrPredictionCaches {
 
     private static final int       DEFAULT_SLOTS             = Math.max(1, Runtime.getRuntime().availableProcessors());
     private static final int       DEFAULT_MAX_SLOTS_PER_KEY = 3;
@@ -36,11 +36,16 @@ final class AntlrPredictionCaches {
     private AntlrPredictionCaches(){
     }
 
-    static Lease acquire(Lexer lexer, Parser parser, Object scope) {
+    /**
+     * Installs a pooled cache in both recognizers. Close the lease when the parse is done.
+     *
+     * @param scope everything the grammar predicates depend on, so that one cache never serves two configurations
+     */
+    public static Lease acquire(Lexer lexer, Parser parser, Object scope) {
         return CACHE_POOL.acquire(lexer, parser, scope);
     }
 
-    static final class Lease implements AutoCloseable {
+    public static final class Lease implements AutoCloseable {
 
         private final CachePool pool;
         private final CacheSlot slot;

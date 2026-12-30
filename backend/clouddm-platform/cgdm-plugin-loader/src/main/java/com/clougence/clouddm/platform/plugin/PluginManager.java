@@ -108,6 +108,7 @@ public class PluginManager {
                 log.error("[PluginManager] Driver directory path '{}' already exists as a file, application will exit.", driverDir.getAbsolutePath());
                 System.exit(1);
             }
+
             if (!driverDir.canRead() || !driverDir.canWrite()) {
                 log.error("[PluginManager] Driver directory '{}' is not readable/writable, application will exit.", driverDir.getAbsolutePath());
                 System.exit(1);
@@ -117,6 +118,7 @@ public class PluginManager {
                 log.error("[PluginManager] Failed to create driver directory '{}', application will exit.", driverDir.getAbsolutePath());
                 System.exit(1);
             }
+
             if (!driverDir.canRead() || !driverDir.canWrite()) {
                 log.error("[PluginManager] Driver directory '{}' is not readable/writable after creation, application will exit.", driverDir.getAbsolutePath());
                 System.exit(1);
@@ -247,7 +249,6 @@ public class PluginManager {
                 return spi;
             }
         }
-
         return null;
     }
 
@@ -293,16 +294,15 @@ public class PluginManager {
 
         List<String> engineNames = pluginInfo.getBindSqlEngineNames();
         if (engineNames == null || engineNames.isEmpty()) {
-            throw new UnsupportedOperationException("no sql engine configured for data source '" + dsProduct + "'.");
+            throw new UnsupportedOperationException("No SQL engine configured for data source '" + dsProduct + "'.");
         }
 
         String engineName = StringUtils.trimToNull(engine);
         if (engineName == null) {
             engineName = engineNames.get(0);
         } else if (!engineNames.contains(engineName)) {
-            throw new UnsupportedOperationException("sql engine '" + engineName + "' is not bound to data source '" + dsProduct + "'. bound engines: " + engineNames);
+            throw new UnsupportedOperationException("SQL engine '" + engineName + "' is not bound to data source '" + dsProduct + "'. bound engines: " + engineNames);
         }
-
         return findSpi(SqlEngineSpi.class, engineName);
     }
 

@@ -29,31 +29,31 @@ import lombok.Data;
 public class DmAuthVerifyDO {
 
     @TableId(type = IdType.AUTO)
-    private Long           id;
+    private Long        id;
 
     @TableField(insertStrategy = FieldStrategy.NOT_NULL, updateStrategy = FieldStrategy.NOT_NULL)
-    private Date           gmtCreate;
+    private Date        gmtCreate;
 
     @TableField(insertStrategy = FieldStrategy.NOT_NULL, updateStrategy = FieldStrategy.NOT_NULL)
-    private Date           gmtModified;
+    private Date        gmtModified;
 
-    private AccountType    accountType;
+    private AccountType accountType;
 
-    private String         uid;
+    private String      uid;
 
-    private VerifyType     verifyType;
+    private VerifyType  verifyType;
 
-    private String         email;
+    private String      email;
 
-    private String         phone;
+    private String      phone;
 
-    private String         verifyCode;
+    private String      verifyCode;
 
-    private String         verifyCodeType;
+    private String      verifyCodeType;
 
-    private Date           verifyCodeSendTime;
+    private Date        verifyCodeSendTime;
 
-    private Integer        failTimes;
+    private Integer     failTimes;
 
-    private Date           lastFailDate;
+    private Date        lastFailDate;
 }

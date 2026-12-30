@@ -15,9 +15,9 @@
  */
 package com.clougence.clouddm.platform.dal.model.auth;
 
-import com.baomidou.mybatisplus.annotation.IdType;
-import com.baomidou.mybatisplus.annotation.TableId;
-import com.baomidou.mybatisplus.annotation.TableName;
+import java.util.Date;
+
+import com.baomidou.mybatisplus.annotation.*;
 
 import lombok.Getter;
 import lombok.Setter;
@@ -36,8 +36,8 @@ public class DmAuthSessionDO {
 
     private String loginType;
 
-    /** epoch millis, immutable once created */
-    private Long   gmtCreate;
+    @TableField(insertStrategy = FieldStrategy.NEVER, updateStrategy = FieldStrategy.NEVER)
+    private Date   gmtCreate;
 
     private Long   expireTimeMs;
 }

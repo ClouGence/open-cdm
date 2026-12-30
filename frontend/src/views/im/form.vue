@@ -229,13 +229,12 @@ export default {
         return;
       }
 
-      this.$Modal.confirm({
+      this.$confirmAction({
         title: this.$t('cao-zuo-shi-bai'),
         content: res.msg,
-        okText: this.$t('guan-bi'),
-        cancelText: this.$t('hu-lve-bing-ji-xu'),
-        onOk: async () => {},
-        onCancel: async () => {
+        okText: this.$t('hu-lve-bing-ji-xu'),
+        cancelText: this.$t('guan-bi'),
+        onOk: async () => {
           this.submitLoading = true;
           const res2 = await this.$services.dmDevopsImUpdate({
             data: {

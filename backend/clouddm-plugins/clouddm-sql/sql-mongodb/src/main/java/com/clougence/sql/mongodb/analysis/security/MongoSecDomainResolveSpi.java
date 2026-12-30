@@ -39,6 +39,8 @@ import com.clougence.sql.mongodb.analysis.security.domain.MongoCmdDomain;
 import com.clougence.sql.mongodb.analysis.security.domain.MongoCollectionDomain;
 import com.clougence.sql.mongodb.parser.MongoDslProvider;
 import com.clougence.sql.mongodb.parser.MongoSplitAnalysisSpi;
+import com.clougence.sql.mongodb.parser.ast.MongoFilterSubquery;
+import com.clougence.sql.mongodb.parser.ast.MongoFilterSubqueryHost;
 import com.clougence.sql.mongodb.parser.ast.MongoFuncType;
 import com.clougence.sql.mongodb.parser.ast.commands.AbstractMongoFunc;
 import com.clougence.sql.mongodb.parser.ast.commands.collection.CollectionFunc;
@@ -101,8 +103,27 @@ public class MongoSecDomainResolveSpi implements SecDomainResolveSpi {
                 mongoCmdDomain.setDsType(dsType);
                 mongoCmdDomain.setSplitScript(ss);
                 domainList.add(mongoCmdDomain);
+                addNestedFindDomains(domainList, mongoFunc, dsType, ss);
             }
         }
         return domainList;
+    }
+
+    /** Nested filter subqueries are real finds; authorize each nested collection as FIND/SELECT. */
+    private void addNestedFindDomains(List<RuleDomain> domainList, AbstractMongoFunc mongoFunc, DataSourceType dsType, SplitScript ss) {
+        if (!(mongoFunc instanceof MongoFilterSubqueryHost host) || !host.hasFilterSubqueries()) {
+            return;
+        }
+        RuleQueryType findType = MongoAnalysisHelper.convert(MongoFuncType.FIND);
+        for (MongoFilterSubquery subquery : host.getFilterSubqueries()) {
+            MongoCollectionDomain nestedDomain = new MongoCollectionDomain();
+            nestedDomain.setCollection(subquery.getCollectionName());
+            nestedDomain.setSqlType(findType);
+            nestedDomain.setAuditKind(findType == RuleQueryType.READ ? SecQueryKind.QUERY : findType.getAuditKind());
+            nestedDomain.setFunc(MongoFuncType.FIND.getFuncStr());
+            nestedDomain.setDsType(dsType);
+            nestedDomain.setSplitScript(ss);
+            domainList.add(nestedDomain);
+        }
     }
 }

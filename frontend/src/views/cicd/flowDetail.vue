@@ -1149,7 +1149,8 @@ export default {
       let fn;
       switch (type) {
         case 'delate':
-          this.$Modal.confirm({
+          this.$confirmDelete({
+            target: this.flowInfo.flowName || this.flowId,
             title: this.$t('que-ren-shan-chu-xiang-mu'),
             onOk: async () => {
               const res = await this.$services.dmCicdFlowDelete({
@@ -1705,7 +1706,8 @@ export default {
       }
     },
     deleteDevops(data) {
-      this.$Modal.confirm({
+      this.$confirmDelete({
+        target: data.flowName || data.flowId,
         title: this.$t('que-ren-shi-fou-shan-chu'),
         content: this.$t('shan-chu-fa-bu-liu'),
         onOk: async () => {
@@ -1722,7 +1724,7 @@ export default {
       });
     },
     async enableDevops(data) {
-      this.$Modal.confirm({
+      this.$confirmAction({
         title: this.$t('que-ren'),
         content: this.$t('shi-fou-qi-yong-fa-bu-liu'),
         onOk: async () => {
@@ -1740,7 +1742,7 @@ export default {
       });
     },
     disableDevops(data) {
-      this.$Modal.confirm({
+      this.$confirmAction({
         title: this.$t('que-ren-shi-fou-jin-yong'),
         content: this.$t('jin-yong-fa-bu-liu'),
         onOk: async () => {
@@ -1761,7 +1763,7 @@ export default {
       this.$refs.changeRecordList?.refreshAfterTrigger();
     },
     async triggerChange(devopsItem) {
-      this.$Modal.confirm({
+      this.$confirmAction({
         title: this.$t('que-ren-shi-fou-chu-fa'),
         content: this.$t('chu-fa-fa-bu-liu'),
         onOk: async () => {
@@ -1780,7 +1782,7 @@ export default {
       });
     },
     async triggerSnapshot(devopsItem) {
-      this.$Modal.confirm({
+      this.$confirmAction({
         title: this.$t('que-ren-shi-fou-gou-jian'),
         content: this.$t('gou-jian-fa-bu-liu'),
         onOk: async () => {
@@ -2290,7 +2292,9 @@ export default {
   padding: 0;
   border: 0;
   color: var(--primary-color);
+  font-family: inherit;
   font-size: 12px;
+  font-weight: 400;
   background: transparent;
   cursor: pointer;
 }
@@ -2561,8 +2565,9 @@ export default {
   padding: 0;
   border: 0;
   color: #20c967;
+  font-family: inherit;
   font-size: 12px;
-  font-weight: 800;
+  font-weight: 400;
   background: transparent;
   cursor: pointer;
 
@@ -2734,8 +2739,9 @@ export default {
   padding: 0;
   border: 0;
   color: #0fac69;
+  font-family: inherit;
   font-size: 14px;
-  font-weight: 700;
+  font-weight: 400;
   background: transparent;
   cursor: pointer;
 

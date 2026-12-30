@@ -29,6 +29,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+import com.clougence.clouddm.api.common.DmTime;
 import com.clougence.clouddm.api.common.exception.ErrorMessageException;
 import com.clougence.clouddm.api.common.rpc.ResWebData;
 import com.clougence.clouddm.api.common.rpc.ResWebDataUtils;
@@ -659,9 +660,9 @@ public class DmChangeServiceImpl implements DmChangeService {
         change.setOwnerUid(ownerUid);
         change.setTriggerUid(triggerUid);
         change.setRefFlowId(flowId);
-        change.setChangeName(DmI18nUtils.getMessage(I18nDmMsgKeys.CICD_CHANGE_INIT_MANUAL_NAME.name(), WellKnowFormat.WKF_DATE_TIME24.now()));
+        change.setChangeName(DmI18nUtils.getMessage(I18nDmMsgKeys.CICD_CHANGE_INIT_MANUAL_NAME.name(), WellKnowFormat.WKF_DATE_TIME24.format(DmTime.now())));
         change.setChangeBranch("");
-        change.setChangeTime(new Date());
+        change.setChangeTime(DmTime.now());
         change.setCurrentStep(ChangeStep.APPROVAL);
         change.setCurrentStatus(ChangeStatus.READY);
         change.setVersion(0);
@@ -760,9 +761,9 @@ public class DmChangeServiceImpl implements DmChangeService {
         changeDO.setOwnerUid(owner);
         changeDO.setTriggerUid(triggerUid);
         changeDO.setRefFlowId(gitOpsFlowDO.getId());
-        changeDO.setChangeName(DmI18nUtils.getMessage(I18nDmMsgKeys.CICD_CHANGE_INIT_REPO_NAME.name(), WellKnowFormat.WKF_DATE_TIME24.now()));
+        changeDO.setChangeName(DmI18nUtils.getMessage(I18nDmMsgKeys.CICD_CHANGE_INIT_REPO_NAME.name(), WellKnowFormat.WKF_DATE_TIME24.format(DmTime.now())));
         changeDO.setChangeBranch(gitOpsFlowDO.getScmRepoBranch());
-        changeDO.setChangeTime(new Date());
+        changeDO.setChangeTime(DmTime.now());
         changeDO.setCurrentStep(ChangeStep.INIT);
         changeDO.setCurrentStatus(ChangeStatus.READY);
         changeDO.setVersion(0);
@@ -799,9 +800,9 @@ public class DmChangeServiceImpl implements DmChangeService {
         changeDO.setTriggerUid(triggerUid);
         changeDO.setRefFlowId(gitOpsFlowDO.getRefFlowId());
         changeDO.setRefFlowId(gitOpsFlowDO.getId());
-        changeDO.setChangeName(DmI18nUtils.getMessage(I18nDmMsgKeys.CICD_CHANGE_INIT_REPO_NAME.name(), WellKnowFormat.WKF_DATE_TIME24.now()));
+        changeDO.setChangeName(DmI18nUtils.getMessage(I18nDmMsgKeys.CICD_CHANGE_INIT_REPO_NAME.name(), WellKnowFormat.WKF_DATE_TIME24.format(DmTime.now())));
         changeDO.setChangeBranch(gitOpsFlowDO.getScmRepoBranch());
-        changeDO.setChangeTime(new Date());
+        changeDO.setChangeTime(DmTime.now());
         changeDO.setCurrentStep(ChangeStep.INIT);
         changeDO.setCurrentStatus(ChangeStatus.FAILED);
         changeDO.setRemark(DmI18nUtils.getMessage(I18nDmMsgKeys.CICD_CHANGE_WAIT_OTHER_RUNNING_MESSAGE.name(), suggest.getChange().getChangeName()));

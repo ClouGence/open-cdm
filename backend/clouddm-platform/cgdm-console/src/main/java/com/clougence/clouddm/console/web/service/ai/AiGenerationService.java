@@ -23,6 +23,7 @@ import java.util.concurrent.CancellationException;
 
 import org.springframework.stereotype.Service;
 
+import com.clougence.clouddm.api.common.DmTime;
 import com.clougence.clouddm.console.web.component.config.AiProperties;
 import com.clougence.clouddm.console.web.global.i18n.DmI18nUtils;
 import com.clougence.clouddm.console.web.model.ai.*;
@@ -103,12 +104,17 @@ public class AiGenerationService {
             if (state.getToolCalls() / TOOL_WARNING_THRESHOLD > previousToolCalls / TOOL_WARNING_THRESHOLD && state.getToolCalls() < limits.getMaxToolCalls()) {
                 state.setNextDirective(prompts.toolWarningPrompt(state.getToolCalls() / TOOL_WARNING_THRESHOLD * TOOL_WARNING_THRESHOLD));
             }
+
             if (state.getToolCalls() >= limits.getMaxToolCalls()) {
                 state.setFinalAnswer(true);
                 state.setNextDirective(prompts.toolLimitReachedPrompt());
                 run.getEvents().replaceDraft("");
-                log.warn("AI tool limit reached; composing final answer without tools: sessionId={}, turnId={}, toolCalls={}", run.getSession().getSessionId(), run.getTurn()
-                    .getId(), state.getToolCalls());
+                log.warn( //
+                        "AI tool limit reached; composing final answer without tools: sessionId={}, turnId={}, toolCalls={}", //
+                        run.getSession().getSessionId(), //
+                        run.getTurn().getId(), //
+                        state.getToolCalls() //
+                );
             }
         }
     }
@@ -145,8 +151,15 @@ public class AiGenerationService {
         phase.put(AiSqlConstants.FIELD_PHASE, AiSqlConstants.PHASE_GENERATING);
         phase.put(AiSqlConstants.FIELD_CONTEXT_USAGE, conversation.contextUsage(messages, definitions));
         run.getEvents().emit(AiSqlConstants.EVENT_PHASE, phase);
-        ChatResponse reply = client
-            .stream(engine, messages, definitions, null, run.getHandle(), text -> run.getEvents().emit(AiSqlConstants.EVENT_TEXT_DELTA, Map.of(AiSqlConstants.FIELD_TEXT, text)));
+        ChatResponse reply = client.stream( //
+                engine, //
+                messages, //
+                definitions, //
+                null, //
+                run.getHandle(), //
+                text -> run.getEvents().emit(AiSqlConstants.EVENT_TEXT_DELTA, Map.of(AiSqlConstants.FIELD_TEXT, text)) //
+        );
+
         state.addUsage(reply.getUsage());
         check(run, context);
         if (reply.getFinishReason() == ChatFinishReason.CONTENT_FILTER && reply.getText().isBlank()) {
@@ -188,12 +201,17 @@ public class AiGenerationService {
             }
             return true;
         }
+
         if (reply.getTools().isEmpty() && reply.getFinishReason() == ChatFinishReason.TOOL_CALLS) {
             conversation.addAssistant(reply);
             if (state.getCompletionGateRetries() < MAX_COMPLETION_GATE_RETRIES) {
                 state.setCompletionGateRetries(state.getCompletionGateRetries() + 1);
-                log.warn("AI tool continuation returned no requests; retrying: sessionId={}, turnId={}, retries={}", run.getSession().getSessionId(), run.getTurn().getId(), state
-                    .getCompletionGateRetries());
+                log.warn( //
+                        "AI tool continuation returned no requests; retrying: sessionId={}, turnId={}, retries={}", //
+                        run.getSession().getSessionId(), //
+                        run.getTurn().getId(), //
+                        state.getCompletionGateRetries() //
+                );
             } else {
                 state.setFinalAnswer(true);
                 run.getEvents().replaceDraft("");
@@ -209,14 +227,25 @@ public class AiGenerationService {
         if (!state.isLengthRetried()) {
             state.setLengthRetried(true);
             state.setNextDirective(prompts.lengthContinuationPrompt());
-            log.warn("AI output truncated; continuing once: sessionId={}, turnId={}, requestNumber={}, textCharacters={}, usage={}", run.getSession().getSessionId(), run.getTurn()
-                .getId(), request + 1, reply.getText().length(), reply.getUsage());
+            log.warn( //
+                    "AI output truncated; continuing once: sessionId={}, turnId={}, requestNumber={}, textCharacters={}, usage={}", //
+                    run.getSession().getSessionId(), //
+                    run.getTurn().getId(), //
+                    request + 1, //
+                    reply.getText().length(), //
+                    reply.getUsage() //
+            );
         } else {
             state.setFinalAnswer(true);
             state.setNextDirective(prompts.lengthFinalPrompt());
             run.getEvents().replaceDraft("");
-            log.warn("AI continuation truncated; composing final answer without tools: sessionId={}, turnId={}, requestNumber={}, usage={}", run.getSession()
-                .getSessionId(), run.getTurn().getId(), request + 1, reply.getUsage());
+            log.warn( //
+                    "AI continuation truncated; composing final answer without tools: sessionId={}, turnId={}, requestNumber={}, usage={}", //
+                    run.getSession().getSessionId(), //
+                    run.getTurn().getId(), //
+                    request + 1, //
+                    reply.getUsage() //
+            );
         }
     }
 
@@ -239,8 +268,17 @@ public class AiGenerationService {
                 run.getEvents().toolStarted(call);
             }
             ChatToolOutcome outcome = toolService.execute(registry, call, run.getHandle(), run.getPermit());
-            log.info("AI tool completed: sessionId={}, turnId={}, toolCallId={}, toolName={}, success={}, resultCharacters={}, elapsedMs={}", run.getSession()
-                .getSessionId(), run.getTurn().getId(), call.getId(), call.getName(), outcome.isSuccess(), outcome.getText().length(), (System.nanoTime() - started) / 1_000_000);
+            log.info( //
+                    "AI tool completed: sessionId={}, turnId={}, toolCallId={}, toolName={}, success={}, resultCharacters={}, elapsedMs={}", //
+                    run.getSession().getSessionId(), //
+                    run.getTurn().getId(), //
+                    call.getId(), //
+                    call.getName(), //
+                    outcome.isSuccess(), //
+                    outcome.getText().length(), //
+                    (System.nanoTime() - started) / 1_000_000 //
+            );
+
             check(run, context);
             sessions.saveReferences(run, context);
             if (registered) {
@@ -261,8 +299,16 @@ public class AiGenerationService {
         if (selection == null) {
             return null;
         }
-        log.info("AI context compaction started: sessionId={}, turnId={}, historyTurns={}, currentMessages={}, maxOutputTokens={}", run.getSession().getSessionId(), run.getTurn()
-            .getId(), selection.getHistoryCount(), selection.getCurrentMessageCount(), AiPromptBuilder.COMPACT_OUTPUT_TOKENS);
+
+        log.info( //
+                "AI context compaction started: sessionId={}, turnId={}, historyTurns={}, currentMessages={}, maxOutputTokens={}", //
+                run.getSession().getSessionId(), //
+                run.getTurn().getId(), //
+                selection.getHistoryCount(), //
+                selection.getCurrentMessageCount(), //
+                AiPromptBuilder.COMPACT_OUTPUT_TOKENS //
+        );
+
         run.getEvents().emit(AiSqlConstants.EVENT_PHASE, Map.of(AiSqlConstants.FIELD_PHASE, AiSqlConstants.PHASE_COMPACTING));
         ChatResponse response = null;
         boolean usageComplete = true;
@@ -302,12 +348,22 @@ public class AiGenerationService {
             if (usageComplete) {
                 usage = new ChatUsage(inputTokens, outputTokens);
             }
-            log.info("AI context compaction completed: sessionId={}, turnId={}, historyTurns={}, currentMessages={}, attempt={}, summaryCharacters={}, usage={}, elapsedMs={}", run
-                .getSession()
-                .getSessionId(), run.getTurn()
-                    .getId(), selection.getHistoryCount(), selection.getCurrentMessageCount(), attempt, summary.length(), usage, (System.nanoTime() - started) / 1_000_000);
+
+            log.info( //
+                    "AI context compaction completed: sessionId={}, turnId={}, historyTurns={}, currentMessages={}, attempt={}, summaryCharacters={}, usage={}, elapsedMs={}", //
+                    run.getSession().getSessionId(), //
+                    run.getTurn().getId(), //
+                    selection.getHistoryCount(), //
+                    selection.getCurrentMessageCount(), //
+                    attempt, //
+                    summary.length(), //
+                    usage, //
+                    (System.nanoTime() - started) / 1_000_000 //
+            );
+
             return new ChatResponse(summary, response.getReasoningContent(), List.of(), usage, response.getFinishReason());
         }
+
         throw AiError.CONTEXT_COMPACTION_FAILED.exception();
     }
 
@@ -318,7 +374,8 @@ public class AiGenerationService {
             run.getHandle().cancel();
             throw new CancellationException("AI turn ended");
         }
-        if (!turn.getDeadline().after(store.now())) {
+
+        if (!turn.getDeadline().after(DmTime.now())) {
             throw AiError.TURN_EXPIRED.exception();
         }
         return sessions.authorizeRuntime(run, context);
@@ -327,8 +384,14 @@ public class AiGenerationService {
     private AiTurnRecordVO complete(AiActiveRun run, AiMetadataContext context, AiConversation conversation, AiSqlResult result, ChatUsage usage) {
         check(run, context);
         AiTurnRecordVO terminal = sessions.saveResult(run, context, conversation, result, usage);
-        log.info("AI turn saved: sessionId={}, turnId={}, requestId={}, status={}", run.getSession().getSessionId(), run.getTurn().getId(), run.getTurn().getRequestId(), terminal
-            .getStatus());
+        log.info( //
+                "AI turn saved: sessionId={}, turnId={}, requestId={}, status={}", //
+                run.getSession().getSessionId(), //
+                run.getTurn().getId(), //
+                run.getTurn().getRequestId(), //
+                terminal.getStatus() //
+        );
+
         return terminal;
     }
 

@@ -39,16 +39,9 @@
               <router-link :to="`/system/dmspec/${row.specId}`" style="margin-right: 10px">
                 {{ $t('xiang-qing') }}
               </router-link>
-              <Poptip
-                transfer
-                confirm
-                :title="$t('que-ding-yao-shan-chu-gai-gui-fan-ma')"
-                :ok-text="$t('que-ding')"
-                :cancel-text="$t('qu-xiao')"
-                @on-ok="handleDeleteSpec({ specId: row.specId })"
-              >
-                <a v-if="myAuth.includes('DM_SECRULES_MANAGE')">{{ $t('shan-chu') }}</a>
-              </Poptip>
+              <Button v-if="myAuth.includes('DM_SECRULES_MANAGE')" type="text" size="small" @click="confirmDeleteSpec(row)">
+                {{ $t('shan-chu') }}
+              </Button>
             </div>
           </template>
         </Table>
@@ -64,7 +57,7 @@
         </FormItem>
       </Form>
     </CCModal>
-    <CCModal v-model="showForceSpecModal" :title="forceSpecModalTitle" @cancel="handleCloseModal" @ok="handleForce">
+    <CCModal v-model="showForceSpecModal" :title="forceSpecModalTitle" @on-cancel="handleCloseModal" @on-ok="handleForce">
       <Alert type="warning">
         <div v-html="forceSpecModalText"></div>
       </Alert>
@@ -265,6 +258,13 @@ export default {
       } else {
         this.selectedSpec.enable = !enable;
       }
+    },
+    confirmDeleteSpec(row) {
+      this.$confirmDelete({
+        target: row.name,
+        content: this.$t('que-ding-yao-shan-chu-gai-gui-fan-ma'),
+        onOk: () => this.handleDeleteSpec({ specId: row.specId })
+      });
     },
     async handleDeleteSpec({ specId, force = false }) {
       this.selectedSpec = { specId };

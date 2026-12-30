@@ -426,15 +426,15 @@ a[disabled] {
 }
 
 // Tag / Input focus
-.ivu-tag-checked,
+.ivu-tag-checked:not(.ivu-tag-default),
 .ivu-tag-primary {
   background-color: @emerald !important;
   border-color: @emerald !important;
   color: @white !important;
 }
-.ivu-tag-checked .ivu-tag-text,
+.ivu-tag-checked:not(.ivu-tag-default) .ivu-tag-text,
 .ivu-tag-primary .ivu-tag-text,
-.ivu-tag-checked .ivu-icon-ios-close,
+.ivu-tag-checked:not(.ivu-tag-default) .ivu-icon-ios-close,
 .ivu-tag-primary .ivu-icon-ios-close,
 .ivu-select-multiple .ivu-select-selection .ivu-tag,
 .ivu-select-multiple .ivu-select-selection .ivu-tag .ivu-tag-text,
@@ -559,13 +559,19 @@ a[disabled] {
 // Link
 a {
   color: @emerald;
+  font-family: inherit;
+  font-weight: 400;
+  text-decoration: none;
 }
 
 .key-link,
 a,
 .ivu-btn-text span {
   &:hover {
-    border-bottom: 1px solid;
+    border-bottom: none;
+    text-decoration: underline;
+    text-underline-offset: 4px;
+    text-decoration-thickness: 1px;
   }
 }
 
@@ -575,9 +581,14 @@ a,
 .dropdown-content,
 .key-link-a,
 .ivu-menu-item a,
-.app-sidebar-item {
+.app-sidebar-item,
+.app-content-header__link,
+.app-content-header__crumb,
+.header-config-link,
+.capability-link {
   &:hover {
     border-bottom: none;
+    text-decoration: none;
   }
 }
 

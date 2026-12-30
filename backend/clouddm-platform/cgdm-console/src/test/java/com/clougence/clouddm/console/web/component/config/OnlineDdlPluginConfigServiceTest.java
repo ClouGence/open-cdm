@@ -64,6 +64,9 @@ public class OnlineDdlPluginConfigServiceTest {
             assertTrue(ddl.isReadOnly());
             assertFalse(other.isReadOnly());
             assertTrue(service.findEnabledConfig("owner").isEmpty());
+            assertEquals(DdlExecSpi.ONLINE_DDL, service.pluginName());
+            assertEquals(List.of(Fields.onlineDdlChunkSize, Fields.onlineDdlCutOverLockTimeoutSeconds, Fields.onlineDdlCutOverRetries, Fields.onlineDdlMaxLagMillis), service
+                .unavailableConfigNames());
             verifyNoInteractions(systemDal);
         }
     }
@@ -81,6 +84,7 @@ public class OnlineDdlPluginConfigServiceTest {
             plugins.when(PluginManager::isReady).thenReturn(true);
             plugins.when(() -> PluginManager.findSpi(DdlExecSpi.class, DdlExecSpi.ONLINE_DDL)).thenReturn(mock(DdlExecSpi.class));
 
+            assertTrue(service.unavailableConfigNames().isEmpty());
             assertEquals(Map.of("chunkSize", 1000, "cutOverLockTimeoutSeconds", 3, "cutOverRetries", 5, "maxLagMillis", 1500), service.findEnabledConfig("owner").orElseThrow());
             assertEquals(2000, service.findEnabledConfig("owner").orElseThrow().get("chunkSize"));
             chunkSize.setConfigValue("9");

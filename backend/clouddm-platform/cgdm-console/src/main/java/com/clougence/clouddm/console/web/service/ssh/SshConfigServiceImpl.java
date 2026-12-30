@@ -15,7 +15,6 @@
  */
 package com.clougence.clouddm.console.web.service.ssh;
 
-import java.util.Date;
 import java.util.List;
 import java.util.stream.Collectors;
 
@@ -74,8 +73,6 @@ public class SshConfigServiceImpl implements SshConfigService {
         validate(fo);
 
         DmSshConfigDO configDO = buildStorageConfig(null, fo);
-        configDO.setGmtCreate(new Date());
-        configDO.setGmtModified(configDO.getGmtCreate());
         this.systemDal.sshConfigMapper().insert(configDO);
         return configDO.getId();
     }
@@ -90,7 +87,6 @@ public class SshConfigServiceImpl implements SshConfigService {
         DmSshConfigDO exists = requireConfig(fo.getId());
         DmSshConfigDO configDO = buildStorageConfig(exists, fo);
         configDO.setId(exists.getId());
-        configDO.setGmtModified(new Date());
         this.systemDal.sshConfigMapper().updateById(configDO);
     }
 
@@ -192,11 +188,9 @@ public class SshConfigServiceImpl implements SshConfigService {
             conFeatures.setKnownHosts(this.sshRService.probeKnownHosts(buildSendDTO(sshConfig.getClusterId(), workerSeqNumber), sshConfig));
             if (fo.getConfig() == null) {
                 exists.setConFeatures(conFeatures);
-                exists.setGmtModified(new Date());
                 this.systemDal.sshConfigMapper().updateById(exists);
             }
         }
-
         return new TestSshConfigDTO(workerSeqNumber, sshConfig, strictHostKeyChecking);
     }
 

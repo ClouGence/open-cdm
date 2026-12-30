@@ -15,7 +15,6 @@
  */
 package com.clougence.clouddm.platform.dal.mapper.approval;
 
-import java.util.Date;
 import java.util.List;
 import java.util.Set;
 
@@ -34,16 +33,15 @@ public interface DmApprovalProcessActivityMapper extends BaseMapper<DmApprovalPr
 
     void updateContext(@Param("processId") Long processId, @Param("activityId") String activityId, @Param("context") String context);
 
-    int claimPreInitTask(@Param("processId") Long processId, @Param("activityId") String activityId, @Param("expiredBefore") Date expiredBefore, @Param("context") String context,
-                         @Param("gmtModified") Date gmtModified);
+    int claimPreInitTask(@Param("processId") Long processId, @Param("activityId") String activityId, @Param("expiredBeforeMs") long expiredBeforeMs,
+                         @Param("context") String context);
 
-    int heartbeatPreInitTask(@Param("processId") Long processId, @Param("activityId") String activityId, @Param("runId") String runId, @Param("gmtModified") Date gmtModified);
+    int heartbeatPreInitTask(@Param("processId") Long processId, @Param("activityId") String activityId, @Param("runId") String runId);
 
-    int updatePreInitContext(@Param("processId") Long processId, @Param("activityId") String activityId, @Param("runId") String runId, @Param("context") String context,
-                             @Param("gmtModified") Date gmtModified);
+    int updatePreInitContext(@Param("processId") Long processId, @Param("activityId") String activityId, @Param("runId") String runId, @Param("context") String context);
 
     int completePreInitTask(@Param("processId") Long processId, @Param("activityId") String activityId, @Param("taskStatus") String taskStatus, @Param("runId") String runId,
-                            @Param("context") String context, @Param("gmtModified") Date gmtModified);
+                            @Param("context") String context);
 
     List<DmApprovalProcessActivityDO> listCustomActivities(@Param("ticketId") long ticketId, @Param("processId") long processId);
 

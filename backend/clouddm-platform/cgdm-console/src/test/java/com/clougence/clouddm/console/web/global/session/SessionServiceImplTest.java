@@ -15,26 +15,61 @@
  */
 package com.clougence.clouddm.console.web.global.session;
 
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.*;
 
+import java.util.Date;
+
 import org.junit.Test;
+import org.mockito.ArgumentCaptor;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import com.clougence.clouddm.console.web.component.cluster.ConsoleClusterService;
 import com.clougence.clouddm.console.web.component.config.ConsoleConfig;
+import com.clougence.clouddm.console.web.constants.LoginAuthType;
 import com.clougence.clouddm.platform.dal.access.AuthDal;
 import com.clougence.clouddm.platform.dal.mapper.auth.DmAuthSessionMapper;
 import com.clougence.clouddm.platform.dal.mapper.auth.DmOpenApiAuthMapper;
 import com.clougence.clouddm.platform.dal.mapper.openapi.DmOpenApiIdempotencyMapper;
+import com.clougence.clouddm.platform.dal.model.auth.DmAuthSessionDO;
 
 import jakarta.servlet.DispatcherType;
 
 public class SessionServiceImplTest {
+
+    @Test
+    public void databaseCreationTimeControlsAbsoluteSessionExpiry() {
+        SessionServiceImpl service = new SessionServiceImpl();
+        AuthDal authDal = mock(AuthDal.class);
+        DmAuthSessionMapper mapper = mock(DmAuthSessionMapper.class);
+        SessionConfig config = mock(SessionConfig.class);
+        when(authDal.sessionMapper()).thenReturn(mapper);
+        when(config.activityWindowMs()).thenReturn(60000L);
+        ReflectionTestUtils.setField(service, "authDal", authDal);
+        ReflectionTestUtils.setField(service, "sessionConfig", config);
+
+        service.create("user", LoginAuthType.PASSWORD);
+
+        ArgumentCaptor<DmAuthSessionDO> session = ArgumentCaptor.forClass(DmAuthSessionDO.class);
+        verify(mapper).insert(session.capture());
+        DmAuthSessionDO stored = session.getValue();
+        assertNull(stored.getGmtCreate());
+
+        long createdTimeMs = 1800000000123L;
+        stored.setId(1L);
+        stored.setGmtCreate(new Date(createdTimeMs));
+        when(mapper.selectById(1L)).thenReturn(stored);
+        when(config.absoluteDeadlineMs(createdTimeMs)).thenReturn(Long.MAX_VALUE, 0L);
+
+        assertEquals(createdTimeMs, service.authenticateById(1L).getCreatedTimeMs());
+        assertNull(service.authenticateById(1L));
+    }
 
     @Test
     public void cleanupSkipsWhenNotSchedulerLeader() {

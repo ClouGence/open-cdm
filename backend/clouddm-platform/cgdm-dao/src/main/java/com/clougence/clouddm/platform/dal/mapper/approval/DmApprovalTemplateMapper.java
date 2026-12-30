@@ -15,13 +15,12 @@
  */
 package com.clougence.clouddm.platform.dal.mapper.approval;
 
-import java.util.List;
-
-import org.apache.ibatis.annotations.Param;
-
 import com.baomidou.mybatisplus.core.mapper.BaseMapper;
 import com.clougence.clouddm.platform.dal.model.approval.ApprovalType;
 import com.clougence.clouddm.platform.dal.model.approval.DmApprovalTemplateDO;
+import org.apache.ibatis.annotations.Param;
+
+import java.util.List;
 
 /**
  * @author wanshao create time is 2021/1/26
@@ -35,6 +34,8 @@ public interface DmApprovalTemplateMapper extends BaseMapper<DmApprovalTemplateD
     DmApprovalTemplateDO queryByPrimaryUidAndTypeAndIdentity(@Param("primaryUid") String primaryUid, @Param("type") ApprovalType type, @Param("templateId") String templateId);
 
     void deleteByPrimaryUid(@Param("primaryUid") String primaryUid, @Param("approvalType") ApprovalType approvalType);
+
+    void deleteByPrimaryUidAndTypeAndIdentity(@Param("primaryUid") String primaryUid, @Param("approvalType") ApprovalType approvalType, @Param("templateId") String templateId);
 
     int insertTemplateBatch(@Param("cacheList") List<DmApprovalTemplateDO> cacheList);
 

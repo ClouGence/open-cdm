@@ -84,7 +84,7 @@
             dm_sys_env
         <set>
             <if test="envName != null">
-                env_name = #{envName},
+                env_name    = #{envName},
             </if>
             description = #{description},
         </set>

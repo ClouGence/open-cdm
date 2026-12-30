@@ -24,6 +24,7 @@ dependencies {
 
     // share lib (compileOnly)
     compileOnly project(':cgdm-share-libs')
+    compileOnly 'com.halodbtech:halo:1.0.16.1'
 }
 
 description = 'ds-halo'

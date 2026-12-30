@@ -75,11 +75,11 @@
     </select>
 
     <update id="updateSessionQueryTime">
+        <bind name="_now" value="@com.clougence.clouddm.api.common.DmTime@now()"/>
         UPDATE
             dm_exec_session
         SET
-            gmt_modified    = NOW(),
-            last_query_time = NOW()
+            last_query_time = #{_now}
         WHERE
             session_id = #{sessionId}
             AND
@@ -87,11 +87,11 @@
     </update>
 
     <update id="updateActiveBatchIfBatchNull">
+        <bind name="_now" value="@com.clougence.clouddm.api.common.DmTime@now()"/>
         UPDATE
             dm_exec_session
         SET
-            gmt_modified    = NOW(),
-            last_query_time = NOW(),
+            last_query_time = #{_now},
             active_batch_id = #{batchId}
         WHERE
             uid             = #{uid}
@@ -105,7 +105,6 @@
         UPDATE
             dm_exec_session
         SET
-            gmt_modified    = NOW(),
             active_batch_id = NULL
         WHERE
             uid             = #{uid}
@@ -119,7 +118,6 @@
         UPDATE
             dm_exec_session
         SET
-            gmt_modified    = NOW(),
             active_batch_id = #{activeBatchId}
         WHERE
             wsn = #{wsn}
@@ -129,8 +127,7 @@
         UPDATE
             dm_exec_session
         SET
-            gmt_modified = NOW(),
-            config       = #{config}
+            config = #{config}
         WHERE
             session_id = #{sessionId}
             AND
@@ -148,8 +145,7 @@
         UPDATE
             dm_exec_session
         SET
-            gmt_modified = NOW(),
-            attach       = #{data}
+            attach = #{data}
         WHERE
             session_id = #{sessionId}
     </update>

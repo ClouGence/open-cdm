@@ -18,8 +18,9 @@ package com.clougence.clouddm.platform.dal.model.execution;
 import java.util.Map;
 
 import com.clougence.clouddm.api.console.autoexec.DdlExecType;
-import com.clougence.clouddm.api.console.autoexec.ExportFormat;
 import com.clougence.clouddm.api.console.autoexec.ErrorStrategy;
+import com.clougence.clouddm.api.console.autoexec.ExportFormat;
+import com.clougence.clouddm.sdk.rollback.RollbackPolicyConfig;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 
 import lombok.Getter;
@@ -30,13 +31,43 @@ import lombok.Setter;
 @JsonIgnoreProperties(ignoreUnknown = true)
 public class RsExecAutoJobConfigObj {
 
-    private boolean             enableTransactional;
-    private ErrorStrategy       errorStrategy;
+    private boolean              enableTransactional;
 
-    private Long                retryWaitTime;
-    private Long                retryCount;
-    private String              languageTag;
-    private DdlExecType         ddlExecType;
-    private Map<String, Object> ddlExecOptions;
-    private ExportFormat        exportFormat;
+    private ExportFormat         exportFormat;
+
+    private ErrorStrategy        errorStrategy;
+
+    private Long                 retryWaitTime;
+
+    private Long                 retryCount;
+
+    private String               languageTag;
+
+    private DdlExecType          ddlExecType;
+    private Map<String, Object>  ddlExecOptions;
+
+    private Boolean              enableRollbackBackup;
+
+    private RollbackPolicyConfig rollbackPolicy;
+
+    private Boolean              rollbackReplay;
+
+    private Long                 rollbackAttemptId;
+
+    private RollbackCaptureState capture;
+
+    private Boolean              rollbackCommitPending;
+
+    private String               replayTaskDigest;
+
+    public RollbackPolicyConfig requireRollbackPolicy() {
+        if (rollbackPolicy == null) {
+            throw new IllegalStateException("Missing rollback backup policy.");
+        }
+        return rollbackPolicy;
+    }
+
+    public boolean requiresCompleteExecution() {
+        return Boolean.TRUE.equals(enableRollbackBackup) || Boolean.TRUE.equals(rollbackReplay);
+    }
 }

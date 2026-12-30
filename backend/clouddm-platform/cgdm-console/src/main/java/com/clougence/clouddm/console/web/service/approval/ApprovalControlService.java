@@ -19,6 +19,7 @@ import java.util.List;
 
 import com.clougence.clouddm.console.web.component.approval.model.ApprovalProviderOptionVO;
 import com.clougence.clouddm.console.web.component.approval.model.AuthorizedExportFile;
+import com.clougence.clouddm.console.web.component.execute.model.RollbackTicketFileMO;
 import com.clougence.clouddm.console.web.model.fo.ticket.*;
 import com.clougence.clouddm.console.web.model.vo.DmBizLogVO;
 import com.clougence.clouddm.console.web.model.vo.DmPageVO;
@@ -36,7 +37,8 @@ public interface ApprovalControlService {
     // control
     //
 
-    DmTicketResultVO createSqlTicket(String puid, String uid, DmAddTicketFO fo);
+    /** Create the ticket from the supplied rollback file when present. */
+    DmTicketResultVO createSqlTicket(String puid, String uid, DmAddTicketFO fo, RollbackTicketFileMO rollbackFile);
 
     String confirmTicket(String puid, long ticketId, DmConfirmTicketFO fo);
 
