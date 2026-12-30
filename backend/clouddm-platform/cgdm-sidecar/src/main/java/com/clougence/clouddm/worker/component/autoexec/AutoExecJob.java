@@ -117,6 +117,7 @@ public class AutoExecJob implements Runnable {
     private RollbackSession           rollbackSession;
 
     private DataSourceConfig          dsConfig;
+    
     private final Set<String>         ddlTargets              = new HashSet<>();
 
     public void init(AutoExecJobDTO job) {
