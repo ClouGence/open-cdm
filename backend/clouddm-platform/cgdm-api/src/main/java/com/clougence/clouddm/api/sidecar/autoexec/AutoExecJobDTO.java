@@ -46,8 +46,11 @@ public class AutoExecJobDTO {
     private Long                    retryWaitTime;
 
     private Long                    retryCount;
+    
     private String                  languageTag;
+    
     private DdlExecType             ddlExecType;
+    
     private Map<String, Object>     ddlExecOptions;
 
     private Boolean                 enableRollbackBackup;
