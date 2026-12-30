@@ -212,6 +212,12 @@ export default [
         name: 'Management_Logs_Sql',
         component: () => import(/* webpackChunkName: "system-env" */ '@/views/system/SqlLog'),
         meta: { managementTab: 'sql' }
+      },
+      {
+        path: 'report',
+        name: 'Management_Logs_Report',
+        component: () => import(/* webpackChunkName: "system-management-report" */ '@/views/system/SqlAuditReport'),
+        meta: { managementTab: 'report' }
       }
     ]
   },

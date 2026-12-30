@@ -37,6 +37,7 @@ import com.clougence.clouddm.console.web.component.analysis.BehaviorRelations;
 import com.clougence.clouddm.console.web.component.config.RootUserConfig;
 import com.clougence.clouddm.console.web.component.config.SqlAuditExportPluginConfigService;
 import com.clougence.clouddm.console.web.global.notify.DmWorkerRegisterNotify;
+import com.clougence.clouddm.console.web.service.audit.SqlAuditReportService;
 import com.clougence.clouddm.console.web.service.auth.RdpUserService;
 import com.clougence.clouddm.console.web.service.sdk.SqlAuditOutboxStore;
 import com.clougence.clouddm.console.web.util.DmDsUtils;
@@ -55,7 +56,6 @@ import com.clougence.clouddm.sdk.audit.SqlAuditFinalStatus;
 import com.clougence.clouddm.sdk.audit.SqlAuditObject;
 import com.clougence.clouddm.sdk.audit.SqlAuditPrepareEvent;
 import com.clougence.clouddm.sdk.execute.session.QueryRequest;
-import com.clougence.clouddm.sdk.service.secrules.Requester;
 import com.clougence.clouddm.sdk.sql.analysis.behavior.TargetType;
 import com.clougence.utils.StringUtils;
 import com.clougence.utils.ThreadUtils;
@@ -87,6 +87,8 @@ public class AuditServiceImpl implements AuditService, DmWorkerRegisterNotify, U
     private SqlAuditExportPluginConfigService sqlAuditExportPluginConfigService;
     @Resource
     private SqlAuditOutboxStore               sqlAuditOutboxStore;
+    @Resource
+    private SqlAuditReportService             sqlAuditReportService;
 
     @Override
     @Transactional(rollbackFor = Throwable.class, propagation = Propagation.REQUIRED)
@@ -399,12 +401,18 @@ public class AuditServiceImpl implements AuditService, DmWorkerRegisterNotify, U
                 }
             }
 
-            Date date = new Date(now.getTime() - (long) day * 24 * 60 * 60 * 1000);
+            Date archivedUntil = this.sqlAuditReportService.queryArchivedUntil(rdpUserDO.getUid());
+            if (archivedUntil == null) {
+                continue;
+            }
+
+            long retentionMillis = TimeUnit.DAYS.toMillis(day);
+            Date date = new Date(now.getTime() - retentionMillis);
 
             int deleteCount;
 
             do {
-                deleteCount = execDal.sqlAuditMapper().deleteAuditBeforeDate(rdpUserDO.getUid(), date);
+                deleteCount = execDal.sqlAuditMapper().deleteAuditBeforeDate(rdpUserDO.getUid(), date, archivedUntil);
             } while (deleteCount > 0);
         }
     }

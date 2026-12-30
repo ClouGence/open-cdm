@@ -1,44 +1,53 @@
 # Halo Data Source Connection Guide
 
-This guide explains how to connect CloudDM to a Halo database, with a focus on how to obtain the JDBC driver and where to put it.
+This guide explains how to connect CloudDM to a Halo database, with a focus on how to obtain the JDBC driver.
 
 ## 1. Overview
 
-Halo is a database developed in China that is compatible with PostgreSQL. Its JDBC driver is provided by the database vendor and is not published to Maven Central, so the CloudDM installation package does not ship it and cannot download it online.
+Halo is a database developed in China that is compatible with PostgreSQL. Its JDBC driver is published to Maven Central (`com.halodbtech:halo:1.0.16.1`). The CloudDM installation package does not ship it, but the web console can download it online.
 
-Before connecting, obtain the driver file from your Halo vendor, place it manually in the CloudDM driver directory, and register it once from the web console.
+In an online environment, click **Download**; in an offline environment, place the driver file manually in the CloudDM driver directory and then register it once from the web console.
 
 ## 2. Driver Information
 
 | Item                 | Value                                           |
 |----------------------|-------------------------------------------------|
 | Driver family        | `Halo JDBC Driver`                              |
-| Driver version       | `1.8`                                           |
-| Driver file          | `Halojdbc-1.8.jar`                              |
+| Driver version       | `1.0.16.1`                                      |
+| Maven coordinate     | `com.halodbtech:halo:1.0.16.1`                  |
+| Driver file          | `halo-1.0.16.1.jar`                             |
 | Driver class         | `com.halo.Driver`                               |
 | URL format           | `jdbc:halo://<host>:<port>/<database>`           |
 | Default port         | `1921`                                          |
 | Default database     | `halo0root`                                     |
 
-## 3. Driver Location
+## 3. Obtaining the Driver
+
+### Option 1: Online Download (Recommended)
+
+On the add-data-source page for Halo, click **Download** in the driver section. CloudDM downloads the driver from the Maven repository and registers it automatically.
+
+The default repository is `https://repo1.maven.org/maven2`. If the deployment environment cannot reach Maven Central, start CloudDM with `-Dcg.driver.maven.repository=<mirror URL>` to use another Maven repository.
+
+### Option 2: Manual Placement (Offline)
 
 The relative location of the driver is fixed:
 
 ```text
-drivers/Halo JDBC Driver/1.8/Halojdbc-1.8.jar
+drivers/Halo JDBC Driver/1.0.16.1/halo-1.0.16.1.jar
 ```
 
-The two directory levels are the driver family and the driver version. They must match the table above **exactly**, including the space in `Halo JDBC Driver`. The file name must also remain `Halojdbc-1.8.jar`.
+The two directory levels are the driver family and the driver version. They must match the table above **exactly**, including the space in `Halo JDBC Driver`. The file name must also remain `halo-1.0.16.1.jar`.
 
 The `drivers` directory sits under the CloudDM data directory. The full paths for each deployment method are listed below:
 
 | Deployment method                        | Full path                                                                                      |
 |------------------------------------------|------------------------------------------------------------------------------------------------|
-| Install package (standalone mode)        | `<install directory>/data/drivers/Halo JDBC Driver/1.8/Halojdbc-1.8.jar`                         |
-| Docker (standalone mode)                 | Inside the container: `/root/cgdm/alone/data/drivers/Halo JDBC Driver/1.8/Halojdbc-1.8.jar`       |
-| Docker (standalone mode, host mount)     | On the host: `<mount directory>/drivers/Halo JDBC Driver/1.8/Halojdbc-1.8.jar`. For example, if `/data/cgdm/data` is mounted, use `/data/cgdm/data/drivers/Halo JDBC Driver/1.8/Halojdbc-1.8.jar` |
-| Install package (cluster mode)           | On the Console node: `<install directory>/data/drivers/Halo JDBC Driver/1.8/Halojdbc-1.8.jar`      |
-| Docker (cluster mode)                    | Inside the Console container: `/root/cgdm/console/data/drivers/Halo JDBC Driver/1.8/Halojdbc-1.8.jar` |
+| Install package (standalone mode)        | `<install directory>/data/drivers/Halo JDBC Driver/1.0.16.1/halo-1.0.16.1.jar`                   |
+| Docker (standalone mode)                 | Inside the container: `/root/cgdm/alone/data/drivers/Halo JDBC Driver/1.0.16.1/halo-1.0.16.1.jar` |
+| Docker (standalone mode, host mount)     | On the host: `<mount directory>/drivers/Halo JDBC Driver/1.0.16.1/halo-1.0.16.1.jar`             |
+| Install package (cluster mode)           | On the Console node: `<install directory>/data/drivers/Halo JDBC Driver/1.0.16.1/halo-1.0.16.1.jar` |
+| Docker (cluster mode)                    | Inside the Console container: `/root/cgdm/console/data/drivers/Halo JDBC Driver/1.0.16.1/halo-1.0.16.1.jar` |
 
 Notes:
 
@@ -47,44 +56,17 @@ Notes:
 
 ## 4. Steps
 
-### 4.1 Obtain the Driver
+### 4.1 Open the Add Data Source Page
 
-Obtain `Halojdbc-1.8.jar` from your Halo vendor. If the file you receive has a different name, rename it back before uploading.
+Sign in to CloudDM with an administrator account, go to **Data Source Management**, click **Add**, and select **Halo** as the data source type.
 
-### 4.2 Upload the Driver
+### 4.2 Download the Driver
 
-Create the directory on the server that runs CloudDM and upload the file. The path contains a space, so quote it in commands:
+The driver section showing **Driver is not ready** is normal. Click **Download** next to it and wait until the status becomes ready.
 
-```bash
-mkdir -p "<data directory>/drivers/Halo JDBC Driver/1.8"
+Online environments download the driver directly. In offline environments, place the file as described in Option 2 first, then click **Download** to register it.
 
-cp Halojdbc-1.8.jar "<data directory>/drivers/Halo JDBC Driver/1.8/"
-```
-
-For Docker deployments, copy the file into the container or into the mounted host directory:
-
-```bash
-# Copy into the container
-docker exec cgdm-alone mkdir -p "/root/cgdm/alone/data/drivers/Halo JDBC Driver/1.8"
-docker cp Halojdbc-1.8.jar "cgdm-alone:/root/cgdm/alone/data/drivers/Halo JDBC Driver/1.8/"
-```
-
-After uploading, make sure the system account that runs CloudDM can read the file:
-
-```bash
-chmod 644 "<data directory>/drivers/Halo JDBC Driver/1.8/Halojdbc-1.8.jar"
-```
-
-### 4.3 Register the Driver in the Web Console
-
-1. Sign in to CloudDM with an administrator account, go to **Data Source Management**, and click **Add**.
-2. Select **Halo** as the data source type.
-3. The driver section shows **Driver is not ready** with a **Download** button next to it.
-4. Click **Download** and wait until the status becomes ready.
-
-For Halo, **Download** does not access the network. It only checks that the file placed in the previous step exists and is readable, and then registers the driver.
-
-### 4.4 Enter Connection Details and Save
+### 4.3 Enter Connection Details and Save
 
 | Field                | Description                                                  |
 |----------------------|--------------------------------------------------------------|
@@ -98,25 +80,21 @@ Click **Test Connection**, then save after it succeeds.
 
 ## 5. FAQ
 
-**Clicking Download fails and the log contains `path not found`**
+**Clicking Download fails**
 
-The driver file is in the wrong location or has the wrong name. Check the full path against section 3. In particular, confirm that the directory name `Halo JDBC Driver` contains the space, the version directory is `1.8`, and the file name is `Halojdbc-1.8.jar`. Fix it and click **Download** again.
+First confirm that the deployment environment can reach `https://repo1.maven.org/maven2`, or use `-Dcg.driver.maven.repository` to point to a reachable mirror. For offline environments, place the driver file in the correct directory as described in Option 2, then click **Download** again.
+
+**The log contains `path not found` (manual placement)**
+
+The driver file is in the wrong location or has the wrong name. Check the full path against section 3. In particular, confirm that the directory name `Halo JDBC Driver` contains the space, the version directory is `1.0.16.1`, and the file name is `halo-1.0.16.1.jar`. Fix it and click **Download** again.
 
 **The log contains `path exists but cannot read`**
 
-The file exists, but the system account that runs CloudDM does not have read permission. Run the `chmod 644` command from section 4.2 and click **Download** again.
+The file exists, but the system account that runs CloudDM does not have read permission. Run `chmod 644` on the file and click **Download** again.
 
 **Test Connection reports that the database does not exist**
 
 The database entered in **Default Database** does not exist on Halo. Change it to a database that does.
-
-**The driver status stays not ready**
-
-Confirm that the file has been placed in the data directory **on the machine that runs CloudDM**, then click **Download** or **Check** to refresh the status.
-
-**The driver file has been replaced**
-
-Click **Download** again after replacing it. Otherwise CloudDM still judges the driver by the state of the old file.
 
 **Some nodes are not ready in cluster mode**
 
@@ -124,4 +102,4 @@ Confirm that the driver has been placed on the Console node, then click **Downlo
 
 ## 6. Custom Driver Directory
 
-By default CloudDM uses the `drivers` directory under the data directory. If `-DdriverDirectory` is set in the startup parameters, that value is used instead: an absolute path is used as is, and a relative path is resolved against the data directory. The relative location `Halo JDBC Driver/1.8/Halojdbc-1.8.jar` does not change.
+By default CloudDM uses the `drivers` directory under the data directory. If `-DdriverDirectory` is set in the startup parameters, that value is used instead: an absolute path is used as is, and a relative path is resolved against the data directory. The relative location `Halo JDBC Driver/1.0.16.1/halo-1.0.16.1.jar` does not change.

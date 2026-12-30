@@ -130,7 +130,7 @@
 | permissions | [我的权限与权限申请](management/permissions.md) | `/system/permission` |
 | roles | [角色检索与查看](management/roles.md) | `/manager/role`、`/manager/role/:roleId/view`、`/system/role`、`/system/management/accounts/role`、`/manager/account/role` |
 | role-resources | [创建角色与资源配置](management/role-resources.md) | `/manager/role/create`、`/manager/role/:roleId/edit` |
-| audit-logs | [操作审计与 SQL 审计](management/audit-logs.md) | `/manager/logs`、`/manager/logs/sql`、`/system/management/logs`、`/system/management/logs/operation`、`/system/management/logs/sql`、`/system/operation_log`、`/system/sql_log` |
+| audit-logs | [操作审计、SQL 审计与审计报表](management/audit-logs.md) | `/manager/logs`、`/manager/logs/sql`、`/manager/logs/report`、`/system/management/logs`、`/system/management/logs/operation`、`/system/management/logs/sql`、`/system/operation_log`、`/system/sql_log` |
 | console-nodes | [控制集群](management/console-nodes.md) | `/data-access/deployment`、`/data-access/deployment/control`、`/dmmachine`、`/system/dmmachine` |
 | worker-nodes | [工作集群与机器列表](management/worker-nodes.md) | `/data-access/deployment/worker`、`/data-access/deployment/worker/:clusterId`、`/data-access/cluster`、`/data-access/cluster/list/:clusterId`、`/dmmachine/list/:clusterId`、`/system/dmmachine/list/:clusterId` |
 | commercial-plugins | [商业插件管理](management/commercial-plugins.md) | `/data-access/deployment/plugins`、`/data-access/cluster`、`/dmmachine`、`/system/dmmachine` |

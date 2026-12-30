@@ -106,6 +106,19 @@
             template_source = 'PROVIDER'
     </delete>
 
+    <delete id="deleteByPrimaryUidAndTypeAndIdentity">
+        DELETE FROM
+            dm_approval_template
+        WHERE
+            primary_uid       = #{primaryUid}
+            AND
+            approval_type     = #{approvalType, typeHandler=com.clougence.clouddm.platform.dal.handler.enums.RdpApprovalTypeHandler}
+            AND
+            template_identity = #{templateId}
+            AND
+            template_source   = 'PROVIDER'
+    </delete>
+
     <insert id="insertTemplateBatch">
         INSERT INTO
             dm_approval_template
