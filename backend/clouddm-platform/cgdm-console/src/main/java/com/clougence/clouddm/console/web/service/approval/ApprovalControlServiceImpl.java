@@ -47,8 +47,7 @@ import com.clougence.clouddm.console.web.component.approval.impl.ApprovalProvide
 import com.clougence.clouddm.console.web.component.approval.model.*;
 import com.clougence.clouddm.console.web.component.approval.schedule.ApprovalTaskScheduler;
 import com.clougence.clouddm.console.web.component.auth.DmAuthServiceForManage;
-import com.clougence.clouddm.console.web.component.config.RootUserConfig;
-import com.clougence.clouddm.console.web.component.config.UserConfigService;
+import com.clougence.clouddm.console.web.component.config.OnlineDdlPluginConfigService;
 import com.clougence.clouddm.console.web.component.detectrule.SecRulesCheckResult;
 import com.clougence.clouddm.console.web.component.dsconfig.DmDsConfigService;
 import com.clougence.clouddm.console.web.component.dsconfig.mode.DsLevels;
@@ -83,7 +82,6 @@ import com.clougence.clouddm.platform.dal.model.secrule.WarnLevel;
 import com.clougence.clouddm.platform.dal.model.system.DmSysAttachmentDO;
 import com.clougence.clouddm.platform.dal.model.system.DmSysEnvDO;
 import com.clougence.clouddm.platform.dal.model.system.DmSysEnvParamDO;
-import com.clougence.clouddm.platform.dal.model.system.DmSysUserConfDO;
 import com.clougence.clouddm.platform.dal.util.PageUtils;
 import com.clougence.clouddm.sdk.approval.ApprovalUrl;
 import com.clougence.clouddm.sdk.model.env.EnvParamKeys;
@@ -115,54 +113,54 @@ import lombok.extern.slf4j.Slf4j;
 @Slf4j
 public class ApprovalControlServiceImpl implements ApprovalControlService {
 
-    private static final int            AUTO_EXEC_TASK_SQL_SUMMARY_LENGTH = 200;
+    private static final int             AUTO_EXEC_TASK_SQL_SUMMARY_LENGTH = 200;
 
     @Resource
-    private CustomApprovalService       customApprovalService;
+    private CustomApprovalService        customApprovalService;
     @Resource
-    private SystemDal                   systemDal;
+    private SystemDal                    systemDal;
     @Resource
-    private UserConfigService           userConfigService;
+    private OnlineDdlPluginConfigService onlineDdlPluginConfigService;
     @Resource
-    private MonitorDal                  monitorDal;
+    private MonitorDal                   monitorDal;
     @Resource
-    private ExecutionDal                executionDal;
+    private ExecutionDal                 executionDal;
     @Resource
-    private DataSourceDal               datasourceDal;
+    private DataSourceDal                datasourceDal;
     @Resource
-    private AuthDal                     authDal;
+    private AuthDal                      authDal;
     @Resource
-    private ApprovalDal                 approvalDal;
+    private ApprovalDal                  approvalDal;
     @Resource
-    private ObjectQueryDao              objectQueryDao;
+    private ObjectQueryDao               objectQueryDao;
     @Resource
-    private QueryAnalysisService        queryAnalysisService;
+    private QueryAnalysisService         queryAnalysisService;
     @Resource
-    private DmDsConfigService           dmDsConfigService;
+    private DmDsConfigService            dmDsConfigService;
     @Resource
-    private NamingDao                   namingDao;
+    private NamingDao                    namingDao;
     @Resource
-    private DmAuthServiceForManage      authServiceForManage;
+    private DmAuthServiceForManage       authServiceForManage;
     @Resource
-    private DmEnvParamService           dmEnvParamService;
+    private DmEnvParamService            dmEnvParamService;
     @Resource
-    private AutoExecService             autoExecService;
+    private AutoExecService              autoExecService;
     @Resource
-    private AsyncTaskWithResultService  asyncTaskWithResultService;
+    private AsyncTaskWithResultService   asyncTaskWithResultService;
     @Resource
-    private ApprovalFlowService         approvalFlowService;
+    private ApprovalFlowService          approvalFlowService;
     @Resource
-    private ApprovalService             approvalService;
+    private ApprovalService              approvalService;
     @Resource
-    private LocalFileService            localFileService;
+    private LocalFileService             localFileService;
     @Resource
-    private ApprovalStateService        approvalStateService;
+    private ApprovalStateService         approvalStateService;
     @Resource
-    private ApprovalProviderServiceImpl approvalProviderService;
+    private ApprovalProviderServiceImpl  approvalProviderService;
     @Resource
-    private ApprovalTaskScheduler       approvalTaskScheduler;
+    private ApprovalTaskScheduler        approvalTaskScheduler;
     @Resource
-    private PlatformTransactionManager  txManager;
+    private PlatformTransactionManager   txManager;
 
     //
     // ticket list
@@ -1406,15 +1404,8 @@ public class ApprovalControlServiceImpl implements ApprovalControlService {
         DdlExecType ddlExecType = exportFormat == null ? config.getDdlExecType() : DdlExecType.DIRECT;
         Map<String, Object> ddlOptions = null;
         if (ddlExecType == DdlExecType.ONLINE_DDL) {
-            List<String> names = List
-                .of(RootUserConfig.Fields.onlineDdlChunkSize, RootUserConfig.Fields.onlineDdlCutOverLockTimeoutSeconds, RootUserConfig.Fields.onlineDdlCutOverRetries, RootUserConfig.Fields.onlineDdlMaxLagMillis);
-            Map<String, Integer> saved = new HashMap<>();
-            for (DmSysUserConfDO setting : this.userConfigService.getSpecifiedConfigs(ticket.getPrimaryUid(), names)) {
-                saved.put(setting.getConfigName(), Integer.valueOf(setting.getConfigValue()));
-            }
-            ddlOptions = Map.of("chunkSize", saved.getOrDefault(RootUserConfig.Fields.onlineDdlChunkSize, 1000), "cutOverLockTimeoutSeconds", saved
-                .getOrDefault(RootUserConfig.Fields.onlineDdlCutOverLockTimeoutSeconds, 3), "cutOverRetries", saved
-                    .getOrDefault(RootUserConfig.Fields.onlineDdlCutOverRetries, 5), "maxLagMillis", saved.getOrDefault(RootUserConfig.Fields.onlineDdlMaxLagMillis, 1500));
+            ddlOptions = this.onlineDdlPluginConfigService.findEnabledConfig(ticket.getPrimaryUid())
+                .orElseThrow(() -> new ErrorMessageException(DmI18nUtils.getMessage(I18nDmMsgKeys.CONSOLE_PLUGIN_NOT_FOUND)));
         }
 
         AutoExecCreateMO request = AutoExecCreateMO.builder()//

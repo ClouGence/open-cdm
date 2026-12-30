@@ -221,8 +221,6 @@ public class UserConfigServiceImpl implements UserConfigService {
             newValue = newValue.trim();
         }
 
-        newValue = normalizeConfigValue(defaultConfig.getConfigName(), newValue);
-
         if (defaultConfig.isSecret() && StringUtils.isNotBlank(newValue)) {
             newValue = CryptService.INSTANCE.encryptUseDefaultKeyAndSalt(newValue);
         }
@@ -232,28 +230,6 @@ public class UserConfigServiceImpl implements UserConfigService {
         } else {
             updateConfig(ownerUid, oldConfig, defaultConfig, newValue, configList, configLOs);
         }
-    }
-
-    private static String normalizeConfigValue(String name, String value) {
-        try {
-            return switch (name) {
-                case RootUserConfig.Fields.onlineDdlChunkSize -> boundedInteger(value, 10, 100000);
-                case RootUserConfig.Fields.onlineDdlCutOverLockTimeoutSeconds -> boundedInteger(value, 1, 60);
-                case RootUserConfig.Fields.onlineDdlCutOverRetries -> boundedInteger(value, 1, 100);
-                case RootUserConfig.Fields.onlineDdlMaxLagMillis -> boundedInteger(value, 0, Integer.MAX_VALUE);
-                default -> value;
-            };
-        } catch (IllegalArgumentException e) {
-            throw new ErrorMessageException(DmI18nUtils.getMessage(I18nDmMsgKeys.SYS_CONFIG_VERIFICATION_ERROR.name(), name));
-        }
-    }
-
-    private static String boundedInteger(String value, int min, int max) {
-        int number = Integer.parseInt(value);
-        if (number < min || number > max) {
-            throw new IllegalArgumentException("Configuration value out of range");
-        }
-        return Integer.toString(number);
     }
 
     private void updateConfig(String ownerUid, DmSysUserConfDO oldConfig, UserConfigKvDef defaultConfig, String newValue, List<UserConfigMO> configList,
@@ -340,7 +316,6 @@ public class UserConfigServiceImpl implements UserConfigService {
                     continue;
                 }
                 configDO.setConfigName(configName);
-                configDO.setConfigValue(normalizeConfigValue(configName, configDO.getConfigValue()));
                 normalizedConfigs.add(configDO);
             }
             return normalizedConfigs;
