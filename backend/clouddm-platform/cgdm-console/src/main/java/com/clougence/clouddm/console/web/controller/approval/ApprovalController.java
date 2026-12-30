@@ -92,7 +92,7 @@ public class ApprovalController {
     @Resource
     private BrowseService               browseService;
     @Resource
-    private DmResAuthService       dmDsAuthService;
+    private DmResAuthService            dmDsAuthService;
     @Resource
     private DmDsConfigService           dmDsConfigService;
     @Resource
