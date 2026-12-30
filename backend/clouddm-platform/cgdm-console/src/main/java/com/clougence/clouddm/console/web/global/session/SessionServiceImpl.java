@@ -102,10 +102,11 @@ public class SessionServiceImpl implements SessionService, UnifiedPostConstruct 
         if (session.getExpireTimeMs() <= now) {
             return null;
         }
-        if (sessionConfig.absoluteDeadlineMs(session.getGmtCreate()) <= now) {
+        long createdTimeMs = session.getGmtCreate().getTime();
+        if (sessionConfig.absoluteDeadlineMs(createdTimeMs) <= now) {
             return null;
         }
-        return new SessionPrincipal(session.getId(), session.getUid(), LoginAuthType.valueOfCode(session.getLoginType()), session.getGmtCreate(), session.getExpireTimeMs());
+        return new SessionPrincipal(session.getId(), session.getUid(), LoginAuthType.valueOfCode(session.getLoginType()), createdTimeMs, session.getExpireTimeMs());
     }
 
     @Override
