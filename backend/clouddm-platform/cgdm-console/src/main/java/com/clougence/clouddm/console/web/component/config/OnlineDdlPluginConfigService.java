@@ -24,7 +24,6 @@ import java.util.Optional;
 import org.springframework.stereotype.Service;
 
 import com.clougence.clouddm.api.common.exception.ErrorMessageException;
-import com.clougence.clouddm.base.metadata.ui.DsFeatureIDs;
 import com.clougence.clouddm.console.web.component.config.RootUserConfig.Fields;
 import com.clougence.clouddm.console.web.global.i18n.DmI18nUtils;
 import com.clougence.clouddm.console.web.global.i18n.I18nDmMsgKeys;
@@ -33,6 +32,7 @@ import com.clougence.clouddm.platform.dal.access.SystemDal;
 import com.clougence.clouddm.platform.dal.model.auth.DmAuthUserDO;
 import com.clougence.clouddm.platform.dal.model.system.DmSysUserConfDO;
 import com.clougence.clouddm.platform.plugin.PluginManager;
+import com.clougence.clouddm.sdk.service.ddl.DdlExecSpi;
 import com.clougence.rdp.service.RdpNotifyService;
 import com.clougence.rdp.service.model.UserConfigMO;
 
@@ -62,7 +62,7 @@ public class OnlineDdlPluginConfigService implements PluginConfigService<Map<Str
     }
 
     @Override
-    public boolean isPluginAvailable() { return PluginManager.isReady() && PluginManager.hasFeature(DsFeatureIDs.FUNC_ONLINE_DDL_SUPPORT); }
+    public boolean isPluginAvailable() { return PluginManager.isReady() && PluginManager.findSpi(DdlExecSpi.class, DdlExecSpi.ONLINE_DDL) != null; }
 
     @Override
     public Optional<Map<String, Object>> findEnabledConfig(String primaryUid) {

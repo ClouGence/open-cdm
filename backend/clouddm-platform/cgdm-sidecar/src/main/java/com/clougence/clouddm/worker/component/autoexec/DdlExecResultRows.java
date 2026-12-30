@@ -13,35 +13,35 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package com.clougence.clouddm.sdk.service.ddl;
+package com.clougence.clouddm.worker.component.autoexec;
 
 import java.util.*;
 
 import com.clougence.clouddm.sdk.execute.resultset.echo.*;
 import com.clougence.clouddm.sdk.execute.session.MessageLevel;
+import com.clougence.clouddm.sdk.service.ddl.DdlExecSqlRunner;
 
 /**
  * Collects the streamed results of one query into rows keyed by column name, the shape {@link DdlExecSqlRunner} returns.
  */
-public class DdlExecResultRows {
+final class DdlExecResultRows {
 
     /**
      * Display width to ask for when the query of a plugin is run. The platform cuts a value to the display width of
      * the query grid, which leaves nothing of the value when the query carries no width at all.
      */
-    public static final int COMPLETE_VALUE_CHARS = 1_000_000;
+    static final int COMPLETE_VALUE_CHARS = 1_000_000;
 
     private DdlExecResultRows(){
     }
 
-    public static List<Map<String, Object>> toRows(List<Result> results) {
+    static List<Map<String, Object>> toRows(List<Result> results) {
         List<Map<String, Object>> rows = new ArrayList<>();
         List<String> columns = Collections.emptyList();
         for (Result result : results) {
-            if (result instanceof ResultSetMeta) {
-                columns = ((ResultSetMeta) result).getColumnList();
-            } else if (result instanceof ResultSet) {
-                ResultSet set = (ResultSet) result;
+            if (result instanceof ResultSetMeta meta) {
+                columns = meta.getColumnList();
+            } else if (result instanceof ResultSet set) {
                 // The platform stops echoing rows of a large result and keeps the rest in a cache file instead.
                 if (set.getFetchCount() > set.getRowSet().size()) {
                     throw new IllegalStateException("The query returned more rows than a DDL execution plugin can read.");
@@ -61,8 +61,8 @@ public class DdlExecResultRows {
 
                     rows.add(rowMap);
                 }
-            } else if (result instanceof ResultMessage && ((ResultMessage) result).getLevel() == MessageLevel.Error) {
-                throw new IllegalStateException(((ResultMessage) result).getMessage());
+            } else if (result instanceof ResultMessage message && message.getLevel() == MessageLevel.Error) {
+                throw new IllegalStateException(message.getMessage());
             }
         }
 

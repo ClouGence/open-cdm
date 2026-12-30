@@ -395,10 +395,10 @@ public class UserConfigServiceImpl implements UserConfigService {
             return;
         }
 
-        String enabledKey = RootUserConfig.Fields.approvalAiAnalysisEnabled;
-        String engineKey = RootUserConfig.Fields.approvalAiAnalysisEngineId;
-        boolean effectiveEnabled = merged.containsKey(enabledKey) ? Boolean.parseBoolean(merged.get(enabledKey)) : this.approvalAiAnalysisEnabled();
-        String effectiveEngineId = merged.containsKey(engineKey) ? merged.get(engineKey) : this.approvalAiAnalysisEngineId();
+        boolean effectiveEnabled = merged.containsKey(RootUserConfig.Fields.approvalAiAnalysisEnabled) ? Boolean
+            .parseBoolean(merged.get(RootUserConfig.Fields.approvalAiAnalysisEnabled)) : this.approvalAiAnalysisEnabled();
+        String effectiveEngineId = merged.containsKey(RootUserConfig.Fields.approvalAiAnalysisEngineId) ? merged.get(RootUserConfig.Fields.approvalAiAnalysisEngineId) : this
+            .approvalAiAnalysisEngineId();
         if (effectiveEnabled && StringUtils.isBlank(effectiveEngineId)) {
             throw new ErrorMessageException("AI engine model is required when AI Approval Analysis is enabled");
         }

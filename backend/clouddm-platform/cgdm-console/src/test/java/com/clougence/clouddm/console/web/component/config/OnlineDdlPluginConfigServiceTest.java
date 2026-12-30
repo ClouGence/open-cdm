@@ -34,6 +34,7 @@ import com.clougence.clouddm.platform.dal.access.SystemDal;
 import com.clougence.clouddm.platform.dal.mapper.system.DmSysUserConfMapper;
 import com.clougence.clouddm.platform.dal.model.system.DmSysUserConfDO;
 import com.clougence.clouddm.platform.plugin.PluginManager;
+import com.clougence.clouddm.sdk.service.ddl.DdlExecSpi;
 import com.clougence.rdp.service.model.UserConfigMO;
 
 public class OnlineDdlPluginConfigServiceTest {
@@ -56,6 +57,7 @@ public class OnlineDdlPluginConfigServiceTest {
 
         try (MockedStatic<PluginManager> plugins = mockStatic(PluginManager.class)) {
             plugins.when(PluginManager::isReady).thenReturn(true);
+            plugins.when(() -> PluginManager.hasFeature(DsFeatureIDs.FUNC_ONLINE_DDL_SUPPORT)).thenReturn(true);
             service.applyStatus(null, List.of(ddl, other));
             assertEquals(Boolean.FALSE, ddl.getPluginAvailable());
             assertEquals(Boolean.FALSE, ddl.getEffectiveEnabled());
@@ -73,11 +75,11 @@ public class OnlineDdlPluginConfigServiceTest {
         DmSysUserConfDO chunkSize = new DmSysUserConfDO();
         chunkSize.setConfigName(Fields.onlineDdlChunkSize);
         chunkSize.setConfigValue("2000");
-        when(mapper.listByUidAndConfigNames(eq("owner"), anyList())).thenReturn(List.of(), List.of(chunkSize));
+        when(mapper.listByUidAndConfigNames(eq("owner"), anyList())).thenReturn(List.of()).thenReturn(List.of(chunkSize));
 
         try (MockedStatic<PluginManager> plugins = mockStatic(PluginManager.class)) {
             plugins.when(PluginManager::isReady).thenReturn(true);
-            plugins.when(() -> PluginManager.hasFeature(DsFeatureIDs.FUNC_ONLINE_DDL_SUPPORT)).thenReturn(true);
+            plugins.when(() -> PluginManager.findSpi(DdlExecSpi.class, DdlExecSpi.ONLINE_DDL)).thenReturn(mock(DdlExecSpi.class));
 
             assertEquals(Map.of("chunkSize", 1000, "cutOverLockTimeoutSeconds", 3, "cutOverRetries", 5, "maxLagMillis", 1500), service.findEnabledConfig("owner").orElseThrow());
             assertEquals(2000, service.findEnabledConfig("owner").orElseThrow().get("chunkSize"));

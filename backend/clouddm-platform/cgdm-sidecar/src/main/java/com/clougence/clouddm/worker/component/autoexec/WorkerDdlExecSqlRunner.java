@@ -28,7 +28,6 @@ import com.clougence.clouddm.sdk.execute.resultset.echo.ResultCount;
 import com.clougence.clouddm.sdk.execute.session.QueryRequest;
 import com.clougence.clouddm.sdk.execute.session.SessionContextDTO;
 import com.clougence.clouddm.sdk.execute.session.SessionSpi;
-import com.clougence.clouddm.sdk.service.ddl.DdlExecResultRows;
 import com.clougence.clouddm.sdk.service.ddl.DdlExecSqlRunner;
 import com.clougence.clouddm.sdk.service.secrules.Requester;
 import com.clougence.clouddm.worker.component.resource.TaskDsResourceManager;
@@ -45,8 +44,7 @@ public class WorkerDdlExecSqlRunner implements DdlExecSqlRunner, AutoCloseable {
 
     private final Long             dsId;
 
-    public WorkerDdlExecSqlRunner(SessionManager sessionManager, TaskDsResourceManager resourceManager, DataSourceConfig dsConfig, SessionContextDTO jobContext,
-                                  Long dsId) throws Exception{
+    public WorkerDdlExecSqlRunner(SessionManager sessionManager, TaskDsResourceManager resourceManager, DataSourceConfig dsConfig, SessionContextDTO jobContext, Long dsId){
         this.dsConfig = dsConfig;
         this.dsId = dsId;
 
@@ -77,15 +75,15 @@ public class WorkerDdlExecSqlRunner implements DdlExecSqlRunner, AutoCloseable {
     public int execute(String sql) throws Exception {
         int affectLine = 0;
         for (Result result : this.run(sql)) {
-            if (result instanceof ResultCount) {
-                affectLine += Math.max(0, ((ResultCount) result).getUpdateCount());
+            if (result instanceof ResultCount count) {
+                affectLine = Math.addExact(affectLine, Math.toIntExact(Math.max(0L, count.getUpdateCount())));
             }
         }
 
         return affectLine;
     }
 
-    private List<Result> run(String sql) throws Exception {
+    private List<Result> run(String sql) {
         SessionSpi sessionSpi = PluginManager.findSessionSpi(this.dsConfig.getDataSourceType());
         QueryRequest request = sessionSpi.createQueryRequest(this.dsConfig);
         request.setQueryBody(sql);
