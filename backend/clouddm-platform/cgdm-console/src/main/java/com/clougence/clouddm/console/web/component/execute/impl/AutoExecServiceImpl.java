@@ -72,7 +72,6 @@ import com.clougence.clouddm.console.web.global.i18n.I18nDmMsgKeys;
 import com.clougence.clouddm.console.web.model.vo.DmPageVO;
 import com.clougence.clouddm.console.web.model.vo.ticket.*;
 import com.clougence.clouddm.console.web.service.security.AuditService;
-import com.clougence.clouddm.console.web.util.CallUtils;
 import com.clougence.clouddm.console.web.util.DmDsUtils;
 import com.clougence.clouddm.console.web.util.DmTeamUtils;
 import com.clougence.clouddm.console.web.util.MessageUtils;
@@ -530,7 +529,7 @@ public class AutoExecServiceImpl implements AutoExecService {
 
             String md5 = HexFormat.of().formatHex(digest.digest());
             long fileSize = Files.size(writingFile);
-            long attachmentId = this.localFileService.addAsEditing(job.getUid(), writingFile, packageFileName, SysAttachmentType.SQL_FILE_TASK);
+            long attachmentId = this.localFileService.addAsEditing(job.getUid(), writingFile, packageFileName, SysAttachmentType.SQL_FILE_TASK).getId();
 
             AutoExecTaskPackageInfo info = new AutoExecTaskPackageInfo();
             info.setAttachmentId(attachmentId);
@@ -694,7 +693,7 @@ public class AutoExecServiceImpl implements AutoExecService {
         }
 
         DmExecAutoJobDO job = this.requireJob(jobId);
-        return this.localFileService.consumeEditing(job.getUid(), attachmentId, packageFile -> {
+        return this.localFileService.consumeEditing(job.getUid(), attachmentId, SysAttachmentType.SQL_FILE_TASK, packageFile -> {
             try (FileChannel channel = FileChannel.open(packageFile, StandardOpenOption.READ)) {
                 long fileSize = channel.size();
                 if (offset >= fileSize) {

@@ -16,8 +16,6 @@
 package com.clougence.clouddm.dsfamily.sqlserver.execute;
 
 import static com.clougence.adapter.sqlserver.SqlServerAttributeNames.*;
-import static com.clougence.schema.umi.special.rdb.RdbAttributeNames.AUTO_INCREMENT;
-import static com.clougence.schema.umi.special.rdb.RdbAttributeNames.DEFAULT_VALUE_OF_TIME_TYPE;
 import static com.clougence.utils.jdbc.JdbcUtils.tryWasNull;
 
 import java.sql.Date;
@@ -244,6 +242,10 @@ public class MsSqlMetaProviderUtils {
             col.setIndex(rs.getInt("column_order"));
 
             col.setSqlType(safeToSqlServerTypes(rs.getString("column_type")));
+            if (col.getSqlType() == SqlServerTypes.TINYINT) {
+                col.setNumericUnsigned(true);
+            }
+
             if (!rs.getBoolean("is_nullable")) {
                 col.addConstraint(new NonNull());
             }
@@ -263,7 +265,12 @@ public class MsSqlMetaProviderUtils {
 
             col.setAttribute(COLLATION_NAME, rs.getString("collation_name"));
             col.setAttribute(ROW_GUID_COL, StringUtils.toString(tryWasNull(rs.getBoolean("is_rowguidcol"), rs)));
-            col.setAttribute(COMPUTED_COL, StringUtils.toString(tryWasNull(rs.getBoolean("is_computed"), rs)));
+            String computed = StringUtils.toString(tryWasNull(rs.getBoolean("is_computed"), rs));
+            col.setAttribute(COMPUTED_COL, computed);
+            if (Boolean.parseBoolean(computed)) {
+                col.setAttribute(GENERATED, computed);
+            }
+
             col.setAttribute(AUTO_INCREMENT, StringUtils.toString(tryWasNull(rs.getBoolean("is_identity"), rs)));
 
             String dataDefault = rs.getString("default_value");

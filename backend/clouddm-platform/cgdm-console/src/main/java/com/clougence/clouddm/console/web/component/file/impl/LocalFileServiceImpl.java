@@ -19,7 +19,6 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.nio.file.*;
-import java.security.DigestInputStream;
 import java.security.DigestOutputStream;
 import java.security.MessageDigest;
 import java.util.*;
@@ -30,6 +29,7 @@ import java.util.function.ToIntFunction;
 import java.util.stream.Stream;
 
 import org.apache.commons.lang3.exception.ExceptionUtils;
+import org.apache.commons.lang3.function.FailableBiFunction;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -40,6 +40,7 @@ import com.clougence.clouddm.api.common.DmTime;
 import com.clougence.clouddm.api.common.GlobalConfUtils;
 import com.clougence.clouddm.api.common.boot.UnifiedPostConstruct;
 import com.clougence.clouddm.api.common.exception.ErrorMessageException;
+import com.clougence.clouddm.console.web.component.file.ConsoleFileStore;
 import com.clougence.clouddm.console.web.component.file.LocalFileService;
 import com.clougence.clouddm.console.web.global.i18n.DmI18nUtils;
 import com.clougence.clouddm.console.web.global.i18n.I18nDmMsgKeys;
@@ -213,17 +214,17 @@ public class LocalFileServiceImpl implements LocalFileService, UnifiedPostConstr
 
     @Override
     @Transactional(rollbackFor = Throwable.class, propagation = Propagation.REQUIRED)
-    public long addAsEditing(String userUid, Path temporaryFile, String fileName, SysAttachmentType attachmentType) {
+    public DmSysAttachmentDO addAsEditing(String userUid, Path temporaryFile, String fileName, SysAttachmentType attachmentType) {
         return storeFile(userUid, temporaryFile, fileName, attachmentType, null);
     }
 
     @Override
     @Transactional(rollbackFor = Throwable.class, propagation = Propagation.MANDATORY)
     public long addAsConfirmed(String userUid, Path sourceFile, String fileName, SysAttachmentType attachmentType, long approvalId) {
-        return storeFile(userUid, sourceFile, fileName, attachmentType, approvalId);
+        return storeFile(userUid, sourceFile, fileName, attachmentType, approvalId).getId();
     }
 
-    private long storeFile(String userUid, Path sourceFile, String fileName, SysAttachmentType attachmentType, Long approvalId) {
+    private DmSysAttachmentDO storeFile(String userUid, Path sourceFile, String fileName, SysAttachmentType attachmentType, Long approvalId) {
         if (StringUtils.isBlank(userUid)) {
             throw new IllegalArgumentException("Parameter userUid cannot be blank");
         }
@@ -240,7 +241,7 @@ public class LocalFileServiceImpl implements LocalFileService, UnifiedPostConstr
             DmSysAttachmentDO attachment = storeAttachment(userUid, source, fileName, attachmentType, approvalId);
 
             if (approvalId != null) {
-                return attachment.getId();
+                return attachment;
             }
 
             target = uploadFile(attachment);
@@ -255,7 +256,7 @@ public class LocalFileServiceImpl implements LocalFileService, UnifiedPostConstr
 
             Files.createDirectories(target.getParent());
             move(source, target);
-            return attachment.getId();
+            return attachment;
         } catch (Exception e) {
             deleteQuietly(target);
             if (e instanceof ErrorMessageException error) {
@@ -263,6 +264,10 @@ public class LocalFileServiceImpl implements LocalFileService, UnifiedPostConstr
             }
 
             log.error("Store local file failed: {}", source, e);
+            if (attachmentType == SysAttachmentType.IMPORT_FILE) {
+                throw new ErrorMessageException(DmI18nUtils.getMessage(I18nDmMsgKeys.TICKET_IMPORT_SAVE.name()));
+            }
+
             I18nDmMsgKeys messageKey = attachmentType == SysAttachmentType.CERTIFICATE_FILE ? I18nDmMsgKeys.CONSOLE_UPLOAD_CERT_SAVE_FAILED_ERROR : I18nDmMsgKeys.TICKET_SQL_FILE_SAVE_FAILED_ERROR;
             throw new ErrorMessageException(DmI18nUtils.getMessage(messageKey.name(), e.getMessage()));
         }
@@ -284,12 +289,7 @@ public class LocalFileServiceImpl implements LocalFileService, UnifiedPostConstr
 
     private DmSysAttachmentDO storeAttachment(String userUid, Path source, String fileName, SysAttachmentType attachmentType, Long approvalId) throws Exception {
         long fileSize = Files.size(source);
-        MessageDigest digest = MessageDigest.getInstance("SHA-256");
-        try (InputStream input = new DigestInputStream(Files.newInputStream(source), digest)) {
-            input.transferTo(OutputStream.nullOutputStream());
-        }
-
-        String fileHash = HexFormat.of().formatHex(digest.digest());
+        String fileHash = ConsoleFileStore.sha256(source);
 
         if (approvalId == null && attachmentType == SysAttachmentType.SQL_FILE_TASK) {
             List<DmSysAttachmentDO> oldPackages = this.systemDal.attachmentMapper().listEditingByTypeAndFileName(attachmentType, fileName);
@@ -325,8 +325,7 @@ public class LocalFileServiceImpl implements LocalFileService, UnifiedPostConstr
     }
 
     @Override
-    public <T> T consumeLocked(long fileId, Path cacheFile, EFunction<Path, T, Exception> visitor) {
-        DmSysAttachmentDO attachment = this.systemDal.attachmentMapper().selectById(fileId);
+    public <T> T consumeLocked(DmSysAttachmentDO attachment, Path cacheFile, EFunction<Path, T, Exception> visitor) {
         if (attachment == null || attachment.getAttachmentStatus() != SysAttachmentStatus.CONFIRMED) {
             throw fileNotFound();
         }
@@ -344,20 +343,25 @@ public class LocalFileServiceImpl implements LocalFileService, UnifiedPostConstr
         } catch (ErrorMessageException e) {
             throw e;
         } catch (Exception e) {
-            throw new IllegalStateException("Consume local file failed, fileId: " + fileId, e);
+            throw new IllegalStateException("Consume local file failed, fileId: " + attachment.getId(), e);
         }
     }
 
     @Override
-    public <T> T consumeEditing(String userUid, long fileId, EFunction<Path, T, Exception> visitor) {
+    public <T> T consumeEditing(String userUid, long fileId, SysAttachmentType expectedType, EFunction<Path, T, Exception> visitor) {
+        return consumeEditing(userUid, fileId, expectedType, (attachment, path) -> visitor.eApply(path));
+    }
+
+    @Override
+    public <T> T consumeEditing(String userUid, long fileId, SysAttachmentType expectedType, FailableBiFunction<DmSysAttachmentDO, Path, T, Exception> visitor) {
         DmSysAttachmentDO attachment = this.systemDal.attachmentMapper().selectByIdWithExpiry(fileId);
-        if (!isEditingOwner(attachment, userUid)) {
-            throw fileNotFound(attachment == null ? null : attachment.getAttachmentType());
+        if (isEditingDenied(attachment, userUid) || attachment.getAttachmentType() != expectedType) {
+            throw fileNotFound(expectedType);
         }
 
         Path localFile = this.requireEditingFile(attachment);
         try {
-            return visitor.eApply(localFile);
+            return visitor.apply(attachment, localFile);
         } catch (ErrorMessageException e) {
             throw e;
         } catch (Exception e) {
@@ -376,15 +380,13 @@ public class LocalFileServiceImpl implements LocalFileService, UnifiedPostConstr
     @Transactional(rollbackFor = Throwable.class, propagation = Propagation.REQUIRED)
     public void lockEditing(String userUid, long fileId, long approvalId) {
         DmSysAttachmentDO attachment = this.systemDal.attachmentMapper().selectByIdForUpdate(fileId);
-        if (attachment != null && attachment.getAttachmentStatus() == SysAttachmentStatus.CONFIRMED) {
-            if (Objects.equals(attachment.getApprovalId(), approvalId)) {
-                return;
-            }
-
-            throw fileNotFound();
+        boolean matchingType = attachment != null && attachment.getAttachmentType() == SysAttachmentType.SQL_FILE;
+        boolean confirmed = matchingType && attachment.getAttachmentStatus() == SysAttachmentStatus.CONFIRMED;
+        if (confirmed && Objects.equals(attachment.getApprovalId(), approvalId)) {
+            return;
         }
 
-        if (!isEditingOwner(attachment, userUid)) {
+        if (!matchingType || isEditingDenied(attachment, userUid)) {
             throw fileNotFound();
         }
 
@@ -409,19 +411,17 @@ public class LocalFileServiceImpl implements LocalFileService, UnifiedPostConstr
         }
     }
 
-    private static boolean isEditingOwner(DmSysAttachmentDO attachment, String ownerUid) {
-        return attachment != null && attachment.getAttachmentStatus() == SysAttachmentStatus.EDITING && StringUtils.isNotBlank(ownerUid)
-               && ownerUid.equals(attachment.getOwnerUid());
+    private static boolean isEditingDenied(DmSysAttachmentDO attachment, String ownerUid) {
+        if (attachment == null || attachment.getAttachmentStatus() != SysAttachmentStatus.EDITING) {
+            return true;
+        }
+        return StringUtils.isBlank(ownerUid) || !ownerUid.equals(attachment.getOwnerUid());
     }
 
     private Path requireEditingFile(DmSysAttachmentDO attachment) {
-        if (attachment.getAttachmentStatus() != SysAttachmentStatus.EDITING) {
-            throw fileNotFound(attachment.getAttachmentType());
-        }
-
         if (attachment.isEditingExpired()) {
-            if (attachment.getAttachmentType() == SysAttachmentType.CERTIFICATE_FILE) {
-                throw fileNotFound(SysAttachmentType.CERTIFICATE_FILE);
+            if (attachment.getAttachmentType() == SysAttachmentType.CERTIFICATE_FILE || attachment.getAttachmentType() == SysAttachmentType.IMPORT_FILE) {
+                throw fileNotFound(attachment.getAttachmentType());
             }
 
             throw new ErrorMessageException(DmI18nUtils.getMessage(I18nDmMsgKeys.TICKET_SQL_FILE_EXPIRED_ERROR.name()));
@@ -542,7 +542,12 @@ public class LocalFileServiceImpl implements LocalFileService, UnifiedPostConstr
     }
 
     private static ErrorMessageException fileNotFound(SysAttachmentType attachmentType) {
-        I18nDmMsgKeys messageKey = attachmentType == SysAttachmentType.CERTIFICATE_FILE ? I18nDmMsgKeys.CONSOLE_UPLOAD_CERT_FILE_NOT_FOUND_ERROR : I18nDmMsgKeys.TICKET_SQL_FILE_NOT_FOUND_ERROR;
+        I18nDmMsgKeys messageKey = switch (attachmentType) {
+            case CERTIFICATE_FILE -> I18nDmMsgKeys.CONSOLE_UPLOAD_CERT_FILE_NOT_FOUND_ERROR;
+            case IMPORT_FILE -> I18nDmMsgKeys.TICKET_IMPORT_INVALID;
+            default -> I18nDmMsgKeys.TICKET_SQL_FILE_NOT_FOUND_ERROR;
+        };
+
         return new ErrorMessageException(DmI18nUtils.getMessage(messageKey.name()));
     }
 }

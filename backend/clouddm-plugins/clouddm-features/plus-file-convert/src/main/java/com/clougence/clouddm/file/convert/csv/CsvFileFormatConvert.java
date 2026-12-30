@@ -29,7 +29,7 @@ import com.clougence.utils.StringUtils;
 
 public class CsvFileFormatConvert extends AbstractResultFileFormatConvert {
 
-    private static final char[] QUOTE_CHARS = { ',', '"', '\r', '\n' };
+    private static final char[] QUOTE_CHARS = { ',', '"', '\r', '\n', '\0' };
 
     public CsvFileFormatConvert(SessionService service){
         super(service);

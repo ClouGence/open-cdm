@@ -64,7 +64,7 @@ public class UploadService4SqlFileImpl extends AbstractUploadService implements 
             long fileSize = this.copyWithLimit(file.getInputStream(), staging, maxBytes, () -> fileTooLarge(maxMegaByte));
             validateUtf8(staging);
 
-            long attachmentId = this.localFileService.addAsEditing(uid, staging, fileName, SysAttachmentType.SQL_FILE);
+            long attachmentId = this.localFileService.addAsEditing(uid, staging, fileName, SysAttachmentType.SQL_FILE).getId();
             staging = null;
 
             SqlFileUploadVO vo = new SqlFileUploadVO();
@@ -88,9 +88,10 @@ public class UploadService4SqlFileImpl extends AbstractUploadService implements 
 
     @Override
     public SqlFilePreviewVO preview(String uid, long attachmentId, int startLine, int lineCount) {
-        SqlFilePreviewData preview = this.localFileService.consumeEditing(uid, attachmentId, file -> {
-            return SqlFilePreviewReader.read(file, startLine, lineCount);
+        SqlFilePreviewData preview = this.localFileService.consumeEditing(uid, attachmentId, SysAttachmentType.SQL_FILE, file -> {
+            return SqlFilePreviewReader.readCompleteLines(file, startLine, lineCount);
         });
+
         SqlFilePreviewVO vo = new SqlFilePreviewVO();
         vo.setStartLine(preview.startLine());
         vo.setTotalLines(preview.totalLines());

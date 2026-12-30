@@ -29,6 +29,11 @@ public class OracleDialect extends AbstractDialect implements CompletionDialect 
     public static OracleDialect INSTANCE = new OracleDialect();
 
     @Override
+    public boolean supportsMultiRowInsert() {
+        return false;
+    }
+
+    @Override
     protected String keyWordsResource() {
         return "/META-INF/clougence/db-keywords/oracle.keywords";
     }

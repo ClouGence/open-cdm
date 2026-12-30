@@ -24,6 +24,10 @@ export default {
       type: String,
       default: 'sql'
     },
+    wrapLines: {
+      type: Boolean,
+      default: undefined
+    },
     formatJson: {
       type: Boolean,
       default: false
@@ -69,6 +73,9 @@ export default {
       if (newVal && newVal !== oldVal) {
         this.createEditor();
       }
+    },
+    wrapLines(value) {
+      this.monacoEditor?.updateOptions({ wordWrap: value ? 'on' : 'off' });
     },
     formatJson() {
       this.createEditor();
@@ -149,6 +156,7 @@ export default {
               language,
               ...SQL_EDITOR_TYPOGRAPHY,
               ...(language === 'json' ? { wordWrap: 'on' } : {}),
+              ...(this.wrapLines == null ? {} : { wordWrap: this.wrapLines ? 'on' : 'off', stopRenderingLineAfter: -1 }),
               fontSize: this.fontSize,
               scrollBeyondLastLine: false,
               readOnly: true,

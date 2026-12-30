@@ -19,6 +19,7 @@ import java.util.List;
 
 import com.clougence.clouddm.api.console.autoexec.ExportFormat;
 import com.clougence.clouddm.api.console.autoexec.SqlTicketPurpose;
+import com.clougence.clouddm.console.web.service.upload.model.ImportSpecFO;
 import com.clougence.clouddm.platform.dal.model.approval.SqlContentType;
 
 import jakarta.validation.constraints.NotBlank;
@@ -33,6 +34,7 @@ import lombok.Setter;
 @Getter
 @Setter
 public class DmAddTicketFO {
+    private ImportSpecFO     importSpec;
 
     @NotNull(message = "{ticket.dbLevels.notblank}")
     private List<String>     dbLevels;
@@ -53,5 +55,6 @@ public class DmAddTicketFO {
 
     @NotNull
     private SqlTicketPurpose purpose = SqlTicketPurpose.EXECUTE;
+
     private ExportFormat     exportFormat;
 }

@@ -110,6 +110,7 @@ function preference(key, name, sections, field) {
           await text(form.locator('.preference-setting-field__number').filter({has: page.locator('#' + field)}), 'MB').waitFor();
         }
         await requireState(await value.isEnabled(), '此项为只读，无法检查草稿取消');
+        if (key === 'approval') assert.equal(original, '64');
         await value.fill(original === '10' ? '11' : '10');
         await value.blur();
         const footer = page.locator('.preference-footer');

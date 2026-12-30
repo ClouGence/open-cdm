@@ -141,6 +141,41 @@ public class AiAnalysisPreInitHandlerTest {
     }
 
     @Test
+    public void mappedAndNativeImportsUseTheSameAnalysisSettings() {
+        UserConfigService config = mock(UserConfigService.class);
+        when(config.approvalAiAnalysisEnabled()).thenReturn(true);
+        AiAnalysisPreInitHandler ai = new AiAnalysisPreInitHandler();
+        ReflectionTestUtils.setField(ai, "userConfigService", config);
+        ApprovalPreInitService service = new ApprovalPreInitService(List.of(ai, new SqlExplainPreInitHandler(), new RuleCheckPreInitHandler(), new BehaviorPreInitHandler()));
+        try {
+            DmApprovalDO ticket = new DmApprovalDO();
+            ticket.setApproBiz(ApprovalBiz.DM_QUERY);
+            ticket.setTicketInfo("""
+                    {"purpose":"IMPORT","importFormat":"CSV"}
+                    """);
+
+            List<ApprovalAnalysisStateMO> tasks = service.initialStates(ticket);
+            assertEquals(4, tasks.size());
+            assertEquals(ApprovalAnalysisStateMO.TYPE_BEHAVIOR_ANALYSIS, tasks.get(0).getAnalysisType());
+            assertEquals(ApprovalAnalysisStateMO.TYPE_SECURITY_RULE, tasks.get(1).getAnalysisType());
+            assertEquals(ApprovalAnalysisStateMO.TYPE_DML_EXPLAIN, tasks.get(2).getAnalysisType());
+            assertEquals(ApprovalAnalysisStateMO.TYPE_AI_ANALYSIS, tasks.get(3).getAnalysisType());
+
+            when(config.approvalAiAnalysisEnabled()).thenReturn(false);
+            tasks = service.initialStates(ticket);
+            assertEquals(3, tasks.size());
+            assertEquals(ApprovalAnalysisStateMO.TYPE_DML_EXPLAIN, tasks.get(2).getAnalysisType());
+
+            ticket.setTicketInfo("{\"purpose\":\"IMPORT\"}");
+            assertEquals(3, service.initialStates(ticket).size());
+            when(config.approvalAiAnalysisEnabled()).thenReturn(true);
+            assertEquals(4, service.initialStates(ticket).size());
+        } finally {
+            service.destroy();
+        }
+    }
+
+    @Test
     public void preInitService_reportsBlockingFlagAndWaitsForDependencies() {
         PreInitHandler wave1 = mock(PreInitHandler.class);
         when(wave1.taskType()).thenReturn(ApprovalAnalysisStateMO.TYPE_DML_EXPLAIN);

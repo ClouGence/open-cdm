@@ -17,5 +17,6 @@ package com.clougence.clouddm.api.console.autoexec;
 
 public enum SqlTicketPurpose {
     EXECUTE,
-    EXPORT
+    EXPORT,
+    IMPORT
 }

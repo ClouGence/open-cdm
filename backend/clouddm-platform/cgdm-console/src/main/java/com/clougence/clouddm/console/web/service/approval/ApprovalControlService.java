@@ -15,6 +15,7 @@
  */
 package com.clougence.clouddm.console.web.service.approval;
 
+import java.io.OutputStream;
 import java.util.List;
 
 import com.clougence.clouddm.console.web.component.approval.model.ApprovalProviderOptionVO;
@@ -61,6 +62,9 @@ public interface ApprovalControlService {
     RdpTicketBaseInfoVO queryTicketBaseInfo(String puid, String uid, RdpQueryTicketDetailFO fo);
 
     DmQueryTicketVO queryTicketDetail(String puid, DmQueryTicketDetailFO fo);
+
+    /** Stream the confirmed SQL attachment after the controller checks ticket access. */
+    void downloadImportSql(long approvalId, OutputStream outputStream);
 
     DmApprovalSqlPreviewVO previewSqlFile(long approvalId, int startLine, int lineCount);
 

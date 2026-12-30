@@ -19,7 +19,9 @@ import java.util.List;
 
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Configuration;
+
 import com.clougence.clouddm.console.web.constants.DmModeFeatured;
+
 import jakarta.annotation.PostConstruct;
 import lombok.Getter;
 import lombok.Setter;
@@ -38,21 +40,26 @@ public class ConsoleConfig {
     // for Async Task
     @Value("${clouddm.consolejob.engine.async.threadpool:30}")
     protected int          asyncThreadCount;
+
     @Value("${clouddm.consolejob.engine.async.queue:500}")
     protected int          asyncTaskQueueSize;
+
     @Value("${clouddm.consolejob.engine.async.dock_size:40}")
     protected int          asyncTaskDockSize;
 
     @Value("${clouddm.upgrade.server:server.cdmgr.com}")
     private String         upgradeServer;
+
     @Value("${clouddm.report.server:server.cdmgr.com}")
     private String         reportServer;
 
     // for rsocket
     @Value("${clouddm.rsocket.dns:clouddm_console}")
     private String         consoleRsocketDns;
+
     @Value("${clouddm.rsocket.printargs:false}")
     private boolean        consoleRsocketPrintArgs;
+
     @Value("${clouddm.rsocket.console.port:8008}")
     private int            rsocketConsolePort;
 
@@ -62,37 +69,55 @@ public class ConsoleConfig {
     // for console query
     @Value("${clouddm.console.query_queue_size:5000}")
     private int            consoleQueryQueueSize;
+
     // for Product
     @Value("${clouddm.features.auto_upgrade_sec_rules:true}")
     private boolean        autoUpdateInnerRules;
+
     @Value("${clougence.clouddm.console.openapi.timeout:120}")
     private Integer        openApiTimeout;
+
     @Value("${clougence.rdp.login.retry.max-count:5}")
     private int            retryLoginMaxCount;
+
     @Value("${clougence.rdp.login.mfa.disabled:false}")
     private boolean        mfaLoginDisabled;
+
     @Value("${clougence.rdp.login.reset.period.minuetes:5}")
     private String         resetLoginLimitationWaitTimeMin;
+
     @Value("${clougence.rdp.deploy.context-path:#{NULL}}")
     private String         deployContextPath;
+
     @Value("${clougence.rdp.black.user_config:#{NULL}}")
     private String         userConfigBlacklist;
+
     @Value("${clougence.rdp.inner-roles:Manager,DBA,Developers,PM}")
     private List<String>   innerRoles;
+
     @Value("${clougence.rdp.console.enable_watermark:false}")
     private boolean        enableWaterMark;
+
     @Value("${clougence.rdp.console.enable_product_cluster:false}")
     private boolean        enableProductCluster;
+
     @Value("${clougence.rdp.login.cookie.domain:#{NULL}}")
     private String         loginCookieDomain;
+
     @Value("${clougence.rdp.crypt.publicKey:0443a779e887425e2fa3bcc92ed70e0fd17647c82191ef9b82e4ecc98cb83cd74b7e40b3334bfff818504f21e583a3846d236782bb12f36fb6663d7c391d232699}")
     private String         publicKey;
+
     @Value("${clougence.rdp.crypt.privateKey:48d75671c9f650e3f0d689b1ef213eecb3cfb7c9a3d41044aef6b71cc84b0880}")
     private String         privateKey;
+
     @Value("${clougence.rdp.dsconfig.validate.enable:true}")
     private Boolean        rdpDsConfigValidateEnable;
+
     @Value("${clougence.rdp.audit.export.max_export_size:100000}")
     private Integer        maxExportSize;
+
+    @Value("${clouddm.import.statement-rows:512}")
+    private int            importRowsPerStatement;
 
     @PostConstruct
     public void init() {

@@ -13,29 +13,29 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package com.clougence.clouddm.file.convert.sql.ds;
+package com.clougence.clouddm.sdk.sql.value;
+
+import java.io.IOException;
 
 import com.clougence.clouddm.base.metadata.ds.DataSourceType;
 import com.clougence.clouddm.sdk.execute.resultset.file.ResultType;
 
-public class McValueHandler extends DefaultValueHandler {
+public class McValueHandler extends ValueHandler {
 
-    public static final McValueHandler HANDLER = new McValueHandler();
-
-    private McValueHandler(){
+    public McValueHandler(){
         super(DataSourceType.MaxCompute);
     }
 
     @Override
-    public String literal(byte type, String data) {
+    public String fmtLiteral(byte type, String data, String columnType) throws IOException {
         return switch (type) {
             case ResultType.Byte -> "CAST(" + data + " AS TINYINT)";
             case ResultType.Short -> "CAST(" + data + " AS SMALLINT)";
-            case ResultType.Date -> "DATE " + addQuotation(data);
+            case ResultType.Date -> "DATE " + quoteExport(data);
             case ResultType.Float -> "CAST(" + data + " AS FLOAT)";
-            case ResultType.Bytes -> "UNHEX(" + addQuotation(data) + ")";
-            case ResultType.Time, ResultType.TimeZ, ResultType.DateTimeZ, ResultType.DateTime -> "DATETIME " + addQuotation(data);
-            default -> super.literal(type, data);
+            case ResultType.Bytes -> "UNHEX(" + quoteExport(data) + ")";
+            case ResultType.Time, ResultType.TimeZ, ResultType.DateTimeZ, ResultType.DateTime -> "DATETIME " + quoteExport(data);
+            default -> super.fmtLiteral(type, data, columnType);
         };
     }
 }

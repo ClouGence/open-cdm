@@ -1,3 +1,5 @@
+export const DEFAULT_SQL_FILE_MAX_MB = 64;
+
 export function formatSqlFileSize(size) {
   if (size < 1024) {
     return `${size} B`;
@@ -11,7 +13,7 @@ export function formatSqlFileSize(size) {
 export function validateSqlFiles(fileList, options = {}) {
   const files = Array.from(fileList || []);
   const selectedFiles = files.slice(0, 1);
-  const maxMegaByte = options.maxMegaByte || 20;
+  const maxMegaByte = options.maxMegaByte || DEFAULT_SQL_FILE_MAX_MB;
   const maxBytes = maxMegaByte * 1024 * 1024;
 
   if (files.length > 1) {

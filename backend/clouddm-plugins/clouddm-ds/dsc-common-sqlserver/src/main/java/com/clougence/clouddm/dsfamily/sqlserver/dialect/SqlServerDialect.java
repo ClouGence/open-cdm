@@ -29,6 +29,11 @@ public class SqlServerDialect extends AbstractDialect implements CompletionDiale
     }
 
     @Override
+    public boolean supportsMultiRowInsert() {
+        return false;
+    }
+
+    @Override
     protected String keyWordsResource() {
         return "/META-INF/clougence/db-keywords/sqlserver.keywords";
     }

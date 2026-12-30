@@ -47,6 +47,12 @@ public class ArrayValueFetcher extends StringAsClobFetcher {
         this.valueFetcher = valueFetcher;
     }
 
+    // File exports need the native array text with its bounds and NULLs. Grid cells still use fetchState.
+    @Override
+    public boolean supportsDirectStream() {
+        return true;
+    }
+
     @Override
     protected StringValueFCD fetchState(String columnName, ResultSet rs, ValueFetcherContext ctx) throws SQLException {
         StringValueFCD fcd;

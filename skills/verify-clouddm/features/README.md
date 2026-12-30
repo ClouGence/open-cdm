@@ -103,8 +103,9 @@
 | ID | 功能 | 关联路由 |
 | --- | --- | --- |
 | ticket-list | [检索工单与切换处理范围](workflow/ticket-list.md) | `/ticket` |
+| ticket-import | [从文件导入数据](workflow/ticket-import.md) | `/ticket_create`、`/ticket/:id` |
 | ticket-create | [创建 SQL 工单与校验](workflow/ticket-create.md) | `/ticket_create` |
-| ticket-upload | [上传和预览 SQL 附件](workflow/ticket-upload.md) | `/ticket_create` |
+| ticket-upload | [工单编辑与导入文件入口](workflow/ticket-upload.md) | `/ticket_create` |
 | ticket-detail | [工单详情、审批与执行](workflow/ticket-detail.md) | `/ticket/:id` |
 | ticket-similar | [创建相似工单](workflow/ticket-similar.md) | `/ticket/:id`、`/ticket_create` |
 | rollback-backups | [备份管理与数据回滚](workflow/rollback-backups.md) | `/data-access/backups` |

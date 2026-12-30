@@ -54,7 +54,7 @@ public class WhiteListServiceForBasic implements WhiteListService, DsFeatureIDs,
             this.userConfigRange.put(RootUserConfig.Fields.onlineMaxResultSetMegaByte, new Range(4, 1024));
             this.userConfigRange.put(RootUserConfig.Fields.onlineMaxColumnMegaByte, new Range(1, 16));
             this.userConfigRange.put(RootUserConfig.Fields.onlineMaxElementMegaByte, new Range(1, 16));
-            this.userConfigRange.put(RootUserConfig.Fields.approvalSqlFileMaxMegaByte, new Range(1, 20));
+            this.userConfigRange.put(RootUserConfig.Fields.approvalSqlFileMaxMegaByte, new Range(1, 64));
             this.userConfigRange.put(RootUserConfig.Fields.approvalDmlExplainMaxStatements, new Range(1, 10000));
             this.userConfigRange.put(RootUserConfig.Fields.approvalDmlExplainMaxStatementMegaByte, new Range(1, 20));
             this.userConfigRange.put(RootUserConfig.Fields.approvalAiAnalysisTimeoutSec, new Range(15, 300));
@@ -90,7 +90,10 @@ public class WhiteListServiceForBasic implements WhiteListService, DsFeatureIDs,
             this.addMenu(MENU_BROWSE_TABLE_EXPORT, true, true, true);
             //this.addMenu(MENU_BROWSE_TABLE_FAKER, false, false, false);
             //this.addMenu(MENU_BROWSE_TABLE_FAKER_INCREMENT, false, false, false);
-            //this.addMenu(MENU_BROWSE_TABLE_IMPORT, false, false, false);
+            boolean inQuery = true;
+            boolean inManager = true;
+            boolean inMaintenance = true;
+            this.addMenu(MENU_BROWSE_TABLE_IMPORT, inQuery, inManager, inMaintenance);
             this.addMenu(MENU_BROWSE_TABLE_REQUEST, true, true, true);
             this.addMenu(MENU_BROWSE_TABLE_GENERATE, true, true, true);
             this.addMenu(MENU_BROWSE_TABLE_GET_DDL, true, true, true);

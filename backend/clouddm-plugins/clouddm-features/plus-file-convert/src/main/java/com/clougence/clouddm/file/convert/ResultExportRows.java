@@ -118,6 +118,27 @@ public final class ResultExportRows implements AutoCloseable {
         }
     }
 
+    public String columnType(int index) {
+        return metadata[index].getColumnType();
+    }
+
+    public String sourceTable() {
+        if (metadata.length == 0 || metadata[0].getTable() == null || metadata[0].getTable().isBlank()) {
+            return null;
+        }
+
+        ColMetaData first = metadata[0];
+        for (ColMetaData column : metadata) {
+            boolean sameTable = first.getTable().equals(column.getTable()) && Objects.equals(first.getCatalog(), column.getCatalog())
+                                && Objects.equals(first.getSchema(), column.getSchema());
+
+            if (!sameTable) {
+                return null;
+            }
+        }
+        return first.getTable();
+    }
+
     public boolean next() throws IOException {
         if (count >= total) {
             return false;

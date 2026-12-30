@@ -23,7 +23,7 @@
 </template>
 
 <script>
-import { formatSqlFileSize, validateSqlFiles } from './sqlFileUpload';
+import { DEFAULT_SQL_FILE_MAX_MB, formatSqlFileSize, validateSqlFiles } from './sqlFileUpload';
 
 export default {
   name: 'SqlFileUploadModal',
@@ -38,7 +38,7 @@ export default {
     },
     maxMegaByte: {
       type: Number,
-      default: 20
+      default: DEFAULT_SQL_FILE_MAX_MB
     }
   },
   emits: ['update:modelValue', 'confirm'],

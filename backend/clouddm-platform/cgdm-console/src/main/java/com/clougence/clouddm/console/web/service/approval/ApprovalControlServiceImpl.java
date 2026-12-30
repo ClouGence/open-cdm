@@ -18,6 +18,7 @@ package com.clougence.clouddm.console.web.service.approval;
 import static com.clougence.clouddm.console.web.component.approval.CustomApprovalConstants.*;
 import static com.clougence.clouddm.console.web.util.RdpTimeUtil.getDateTimeOfTimestamp;
 
+import java.io.OutputStream;
 import java.io.Reader;
 import java.io.StringReader;
 import java.nio.charset.StandardCharsets;
@@ -66,6 +67,8 @@ import com.clougence.clouddm.console.web.model.vo.RdpApproTemplateVO;
 import com.clougence.clouddm.console.web.model.vo.envparam.DmEnvParamTicketDesVO;
 import com.clougence.clouddm.console.web.model.vo.ticket.*;
 import com.clougence.clouddm.console.web.service.envparam.DmEnvParamService;
+import com.clougence.clouddm.console.web.service.upload.impl.ImportTicketService;
+import com.clougence.clouddm.console.web.service.upload.impl.SqlFilePreviewData;
 import com.clougence.clouddm.console.web.service.upload.impl.SqlFilePreviewReader;
 import com.clougence.clouddm.console.web.util.DmConvertUtils;
 import com.clougence.clouddm.console.web.util.DmTeamUtils;
@@ -113,6 +116,8 @@ import lombok.extern.slf4j.Slf4j;
 @Service
 @Slf4j
 public class ApprovalControlServiceImpl implements ApprovalControlService {
+    @Resource
+    private ImportTicketService         importTicketService;
 
     private static final int            AUTO_EXEC_TASK_SQL_SUMMARY_LENGTH = 200;
 
@@ -644,6 +649,7 @@ public class ApprovalControlServiceImpl implements ApprovalControlService {
         vo.setTicketMessage(ticketInfo.getMessage());
         vo.setAutoExec(ticketInfo.isAutoExec());
         if (ticketDO.getApproBiz() == ApprovalBiz.DM_QUERY) {
+            vo.setImportFormat(ticketInfo.getImportFormat());
             vo.setPurpose(ticketInfo.getPurpose());
             vo.setExportFormat(ticketInfo.getExportFormat());
         }
@@ -843,8 +849,22 @@ public class ApprovalControlServiceImpl implements ApprovalControlService {
     // Sql Ticket
     //
 
+    private boolean invalidImportRequest(DmAddTicketFO fo, RollbackTicketFileMO rollbackFile) {
+        if (fo.getContentType() != SqlContentType.ATTACHMENT || fo.getAttachmentId() == null || rollbackFile != null) {
+            return true;
+        }
+        return fo.getRawSql() != null || fo.getExportFormat() != null;
+    }
+
     @Override
     public DmTicketResultVO createSqlTicket(String puid, String uid, DmAddTicketFO fo, RollbackTicketFileMO rollbackFile) {
+        boolean importing = fo.getPurpose() == SqlTicketPurpose.IMPORT;
+        boolean mappedImport = fo.getImportSpec() != null;
+        boolean invalidImport = importing ? invalidImportRequest(fo, rollbackFile) : mappedImport;
+        if (invalidImport) {
+            throw new ErrorMessageException(DmI18nUtils.getMessage(I18nDmMsgKeys.TICKET_IMPORT_INVALID.name()));
+        }
+
         boolean export = fo.getPurpose() == SqlTicketPurpose.EXPORT;
         if (fo.getPurpose() == null || export != (fo.getExportFormat() != null) || (export && rollbackFile != null)) {
             throw new ErrorMessageException(DmI18nUtils.getMessage(I18nDmMsgKeys.TICKET_EXPORT_FORMAT_INVALID.name()));
@@ -855,12 +875,13 @@ public class ApprovalControlServiceImpl implements ApprovalControlService {
             throw new ErrorMessageException(DmI18nUtils.getMessage(I18nDmMsgKeys.TICKET_SQL_REQUIRED_ERROR.name()));
         }
 
+        Long attachmentId = sqlAttachmentId(puid, uid, fo, dsLevels);
         if (rollbackFile == null && fo.getContentType() == SqlContentType.ATTACHMENT) {
-            if (fo.getAttachmentId() == null) {
+            if (attachmentId == null) {
                 throw new ErrorMessageException(DmI18nUtils.getMessage(I18nDmMsgKeys.TICKET_SQL_FILE_NOT_FOUND_ERROR.name()));
             }
 
-            this.approvalService.checkSqlFile(fo.getAttachmentId(), uid);
+            this.approvalService.checkSqlFile(attachmentId, uid);
         }
 
         // Check the entire script before opening the creation transaction, even for forced submissions.
@@ -871,7 +892,7 @@ public class ApprovalControlServiceImpl implements ApprovalControlService {
                         validateExportSql(uid, dsLevels, reader);
                     }
                 }
-                case ATTACHMENT -> this.localFileService.consumeEditing(uid, fo.getAttachmentId(), file -> {
+                case ATTACHMENT -> this.localFileService.consumeEditing(uid, fo.getAttachmentId(), SysAttachmentType.SQL_FILE, file -> {
                     try (Reader reader = Files.newBufferedReader(file, StandardCharsets.UTF_8)) {
                         validateExportSql(uid, dsLevels, reader);
                         return null;
@@ -881,11 +902,18 @@ public class ApprovalControlServiceImpl implements ApprovalControlService {
         }
 
         TransactionTemplate transaction = new TransactionTemplate(this.txManager);
-        DmTicketResultVO result = transaction.execute(status -> this.createSqlTicketInTransaction(puid, uid, fo, dsLevels, rollbackFile));
+        DmTicketResultVO result = transaction.execute(status -> this.createSqlTicketInTransaction(puid, uid, fo, dsLevels, rollbackFile, attachmentId));
         if (result != null && result.getTicketId() != null) {
             this.approvalTaskScheduler.trySchedule(result.getTicketId());
         }
         return result;
+    }
+
+    private Long sqlAttachmentId(String puid, String uid, DmAddTicketFO fo, DsLevels dsLevels) {
+        if (fo.getImportSpec() == null) {
+            return fo.getAttachmentId();
+        }
+        return this.importTicketService.convertToSql(puid, uid, dsLevels, fo.getAttachmentId(), fo.getImportSpec());
     }
 
     private void validateExportSql(String uid, DsLevels dsLevels, Reader reader) {
@@ -907,7 +935,7 @@ public class ApprovalControlServiceImpl implements ApprovalControlService {
         }
     }
 
-    private DmTicketResultVO createSqlTicketInTransaction(String puid, String uid, DmAddTicketFO fo, DsLevels dsLevels, RollbackTicketFileMO rollbackFile) {
+    private DmTicketResultVO createSqlTicketInTransaction(String puid, String uid, DmAddTicketFO fo, DsLevels dsLevels, RollbackTicketFileMO rollbackFile, Long attachmentId) {
         DmDsDO dsDO = dsLevels.dsDO();
         DmSysEnvDO envDO = this.systemDal.envMapper().queryByEnvID(puid, dsDO.getDsEnvId());
         DmEnvParamTicketDesVO ticketConfig = requireSqlApproval(puid, dsDO);
@@ -915,7 +943,7 @@ public class ApprovalControlServiceImpl implements ApprovalControlService {
         DmTicketResultVO result = switch (contentType) {
             case INLINE -> checkInlineSql(uid, fo.getRawSql(), dsLevels);
             case ATTACHMENT -> {
-                if (rollbackFile == null && fo.getAttachmentId() == null) {
+                if (rollbackFile == null && attachmentId == null) {
                     throw new ErrorMessageException(DmI18nUtils.getMessage(I18nDmMsgKeys.TICKET_SQL_FILE_NOT_FOUND_ERROR.name()));
                 }
 
@@ -931,6 +959,10 @@ public class ApprovalControlServiceImpl implements ApprovalControlService {
 
         ApprovalMO mo = new ApprovalMO();
         mo.setPurpose(fo.getPurpose());
+        if (fo.getImportSpec() != null) {
+            mo.setImportFormat(fo.getImportSpec().getOptions().getFormat());
+        }
+
         mo.setExportFormat(fo.getExportFormat());
         if (rollbackFile != null) {
             mo.setRollbackBackupId(rollbackFile.getBackupId());
@@ -940,6 +972,7 @@ public class ApprovalControlServiceImpl implements ApprovalControlService {
         ticket.setEnvName(envDO.getEnvName());
         String ticketInfo = JsonUtils.toJson(mo);
         ticket.setTicketInfo(ticketInfo);
+
         this.approvalDal.approvalMapper().insert(ticket);
         if (rollbackFile != null) {
             this.localFileService.addAsConfirmed(uid, rollbackFile.getPath(), rollbackFile.getFileName(), SysAttachmentType.SQL_FILE, ticket.getId());
@@ -948,11 +981,15 @@ public class ApprovalControlServiceImpl implements ApprovalControlService {
                 throw new ErrorMessageException(DmI18nUtils.getMessage(I18nDmMsgKeys.DATA_ROLLBACK_BACKUP_UNAVAILABLE));
             }
         } else if (contentType == SqlContentType.ATTACHMENT) {
-            this.approvalService.confirmSqlFile(ticket.getId(), fo.getAttachmentId(), uid);
+            this.approvalService.confirmSqlFile(ticket.getId(), attachmentId, uid);
+            if (fo.getImportSpec() != null) {
+                // Claim the draft in this transaction so a concurrent submit cannot create a second ticket.
+                this.localFileService.renewEditing(uid, fo.getAttachmentId());
+                this.localFileService.deleteRecord(fo.getAttachmentId());
+            }
         }
 
         this.approvalFlowService.createProcess(ticket.getId(), ApprovalBiz.DM_QUERY, mo.getMessage() == null);
-
         result.setTicketId(ticket.getId());
         return result;
     }
@@ -1036,10 +1073,27 @@ public class ApprovalControlServiceImpl implements ApprovalControlService {
     }
 
     @Override
+    public void downloadImportSql(long approvalId, OutputStream outputStream) {
+        DmApprovalDO ticket = checkTicket(approvalId);
+        ApprovalMO info = ApprovalMO.fromTicketInfo(ticket.getTicketInfo());
+        if (info.getPurpose() != SqlTicketPurpose.IMPORT || ticket.getContentType() != SqlContentType.ATTACHMENT) {
+            throw new ErrorMessageException(DmI18nUtils.getMessage(I18nDmMsgKeys.TICKET_IMPORT_INVALID.name()));
+        }
+
+        this.approvalService.consumeSqlFile(approvalId, file -> Files.copy(file, outputStream));
+    }
+
+    @Override
     public DmApprovalSqlPreviewVO previewSqlFile(long approvalId, int startLine, int lineCount) {
-        var preview = this.approvalService.consumeSqlFile(approvalId, file -> {
+        DmApprovalDO ticket = checkTicket(approvalId);
+        ApprovalMO info = ApprovalMO.fromTicketInfo(ticket.getTicketInfo());
+        SqlFilePreviewData preview = approvalService.consumeSqlFile(approvalId, file -> {
+            if (info.getPurpose() == SqlTicketPurpose.IMPORT) {
+                return SqlFilePreviewReader.readCompleteLines(file, startLine, lineCount);
+            }
             return SqlFilePreviewReader.read(file, startLine, lineCount);
         });
+
         DmApprovalSqlPreviewVO vo = new DmApprovalSqlPreviewVO();
         vo.setStartLine(preview.startLine());
         vo.setTotalLines(preview.totalLines());

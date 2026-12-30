@@ -6,6 +6,11 @@ function button(scope, name) {
   return scope.getByRole('button', {name: new RegExp('^' + name.split('').join('\\s*') + '$')});
 }
 
+async function scrollToSqlEnd(page, editor) {
+  await editor.click();
+  await page.keyboard.press(process.platform === 'darwin' ? 'Meta+ArrowDown' : 'Control+End');
+}
+
 async function successfulAction(page, endpoint, action) {
   const [response] = await Promise.all([
     page.waitForResponse(r => new URL(r.url()).pathname === '/api/entry/' + endpoint),
@@ -43,11 +48,19 @@ async function createFixtureTicket(ctx, name) {
   await page.locator('.sql-editor-content .view-lines').click();
   await page.keyboard.insertText('SELECT 1;');
   await page.locator('.sql-editor-content .view-lines').filter({hasText:/SELECT\s+1;/}).waitFor();
+  const purpose = page.locator('.ticket-purpose-radio-group');
+  await purpose.getByText('数据导出', {exact: true}).click();
+  await page.locator('.ticket-export-format').waitFor();
+  await purpose.getByText('执行变更', {exact: true}).click();
+  await page.locator('.ticket-export-format').waitFor({state: 'hidden'});
   await capture('fixture');
   const [res] = await Promise.all([
     page.waitForResponse('**/api/entry/approval/create'),
     button(page.locator('.create-ticket-form-btn'), '校验并提交').click()
   ]);
+  const payload = res.request().postDataJSON();
+  assert.equal(payload.purpose, 'EXECUTE');
+  assert.equal(payload.exportFormat, undefined);
   const result = await res.json();
   await requireState(result.success && !!result.data?.ticketId && !result.data.failure && !result.data.confirm,
     '本轮只读工单未获准提交，不强制提交。' + (result.msg || '检查环境审批和规则校验'));
@@ -75,6 +88,206 @@ async function openFixtureTicket(ctx) {
   return detail;
 }
 
+async function verifyAiPagination({page, capture}, detail) {
+  const endpoint = '**/api/entry/approval/queryApprovalBaseInfo*';
+  const findings = Array.from({length: 183}, (_, i) => ({
+    statementIndex: i, sql: 'SELECT ' + (i + 1) + ';', severity: 'LOW', title: '建议 ' + (i + 1)
+  }));
+  findings.push({...findings[10], title: '同一条 SQL 的另一项建议'});
+  const withAiResults = async route => {
+    const response = await route.fetch();
+    const body = await response.json();
+    const stage = body.data.ticketProcessVOList.find(item => item.ticketStage === 'EXPLAIN');
+    stage.activityList = stage.activityList.filter(item => item.activityTitle !== 'AI_ANALYSIS');
+    stage.activityList.push({
+      activityTitle: 'AI_ANALYSIS', activityStatus: 'COMPLETED', aiAnalyzedStatements: 196, aiFindings: findings
+    });
+    await route.fulfill({response, json: body});
+  };
+  const refresh = () => successfulAction(page, 'approval/queryApprovalBaseInfo', () => button(detail, '刷新').click());
+  const summary = detail.locator('[aria-controls="analysis-result-AI_ANALYSIS"]');
+  const result = detail.locator('#analysis-result-AI_ANALYSIS');
+  const sql = result.locator('.ai-table-sql-preview');
+  const pager = result.locator('.ant-pagination');
+  const viewport = page.viewportSize();
+  await page.route(endpoint, withAiResults);
+  try {
+    await detail.locator('.ticket-progress-step').filter({hasText: '分析'}).click();
+    await refresh();
+    await summary.filter({hasText: /184 项建议.*196 条 SQL/}).waitFor();
+    if (await summary.getAttribute('aria-expanded') !== 'true') await summary.click();
+    await sql.first().waitFor();
+    assert.equal(await sql.count(), 10);
+    assert.equal(await sql.first().innerText(), 'SELECT 1;');
+    await pager.locator('.ant-pagination-item-2').click();
+    await sql.first().filter({hasText: 'SELECT 11;'}).waitFor();
+    await capture('ai-page-2');
+    await result.locator('.ai-table-detail-btn').first().click();
+    const dialog = page.getByRole('dialog').filter({hasText: '同一条 SQL 的另一项建议'});
+    await dialog.getByText('建议 11', {exact: true}).waitFor();
+    await button(dialog, '关闭').last().click();
+    await refresh();
+    await detail.locator('[aria-busy="true"]').waitFor({state: 'hidden'});
+    assert.equal(await sql.first().innerText(), 'SELECT 11;');
+    await pager.locator('.ant-pagination-item-19').click();
+    await sql.last().filter({hasText: 'SELECT 183;'}).waitFor();
+    assert.equal(await sql.count(), 3);
+    assert.match(await summary.innerText(), /184 项建议.*196 条 SQL/);
+    await page.setViewportSize({width: 390, height: 844});
+    await pager.locator('.ant-pagination-simple-pager').waitFor();
+    await pager.locator('.ant-pagination-prev').click();
+    await sql.first().filter({hasText: 'SELECT 171;'}).waitFor();
+    await capture('ai-page-narrow');
+    findings.length = 10;
+    await refresh();
+    await pager.waitFor({state: 'detached'});
+    assert.equal(await sql.count(), 10);
+    assert.equal(await sql.first().innerText(), 'SELECT 1;');
+  } finally {
+    await page.unroute(endpoint, withAiResults);
+    await page.setViewportSize(viewport);
+  }
+}
+
+async function verifyExecutionStages({page, capture}, detail) {
+  const endpoint = '**/api/entry/approval/queryApprovalBaseInfo*';
+  const withStages = async route => {
+    const response = await route.fetch();
+    const body = await response.json();
+    const stage = body.data.ticketProcessVOList.find(item => item.ticketStage === 'EXECUTION');
+    stage.activityList = [
+      {activityTitle: 'EXECUTION_PREPARATION', activityStatus: 'RUNNING', processedCount: 0, statementCount: 196, startTimeUtc: Date.now() - 12000},
+      {activityTitle: 'EXECUTION_DISPATCH', activityStatus: 'INIT'},
+      {activityTitle: 'EXECUTION_RUNNING', activityStatus: 'INIT'}
+    ];
+    await route.fulfill({response, json: body});
+  };
+  const viewport = page.viewportSize();
+  await page.route(endpoint, withStages);
+  try {
+    await successfulAction(page, 'approval/queryApprovalBaseInfo', () => button(detail, '刷新').click());
+    await detail.locator('.ticket-progress-step').filter({hasText: '执行'}).click();
+    const rows = detail.locator('.ticket-execution-stage-row');
+    await rows.first().getByText('已准备 0 / 196 条（0%）').waitFor();
+    assert.equal(await rows.count(), 3);
+    for (const width of [1440, 1120, 1024, 390]) {
+      await page.setViewportSize({width, height: 900});
+      await detail.locator('.ticket-execution-stage-list').scrollIntoViewIfNeeded();
+      const fits = await rows.evaluateAll(items => items.every(row => {
+        const title = row.querySelector('strong');
+        const range = document.createRange();
+        range.selectNodeContents(title);
+        return range.getClientRects().length === 1 && row.scrollWidth <= row.clientWidth &&
+          [...row.children].every(cell => cell.scrollWidth <= cell.clientWidth + 1);
+      }));
+      assert(fits, '执行阶段标题换行或进度被截断，视口宽度 ' + width);
+      await capture('execution-stages-' + width);
+    }
+  } finally {
+    await page.unroute(endpoint, withStages);
+    await page.setViewportSize(viewport);
+  }
+}
+
+async function checkApprovalFrames({page, capture}, detail) {
+  const steps = detail.locator('.ticket-progress-step');
+  const viewport = page.viewportSize();
+  try {
+    await steps.filter({hasText: '分析'}).click();
+    const first = detail.locator('.analysis-summary-row').first();
+    if (await first.getAttribute('aria-expanded') === 'true') await first.click();
+    for (const width of [1440, 1120, 1024, 390]) {
+      await page.setViewportSize({width, height: 900});
+      for (const name of ['审批', '分析']) {
+        const frames = await steps.filter({hasText: name}).evaluate(async step => {
+          const root = step.closest('.ticket-progress-card').querySelector('.ticket-step-detail');
+          const measure = () => {
+            const range = document.createRange();
+            range.selectNodeContents(root.querySelector('.ticket-step-name'));
+            const label = range.getBoundingClientRect();
+            const row = root.querySelector('.analysis-summary-row');
+            const offsets = {gap: row.parentElement.getBoundingClientRect().top - label.bottom};
+            for (const [key, selector] of [['arrow', '.analysis-summary-row__expand'], ['icon', '.analysis-summary-row__icon'], ['title', 'strong'], ['status', '.analysis-item-status']]) {
+              const rect = row.querySelector(selector).getBoundingClientRect();
+              const rightAligned = key === 'status' && window.innerWidth < 1080;
+              offsets[key + 'X'] = (rightAligned ? rect.right : rect.left) - label.left;
+              offsets[key + 'Y'] = rect.top - label.bottom;
+            }
+            return offsets;
+          };
+          const samples = [measure()];
+          const start = performance.now();
+          step.click();
+          do {
+            await new Promise(resolve => requestAnimationFrame(resolve));
+            samples.push(measure());
+          } while (performance.now() - start < 400);
+          return samples;
+        });
+        assert.equal(await detail.locator('.ticket-step-name').innerText(), name);
+        const [before] = frames;
+        for (const [index, frame] of frames.entries()) {
+          for (const key of Object.keys(before)) {
+            assert(Math.abs(frame[key] - before[key]) <= 1,
+              width + 'px 切到' + name + '第 ' + index + ' 帧 ' + key + ' 偏移 ' + (frame[key] - before[key]) + 'px');
+          }
+        }
+        await capture('step-detail-' + width + '-' + name);
+      }
+    }
+  } finally {
+    await page.setViewportSize(viewport);
+  }
+}
+
+async function verifyExecutionCard({page, capture}, detail) {
+  const endpoint = /\/approval\/query(QueryApprovalDetail|AutoExecJobInfo|AutoExecProgress|AutoExecTaskList)$/;
+  const responses = {
+    queryQueryApprovalDetail: {autoExec: true, purpose: 'EXECUTE'},
+    queryAutoExecJobInfo: {status: 'FINISH', normal: true, execTime: '2026-12-30 13:19:31'},
+    queryAutoExecProgress: {finishedTaskCount: 196, totalTaskCount: 196},
+    queryAutoExecTaskList: {
+      current: 1, size: 10, total: 196,
+      records: Array.from({length: 10}, (_, i) => ({
+        taskId: i + 1, executeOrder: i + 1, status: 'FINISH', execCount: 1, affectLine: 512, execSql: 'INSERT INTO demo VALUES (' + (i + 1) + ');'
+      }))
+    }
+  };
+  const withJob = route => route.fulfill({json: {success: true, data: responses[route.request().url().split('/').pop()]}});
+  const viewport = page.viewportSize();
+  await page.route(endpoint, withJob);
+  try {
+    await successfulAction(page, 'approval/queryApprovalBaseInfo', () => button(detail, '刷新').click());
+    const card = detail.locator('.ticket-execution-card');
+    const header = card.locator('.ticket-execution-summary-row');
+    await card.getByText('已完成 196 / 196 条').waitFor();
+    for (const width of [1440, 1120, 1024, 390]) {
+      await page.setViewportSize({width, height: 900});
+      await header.scrollIntoViewIfNeeded();
+      const layout = await header.evaluate(row => {
+        const range = document.createRange();
+        range.selectNodeContents(row.querySelector('strong'));
+        const title = range.getBoundingClientRect();
+        const status = row.querySelector('.ticket-execution-status').getBoundingClientRect();
+        const buttons = row.querySelector('.ticket-execution-actions').getBoundingClientRect();
+        return {
+          fits: row.scrollWidth <= row.clientWidth && [...row.children].every(cell => cell.scrollWidth <= cell.clientWidth + 1),
+          gap: status.left - title.right,
+          sameLine: buttons.top < title.bottom && buttons.bottom > title.top
+        };
+      });
+      assert(layout.fits, '任务执行卡片内容溢出，视口宽度 ' + width);
+      if (width >= 1080) assert(layout.sameLine && layout.gap >= 0 && layout.gap <= 17, '任务执行状态或操作列错位');
+      await capture('execution-card-' + width);
+    }
+    await successfulAction(page, 'approval/queryAutoExecJobInfo', () => header.getByRole('button', {name: /刷新$/}).click());
+    assert.equal(await header.locator('button[aria-expanded]').getAttribute('aria-expanded'), 'true');
+  } finally {
+    await page.unroute(endpoint, withJob);
+    await page.setViewportSize(viewport);
+  }
+}
+
 async function ticketEditor({page, open, requireState}) {
   await open('/ticket');
   const submit = button(page.locator('.ticket-container .option'), '提交工单');
@@ -85,6 +298,37 @@ async function ticketEditor({page, open, requireState}) {
   await button(dialog, '提交工单').click();
   await page.waitForURL('**/#/ticket_create');
   await page.locator('.ticket-create-container .sql-editor-content .monaco-editor').waitFor();
+}
+
+async function checkInstanceScroll({page, capture}) {
+  const input = page.getByPlaceholder('请选择数据源实例');
+  const list = page.locator('.ticket-ds-select__instance .ivu-select-dropdown-list');
+  await input.click();
+  await list.getByText('scroll_demo_30', {exact: true}).waitFor();
+  await list.hover();
+  await page.mouse.wheel(0, 300);
+  const element = await list.elementHandle();
+  await page.waitForFunction(el => el.scrollTop > 0, element);
+  await capture('instance-scroll');
+  const bounds = await list.boundingBox();
+  const {scrollTop, scrollHeight, clientHeight, gutter} = await list.evaluate(el => ({
+    scrollTop: el.scrollTop, scrollHeight: el.scrollHeight, clientHeight: el.clientHeight, gutter: el.offsetWidth - el.clientWidth
+  }));
+  assert(gutter > 0, '长列表应显示滚动条');
+  const x = bounds.x + bounds.width - gutter / 2;
+  const y = bounds.y + (scrollTop + clientHeight / 2) * clientHeight / scrollHeight;
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x, y + 50, {steps: 5});
+  await page.mouse.up();
+  await page.waitForFunction(({el, start}) => el.scrollTop > start, {el: element, start: scrollTop});
+  await page.keyboard.press('Escape');
+  await list.waitFor({state: 'hidden'});
+  const stale = await page.locator('.cc-gsb-track-v:visible').evaluateAll((tracks, box) => tracks.some(track => {
+    const rect = track.getBoundingClientRect();
+    return Math.abs(rect.right - box.x - box.width) < 2 && rect.top < box.y + box.height && rect.bottom > box.y;
+  }), bounds);
+  assert(!stale, '实例菜单关闭后仍有滚动条残留');
 }
 
 async function flowList({page, open, requireState}) {
@@ -223,21 +467,607 @@ module.exports = {
       }
     }
   },
+  'ticket-import': {
+    routes: ['/ticket_create','/ticket/:id'],
+    mysql: true,
+    async run(ctx) {
+      const {page, capture, mysqlExec, runId, record} = ctx;
+      const XLSX = require(require.resolve('xlsx', {paths: [ctx.frontend]}));
+      const book = XLSX.utils.book_new();
+      const sheet = XLSX.utils.aoa_to_sheet([['Report'],['id','label'],[],['6','00123'],[304,45292],[305,0.125]]);
+      sheet.B4.c = [{a:'QA', t:'ignored comment'}];
+      sheet.B5.z = 'yyyy-mm-dd';
+      sheet.B6.z = '0.0%';
+      XLSX.utils.book_append_sheet(book, sheet, 'ResultSet');
+      const firstId = 1000;
+      const count = 512;
+      const repeated = Array.from({length:count}, (_, i) => (i + firstId) + ',before\n').join('') + firstId + ',conflict\n';
+      const cases = [
+        ['sql', "INSERT INTO probe VALUES(301,CONCAT('par','ent'));\nINSERT INTO probe_other(id,owner_id) VALUES(301,301);\nINSERT INTO probe(id) VALUES(302);", 'multi'],
+        ['sql', "INSERT INTO probe(id,label) VALUES(303,'rollback'); INSERT INTO probe_other(id,owner_id) VALUES(301,303);", null],
+        ['csv', 'id,label\r\n2,"a,b"\r\n3,""\r\n', '2\ta,b\n3\t'],
+        ['json', '[{"caption":{"key":"json"},"id":4,"unused":"ignore"}]', '4\t{"key":"json"}'],
+        ['sql', "INSERT INTO codex_lab.probe(id,label) VALUES (5,'quoted;value') /* " + 'x'.repeat(70000) + '\npreview'.repeat(2000) + ' end */;\r\n', '5\tquoted;value'],
+        ['xlsx', XLSX.write(book, {type: 'buffer', bookType: 'xlsx'}), '6\t00123\n304\t2024-01-01\n305\t0.125'],
+        ['csv', 'id,label\n' + repeated, null],
+        ['csv', 'id,label\n7,drift\n8,drift\n', 'drift']
+      ];
+      async function action(endpoint, trigger) {
+        const [response] = await Promise.all([page.waitForResponse('**/api/entry/' + endpoint, {timeout:30000}), trigger?.()]);
+        const result = await response.json();
+        assert(result.success, endpoint + ' ' + (result.msg || response.status()));
+        return result.data;
+      }
+      const detail = page.locator('.ticket-detail-page');
+      const panel = page.locator('.import-panel');
+      const submitButton = button(page.locator('.create-ticket-form-btn'), '校验并提交');
+      const unexpected = [];
+      page.on('request', request => {
+        if (/\/previewImport$/.test(new URL(request.url()).pathname)) unexpected.push(request.url());
+      });
+      function checkChunk(chunk, text) {
+        const normalized = text.replace(/\r\n?/g, '\n');
+        assert(normalized.startsWith(chunk.content), 'SQL 预览与下载内容不一致');
+        if (chunk.eof) assert(normalized === chunk.content || normalized === chunk.content + '\n', 'SQL 预览尾行缺失');
+      }
+      function sqlAction(scope, name) {
+        // Some icon fonts include a glyph before the accessible label.
+        return scope.getByRole('button', {name:new RegExp(name.split('').join('\\s*') + '$')});
+      }
+      async function downloadSql(scope) {
+        const [response, download] = await Promise.all([
+          page.waitForResponse('**/api/entry/approval/downloadSqlFile'),
+          page.waitForEvent('download', {timeout:15000}),
+          sqlAction(scope, '下载').click()
+        ]);
+        assert.equal(response.status(), 200);
+        assert.equal(response.headers()['content-type'], 'application/octet-stream');
+        assert.equal(response.headers()['cache-control'], 'no-store');
+        assert.equal(download.suggestedFilename(), 'sample.sql');
+        return require('node:fs').readFileSync(await download.path());
+      }
+      async function checkCopy(scope, text) {
+        // Capture the exact text passed to the clipboard without changing the host clipboard.
+        await page.evaluate(() => {
+          navigator.clipboard.writeText = async value => { window.copiedSql = value; };
+        });
+        try {
+          await sqlAction(scope, '复制').click();
+          await page.waitForFunction(() => typeof window.copiedSql === 'string', null, {timeout:10000});
+          assert.equal(await page.evaluate(() => window.copiedSql), text);
+        } finally {
+          await page.evaluate(() => {
+            delete navigator.clipboard.writeText;
+            delete window.copiedSql;
+          });
+        }
+      }
+      async function checkMobileSql(scope, label) {
+        const desktop = page.viewportSize();
+        try {
+          await page.setViewportSize({width:390, height:844});
+          await scope.scrollIntoViewIfNeeded();
+          const box = await scope.boundingBox();
+          assert(box && box.x >= 0 && box.x + box.width <= 391, 'SQL 文件区超出窄屏');
+          if (label.endsWith('-sql')) {
+            const controls = scope.locator('.ticket-sql-toolbar button, .ticket-sql-file');
+            assert.equal(await controls.count(), 4, '附件及查看、复制、下载操作均应显示');
+            const editor = await scope.locator('.read-only-editor-wrapper').boundingBox();
+            for (const control of await controls.all()) {
+              const item = await control.boundingBox();
+              assert(item && item.width > 0 && item.x >= box.x && item.x + item.width <= box.x + box.width + 1, '窄屏附件或操作超出工单内容区');
+              assert(editor && item.y + item.height <= editor.y + 1, '窄屏附件或操作被编辑器遮挡');
+            }
+          }
+          await capture(label + '-mobile');
+        } finally {
+          await page.setViewportSize(desktop);
+        }
+      }
+      async function verifySqlFile({ticketId, format, draft, info, detailChunk}) {
+        const section = detail.locator('.ticket-sql-section');
+        await section.locator('.view-lines').filter({hasText:'INSERT'}).first().waitFor({timeout:15000});
+        await section.locator('.ticket-sql-file__name').filter({hasText:'sample.sql'}).waitFor();
+        assert.equal(await detail.locator('.import-summary,.ticket-sql-unavailable').count(), 0);
+        const origin = section.locator('.ticket-sql-file__origin');
+        if (format !== 'sql') {
+          assert((await origin.innerText()).includes(format.toUpperCase()));
+          assert(!(await section.innerText()).includes('SHA-256'));
+        } else {
+          assert.equal(await origin.count(), 0);
+          await detail.getByText('数据导入 · SQL', {exact:true}).waitFor();
+        }
+        const bytes = await downloadSql(section.locator('.ticket-sql-toolbar__actions'));
+        checkChunk(detailChunk, bytes.toString('utf8'));
+        const hash = require('node:crypto').createHash('sha256').update(bytes).digest('hex');
+        const confirmed = mysqlExec("SELECT id,file_size,LOWER(file_hash) FROM cdmgr.dm_sys_attachment " +
+          "WHERE attachment_type='SQL_FILE' AND attachment_status='CONFIRMED' AND approval_id=" + ticketId);
+        assert.equal(confirmed, [info.attachmentId, bytes.length, hash].join('\t'));
+        assert.equal(bytes.length, Number(info.attachmentFileSize));
+        if (format !== 'sql') {
+          assert.notEqual(info.attachmentId, draft.attachmentId);
+          assert.equal(mysqlExec('SELECT COUNT(*) FROM cdmgr.dm_sys_attachment WHERE id=' + draft.attachmentId), '0');
+        } else {
+          assert.equal(info.attachmentId, draft.attachmentId);
+        }
+        record('import-sql-file', {ticketId, format, bytes:bytes.length, sha256:hash});
+        return bytes;
+      }
+      async function waitStep(step, control, ticketId) {
+        const deadline = Date.now() + 40000;
+        const tab = detail.locator('.ticket-progress-step').filter({hasText: step}).first();
+        while (Date.now() < deadline) {
+          if (await control.isVisible()) return;
+          if (await tab.isVisible()) await tab.click().catch(() => {});
+          if (await control.isVisible()) return;
+          const state = mysqlExec('SELECT ticket_status FROM cdmgr.dm_approval WHERE id=' + ticketId);
+          assert(!['FAILED','REJECTED','EXEC_FAIL'].includes(state), step + ' ' + state);
+          await page.waitForTimeout(700);
+          await button(detail, '刷新').click().catch(() => {});
+        }
+        throw Error('导入工单未到达 ' + step);
+      }
+      async function checkMappingPages() {
+        const input = panel.locator('input[type=file]');
+        const endpoint = '**/api/entry/resource/importFile/upload';
+        const select = buffer => input.setInputFiles({name:'columns.csv', mimeType:'text/csv', buffer});
+        for (const [bytes, reason] of [
+          [Buffer.from([0x69, 0x64, 10, 0xff]), /UTF-8/],
+          [Buffer.from('id,id\n1,2\n'), /列名重复/]
+        ]) {
+          const [response] = await Promise.all([page.waitForResponse(endpoint), select(bytes)]);
+          const error = await response.json();
+          assert.equal(error.success, false);
+          assert.match(error.msg, reason);
+          await panel.getByText('上传失败', {exact:true}).waitFor();
+          assert(await submitButton.isDisabled());
+        }
+        const names = Array.from({length:11}, (_, i) => 'field_' + i);
+        const csv = Buffer.from(names.join(',') + '\n' + names.map((_, i) => i).join(',') + '\n');
+        // Fail the first request only. Retry must send the original file to the real server.
+        await page.route(endpoint, route => route.fulfill({json:{success:false, msg:'Temporary failure'}}), {times:1});
+        await Promise.all([page.waitForResponse(endpoint), select(csv)]);
+        await action('resource/importFile/upload', () => button(panel, '重试').click());
+        const mapping = panel.locator('.import-mapping');
+        await mapping.waitFor();
+        assert.equal(await mapping.locator('input').count(), 10);
+        const first = mapping.getByLabel('field_0 的目标列', {exact:true});
+        const last = mapping.getByLabel('field_10 的目标列', {exact:true});
+        await first.fill('id');
+        await panel.locator('.ant-pagination-item-2').click();
+        await last.clear();
+        assert.equal(await mapping.locator('input').count(), 1);
+        await panel.locator('.ant-pagination-item-1').click();
+        assert.equal(await first.inputValue(), 'id');
+        await panel.locator('.ant-pagination-item-2').click();
+        assert.equal(await last.inputValue(), '');
+        assert.equal(await button(panel, '重试').count(), 0);
+        await capture('mapping-page-2');
+        await button(panel, '移除').click();
+        await panel.locator('.import-file__drop').waitFor();
+        record('import-retry-and-pagination', {columns:names.length, pageSize:10});
+      }
+      async function checkUploadControls(drop, targetTable) {
+        await panel.getByText('drag.csv', {exact:true}).waitFor();
+        await panel.locator('.import-mapping').waitFor();
+        assert.deepEqual(await panel.locator('.import-mapping thead th').allInnerTexts(), ['源列', '目标列']);
+        const desktop = page.viewportSize();
+        try {
+          for (const size of [desktop, {width:1024, height:768}, {width:390, height:844}]) {
+            await page.setViewportSize(size);
+            const centers = await panel.locator('.import-file [role=button], .import-file button').evaluateAll(buttons => buttons.map(item => {
+              const range = document.createRange();
+              range.selectNodeContents(item.querySelector('span') || item);
+              const rect = range.getBoundingClientRect();
+              return rect.y + rect.height / 2;
+            }));
+            assert.equal(centers.length, 2);
+            assert.equal(centers.length, 2);
+            record('import-file-actions', {width:size.width, centers});
+            assert(Math.abs(centers[0] - centers[1]) <= 0.5, '更换和移除文字未对齐');
+          }
+        } finally {
+          await page.setViewportSize(desktop);
+        }
+        const [chooser] = await Promise.all([page.waitForEvent('filechooser'), button(panel, '更换').click()]);
+        await action('resource/importFile/upload', () => chooser.setFiles({
+          name:'replacement.json', mimeType:'application/json', buffer:Buffer.from('[{"id":3,"label":"sample"}]')
+        }));
+        await panel.getByText('replacement.json', {exact:true}).waitFor();
+        await panel.locator('.import-mapping').waitFor();
+        assert.equal(await targetTable.inputValue(), 'probe_other');
+        await button(panel, '移除').click();
+        await drop.waitFor();
+        assert.equal(await targetTable.inputValue(), 'probe_other');
+        assert.equal(await panel.locator('.import-mapping').count(), 0);
+        assert(await submitButton.isDisabled());
+        await checkMappingPages();
+        await capture('drop');
+        try {
+          for (const [width, height] of [[1024, 768], [390, 844]]) {
+            await page.setViewportSize({width, height});
+            for (const locator of [targetTable, drop]) {
+              const box = await locator.boundingBox();
+              assert(box && box.x >= 0 && box.x + box.width <= width + 1);
+            }
+            await capture('drop-' + width);
+          }
+        } finally {
+          await page.setViewportSize(desktop);
+        }
+      }
+      async function startTicket(label, importing = false) {
+        await ticketEditor(ctx);
+        await page.getByRole('textbox', {name: /标题$/}).fill('transfer_' + runId + '_' + label);
+        await page.getByRole('textbox', {name: /需求描述$/}).fill('CloudDM import ' + label);
+        const target = page.locator('.ticket-ds-select');
+        if (importing) await page.locator('.ticket-purpose-radio-group').getByText('数据导入').click();
+        if (importing && index === 1) {
+          const dataTransfer = await page.evaluateHandle(() => {
+            const data = new DataTransfer();
+            data.items.add(new File(['id,label\n3,sample\n'], 'drag.csv', {type: 'text/csv'}));
+            return data;
+          });
+          await action('resource/importFile/upload', () => panel.locator('.import-file__drop').dispatchEvent('drop', {dataTransfer}));
+          await dataTransfer.dispose();
+          await panel.getByText('请选择目标表', {exact:true}).waitFor();
+          assert.equal(await panel.locator('.import-mapping').count(), 0);
+          assert(await submitButton.isDisabled());
+        }
+        await target.getByPlaceholder('请选择数据源实例').click();
+        await page.locator('.ticket-ds-select__option').filter({hasText: 'codex_mysql'}).click();
+        await target.locator('.ivu-select-selection').nth(1).click();
+        if (importing) {
+          assert(await panel.isVisible());
+          assert.equal(await target.locator('.ticket-ds-select__table').count(), 0);
+        }
+        await page.getByText('codex_lab', {exact: true}).filter({visible:true}).click();
+      }
+      async function approveTicket(ticketId, kind) {
+        const approve = detail.locator('.ticket-approval-action').first();
+        await waitStep('审批', approve, ticketId);
+        await approve.click();
+        await action('approval/approval', () => button(page.getByRole('dialog').filter({hasText:'审批'}), '提交').click());
+        const execForm = detail.locator('.ticket-execute-form');
+        await waitStep('确认', execForm, ticketId);
+        await execForm.locator('.ivu-radio-wrapper').filter({hasText:'立即执行'}).click();
+        assert.equal(await execForm.getByText('已手动完成').count(), kind === 'export' ? 0 : 1);
+        if (kind === 'sql') {
+          const transaction = execForm.locator('.ivu-form-item').filter({has:page.locator('.ticket-transaction-label')});
+          await transaction.getByText('开启', {exact:true}).click();
+        }
+        const confirm = () => button(detail.locator('.ticket-execute-config__actions'), '确认').click();
+        return confirm;
+      }
+      async function waitExecution(ticketId, label) {
+        const deadline = Date.now() + 65000;
+        let state;
+        while (Date.now() < deadline) {
+          state = mysqlExec("SELECT a.ticket_status,IFNULL(j.status,'-') FROM cdmgr.dm_approval a LEFT JOIN cdmgr.dm_exec_auto_job j ON a.biz_id=j.depend_on_biz_id WHERE a.id=" + ticketId);
+          if (/FINISHED|FAILED|EXEC_FAIL|WAIT_CONFIRM/.test(state)) break;
+          await page.waitForTimeout(750);
+        }
+        assert.equal(await button(detail, '暂停').count(), 0);
+        record('transfer-outcome', {label, ticketId, state});
+        await button(detail, '刷新').click();
+        await detail.locator('.ticket-progress-step').filter({hasText:'执行'}).last().click();
+        return state;
+      }
+      async function exportOriginal(format, query = 'SELECT * FROM codex_lab.transfer_values ORDER BY id;') {
+        await startTicket('export_' + format);
+        await page.locator('.ticket-purpose-radio-group').getByText('数据导出', {exact:true}).click();
+        const selection = page.locator('.ticket-export-format .ant-select-selector');
+        if (format !== 'csv') {
+          await selection.click();
+          const text = {sql:'SQL (INSERT)', json:'JSON', xlsx:'Excel (.xlsx)'}[format];
+          await page.locator('.ant-select-item-option-content').filter({hasText:text}).first().click();
+        }
+        await page.locator('.sql-editor-content .view-lines').click();
+        await page.keyboard.insertText(query);
+        const created = await action('approval/create', () => button(page.locator('.create-ticket-form-btn'), '校验并提交').click());
+        const id = Number(created.ticketId);
+        await page.waitForURL('**/#/ticket/' + id);
+        await action('approval/confirm', await approveTicket(id, 'export'));
+        assert.equal(await waitExecution(id, 'export_' + format), 'FINISHED\tFINISH');
+        const [download] = await Promise.all([page.waitForEvent('download'), detail.locator('.ticket-export-download-link').first().click()]);
+        const bytes = require('node:fs').readFileSync(await download.path());
+        assert(bytes.length > 0);
+        const sha256 = require('node:crypto').createHash('sha256').update(bytes).digest('hex');
+        record('export-original', {format, id, sha256, bytes:bytes.length});
+        return {bytes, sha256};
+      }
+      mysqlExec('CREATE TABLE IF NOT EXISTS probe_other (id INT PRIMARY KEY, owner_id INT NOT NULL, FOREIGN KEY(owner_id) REFERENCES probe(id))');
+      let index = 0;
+      mysqlExec("CREATE TABLE transfer_bits (id INT PRIMARY KEY, flags BIT(64), label VARCHAR(64)); " +
+        "INSERT INTO transfer_bits VALUES (1,5,'101'),(2,18446744073709551615,'1'),(3,NULL,NULL),(4,0,'0')");
+      const bitQuery = 'SELECT id,HEX(flags),label FROM transfer_bits ORDER BY id';
+      const bitValues = mysqlExec(bitQuery);
+      const bitExport = await exportOriginal('sql', 'SELECT id,flags,label FROM codex_lab.transfer_bits ORDER BY id;');
+      const bitSql = bitExport.bytes.toString('utf8');
+      assert.match(bitSql, /b'101'/);
+      assert.match(bitSql, /b'1{64}'/);
+      mysqlExec('DELETE FROM transfer_bits;\n' + bitSql);
+      assert.equal(mysqlExec(bitQuery), bitValues);
+      record('mysql-bit-roundtrip', {rows:4});
+      mysqlExec('CREATE TABLE transfer_values (id INT UNSIGNED PRIMARY KEY, label VARCHAR(128), payload VARBINARY(32), amount DECIMAL(28,6), seq BIGINT)');
+      const seed = "INSERT INTO transfer_values VALUES (4294967295,'_x0041_',X'00010FFF',12345678901234567890.012300,9007199254740993),(2,'',X'',0,1),(3,NULL,NULL,NULL,NULL),(4,CONCAT('雪,😀',CHAR(13,10),'a''b',CHAR(92),'x;end'),X'20',-1.123456,2)";
+      const readBack = "SELECT id,IFNULL(HEX(label),'NULL'),IFNULL(HEX(payload),'NULL'),amount,seq FROM transfer_values ORDER BY id";
+      for (const format of ['xlsx','sql','csv','json']) cases.push([format, null, 'roundtrip']);
+      for (const [format, sample, expected] of cases) {
+        const roundtrip = expected === 'roundtrip';
+        const tableName = roundtrip ? 'transfer_values' : 'probe';
+        let original, before;
+        if (roundtrip) {
+          mysqlExec('DELETE FROM transfer_values; ' + seed);
+          before = mysqlExec(readBack);
+          original = await exportOriginal(format);
+          mysqlExec('DELETE FROM transfer_values');
+        }
+        const content = roundtrip ? original.bytes : sample;
+        const label = format + (++index);
+        await startTicket(label, true);
+        const target = page.locator('.ticket-ds-select');
+        const targetTable = target.locator('.ticket-ds-select__table .ivu-select-input');
+        async function chooseTable(name) {
+          await targetTable.click();
+          await targetTable.fill(name);
+          await page.getByText(name, {exact:true}).filter({visible:true}).click();
+          assert.equal(await targetTable.inputValue(), name);
+        }
+        await targetTable.waitFor();
+        const labels = await target.locator('.ticket-ds-select__label').allTextContents();
+        assert.deepEqual(labels.map(text => text.replace(/[\s*]/g, '')), ['实例', '数据库', '表']);
+        const drop = panel.locator('.import-file__drop');
+        if (index !== 1) {
+          await drop.waitFor();
+          assert.match(await drop.innerText(), /拖放文件/);
+        }
+        const sql = format === 'sql';
+        const multi = sql && content.includes('probe_other');
+        await chooseTable(sql ? 'probe_other' : tableName);
+        const upload = () => panel.locator('input[type=file]').setInputFiles({
+          name: 'sample.' + format, mimeType: 'application/octet-stream', buffer: Buffer.from(content)
+        });
+        if (index === 1) await checkUploadControls(drop, targetTable);
+        const sqlPreview = sql ? action('resource/sqlfile/preview') : null;
+        let draft = await action(sql ? 'resource/sqlfile/upload' : 'resource/importFile/upload', upload);
+        await button(panel, '更换').waitFor();
+        await panel.getByText('sample.' + format, {exact:true}).waitFor();
+        assert(!await drop.isVisible());
+        if (sql) {
+          await targetTable.waitFor({state:'hidden'});
+          assert.equal(await panel.locator('.import-mapping').count(), 0);
+          checkChunk(await sqlPreview, Buffer.from(content).toString('utf8'));
+          await panel.locator('.view-lines').filter({hasText: 'INSERT'}).waitFor();
+          assert.equal(await sqlAction(panel, '预览').count(), 0);
+        }
+        if (format === 'xlsx') {
+          if (roundtrip) {
+            assert.equal(draft.report.rowCount, 4);
+            assert.equal(await panel.locator('.import-sheet input:not([type=checkbox])').inputValue(), '1');
+          } else {
+            assert.equal(draft.report.rowCount, 0);
+            await panel.locator('.import-sheet input:not([type=checkbox])').fill('2');
+            await panel.locator('.import-sheet input:not([type=checkbox])').blur();
+            draft = await action('resource/importFile/inspect?**', () => button(panel, '应用工作表设置').click());
+          }
+        }
+        if (!sql) {
+          assert.equal(Object.hasOwn(draft, 'fileName'), false);
+          assert.equal(Object.hasOwn(draft, 'fileSize'), false);
+        }
+        if (format === 'json' && !roundtrip) {
+          await panel.getByLabel('caption 的目标列').fill('label');
+          const unused = panel.getByLabel('unused 的目标列');
+          await unused.clear();
+          await panel.locator('.import-mapping del').filter({hasText:'unused'}).waitFor();
+          await unused.fill('unused');
+          assert.equal(await panel.locator('.import-mapping del').count(), 0);
+          await unused.clear();
+        }
+        if (!sql) {
+          const normalRows = {csv:2, json:1, xlsx:3};
+          const rows = expected === null ? count + 1 : normalRows[format];
+          assert.equal(draft.report.rowCount, roundtrip ? 4 : rows);
+          await panel.getByText('字段映射', {exact:true}).waitFor();
+          await panel.locator('.import-mapping').waitFor();
+          if (format === 'csv' && expected?.startsWith('2')) {
+            await chooseTable('probe_other');
+            await chooseTable('probe');
+            await panel.getByLabel('label 的目标列').fill('changed');
+            await panel.getByLabel('label 的目标列').fill('label');
+            await checkMobileSql(panel.locator('.import-mapping'), label + '-mapping');
+          }
+        }
+        assert.deepEqual(unexpected, []);
+        assert.equal(await panel.locator('.import-check,.page-aside').count(), 0);
+        if (!sql) assert.equal(await panel.locator('.monaco-editor').count(), 0);
+        await target.locator('.ivu-select-dropdown:visible').first().waitFor({state:'hidden'});
+        assert(!/预检|SQL 预览|已核对/.test(await panel.innerText()));
+        await page.locator('.create-ticket-form-btn button:enabled').first().waitFor();
+        await capture(label + '-create');
+        const submit = () => submitButton.click();
+        let payload;
+        page.on('request', inspectCreate);
+        function inspectCreate(request) {
+          if (request.url().endsWith('/api/entry/approval/create')) payload = request.postDataJSON();
+        }
+        const [created, info, detailChunk] = await Promise.all([
+          action('approval/create', submit), action('approval/queryQueryApprovalDetail'), action('approval/previewSqlFile')
+        ]);
+        assert.equal(info.importPreview, undefined);
+        assert.equal(info.importFormat, format.toUpperCase());
+        assert.equal(detailChunk.startLine, 1);
+        assert.match(detailChunk.content, /INSERT INTO/i);
+        page.off('request', inspectCreate);
+        assert.equal(payload.purpose, 'IMPORT');
+        assert.equal(payload.contentType, 'ATTACHMENT');
+        assert.equal(payload.attachmentId, draft.attachmentId);
+        if (sql) assert.equal(payload.importSpec, undefined);
+        else {
+          assert.deepEqual(Object.keys(payload.importSpec).sort(), ['mapping','options','table']);
+          assert.equal(payload.importSpec.table, tableName);
+          assert.deepEqual(Object.keys(payload.importSpec.mapping), draft.report.columns);
+          if (roundtrip) assert.equal(draft.fileHash.toLowerCase(), original.sha256);
+        }
+        const ticketId = Number(created.ticketId);
+        assert(Number.isSafeInteger(ticketId) && ticketId > 0);
+        await page.waitForURL('**/#/ticket/' + ticketId);
+        const bytes = await verifySqlFile({ticketId, format, draft, info, detailChunk});
+        const text = bytes.toString('utf8');
+        if (sql) {
+          assert(bytes.equals(Buffer.from(content)), '原始 SQL 下载字节发生变化');
+        } else {
+          assert.match(text, /INSERT INTO[\s\S]+VALUES/i);
+          assert(!text.includes('?'), '生成的 SQL 文件仍带参数占位符');
+          if (roundtrip) {
+            assert(text.includes('9007199254740993') && text.includes('12345678901234567890.012300'));
+          } else if (format === 'csv') {
+            assert(text.includes(expected === null ? "'conflict'" : expected === 'drift' ? "'drift'" : "'a,b'"));
+          } else if (format === 'json') {
+            assert(text.includes(`'{"key":"json"}'`) && text.includes('label') && !/caption|unused|ignore/.test(text));
+          } else {
+            assert(text.includes("'00123'"));
+          }
+        }
+        await detail.locator('.ticket-sql-section').scrollIntoViewIfNeeded();
+        await capture(label + '-sql');
+        if (sql && text.length > 70000) {
+          const scrollSql = async (scope, startLine) => {
+            assert.equal(await sqlAction(scope, '加载更多').count(), 0);
+            const editor = scope.locator('.read-only-editor');
+            const chunk = await action('approval/previewSqlFile', () => scrollToSqlEnd(page, editor));
+            assert.equal(chunk.startLine, startLine);
+          };
+          await scrollSql(detail.locator('.ticket-sql-section'), 1001);
+          await sqlAction(detail.locator('.ticket-sql-toolbar'), '查看内容').click();
+          const modal = page.locator('.responsive-sql-modal:visible');
+          await modal.locator('.view-lines').first().waitFor();
+          await scrollSql(modal, 2001);
+          await scrollToSqlEnd(page, modal.locator('.read-only-editor'));
+          await modal.locator('.view-line').filter({hasText: 'end'}).waitFor();
+          await capture(label + '-sql-modal');
+          await checkCopy(modal, text);
+          await button(modal, '关闭').click();
+        }
+        if (format === 'csv' && expected?.startsWith('2')) {
+          const section = detail.locator('.ticket-sql-section');
+          assert.equal(await sqlAction(section, '自动换行').count(), 0);
+          await checkMobileSql(section, label + '-sql');
+        }
+        assert.equal(await detail.getByText('创建相似工单', {exact:true}).count(), 0);
+        const confirm = await approveTicket(ticketId, 'sql');
+        const analysis = mysqlExec("SELECT activity_id,task_status FROM cdmgr.dm_approval_process_activity WHERE ticket_id=" +
+          ticketId + " AND activity_id IN ('DML_EXPLAIN','AI_ANALYSIS') ORDER BY activity_id");
+        assert.equal(analysis, 'DML_EXPLAIN\tFINISHED', '隔离环境默认关闭 AI，数据分析必须完成');
+        record('import-analysis', {ticketId, format, analysis});
+        const drift = expected === 'drift';
+        if (drift) mysqlExec('ALTER TABLE probe ADD COLUMN changed_after_approval INT');
+        let state;
+        try {
+          await action('approval/confirm', confirm);
+          state = await waitExecution(ticketId, label);
+        } finally {
+          if (drift) mysqlExec('ALTER TABLE probe DROP COLUMN changed_after_approval');
+        }
+        assert.equal(state, expected === null ? 'EXEC_FAIL\tFAILED' : 'FINISHED\tFINISH');
+        const grid = detail.locator('.ticket-execution-table');
+        await grid.getByText(/INSERT INTO/i).first().waitFor({timeout:15000});
+        if (expected === 'multi') assert.equal(await grid.locator('tbody tr').count(), 3);
+        const config = mysqlExec("SELECT JSON_UNQUOTE(JSON_EXTRACT(j.config, '$.enableTransactional')), " +
+          "JSON_CONTAINS_PATH(j.config, 'one', '$.importPlanJson'), JSON_CONTAINS_PATH(a.ticket_info, 'one', '$.importPreview'), " +
+          "JSON_UNQUOTE(JSON_EXTRACT(a.ticket_info, '$.importFormat')) " +
+          "FROM cdmgr.dm_exec_auto_job j JOIN cdmgr.dm_approval a ON a.biz_id=j.depend_on_biz_id WHERE a.id=" + ticketId);
+        assert.equal(config, 'true\t0\t0\t' + format.toUpperCase());
+        if (!sql) {
+          const tasks = mysqlExec("SELECT t.status, HEX(t.exec_sql) FROM cdmgr.dm_exec_auto_task t " +
+            "JOIN cdmgr.dm_exec_auto_job j ON j.id=t.auto_exec_job_id JOIN cdmgr.dm_approval a ON a.biz_id=j.depend_on_biz_id " +
+            "WHERE a.id=" + ticketId + " ORDER BY t.exec_order").split('\n').map(line => line.split('\t'));
+          const statuses = tasks.map(([status]) => status);
+          assert.deepEqual(statuses, expected === null ? ['ROLLBACK','FAILED'] : ['FINISH']);
+          const statements = tasks.map(([,hex]) => Buffer.from(hex,'hex').toString('utf8').trim().replace(/;$/, ''));
+          assert.equal(statements.join(';\n') + ';\n', text, '任务 SQL 必须与审批附件逐句一致');
+          if (expected === null) {
+            const batchRows = statements.map(stmt => stmt.split('\n').length - 1);
+            assert.deepEqual(batchRows, [512, 1]);
+            record('import-row-batches', {ticketId, batchRows});
+          }
+          record('import-sql-tasks', {ticketId, statuses});
+          if (drift) {
+            assert.equal(mysqlExec('SELECT COUNT(*) FROM probe WHERE id IN (7,8) AND label=\'drift\''), '2');
+            record('import-compatible-change', {ticketId});
+          }
+        }
+        await capture(label + '-result');
+        if (roundtrip) {
+          assert.equal(mysqlExec(readBack), before);
+          record('roundtrip-equal', {format, ticketId, sha256:original.sha256, rows:4});
+          continue;
+        }
+        if (drift) continue;
+        if (sql && expected === null) {
+          assert.equal(mysqlExec('SELECT COUNT(*) FROM probe WHERE id=303'), '0');
+        } else if (multi) {
+          assert.equal(mysqlExec('SELECT id,label FROM probe WHERE id>=301 ORDER BY id'), '301\tparent\n302\tNULL');
+          assert.equal(mysqlExec('SELECT id,owner_id FROM probe_other ORDER BY id'), '301\t301');
+        } else if (expected === null) {
+          assert.equal(mysqlExec('SELECT COUNT(*) FROM probe WHERE id >= ' + firstId), '0');
+        } else {
+          const ids = expected.split('\n').map(row => Number(row.split('\t')[0]));
+          assert.equal(mysqlExec('SELECT id,label FROM probe WHERE id IN (' + ids + ') ORDER BY id'),expected.trim());
+        }
+      }
+      const joined = await exportOriginal('sql', 'SELECT p.label, o.owner_id FROM probe p JOIN probe_other o ON p.id = o.owner_id;');
+      assert.match(joined.bytes.toString('utf8'), /INSERT INTO .?table_name\b/i);
+      const longText = await exportOriginal('xlsx', "SELECT REPEAT('x', 32768) AS long_text;");
+      const workbook = XLSX.read(longText.bytes, {type:'buffer'});
+      const cell = workbook.Sheets[workbook.SheetNames[0]].A2;
+      assert.equal(cell.v, 'x'.repeat(32767));
+      assert(cell.c?.length);
+    }
+  },
   'ticket-create': {
     routes: ['/ticket_create'],
     async run(ctx) {
       const {page, capture} = ctx;
+      const data = Array.from({length: 32}, (_, i) => ({
+        objId: String(i + 1), objName: 'scroll_demo_' + i, objAttr: {dsType: 'MySQL', dsEnvId: 1}
+      }));
+      await page.route('**/api/entry/approval/listDsInsLevels*', route => route.fulfill({json: {success: true, data}}));
       await ticketEditor(ctx);
+      await checkInstanceScroll(ctx);
       const purpose = page.locator('.ticket-purpose-radio-group');
-      const format = page.locator('.ticket-export-format-label');
+      const source = page.locator('.create-ticket-editor-toolbar .page-section__title');
+      const heading = page.locator('.ticket-sql-heading');
+      const help = heading.getByRole('img', {name: '说明'});
+      const hint = page.getByText('仅支持只读 SELECT，每条语句生成一个文件。', {exact: true});
+      const format = heading.locator('.ticket-export-format');
+      const selection = format.locator('.ant-select-selection-item');
+      assert.equal(await source.innerText(), '目标');
+      assert.equal(await heading.innerText(), 'SQL');
+      assert.equal(await help.count(), 0);
       assert.equal(await format.count(), 0);
       await purpose.getByText('数据导出', {exact: true}).click();
       await format.waitFor();
-      const selection = page.locator('.ant-form-item').filter({has: format}).locator('.ant-select-selection-item');
+      assert.equal(await source.innerText(), '目标');
+      assert.equal(await heading.locator('.page-section__title').innerText(), 'SQL');
+      assert.equal(await hint.isVisible(), false);
+      await help.hover();
+      await hint.waitFor();
+      await capture('export-hint');
+      await source.hover();
+      await hint.waitFor({state: 'hidden'});
       assert.equal((await selection.innerText()).trim(), 'CSV');
       await capture('export-format');
+      await format.locator('.ant-select-selector').click();
+      await page.locator('.ant-select-item-option-content').filter({hasText: /^JSON$/}).click();
       await purpose.getByText('执行变更', {exact: true}).click();
       await format.waitFor({state: 'hidden'});
+      assert.equal(await heading.innerText(), 'SQL');
+      assert.equal(await help.count(), 0);
+      await purpose.getByText('数据导出', {exact: true}).click();
+      assert.equal((await selection.innerText()).trim(), 'JSON');
+      await purpose.getByText('执行变更', {exact: true}).click();
       const name = 'codex_ticket_' + ctx.runId;
       const title = page.getByRole('textbox', {name: /标题$/});
       const description = page.getByRole('textbox', {name: /需求描述$/});
@@ -256,22 +1086,93 @@ module.exports = {
     async run(ctx) {
       const {page, capture} = ctx;
       await ticketEditor(ctx);
-      await button(page.locator('.sql-mode-actions'), '文件上传').click();
-      const name = 'codex_' + ctx.runId + '.sql';
-      await page.locator('.sql-upload-dialog input[type=file]').setInputFiles({
-        name, mimeType: 'text/plain', buffer: Buffer.from('SELECT 1 AS codex_upload_check;\n')
-      });
-      await page.locator('.sql-upload-file-name').filter({hasText: name}).waitFor();
-      await capture('file');
-      await successfulAction(page, 'resource/sqlfile/upload', () => button(page, '确认上传').click());
-      await page.locator('.sql-file-name').filter({hasText: name}).waitFor();
-      const sql = page.locator('.sql-editor-content .view-lines').filter({hasText: 'codex_upload_check'});
-      await sql.waitFor();
-      await capture('preview');
-      await successfulAction(page, 'resource/sqlfile/preview', () => button(page.locator('.sql-mode-actions'), '在线编辑').click());
-      await page.locator('.sql-file-meta').waitFor({state: 'hidden'});
-      await sql.waitFor();
+      const form = page.locator('.ticket-create-container');
+      const purpose = form.locator('.ticket-purpose-radio-group');
+      const editor = form.locator('.sql-editor-content .view-lines');
+      const file = form.locator('.import-panel input[type=file]');
+      const submit = button(form.locator('.create-ticket-form-btn'), '校验并提交');
+      const title = form.getByRole('textbox', {name: /标题$/});
+      const titlePosition = await title.boundingBox();
+      async function checkActions() {
+        await submit.waitFor();
+        await purpose.evaluate(group => Promise.all(group.getAnimations({subtree: true}).map(animation => animation.finished)));
+        assert.deepEqual(await title.boundingBox(), titlePosition, '切换工单用途时标题输入框不应移动');
+        for (const name of ['在线编辑', '文件上传', '重新上传']) {
+          assert.equal(await button(form, name).count(), 0);
+        }
+      }
+      const draft = editor.filter({hasText: 'codex_inline_check'});
+      const instance = form.locator('.ticket-ds-select__instance');
+      const sqlBox = form.locator('.sql-editor-content');
+      const format = form.locator('.ticket-export-format');
+      async function checkWidths(label, controls) {
+        const desktop = page.viewportSize();
+        try {
+          for (const [width, height] of [[1024, 768], [390, 844]]) {
+            await page.setViewportSize({width, height});
+            for (const control of controls) {
+              const box = await control.boundingBox();
+              assert(box && box.width > 0 && box.height > 0 && box.x >= 0 && box.x + box.width <= width + 1);
+            }
+            if (label !== 'target') {
+              await draft.waitFor();
+              const box = await sqlBox.boundingBox();
+              assert(box.height >= 200, 'SQL 编辑器应保留可用高度');
+            }
+            await capture(label + '-' + width);
+          }
+        } finally {
+          await page.setViewportSize(desktop);
+        }
+      }
+      await editor.click();
+      await page.keyboard.insertText('SELECT 1 AS codex_inline_check;');
+      await draft.waitFor();
+      await checkActions();
+      assert.equal(await file.count(), 0);
       await capture('inline');
+      await purpose.getByText('数据导出', {exact: true}).click();
+      await format.waitFor();
+      await draft.waitFor();
+      await checkActions();
+      assert.equal(await file.count(), 0);
+      await capture('export');
+      await checkWidths('export', [instance, format, sqlBox]);
+      await purpose.getByText('数据导入', {exact: true}).click();
+      await form.getByText('目标', {exact:true}).waitFor();
+      await editor.waitFor({state: 'hidden'});
+      await checkActions();
+      assert(await submit.isDisabled());
+      assert.equal(await form.locator('.ticket-ds-select__field').count(), 1);
+      await form.getByText('数据文件', {exact:true}).waitFor();
+      const drop = form.locator('.import-panel .import-file__drop');
+      assert.match(await drop.innerText(), /拖放文件/);
+      assert.equal(await format.count(), 0);
+      await capture('import');
+      await checkWidths('target', [instance, drop]);
+      const panel = form.locator('.import-panel');
+      const preview = panel.locator('.read-only-editor');
+      const uploadSql = content => file.setInputFiles({
+        name: 'preview.sql', mimeType: 'application/sql', buffer: Buffer.from(content)
+      });
+      await uploadSql('SELECT 1;');
+      await preview.locator('.view-lines').filter({hasText: 'SELECT'}).waitFor();
+      const height = (await preview.boundingBox()).height;
+      await uploadSql(Array.from({length: 210}, (_, i) => 'SELECT ' + (i + 1) + ' AS preview_row;').join('\n'));
+      await preview.locator('.view-lines').filter({hasText: 'preview_row'}).waitFor();
+      assert.equal((await preview.boundingBox()).height, height);
+      assert.equal(await button(panel, '加载更多').count(), 0);
+      assert.equal(await panel.evaluate(el => el.scrollHeight - el.clientHeight), 0, 'SQL 预览不应产生外层滚动条');
+      await successfulAction(page, 'resource/sqlfile/preview', () => scrollToSqlEnd(page, preview));
+      await scrollToSqlEnd(page, preview);
+      await preview.locator('.view-line').filter({hasText: '210'}).waitFor();
+      assert.equal((await preview.boundingBox()).height, height);
+      await capture('sql-scroll');
+      await purpose.getByText('执行变更', {exact: true}).click();
+      await draft.waitFor();
+      assert.equal(await file.count(), 0);
+      await capture('restored');
+      await checkWidths('editor', [instance, sqlBox]);
     }
   },
   'ticket-detail': {
@@ -292,6 +1193,10 @@ module.exports = {
       await successfulAction(ctx.page, 'approval/queryApprovalBaseInfo', () => button(detail, '刷新').click());
       await detail.locator('.ticket-info-section__title').filter({hasText: 'codex_ticket_' + ctx.runId}).waitFor();
       await ctx.capture('refreshed');
+      await verifyAiPagination(ctx, detail);
+      await verifyExecutionStages(ctx, detail);
+      await verifyExecutionCard(ctx, detail);
+      await checkApprovalFrames(ctx, detail);
     }
   },
   'ticket-similar': {
