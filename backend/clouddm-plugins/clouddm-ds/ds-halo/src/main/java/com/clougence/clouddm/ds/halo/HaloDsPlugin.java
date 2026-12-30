@@ -50,7 +50,8 @@ import com.clougence.schema.SchemaPlugin;
 @Plugin(name = "i18n::" + HaloDsI18nKeys.PLUGIN_NAME_HALO,                    //
         includePackages = { "com.clougence.clouddm.dsfamily.execute.*",        //
                             "com.clougence.clouddm.dsfamily.postgres.execute.*",//
-                            "com.clougence.clouddm.ds.halo.execute.*"          //
+                            "com.clougence.clouddm.ds.halo.execute.*",         //
+                            "com.clougence.clouddm.ds.halo.execute.dsfactory.*"//
         }, dsProduct = DataSourceType.Halo)
 public class HaloDsPlugin implements DsPlugin, SchemaPlugin, DsFeatureIDs {
 
@@ -80,7 +81,7 @@ public class HaloDsPlugin implements DsPlugin, SchemaPlugin, DsFeatureIDs {
 
     private void configExecute(DsPluginBinder dsPlugin) {
         dsPlugin.bindDsSessionFactory(HaloSessionFactory.class);
-        dsPlugin.bindDsDriverFamily("PostgreSQL JDBC");
+        dsPlugin.bindDsDriverFamily("Halo JDBC Driver");
         dsPlugin.bindSqlEngine("PG SQL", "ISO-SQL-92", "ISO-SQL-99", "ISO-SQL-2003");
 
         dsPlugin.addPluginSpi(new PgSessionSpi());
