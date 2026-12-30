@@ -101,6 +101,7 @@ public class ChangeCascadeServiceImpl implements ChangeCascadeService {
             transfer.setTryTimes(0);
             this.changeFlowDal.transferMapper().insertIgnore(transfer);
         }
+
         completeBatchIfPossible(change.getOwnerUid(), change.getRefBatchId());
     }
 

@@ -149,7 +149,8 @@ public class AutoExecScheduleService implements UnifiedPostConstruct {
                 return;
             }
 
-            Date date = new Date(DmTime.now().getTime() - 5 * 60 * 1000);
+            long cutoffMillis = DmTime.now().getTime() - TimeUnit.MINUTES.toMillis(5);
+            Date date = new Date(cutoffMillis);
             List<AutoExecJobStatus> statuses = List.of(AutoExecJobStatus.PACKAGING, AutoExecJobStatus.WAIT_EXEC);
             for (DmExecAutoJobDO job : this.executionDal.autoJobMapper().queryByStatusesAndLastReportTimeBefore(statuses, date)) {
                 if (this.executionDal.autoJobMapper().updateStatusByIdAndLastReportTimeBefore(job.getId(), AutoExecJobStatus.FAILED, statuses, date) == 1) {

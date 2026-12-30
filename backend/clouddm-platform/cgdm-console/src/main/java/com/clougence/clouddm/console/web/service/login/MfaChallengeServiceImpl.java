@@ -138,16 +138,28 @@ public class MfaChallengeServiceImpl implements MfaChallengeService, UnifiedPost
 
     @Override
     public boolean acquireAttempt(DmAuthMfaChallengeDO challengeDO) {
-        int updated = authDal.mfaChallengeMapper()
-            .acquireAttempt(challengeDO.getId(), challengeDO.getChallengeTokenHash(), challengeDO.getActionType(), DmTime.now().getTime(), MAX_RETRY_COUNT);
+        int updated = authDal.mfaChallengeMapper().acquireAttempt( //
+                challengeDO.getId(), //
+                challengeDO.getChallengeTokenHash(), //
+                challengeDO.getActionType(), //
+                DmTime.now().getTime(), //
+                MAX_RETRY_COUNT //
+        );
+
         return updated == 1;
     }
 
     @Override
     @Transactional(rollbackFor = Throwable.class, propagation = Propagation.REQUIRED)
     public boolean consumeChallenge(DmAuthMfaChallengeDO challengeDO) {
-        int deleted = authDal.mfaChallengeMapper()
-            .deleteForConsume(challengeDO.getId(), challengeDO.getChallengeTokenHash(), challengeDO.getActionType(), DmTime.now().getTime(), MAX_RETRY_COUNT);
+        int deleted = authDal.mfaChallengeMapper().deleteForConsume( //
+                challengeDO.getId(), //
+                challengeDO.getChallengeTokenHash(), //
+                challengeDO.getActionType(), //
+                DmTime.now().getTime(), //
+                MAX_RETRY_COUNT //
+        );
+
         return deleted == 1;
     }
 

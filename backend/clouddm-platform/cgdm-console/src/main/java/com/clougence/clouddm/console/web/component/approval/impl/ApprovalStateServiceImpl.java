@@ -213,6 +213,7 @@ public class ApprovalStateServiceImpl implements ApprovalStateService {
             state.setTotalCount(totalCount);
             state.setErrorMessage(null);
         });
+
         this.reset(process.getId(), ApprovalExecutionStateMO.TYPE_DISPATCH);
         this.reset(process.getId(), ApprovalExecutionStateMO.TYPE_RUNNING);
     }
@@ -245,6 +246,7 @@ public class ApprovalStateServiceImpl implements ApprovalStateService {
             state.setProcessedCount(processedCount);
             state.setTotalCount(totalCount);
         });
+
         if (processedCount == 0) {
             this.reset(process.getId(), ApprovalExecutionStateMO.TYPE_DISPATCH);
             this.reset(process.getId(), ApprovalExecutionStateMO.TYPE_RUNNING);
@@ -296,6 +298,7 @@ public class ApprovalStateServiceImpl implements ApprovalStateService {
 
             state.setErrorMessage(null);
         });
+
         this.updateApprovalStatus(approval.getId(), ApprovalStatus.RUNNING, null);
     }
 
@@ -335,6 +338,7 @@ public class ApprovalStateServiceImpl implements ApprovalStateService {
                     current.setFinishTimeUtc(DmTime.now().getTime());
                     current.setErrorMessage(errorMessage);
                 });
+
                 break;
             }
         }
@@ -363,6 +367,7 @@ public class ApprovalStateServiceImpl implements ApprovalStateService {
                     current.setExecutionStatus(ApprovalExecutionStateMO.STATUS_CANCELED);
                     current.setFinishTimeUtc(DmTime.now().getTime());
                 });
+
                 return;
             }
         }

@@ -917,8 +917,13 @@ public class RdpUserServiceImpl implements RdpUserService, DmUserService {
     public CheckSubAccountMO checkSubAccount(String puid, CheckSubAccountFO fo) {
         String content = fo.getCheckContent();
         if (fo.getCheckType() == CheckSubAccountType.SUB_ACCOUNT) {
-            DmAuthUserDO user = StringUtils.isBlank(fo.getTargetUid()) ? this.authDal.userMapper().queryBySubAccount(content) : this.authDal.userMapper()
-                .queryBySubAccountExcludeUid(content, fo.getTargetUid());
+            DmAuthUserDO user;
+            if (StringUtils.isBlank(fo.getTargetUid())) {
+                user = this.authDal.userMapper().queryBySubAccount(content);
+            } else {
+                user = this.authDal.userMapper().queryBySubAccountExcludeUid(content, fo.getTargetUid());
+            }
+
             if (isDuplicateUser(user, fo.getTargetUid())) {
                 return new CheckSubAccountMO(false, DmI18nUtils.getMessage(I18nRdpMsgKeys.REGISTER_ACCOUNT_EXIST_ERROR.name(), content));
             }
@@ -927,8 +932,14 @@ public class RdpUserServiceImpl implements RdpUserService, DmUserService {
             if (StringUtils.equals(content, parentUser.getPhone()) && isDuplicateUser(parentUser, fo.getTargetUid())) {
                 return new CheckSubAccountMO(false, DmI18nUtils.getMessage(I18nRdpMsgKeys.REGISTER_PHONE_EXIST_ERROR.name(), content));
             }
-            DmAuthUserDO phoneUser = StringUtils.isBlank(fo.getTargetUid()) ? this.authDal.userMapper()
-                .queryByPhoneAndParentId(content, parentUser.getId()) : this.authDal.userMapper().queryByPhoneAndParentIdExcludeUid(content, parentUser.getId(), fo.getTargetUid());
+
+            DmAuthUserDO phoneUser;
+            if (StringUtils.isBlank(fo.getTargetUid())) {
+                phoneUser = this.authDal.userMapper().queryByPhoneAndParentId(content, parentUser.getId());
+            } else {
+                phoneUser = this.authDal.userMapper().queryByPhoneAndParentIdExcludeUid(content, parentUser.getId(), fo.getTargetUid());
+            }
+
             if (isDuplicateUser(phoneUser, fo.getTargetUid())) {
                 return new CheckSubAccountMO(false, DmI18nUtils.getMessage(I18nRdpMsgKeys.REGISTER_PHONE_EXIST_ERROR.name(), content));
             }
@@ -937,13 +948,18 @@ public class RdpUserServiceImpl implements RdpUserService, DmUserService {
             if (StringUtils.equals(content, parentUser.getEmail()) && isDuplicateUser(parentUser, fo.getTargetUid())) {
                 return new CheckSubAccountMO(false, DmI18nUtils.getMessage(I18nRdpMsgKeys.REGISTER_EMAIL_EXIST_ERROR.name(), content));
             }
-            DmAuthUserDO emailUser = StringUtils.isBlank(fo.getTargetUid()) ? this.authDal.userMapper()
-                .queryByEmailAndParentId(content, parentUser.getId()) : this.authDal.userMapper().queryByEmailAndParentIdExcludeUid(content, parentUser.getId(), fo.getTargetUid());
+
+            DmAuthUserDO emailUser;
+            if (StringUtils.isBlank(fo.getTargetUid())) {
+                emailUser = this.authDal.userMapper().queryByEmailAndParentId(content, parentUser.getId());
+            } else {
+                emailUser = this.authDal.userMapper().queryByEmailAndParentIdExcludeUid(content, parentUser.getId(), fo.getTargetUid());
+            }
+
             if (isDuplicateUser(emailUser, fo.getTargetUid())) {
                 return new CheckSubAccountMO(false, DmI18nUtils.getMessage(I18nRdpMsgKeys.REGISTER_EMAIL_EXIST_ERROR.name(), content));
             }
         }
-
         return new CheckSubAccountMO(true, null);
     }
 

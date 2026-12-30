@@ -98,8 +98,13 @@ public class AiTurnService {
         AiTurnStart started = null;
         AiActiveRun run = null;
         try {
-            started = store
-                .begin(puid, uid, fo, sessions.snapshot(fo.getLevels(), context, fo.getSelection(), fo.getUserInputAnswer(), fo.getTimezone(), fo.getTimezoneOffsetMin()));
+            started = store.begin( //
+                    puid, //
+                    uid, //
+                    fo, //
+                    sessions.snapshot(fo.getLevels(), context, fo.getSelection(), fo.getUserInputAnswer(), fo.getTimezone(), fo.getTimezoneOffsetMin()) //
+            );
+
             if (started.isExisting()) {
                 permit.close();
                 return resume(puid, uid, new AiResumeTurnFO(fo.getSessionId(), fo.getRequestId(), fo.getStreamClientId()));
@@ -165,16 +170,29 @@ public class AiTurnService {
 
     private void execute(AiActiveRun run) {
         long started = System.nanoTime();
-        log.info("AI turn started: sessionId={}, turnId={}, requestId={}, engineId={}, promptCharacters={}", run.getSession().getSessionId(), run.getTurn().getId(), run.getTurn()
-            .getRequestId(), run.getSession().getEngineId(), run.getTurn().getPrompt().length());
+        log.info( //
+                "AI turn started: sessionId={}, turnId={}, requestId={}, engineId={}, promptCharacters={}", //
+                run.getSession().getSessionId(), //
+                run.getTurn().getId(), //
+                run.getTurn().getRequestId(), //
+                run.getSession().getEngineId(), //
+                run.getTurn().getPrompt().length() //
+        );
+
         try {
             LocaleContextHolder.setLocale(run.getLocale());
             publish(run, generation.generate(run));
         } catch (Exception e) {
             terminate(run, e);
         } finally {
-            log.info("AI turn worker finished: sessionId={}, turnId={}, requestId={}, elapsedMs={}", run.getSession().getSessionId(), run.getTurn().getId(), run.getTurn()
-                .getRequestId(), (System.nanoTime() - started) / 1_000_000);
+            log.info( //
+                    "AI turn worker finished: sessionId={}, turnId={}, requestId={}, elapsedMs={}", //
+                    run.getSession().getSessionId(), //
+                    run.getTurn().getId(), //
+                    run.getTurn().getRequestId(), //
+                    (System.nanoTime() - started) / 1_000_000 //
+            );
+
             run.getPermit().close();
             run.getWorkerFinished().set(true);
             LocaleContextHolder.resetLocaleContext();
@@ -203,12 +221,21 @@ public class AiTurnService {
         if (AiError.TURN_EXPIRED.name().equals(errorCode)) {
             status = AiTurnStatus.EXPIRED;
         }
+
         if (status == AiTurnStatus.CANCELLED) {
             log.info("AI turn cancelled: sessionId={}, turnId={}, requestId={}", run.getSession().getSessionId(), run.getTurn().getId(), run.getTurn().getRequestId());
         } else {
-            log.error("AI turn failed: sessionId={}, turnId={}, requestId={}, status={}, errorCode={}", run.getSession().getSessionId(), run.getTurn().getId(), run.getTurn()
-                .getRequestId(), status, errorCode, error);
+            log.error( //
+                    "AI turn failed: sessionId={}, turnId={}, requestId={}, status={}, errorCode={}", //
+                    run.getSession().getSessionId(), //
+                    run.getTurn().getId(), //
+                    run.getTurn().getRequestId(), //
+                    status, //
+                    errorCode, //
+                    error //
+            );
         }
+
         try {
             publish(run, store.finish(run.getSession().getSessionId(), run.getTurn().getId(), status, null, null, errorCode, errorMessage, null));
         } catch (Exception e) {

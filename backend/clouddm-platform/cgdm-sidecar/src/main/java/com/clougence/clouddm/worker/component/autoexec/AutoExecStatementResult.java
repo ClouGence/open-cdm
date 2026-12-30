@@ -48,7 +48,8 @@ public class AutoExecStatementResult {
             return;
         }
 
-        if ((requireComplete || fileOnly) && errorMessage == null && result instanceof ResultPhaseOfBatch phase) {
+        boolean checkFailure = requireComplete || fileOnly;
+        if (checkFailure && errorMessage == null && result instanceof ResultPhaseOfBatch phase) {
             if (phase.getFailure() != null) {
                 errorMessage = requireComplete ? "Query execution failed: " + phase.getFailure() : phase.getFailure().name();
             }

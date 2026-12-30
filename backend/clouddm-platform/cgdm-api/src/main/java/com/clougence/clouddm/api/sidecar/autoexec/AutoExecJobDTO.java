@@ -29,12 +29,19 @@ import lombok.Setter;
 public class AutoExecJobDTO {
 
     private Long                    jobId;
+
     private Long                    dsId;
+
     private SessionContextDTO       contextDTO;
+
     private AutoExecTaskPackageInfo taskPackage;
+
     private boolean                 enableTransactional;
+
     private ErrorStrategy           errorStrategy;
+
     private Long                    retryWaitTime;
+
     private Long                    retryCount;
 
     private Boolean                 enableRollbackBackup;
@@ -42,5 +49,6 @@ public class AutoExecJobDTO {
     private RollbackPolicyConfig    rollbackPolicy;
 
     private Boolean                 rollbackReplay;
+
     private ExportFormat            exportFormat;
 }

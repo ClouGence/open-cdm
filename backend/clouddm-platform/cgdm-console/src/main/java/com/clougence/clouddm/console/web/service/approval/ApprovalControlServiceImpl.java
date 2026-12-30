@@ -375,7 +375,7 @@ public class ApprovalControlServiceImpl implements ApprovalControlService {
             try {
                 cgFuture.get(2, TimeUnit.SECONDS);
             } catch (Exception e) {
-                log.error("Call " + cachedTicketDO.getApproType() + " api failed", e);
+                log.error("Call {} api failed", cachedTicketDO.getApproType(), e);
             }
         }
 
@@ -846,7 +846,9 @@ public class ApprovalControlServiceImpl implements ApprovalControlService {
     @Override
     public DmTicketResultVO createSqlTicket(String puid, String uid, DmAddTicketFO fo, RollbackTicketFileMO rollbackFile) {
         boolean export = fo.getPurpose() == SqlTicketPurpose.EXPORT;
-        if (fo.getPurpose() == null || export != (fo.getExportFormat() != null) || (export && rollbackFile != null)) {
+        boolean formatMismatch = export != (fo.getExportFormat() != null);
+        boolean rollbackExport = export && rollbackFile != null;
+        if (fo.getPurpose() == null || formatMismatch || rollbackExport) {
             throw new ErrorMessageException(DmI18nUtils.getMessage(I18nDmMsgKeys.TICKET_EXPORT_FORMAT_INVALID.name()));
         }
 
@@ -1171,6 +1173,7 @@ public class ApprovalControlServiceImpl implements ApprovalControlService {
             approvalDal.processMapper().updateContextById(confirm.getId(), CustomApprovalConfigService.serializeContext(summary));
             return jobId;
         });
+
         if (jobBizId != null) {
             // Queue rejection leaves the durable QUEUED attempt available to the recovery scan.
             approvalTaskScheduler.submitControlTask(ticketId, () -> prepareCustomExecutionJob(ticketId));
@@ -1215,6 +1218,7 @@ public class ApprovalControlServiceImpl implements ApprovalControlService {
             approvalDal.processMapper().updateContextById(confirm.getId(), CustomApprovalConfigService.serializeContext(summary));
             return current;
         });
+
         if (attempt == null) {
             return;
         }
@@ -1765,8 +1769,13 @@ public class ApprovalControlServiceImpl implements ApprovalControlService {
         }
 
         if (ticketDO.getBindDsId() != null) {
-            List<RsAuthPersonObj> rdpTicketApproPersonDOS = this.authDal.userMapper()
-                .queryApproPerson(AccountType.SUB_ACCOUNT, rdpUserDO.getParentId(), ticketDO.getBindDsId(), ticketDO.getLevelPath());
+            List<RsAuthPersonObj> rdpTicketApproPersonDOS = this.authDal.userMapper().queryApproPerson( //
+                    AccountType.SUB_ACCOUNT, //
+                    rdpUserDO.getParentId(), //
+                    ticketDO.getBindDsId(), //
+                    ticketDO.getLevelPath() //
+            );
+
             for (RsAuthPersonObj rdpTicketApproPersonDO : rdpTicketApproPersonDOS) {
                 List<String> resAuthLabel = rdpTicketApproPersonDO.getResAuthLabel();
                 if (Objects.equals(rdpTicketApproPersonDO.getUid(), uid) && CollectionUtils.isNotEmpty(resAuthLabel) && resAuthLabel.contains(SecDataAuthLabel.DM_DAUTH_TICKET)) {

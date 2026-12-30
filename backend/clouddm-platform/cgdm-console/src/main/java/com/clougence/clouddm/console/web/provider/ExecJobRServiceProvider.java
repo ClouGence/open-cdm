@@ -54,8 +54,9 @@ import lombok.extern.slf4j.Slf4j;
 @Service
 @RSocketApiClass
 public class ExecJobRServiceProvider extends AbstractBasicProvider implements ExecJobRService {
-    private static final Pattern       EXPORT_TIMEOUT_PATTERN = Pattern
-        .compile("^Ticket export timed out \\(phase=([A-Z_]+), elapsed=(\\d+)s, timeout=(\\d+)s, processedRows=(\\d+)\\).*");
+    private static final Pattern       EXPORT_TIMEOUT_PATTERN = Pattern.compile( //
+            "^Ticket export timed out \\(phase=([A-Z_]+), elapsed=(\\d+)s, timeout=(\\d+)s, processedRows=(\\d+)\\).*" //
+    );
 
     @Resource
     private MonitorDal                 monitorDal;

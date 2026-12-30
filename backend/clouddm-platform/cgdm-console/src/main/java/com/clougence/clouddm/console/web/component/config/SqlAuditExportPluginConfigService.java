@@ -64,10 +64,13 @@ public class SqlAuditExportPluginConfigService implements PluginConfigService<Sq
     );
 
     private static final Set<String>  SASL_MECHANISMS    = Set.of("PLAIN", "SCRAM-SHA-256", "SCRAM-SHA-512");
+
     private static final String       JVM_DEFAULT        = "JVM_DEFAULT";
+
     private static final String       PKCS12             = "PKCS12";
 
     private final AuthDal             authDal;
+
     private final SystemDal           systemDal;
 
     @Override
@@ -95,6 +98,11 @@ public class SqlAuditExportPluginConfigService implements PluginConfigService<Sq
     @Override
     public List<String> configNames() {
         return KAFKA_CONFIG_NAMES;
+    }
+
+    @Override
+    public List<String> unavailableConfigNames() {
+        return isPluginAvailable() ? List.of() : configNames();
     }
 
     @Override

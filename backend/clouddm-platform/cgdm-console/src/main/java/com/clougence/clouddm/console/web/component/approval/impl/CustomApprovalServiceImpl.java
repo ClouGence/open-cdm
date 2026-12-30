@@ -105,8 +105,15 @@ public class CustomApprovalServiceImpl implements CustomApprovalService {
         int order = 0;
         for (CustomApprovalNodeConfig node : flowConfig.getNodes()) {
             order++;
-            List<DmAuthUserDO> members = configService
-                .resolveParticipants(ticket.getPrimaryUid(), node.getApproverType(), node.getTeamId(), node.getUserUid(), teams, SecRoleAuthLabel.RDP_WORKER_ORDER_APPROVE);
+            List<DmAuthUserDO> members = configService.resolveParticipants( //
+                    ticket.getPrimaryUid(), //
+                    node.getApproverType(), //
+                    node.getTeamId(), //
+                    node.getUserUid(), //
+                    teams, //
+                    SecRoleAuthLabel.RDP_WORKER_ORDER_APPROVE //
+            );
+
             ApprovalNodeContext nodeContext = new ApprovalNodeContext();
             nodeContext.setEngineConfigId(template.getEngineConfigId());
             nodeContext.setEngineName(template.getTemplateName());
@@ -166,8 +173,15 @@ public class CustomApprovalServiceImpl implements CustomApprovalService {
             execSummary.setExecUserName(List.of(SYSTEM_EXECUTOR_NAME));
         } else {
             ApprovalExecutorConfig executorConfig = flowConfig.getExecutionAssignment();
-            List<DmAuthUserDO> executors = configService.resolveParticipants(ticket.getPrimaryUid(), executorConfig.getParticipantType(), executorConfig.getTeamId(), executorConfig
-                .getUserUid(), teams, SecRoleAuthLabel.RDP_WORKER_ORDER_EXECUTE);
+            List<DmAuthUserDO> executors = configService.resolveParticipants( //
+                    ticket.getPrimaryUid(), //
+                    executorConfig.getParticipantType(), //
+                    executorConfig.getTeamId(), //
+                    executorConfig.getUserUid(), //
+                    teams, //
+                    SecRoleAuthLabel.RDP_WORKER_ORDER_EXECUTE //
+            );
+
             execution.setParticipantType(executorConfig.getParticipantType());
             execution.setTeamId(executorConfig.getTeamId());
             execution.setTeamName(findTeamName(teams, executorConfig.getTeamId()));

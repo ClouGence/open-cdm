@@ -293,7 +293,8 @@ public class SessionAgent implements Session {
 
         QueryRequest request = batch.pollRequest();
         QueryAudit audit = new QueryAudit(request);
-        this.resultBuilder.beginQuery(request.getResultConf() != null && request.getResultConf().isFileOnly() ? batch::isCanceled : null);
+        boolean fileOnly = request.getResultConf() != null && request.getResultConf().isFileOnly();
+        this.resultBuilder.beginQuery(fileOnly ? batch::isCanceled : null);
         if (batch.isCanceled()) {
             this.resultBuilder.endQuery(false);
             audit.recordFailure(QueryFailure.CANCELED, null);

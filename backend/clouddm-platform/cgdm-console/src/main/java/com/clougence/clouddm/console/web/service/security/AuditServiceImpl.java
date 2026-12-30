@@ -169,6 +169,7 @@ public class AuditServiceImpl implements AuditService, DmWorkerRegisterNotify, U
             sql,
             objects,
             false);
+
         this.sqlAuditOutboxStore.enqueue(event);
     }
 

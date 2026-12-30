@@ -489,9 +489,18 @@ public class RdpOpAuditServiceImpl implements RdpOpAuditService {
         try (ResultFileWriter writer = ResultFileWriter.open(resultFile, resultRequest.getQuery(), resultRequest.getColumns())) {
             while (preparedRows < maxRows) {
                 int currentBatchSize = (int) Math.min(batchSize, maxRows - preparedRows);
-                List<DmMonOpAuditDO> auditDOs = monitorDal.opAuditMapper()
-                    .pageByCondition(fo.getPuid(), fo.getUid(), fo.getSecurityLevel(), fo.getAuditType(), fo.getResourceType(), fo.getUserNameLike(), fo.getOpStart(), fo
-                        .getOpEnd(), offset, currentBatchSize);
+                List<DmMonOpAuditDO> auditDOs = monitorDal.opAuditMapper().pageByCondition( //
+                        fo.getPuid(), //
+                        fo.getUid(), //
+                        fo.getSecurityLevel(), //
+                        fo.getAuditType(), //
+                        fo.getResourceType(), //
+                        fo.getUserNameLike(), //
+                        fo.getOpStart(), //
+                        fo.getOpEnd(), //
+                        offset, //
+                        currentBatchSize //
+                );
 
                 if (auditDOs == null || auditDOs.isEmpty()) {
                     break;

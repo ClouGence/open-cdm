@@ -33,6 +33,7 @@ public class DmQueryTicketDetailFO {
     private Long    backupId;
 
     private boolean refreshCache;
+
     @JsonIgnore
     private String  uid;
 }

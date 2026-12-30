@@ -30,15 +30,25 @@ public class DmSysAttachmentDO {
 
     @TableId(type = IdType.AUTO)
     private Long                id;
+
     private Date                gmtCreate;
+
     private Date                gmtModified;
+
     private String              ownerUid;
+
     private Long                approvalId;
+
     private SysAttachmentType   attachmentType;
+
     private SysAttachmentStatus attachmentStatus;
+
     private String              fileName;
+
     private Long                fileSize;
+
     private String              fileHash;
+
     @TableField(exist = false)
     private boolean             editingExpired;
 }

@@ -83,8 +83,18 @@ public class OpenApiRequestAuthenticator {
             return null;
         }
 
-        String signingInput = String.join("\n", request.getMethod(), path, Objects.toString(request.getQueryString(), ""), accessKeyId, SIGNATURE_METHOD, timestamp, nonce, Objects
-            .toString(idempotencyKey, ""));
+        String signingInput = String.join( //
+                "\n", //
+                request.getMethod(), //
+                path, //
+                Objects.toString(request.getQueryString(), ""), //
+                accessKeyId, //
+                SIGNATURE_METHOD, //
+                timestamp, //
+                nonce, //
+                Objects.toString(idempotencyKey, "") //
+        );
+
         if (!matchesSignature(subAccount.getSecretKey(), signingInput, body, providedSignature) || !consumeNonce(accessKeyId, nonce, signedAt.plus(SIGNATURE_WINDOW))) {
             return null;
         }
