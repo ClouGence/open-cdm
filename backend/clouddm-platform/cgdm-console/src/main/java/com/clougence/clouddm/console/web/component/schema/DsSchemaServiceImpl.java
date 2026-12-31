@@ -88,7 +88,7 @@ public class DsSchemaServiceImpl implements DsSchemaService {
     @Override
     public List<DsElement> cachedObjectNames(DmDsDO dsDO, List<UmiTypes> levels, Map<UmiTypes, Object> levelsParam) {
         List<DsElement> elements = this.localSchemaService.cachedObjectNames(dsDO, levels, levelsParam);
-        if (CollectionUtils.isNotEmpty(elements)) {
+        if (elements != null) {
             return elements;
         }
         return this.remoteSchemaService.cachedObjectNames(dsDO, levels, levelsParam);
