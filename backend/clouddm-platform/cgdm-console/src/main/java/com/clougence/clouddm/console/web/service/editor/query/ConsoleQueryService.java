@@ -26,6 +26,7 @@ import java.util.stream.Stream;
 import org.springframework.context.ApplicationContext;
 import org.springframework.stereotype.Service;
 
+import com.clougence.clouddm.api.common.DmTime;
 import com.clougence.clouddm.api.common.boot.UnifiedPostConstruct;
 import com.clougence.clouddm.api.common.exception.DmErrorCode;
 import com.clougence.clouddm.api.common.exception.ErrorMessageException;
@@ -295,7 +296,7 @@ public class ConsoleQueryService implements UnifiedPostConstruct, ConsoleQueryAp
 
         // 4.5. async query
         ctx.setQueryStatus(QueryStatus.Prepare);
-        ctx.setStartTime(System.currentTimeMillis());
+        ctx.setStartTime(DmTime.millis());
         String message = DmI18nUtils.getMessage(I18nDmMsgKeys.CONSOLE_QUERY_STAGE_PREPARE_MESSAGE.name());
         consumer.accept(BuildResMsgUtils.buildCost(queryDTO, ctx, false));
         consumer.accept(BuildResMsgUtils.buildHintMsg(queryDTO, message, MessageLevel.Info));
@@ -406,8 +407,15 @@ public class ConsoleQueryService implements UnifiedPostConstruct, ConsoleQueryAp
                 .parameters(parameters)
                 .skip(QueryAnalysisFeature.REWRITE, QueryAnalysisFeature.LINEAGE, QueryAnalysisFeature.MASKING)
                 .build();
-            try (Stream<QueryRequest> analyzed = this.analysisService
-                .analysisRequestsStream(ctx.getDsConfig(), reader, request.getQueryArgs(), queryDTO.getBasicCodeLine(), queryDTO.getBasicCodeColumn(), options)) {
+
+            try (Stream<QueryRequest> analyzed = this.analysisService.analysisRequestsStream( //
+                    ctx.getDsConfig(), //
+                    reader, //
+                    request.getQueryArgs(), //
+                    queryDTO.getBasicCodeLine(), //
+                    queryDTO.getBasicCodeColumn(), //
+                    options //
+            )) {
                 explainRequests = analyzed.toList();
             }
         }
@@ -462,7 +470,7 @@ public class ConsoleQueryService implements UnifiedPostConstruct, ConsoleQueryAp
         }
 
         // 4.7. check rules & auth & other...
-        if (!specialCheck(queryDTO, consumer, ctx, parameters, requests)) {
+        if (isQueryRejected(queryDTO, consumer, ctx, parameters, requests)) {
             return ExitCode.finish();
         }
 
@@ -519,7 +527,7 @@ public class ConsoleQueryService implements UnifiedPostConstruct, ConsoleQueryAp
             }
 
             ctx.setQueryStatus(QueryStatus.Query);
-            ctx.setPrepareCost(System.currentTimeMillis() - ctx.getStartTime());
+            ctx.setPrepareCost(DmTime.millis() - ctx.getStartTime());
             consumer.accept(BuildResMsgUtils.buildCost(queryDTO, ctx, false));
 
             for (QueryRequest request : requests) {
@@ -535,12 +543,17 @@ public class ConsoleQueryService implements UnifiedPostConstruct, ConsoleQueryAp
                     return asyncQueryWaitResult(queryDTO, consumer, ctx, batchId);
                 } catch (Exception e) {
                     log.error("Query result delivery interrupted, sessionId={}", sessionId, e);
-                    consumer.accept(BuildResMsgUtils
-                        .buildHintMsg(queryDTO, DmI18nUtils.getMessage(I18nDmMsgKeys.CONSOLE_QUERY_RESULT_STREAM_INTERRUPTED_ERROR.name()), MessageLevel.Error));
+                    consumer.accept(BuildResMsgUtils.buildHintMsg( //
+                            queryDTO, //
+                            DmI18nUtils.getMessage(I18nDmMsgKeys.CONSOLE_QUERY_RESULT_STREAM_INTERRUPTED_ERROR.name()), //
+                            MessageLevel.Error //
+                    ));
+
                     consumer.accept(BuildResMsgUtils.buildDone(queryDTO));
                     return ExitCode.finish();
                 }
             });
+
             return ExitCode.finish();
         } catch (Exception e) {
             String errorKey = HostUtil.getHostIp() + ":" + UUID.randomUUID().toString().replace("-", "");
@@ -558,7 +571,7 @@ public class ConsoleQueryService implements UnifiedPostConstruct, ConsoleQueryAp
         }
     }
 
-    // 4.6. operate of query on specialCheck
+    // 4.6. Check statement types before executing the query.
     private void checkStatementKinds(WsQueryFO queryDTO, QueryCtx ctx, SqlParserParameters parameters, List<QueryRequest> requestScripts, boolean dataSourceReadOnly) {
         String curOwnerUid = queryDTO.getPrimaryUserId();
         for (QueryRequest request : requestScripts) {
@@ -591,15 +604,15 @@ public class ConsoleQueryService implements UnifiedPostConstruct, ConsoleQueryAp
         }
     }
 
-    private boolean specialCheck(WsQueryFO queryDTO, Consumer<WsQueryResult> consumer, QueryCtx ctx,//
-                                 SqlParserParameters parameters, List<QueryRequest> requestScripts) {
+    private boolean isQueryRejected(WsQueryFO queryDTO, Consumer<WsQueryResult> consumer, QueryCtx ctx, //
+                                    SqlParserParameters parameters, List<QueryRequest> requestScripts) {
         try {
             this.checkStatementKinds(queryDTO, ctx, parameters, requestScripts, false);
         } catch (ErrorMessageException e) {
             consumer.accept(BuildResMsgUtils.buildHintMsg(queryDTO, e.getErrorMessage(), MessageLevel.Error));
             consumer.accept(BuildResMsgUtils.buildCost(queryDTO, ctx, true));
             consumer.accept(BuildResMsgUtils.buildDone(queryDTO));
-            return false;
+            return true;
         }
 
         String curOwnerUid = queryDTO.getPrimaryUserId();
@@ -609,20 +622,24 @@ public class ConsoleQueryService implements UnifiedPostConstruct, ConsoleQueryAp
             BehaviorRequest denied = authResult.getDeniedRequests().get(0);
             String authLabel = denied.authKind().getAuthLabel();
             String authLabelI18n = DmI18nUtils.getMessage(authLabel);
-            String resourcePath = BehaviorRelations
-                .resourcePath(denied.resource(), DmDsUtils.currentResourcePath(ctx.getLevels().levelsParam()), DmDsUtils.instanceResourcePath(ctx.getLevels().levelsParam()));
+            String resourcePath = BehaviorRelations.resourcePath( //
+                    denied.resource(), //
+                    DmDsUtils.currentResourcePath(ctx.getLevels().levelsParam()), //
+                    DmDsUtils.instanceResourcePath(ctx.getLevels().levelsParam()) //
+            );
+
             String authFailedMsg = DmI18nUtils.getMessage(I18nDmMsgKeys.CONSOLE_QUERY_NO_PERMISSION_MESSAGE.name(), resourcePath, authLabelI18n);
             consumer.accept(BuildResMsgUtils.buildHintMsg(queryDTO, authFailedMsg, MessageLevel.Error));
             consumer.accept(BuildResMsgUtils.buildCost(queryDTO, ctx, true));
             consumer.accept(BuildResMsgUtils.buildDone(queryDTO));
-            return false;
+            return true;
         }
 
         // 6.4 rules check
         String rulesMsg = DmI18nUtils.getMessage(I18nDmMsgKeys.CONSOLE_QUERY_STAGE_RULES_MESSAGE.name());
         consumer.accept(BuildResMsgUtils.buildHintMsg(queryDTO, rulesMsg, MessageLevel.Info));
         try {
-            SecRulesCheckResult checkResult = rulesCheck(queryDTO, ctx, parameters);
+            SecRulesCheckResult checkResult = rulesCheck(queryDTO, ctx, parameters, Requester.CONSOLE);
             RuleLevel[] failedLevels = queryDTO.isForce() ? CHECK_LEVELS_FORCE : CHECK_LEVELS_NORMAL;
             if (checkResult.hasAnyTarget(failedLevels)) {
                 ctx.resetStatus();
@@ -630,17 +647,16 @@ public class ConsoleQueryService implements UnifiedPostConstruct, ConsoleQueryAp
                 consumer.accept(BuildResMsgUtils.buildCost(queryDTO, ctx, true));
                 consumer.accept(BuildResMsgUtils.buildClearHint(queryDTO));
                 consumer.accept(BuildResMsgUtils.buildDone(queryDTO));
-                return false;
+                return true;
             }
         } catch (Exception e) {
             log.error(e.getMessage(), e);
             consumer.accept(BuildResMsgUtils.buildHintMsg(queryDTO, e.getMessage(), MessageLevel.Error));
             consumer.accept(BuildResMsgUtils.buildCost(queryDTO, ctx, true));
             consumer.accept(BuildResMsgUtils.buildDone(queryDTO));
-            return false;
+            return true;
         }
-
-        return true;
+        return false;
     }
 
     // ------------------------------------------------------------------------
@@ -693,7 +709,7 @@ public class ConsoleQueryService implements UnifiedPostConstruct, ConsoleQueryAp
         ctx.getCtxDTO().setSqlParameters(status.getSqlParameters());
 
         ctx.setQueryStatus(QueryStatus.Finish);
-        ctx.setReceiveCost(System.currentTimeMillis() - ctx.getStartTime() - ctx.getPrepareCost() - ctx.getQueryCost());
+        ctx.setReceiveCost(DmTime.millis() - ctx.getStartTime() - ctx.getPrepareCost() - ctx.getQueryCost());
         consumer.accept(BuildResMsgUtils.buildCost(queryDTO, ctx, true));
         consumer.accept(BuildResMsgUtils.buildClearHint(queryDTO));
 
@@ -720,7 +736,7 @@ public class ConsoleQueryService implements UnifiedPostConstruct, ConsoleQueryAp
         // receive result
         if (ctx.getQueryStatus() == QueryStatus.Query) {
             ctx.setQueryStatus(QueryStatus.Receive);
-            ctx.setQueryCost(System.currentTimeMillis() - ctx.getStartTime() - ctx.getPrepareCost());
+            ctx.setQueryCost(DmTime.millis() - ctx.getStartTime() - ctx.getPrepareCost());
             consumer.accept(BuildResMsgUtils.buildCost(queryDTO, ctx, false));
         }
 
@@ -747,9 +763,10 @@ public class ConsoleQueryService implements UnifiedPostConstruct, ConsoleQueryAp
                             fileDO.setStatus(FileStatus.Pending);
                             fileDO.setQueryId(rm.getQueryId());
                             fileDO.setUniqueId(rm.getResultId());
-                            fileDO.setHeartbeat(new Date());
+                            fileDO.setHeartbeat(DmTime.now());
                             this.executionDal.fileMapper().insert(fileDO);
                         }
+
                         consumer.accept(BuildResMsgUtils.buildResultMeta(queryDTO, ctx, rm));
                         break;
                     }
@@ -939,7 +956,11 @@ public class ConsoleQueryService implements UnifiedPostConstruct, ConsoleQueryAp
         }
     }
 
-    public QueryRequest prepareOpenApiQuery(WsQueryFO query, QueryCtx ctx, SqlParserParameters parameters) {
+    public QueryRequest prepareOpenApiQuery(WsQueryFO query, QueryCtx ctx, SqlParserParameters parameters, Requester requester) {
+        Requester effectiveRequester = requester;
+        if (effectiveRequester == null) {
+            effectiveRequester = Requester.OPENAPI;
+        }
         QueryRequest request;
         List<QueryRequest> requests;
         try {
@@ -954,7 +975,7 @@ public class ConsoleQueryService implements UnifiedPostConstruct, ConsoleQueryAp
 
             SessionSpi sessionSpi = ctx.getSessionSpi();
             QueryRequest template = sessionSpi.createQueryRequest(ctx.getDsConfig());
-            template.setRequester(Requester.CONSOLE);
+            template.setRequester(effectiveRequester);
             template.setUseExplain(false);
             template.getResultConf().setCacheResult(false);
             template.getResultConf().setReceiveMode(query.getReceiveMode() == null ? ReceiveMode.PAGE_FULL : query.getReceiveMode());
@@ -990,14 +1011,14 @@ public class ConsoleQueryService implements UnifiedPostConstruct, ConsoleQueryAp
             throw new OpenApiException(FORBIDDEN);
         }
 
-        if (this.rulesCheck(query, ctx, parameters).hasAnyTarget(CHECK_LEVELS_NORMAL)) {
+        if (this.rulesCheck(query, ctx, parameters, effectiveRequester).hasAnyTarget(CHECK_LEVELS_NORMAL)) {
             throw new OpenApiException(SQL_RULE_BLOCKED);
         }
 
         return request;
     }
 
-    private SecRulesCheckResult rulesCheck(WsQueryFO fo, QueryCtx ctx, SqlParserParameters parameters) {
+    private SecRulesCheckResult rulesCheck(WsQueryFO fo, QueryCtx ctx, SqlParserParameters parameters, Requester requester) {
         try {
             DmDsDO dsDO = ctx.getLevels().dsDO();
 
@@ -1009,7 +1030,7 @@ public class ConsoleQueryService implements UnifiedPostConstruct, ConsoleQueryAp
                 .currentCatalog(ctx.getCtxDTO().getRdbCatalog())
                 .currentSchema(ctx.getCtxDTO().getRdbSchema())
                 .sqlParameters(parameters)
-                .requester(Requester.CONSOLE)
+                .requester(requester)
                 .unsupportedLevel(WarnLevel.PASS)
                 .build();
             SecRulesCheckSession session = this.ruleCheckService.openQueryCheck(fo.getCurrentUserId(), ctx.getDsConfig(), ruleCtx);

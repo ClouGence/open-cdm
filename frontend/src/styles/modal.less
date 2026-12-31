@@ -71,12 +71,14 @@
 :where(.ant-modal) .ant-modal-footer .ivu-btn {
   min-width: 100px !important;
   margin: 0 10px;
+  flex-shrink: 0;
 }
 
 :where(.ant-modal) .ant-modal-footer .ant-btn {
   min-width: 100px !important;
   margin: 0 10px;
   border-radius: 4px !important;
+  flex-shrink: 0;
 }
 
 //.enter-op-pwd-modal {
@@ -112,42 +114,12 @@
 // CCModal Style
 .ant-modal .ant-modal-content .ant-modal-footer {
   display: flex !important;
+  flex-wrap: wrap;
   justify-content: center !important;
+  row-gap: 8px;
   border: none !important;
   padding: 12px 18px 5px 18px !important;
   width: initial !important;
-}
-
-// Destructive $Modal.confirm: paint the OK button red so the confirm action
-// matches the danger semantics of the underlying delete operation. The
-// .ivu-modal-confirm-footer scope bumps specificity past the global
-// .ivu-btn-primary:not([disabled]) emerald override in app-shell.less.
-.dm-modal-destructive {
-  .ivu-modal-confirm-footer .ivu-btn-primary:not([disabled]) {
-    background: @error-color !important;
-    border-color: @error-color !important;
-    color: #ffffff !important;
-
-    span {
-      color: #ffffff !important;
-    }
-
-    &:hover,
-    &:focus {
-      background: lighten(@error-color, 8%) !important;
-      border-color: lighten(@error-color, 8%) !important;
-      color: #ffffff !important;
-
-      span {
-        color: #ffffff !important;
-      }
-    }
-
-    &:active {
-      background: darken(@error-color, 8%) !important;
-      border-color: darken(@error-color, 8%) !important;
-    }
-  }
 }
 
 // Compact footer spacing for centered dialog actions.

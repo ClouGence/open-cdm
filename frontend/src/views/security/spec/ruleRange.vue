@@ -184,6 +184,13 @@ export default {
       this.forceEvent = null;
       this.forceData = null;
     },
+    confirmDeleteRange(row) {
+      this.$confirmDelete({
+        target: row.rangeId,
+        content: this.$t('que-ding-yao-shan-chu-gai-fan-wei'),
+        onOk: () => this.handleDeleteRange(row)
+      });
+    },
     async handleDeleteRange(range, isForce = false) {
       this.selectedRange = range;
 
@@ -907,11 +914,9 @@ export default {
                 <Button @click="handleShowAddRangeModal(true, row)" type="text" size="small" v-if="myAuth.includes('DM_SECRULES_MANAGE')">
                   {{ $t('bian-ji') }}
                 </Button>
-                <Poptip confirm transfer :title="$t('que-ding-yao-shan-chu-gai-fan-wei')" @on-ok="handleDeleteRange(row)">
-                  <Button type="text" size="small" v-if="myAuth.includes('DM_SECRULES_MANAGE')">
-                    {{ $t('shan-chu') }}
-                  </Button>
-                </Poptip>
+                <Button v-if="myAuth.includes('DM_SECRULES_MANAGE')" type="text" size="small" @click="confirmDeleteRange(row)">
+                  {{ $t('shan-chu') }}
+                </Button>
               </template>
             </Table>
           </div>

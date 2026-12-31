@@ -22,6 +22,7 @@ import java.util.concurrent.ThreadFactory;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.locks.LockSupport;
 
+import com.clougence.clouddm.api.common.DmTime;
 import com.clougence.utils.ThreadUtils;
 
 import lombok.extern.slf4j.Slf4j;
@@ -52,7 +53,7 @@ public class ConsoleLanguageTaskExecutor implements Closeable {
     public void close() {
         this.runTag.set(false);
 
-        long t = System.currentTimeMillis();
+        long t = DmTime.millis();
         while (true) {
             int terminated = 0;
 
@@ -73,9 +74,9 @@ public class ConsoleLanguageTaskExecutor implements Closeable {
                 break;
             }
 
-            long cost = System.currentTimeMillis() - t;
+            long cost = DmTime.millis() - t;
             if (cost > 3000) {
-                t = System.currentTimeMillis();
+                t = DmTime.millis();
                 log.info("wait language workerThread close...");
             }
 

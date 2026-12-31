@@ -34,11 +34,19 @@ import lombok.Setter;
 public class ConsoleSettingsVO {
 
     private Map<String, List<DsMenu>>     menus;
+
     private Map<DataSourceType, DsConfig> dsSettingDef;
+
     private List<List<DsSupportNameVO>>   dsSupportNames;
+
     private List<FormatConvertDef>        fmtConvertDef;
+
     private Integer                       sqlFileMaxSize;
+
     private Integer                       languageMaxRequestKiloByte;
+
     private Integer                       approvalExplainMaxSize;
+
+    private Map<String, Boolean>          pluginAvailability;
 
 }

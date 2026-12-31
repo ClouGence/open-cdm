@@ -15,11 +15,12 @@
  */
 package com.clougence.clouddm.worker.component.autoexec;
 
+import com.clougence.clouddm.api.sidecar.autoexec.AutoExecProgress;
 import com.clougence.clouddm.api.sidecar.autoexec.AutoExecJobDTO;
 
 public interface AutoExecJobManager {
 
     void submit(AutoExecJobDTO job);
 
-    void pauseJob(Long jobId) throws Exception;
+    AutoExecProgress queryProgress(Long jobId);
 }

@@ -23,6 +23,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.jar.Attributes;
 import java.util.jar.Manifest;
 
+import com.clougence.clouddm.api.common.DmTime;
 import com.clougence.utils.MatchUtils;
 import com.clougence.utils.StringUtils;
 
@@ -40,7 +41,7 @@ public class CgClassLoader extends ClassLoader implements Closeable {
     private final Map<String, Class<?>> loadedClass   = new ConcurrentHashMap<>();
     private final Set<String>           includePackages;
     private final Set<String>           excludePackages;
-    private final String                tempDirectory = "cobbleLoader/" + System.currentTimeMillis();
+    private final String                tempDirectory = "cobbleLoader/" + DmTime.millis();
     private File                        tempDir;
 
     public CgClassLoader(ClassLoader parent, ResourceLoader loader){

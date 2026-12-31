@@ -212,6 +212,12 @@ export default [
         name: 'Management_Logs_Sql',
         component: () => import(/* webpackChunkName: "system-env" */ '@/views/system/SqlLog'),
         meta: { managementTab: 'sql' }
+      },
+      {
+        path: 'report',
+        name: 'Management_Logs_Report',
+        component: () => import(/* webpackChunkName: "system-management-report" */ '@/views/system/SqlAuditReport'),
+        meta: { managementTab: 'report' }
       }
     ]
   },
@@ -294,6 +300,12 @@ export default [
       query: to.query,
       hash: to.hash
     })
+  },
+  {
+    path: '/data-access/backups',
+    name: 'RollbackBackups',
+    meta: { requiredAuth: 'RDP_WORKER_ORDER_READ' },
+    component: () => import(/* webpackChunkName: "rollback-backups" */ '@/views/ticket/RollbackBackups')
   },
   {
     path: '/data-access/rules',

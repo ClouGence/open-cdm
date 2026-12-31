@@ -35,12 +35,10 @@
               <span>{{ $t('xin-jian') }}</span>
             </Button>
           </Tooltip>
-          <Poptip confirm transfer :title="$t('que-ding-yao-shan-chu-gai-pei-zhi-ma')" @on-ok="handleDeleteSelected">
-            <Button :disabled="!canWrite || !selectedId || isEditing">
-              <Icon type="ios-remove" />
-              <span>{{ $t('shan-chu') }}</span>
-            </Button>
-          </Poptip>
+          <Button :disabled="!canWrite || !selectedId || isEditing" @click="confirmDeleteSelected">
+            <Icon type="ios-remove" />
+            <span>{{ $t('shan-chu') }}</span>
+          </Button>
           <Tooltip :content="$t('fu-zhi')" transfer>
             <Button :disabled="!canWrite || !selectedId || isEditing" @click="handleCopySelected">
               <Icon type="ios-copy-outline" />
@@ -419,11 +417,19 @@ export default {
       this.clearTestResult();
       this.isEditing = true;
     },
-    async handleDeleteSelected() {
-      if (!this.selectedId) {
+    confirmDeleteSelected() {
+      const id = this.selectedId;
+      this.$confirmDelete({
+        target: this.form.name || this.selectedId,
+        content: this.$t('que-ding-yao-shan-chu-gai-pei-zhi-ma'),
+        onOk: () => this.handleDeleteSelected(id)
+      });
+    },
+    async handleDeleteSelected(id) {
+      if (!this.canWrite || !id || this.selectedId !== id || this.isEditing) {
         return;
       }
-      const res = await this.$services.dmSshConfigDelete({ data: { id: this.selectedId } });
+      const res = await this.$services.dmSshConfigDelete({ data: { id } });
       if (res.success) {
         this.$Message.success(this.$t('shan-chu-cheng-gong'));
         this.resetSelection();

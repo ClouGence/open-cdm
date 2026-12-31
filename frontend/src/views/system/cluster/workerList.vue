@@ -340,10 +340,10 @@ export default {
       }
 
       if (action === 'delete') {
-        this.$Modal.confirm({
+        this.$confirmDelete({
+          target: row.workerName || row.id,
           title: this.$t('que-ren-shan-chu'),
           content: this.$t('que-ding-shan-chu-gai-ji-qi-ma'),
-          className: 'dm-modal-destructive',
           onOk: () => this.handleAction('delete', row)
         });
         return;

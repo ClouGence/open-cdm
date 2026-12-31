@@ -103,8 +103,7 @@
         UPDATE
             dm_change_batch
         SET
-            batch_status = 'FINISH',
-            gmt_modified = NOW()
+            batch_status = 'FINISH'
         WHERE
             owner_uid    = #{ownerUid}
             AND

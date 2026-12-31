@@ -17,24 +17,34 @@ package com.clougence.clouddm.console.web.component.file;
 
 import java.nio.file.Path;
 
+import org.apache.commons.lang3.function.FailableBiFunction;
+
+import com.clougence.clouddm.platform.dal.model.system.DmSysAttachmentDO;
 import com.clougence.clouddm.platform.dal.model.system.SysAttachmentType;
 import com.clougence.utils.function.EFunction;
 
 public interface LocalFileService {
 
-    <T> T consumeLocked(long fileId, Path cacheFile, EFunction<Path, T, Exception> visitor);
+    /** Use the confirmed attachment selected for the ticket. The cache path must be under the temporary directory. */
+    <T> T consumeLocked(DmSysAttachmentDO attachment, Path cacheFile, EFunction<Path, T, Exception> visitor);
 
-    long addAsLocked(String userUid, Path sourceFile, String fileName, SysAttachmentType attachmentType, long approvalId);
+    /** Store the file as a confirmed attachment for the approval and return its ID. */
+    long addAsConfirmed(String userUid, Path sourceFile, String fileName, SysAttachmentType attachmentType, long approvalId);
 
     //
 
-    <T> T consumeEditing(String userUid, long fileId, EFunction<Path, T, Exception> visitor);
+    /** Visits the editing file after checking its owner and attachment type. Use the path only during the callback. */
+    <T> T consumeEditing(String userUid, long fileId, SysAttachmentType expectedType, EFunction<Path, T, Exception> visitor);
+
+    /** Share the checked attachment and its local file for the duration of the callback. */
+    <T> T consumeEditing(String userUid, long fileId, SysAttachmentType expectedType, FailableBiFunction<DmSysAttachmentDO, Path, T, Exception> visitor);
 
     void renewEditing(String userUid, long fileId);
 
     void lockEditing(String userUid, long fileId, long approvalId);
 
-    long addAsEditing(String userUid, Path temporaryFile, String fileName, SysAttachmentType attachmentType);
+    /** Return the stored attachment with its generated ID, size and hash. */
+    DmSysAttachmentDO addAsEditing(String userUid, Path temporaryFile, String fileName, SysAttachmentType attachmentType);
 
     //
 

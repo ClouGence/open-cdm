@@ -1,3 +1,4 @@
+import { DEFAULT_SQL_FILE_MAX_MB } from '@/components/function/sqlFileUpload';
 import { ACCOUNT_AUTH_TYPE_KEY, SSO_PROVIDERS } from '@/views/system/sso/constant';
 import { APPROVAL_MANAGED_FIELDS, APPROVAL_PROVIDERS } from '@/views/system/approval/constant';
 
@@ -289,6 +290,56 @@ export const PREFERENCE_TABS = [
     ]
   },
   {
+    name: 'data-export',
+    labelKey: 'preference-tab-data-export',
+    sections: [
+      {
+        name: 'ticket-export',
+        titleKey: 'preference-section-ticket-export',
+        fields: [
+          {
+            key: 'exportRetentionDays',
+            labelKey: 'preference-export-retention-days',
+            helpKey: 'preference-export-retention-days-help',
+            widget: 'number',
+            defaultValue: 7,
+            min: 1,
+            max: 365,
+            unitKey: 'preference-unit-days'
+          },
+          {
+            key: 'exportConcurrency',
+            labelKey: 'preference-export-concurrency',
+            helpKey: 'preference-export-concurrency-help',
+            widget: 'number',
+            defaultValue: 2,
+            min: 1,
+            max: 128
+          },
+          {
+            key: 'exportDownloadConcurrency',
+            labelKey: 'preference-export-download-concurrency',
+            helpKey: 'preference-export-download-concurrency-help',
+            widget: 'number',
+            defaultValue: 4,
+            min: 1,
+            max: 128
+          },
+          {
+            key: 'exportStorageCapacityMegaByte',
+            labelKey: 'preference-export-storage-capacity-mb',
+            helpKey: 'preference-export-storage-capacity-mb-help',
+            widget: 'number',
+            defaultValue: 10240,
+            min: 1,
+            max: 1048576,
+            unitKey: 'preference-unit-mb'
+          }
+        ]
+      }
+    ]
+  },
+  {
     name: 'approval',
     labelKey: 'preference-tab-approval',
     sections: [
@@ -301,12 +352,45 @@ export const PREFERENCE_TABS = [
             labelKey: 'preference-approval-sql-file-max-mb',
             helpKey: 'preference-approval-sql-file-max-mb-help',
             widget: 'number',
-            defaultValue: 20,
+            defaultValue: DEFAULT_SQL_FILE_MAX_MB,
             min: 1,
-            max: 20,
+            max: 64,
             unitKey: 'preference-unit-mb'
           }
         ]
+      },
+      {
+        name: 'data-rollback',
+        titleKey: 'preference-section-data-rollback',
+        pluginStatusField: 'dataRollbackEnabled',
+        fields: [
+          {
+            key: 'dataRollbackEnabled',
+            labelKey: 'qi-yong',
+            widget: 'switch',
+            defaultValue: false
+          },
+          {
+            key: 'dataRollbackMaxPayloadMb',
+            labelKey: 'preference-rollback-max-payload',
+            widget: 'number',
+            defaultValue: 500,
+            min: 1,
+            max: 2048,
+            unitKey: 'preference-unit-mb',
+            dependsOnToggle: 'dataRollbackEnabled'
+          },
+          {
+            key: 'dataRollbackTtlHours',
+            labelKey: 'preference-rollback-ttl',
+            widget: 'number',
+            defaultValue: 168,
+            min: 1,
+            max: 8760,
+            unitKey: 'preference-unit-hours',
+            dependsOnToggle: 'dataRollbackEnabled'
+          }
+        ].map((field) => ({ ...field, requiresPlugin: true }))
       },
       {
         name: 'approval-analysis',
@@ -440,6 +524,60 @@ export const PREFERENCE_TABS = [
             widget: 'password'
           }
         ].map((field) => ({ ...field, requiresPlugin: true }))
+      }
+    ]
+  },
+  {
+    name: 'api-mcp',
+    labelKey: 'preference-tab-api-mcp',
+    sections: [
+      {
+        name: 'openapi',
+        titleKey: 'preference-section-openapi',
+        pluginStatusField: 'openApiEnabled',
+        fields: [
+          {
+            key: 'openApiEnabled',
+            labelKey: 'preference-openapi-enabled',
+            helpKey: 'preference-openapi-enabled-help',
+            widget: 'switch',
+            defaultValue: false,
+            requiresPlugin: true
+          }
+        ]
+      },
+      {
+        name: 'mcp',
+        titleKey: 'preference-section-mcp',
+        pluginStatusField: 'mcpEnabled',
+        fields: [
+          {
+            key: 'mcpEnabled',
+            labelKey: 'preference-mcp-enabled',
+            helpKey: 'preference-mcp-enabled-help',
+            widget: 'switch',
+            defaultValue: false,
+            requiresPlugin: true
+          }
+        ]
+      },
+      {
+        name: 'api-limits',
+        titleKey: 'preference-section-api-limits',
+        fields: [
+          {
+            key: 'apiMaxResponseMegaByte',
+            labelKey: 'preference-api-max-response-mb',
+            tooltipKey: 'preference-api-max-response-mb-tooltip',
+            helpKey: 'preference-api-max-response-mb-help',
+            widget: 'number',
+            defaultValue: 4,
+            min: 1,
+            max: 16,
+            unitKey: 'preference-unit-mb',
+            requiresPlugin: true
+          }
+        ]
       }
     ]
   }

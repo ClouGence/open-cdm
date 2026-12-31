@@ -23,6 +23,7 @@ import com.baomidou.mybatisplus.core.mapper.BaseMapper;
 import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.clougence.clouddm.platform.dal.model.execution.AutoExecTaskStatus;
+import com.clougence.clouddm.platform.dal.model.execution.AutoExecTaskStatusCountDO;
 import com.clougence.clouddm.platform.dal.model.execution.DmExecAutoTaskDO;
 
 public interface DmExecAutoTaskMapper extends BaseMapper<DmExecAutoTaskDO> {
@@ -35,9 +36,9 @@ public interface DmExecAutoTaskMapper extends BaseMapper<DmExecAutoTaskDO> {
 
     void updateStatusAndAffectLineByTaskId(@Param("taskId") Long taskId, @Param("status") AutoExecTaskStatus status, @Param("affectRow") Long affectRow);
 
-    void transactionCommit(@Param("jobId") Long jobId);
+    int maxTaskOrder(@Param("jobId") long jobId);
 
-    int transactionRollback(@Param("jobId") Long jobId);
+    int finishTransactionRange(@Param("jobId") long jobId, @Param("first") long first, @Param("last") long last, @Param("commit") boolean commit);
 
     int taskSkip(@Param("queryId") String queryId);
 
@@ -47,9 +48,13 @@ public interface DmExecAutoTaskMapper extends BaseMapper<DmExecAutoTaskDO> {
 
     DmExecAutoTaskDO queryOneByJobIdAndStatus(@Param("jobId") Long jobId, @Param("status") AutoExecTaskStatus status);
 
-    List<Long> queryNeedExecTaskIdsBatch(@Param("jobId") Long jobId, @Param("afterExecOrder") int afterExecOrder, @Param("batchSize") int batchSize);
+    List<DmExecAutoTaskDO> queryPackageTasks(@Param("jobId") Long jobId, @Param("afterExecOrder") int afterExecOrder, @Param("batchSize") int batchSize);
 
-    List<DmExecAutoTaskDO> queryNeedExecTasksByIds(@Param("jobId") Long jobId, @Param("taskIds") List<Long> taskIds);
+    DmExecAutoTaskDO queryFirstExecutingByJobId(@Param("jobId") Long jobId);
+
+    List<AutoExecTaskStatusCountDO> countByStatus(@Param("jobId") Long jobId);
+
+    int countUnsafeReplayTasks(@Param("jobId") Long jobId);
 
     int queryNeedExecTaskCount(@Param("jobId") Long jobId);
 
@@ -60,7 +65,7 @@ public interface DmExecAutoTaskMapper extends BaseMapper<DmExecAutoTaskDO> {
     IPage<DmExecAutoTaskDO> queryListByJobId(Page page, @Param("jobId") Long jobId, @Param("status") AutoExecTaskStatus status);
 
     IPage<DmExecAutoTaskDO> querySummaryListByJobId(Page page, @Param("jobId") Long jobId, @Param("status") AutoExecTaskStatus status,
-            @Param("sqlSummaryLength") int sqlSummaryLength);
+                                                    @Param("sqlSummaryLength") int sqlSummaryLength);
 
     List<DmExecAutoTaskDO> queryListByJobId(@Param("jobId") Long jobId, @Param("status") AutoExecTaskStatus status);
 

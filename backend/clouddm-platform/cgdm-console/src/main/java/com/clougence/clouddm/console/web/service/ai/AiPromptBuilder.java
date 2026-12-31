@@ -28,6 +28,7 @@ import org.springframework.core.io.ClassPathResource;
 import org.springframework.stereotype.Component;
 import org.springframework.web.util.HtmlUtils;
 
+import com.clougence.clouddm.api.common.DmTime;
 import com.clougence.clouddm.console.web.component.config.AiProperties;
 import com.clougence.clouddm.console.web.model.ai.AiCompactionBlock;
 import com.clougence.clouddm.console.web.model.ai.AiSqlConstants;
@@ -69,8 +70,8 @@ public class AiPromptBuilder {
     public void initialize() throws IOException {
         commonSystem = new ClassPathResource("ai/prompt/common-system.txt").getContentAsString(StandardCharsets.UTF_8);
         commonTools = new ClassPathResource("ai/prompt/common-tools.txt").getContentAsString(StandardCharsets.UTF_8);
-        sqlFinalContext = new ClassPathResource("ai/prompt/sql-final-context.txt").getContentAsString(StandardCharsets.UTF_8)
-            .replace("${TOOL_GENERATE_SQL}", AiSqlConstants.TOOL_GENERATE_SQL);
+        String finalContextTemplate = new ClassPathResource("ai/prompt/sql-final-context.txt").getContentAsString(StandardCharsets.UTF_8);
+        sqlFinalContext = finalContextTemplate.replace("${TOOL_GENERATE_SQL}", AiSqlConstants.TOOL_GENERATE_SQL);
         toolLimitReached = new ClassPathResource("ai/prompt/tool-limit-reached.txt").getContentAsString(StandardCharsets.UTF_8);
         system = new ClassPathResource("ai/prompt/sql-system.txt").getContentAsString(StandardCharsets.UTF_8)
             .replace("${TOOL_GENERATE_SQL}", AiSqlConstants.TOOL_GENERATE_SQL)
@@ -82,8 +83,8 @@ public class AiPromptBuilder {
         toolLimitResult = new ClassPathResource("ai/prompt/tool-limit-result.txt").getContentAsString(StandardCharsets.UTF_8);
         toolUsageGuidance = new ClassPathResource("ai/prompt/tool-usage-guidance.txt").getContentAsString(StandardCharsets.UTF_8);
         compact = new ClassPathResource("ai/prompt/compact-system.txt").getContentAsString(StandardCharsets.UTF_8);
-        continuation = new ClassPathResource("ai/prompt/length-continuation.txt").getContentAsString(StandardCharsets.UTF_8)
-            .replace("${TOOL_GENERATE_SQL}", AiSqlConstants.TOOL_GENERATE_SQL);
+        String continuationTemplate = new ClassPathResource("ai/prompt/length-continuation.txt").getContentAsString(StandardCharsets.UTF_8);
+        continuation = continuationTemplate.replace("${TOOL_GENERATE_SQL}", AiSqlConstants.TOOL_GENERATE_SQL);
         finalAnswer = new ClassPathResource("ai/prompt/final-answer.txt").getContentAsString(StandardCharsets.UTF_8);
         finalAnswerDirective = new ClassPathResource("ai/prompt/final-answer-directive.txt").getContentAsString(StandardCharsets.UTF_8);
         lengthFinal = new ClassPathResource("ai/prompt/length-final-answer.txt").getContentAsString(StandardCharsets.UTF_8);
@@ -102,9 +103,11 @@ public class AiPromptBuilder {
         if (metadataAvailable) {
             prompt.append(tools);
         } else {
-            prompt
-                .append("<database_tools>No database is selected. Answer general SQL questions using supplied context. Ask the user to select a database only when metadata is needed.</database_tools>\n\n");
+            prompt.append( //
+                    "<database_tools>No database is selected. Answer general SQL questions using supplied context. Ask the user to select a database only when metadata is needed.</database_tools>\n\n" //
+            );
         }
+
         prompt.append(runtimeContext(context)).append("Begin.\n");
         return prompt.toString();
     }
@@ -151,8 +154,9 @@ public class AiPromptBuilder {
         if (directive != null) {
             instructions.append(directive).append('\n');
         }
-        instructions.append(configured(AiSqlConstants.CONFIG_FINAL_ANSWER_DIRECTIVE_PROMPT, properties.getFinalAnswerDirectivePrompt(), finalAnswerDirective))
-            .append("\n</final_answer_instructions>");
+
+        instructions.append(configured(AiSqlConstants.CONFIG_FINAL_ANSWER_DIRECTIVE_PROMPT, properties.getFinalAnswerDirectivePrompt(), finalAnswerDirective));
+        instructions.append("\n</final_answer_instructions>");
         List<Map<String, Object>> source = messages.stream().filter(message -> !AiSqlConstants.ROLE_SYSTEM.equals(message.get(AiSqlConstants.FIELD_ROLE))).toList();
         String materials = "<final_answer_materials>\n" + compactionTranscript(List.of(new AiCompactionBlock(null, source))) + "</final_answer_materials>\n";
         Map<String, Object> systemMessage = Map.of(AiSqlConstants.FIELD_ROLE, AiSqlConstants.ROLE_SYSTEM, AiSqlConstants.FIELD_CONTENT, instructions.toString());
@@ -177,7 +181,7 @@ public class AiPromptBuilder {
 
     private String runtimeContext(AiTurnContext context) {
         ZoneId zone = runtimeTimeZone(context);
-        ZonedDateTime now = Instant.now().atZone(zone);
+        ZonedDateTime now = DmTime.now().toInstant().atZone(zone);
         String timezone = zone.getId();
         if (ZoneOffset.UTC.equals(zone)) {
             timezone = "GMT";

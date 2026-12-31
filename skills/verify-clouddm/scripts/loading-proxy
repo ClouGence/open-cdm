@@ -1,0 +1,52 @@
+#!/usr/bin/env node
+'use strict';
+
+const fs = require('node:fs');
+const http = require('node:http');
+const path = require('node:path');
+
+const repo = path.resolve(__dirname, '../../..');
+const frontendRoot = process.env.BUILD ? path.resolve(process.env.BUILD, 'src/frontend') : path.join(repo, 'frontend');
+const httpProxy = require(require.resolve('http-proxy', { paths: [frontendRoot, path.join(repo, 'frontend')] }));
+
+const config = process.argv[2];
+if (!config) {
+  console.error('Usage: loading-proxy <mode.json> [port=6089] [target=http://127.0.0.1:8222]');
+  process.exit(1);
+}
+const port = Number(process.argv[3] || 6089);
+const target = process.argv[4] || 'http://127.0.0.1:8222';
+const proxy = httpProxy.createProxyServer({ target, ws: true });
+const paths = [
+  '/api/entry/browse/listLevels',
+  '/api/entry/query/fetchDsStatusConf',
+  '/api/entry/browse/listLeaf',
+  '/api/entry/asynctask/dockTask/listDockTask'
+];
+
+proxy.on('error', (_, req, res) => {
+  if (res && res.writeHead && !res.headersSent) res.writeHead(502);
+  if (res && res.end) res.end();
+});
+
+const server = http.createServer((req, res) => {
+  let mode = {};
+  try {
+    mode = JSON.parse(fs.readFileSync(config, 'utf8'));
+  } catch {}
+  const family = paths.find((p) => req.url.split('?')[0] === p);
+  const delay = (family && mode.delays && mode.delays[family]) || 0;
+  const timer = setTimeout(() => {
+    if (res.destroyed) return;
+    if (mode.failRoot && family === paths[0]) {
+      res.writeHead(503);
+      res.end();
+      return;
+    }
+    proxy.web(req, res);
+  }, delay);
+  res.on('close', () => clearTimeout(timer));
+});
+
+server.on('upgrade', (req, socket, head) => proxy.ws(req, socket, head));
+server.listen(port, '127.0.0.1', () => process.stdout.write(`Local loading fixture ready on ${port} -> ${target}\n`));

@@ -47,6 +47,12 @@ public class ArrayValueFetcher extends StringAsClobFetcher {
         this.valueFetcher = valueFetcher;
     }
 
+    // File exports need the native array text with its bounds and NULLs. Grid cells still use fetchState.
+    @Override
+    public boolean supportsDirectStream() {
+        return true;
+    }
+
     @Override
     protected StringValueFCD fetchState(String columnName, ResultSet rs, ValueFetcherContext ctx) throws SQLException {
         StringValueFCD fcd;
@@ -58,6 +64,7 @@ public class ArrayValueFetcher extends StringAsClobFetcher {
                 try {
                     fcd = this.fetchStringData(array, ctx);
                 } catch (Exception e) {
+                    ctx.setErrObject(e);
                     String dataString = "ReadException: " + e.getMessage();
                     byte[] dataBytes = dataString.getBytes();
                     fcd = StringValueFCD.ofInMemory(false, 0, 0, dataString, dataBytes);
@@ -95,6 +102,21 @@ public class ArrayValueFetcher extends StringAsClobFetcher {
             ValueFetcherContext subCtx = new ValueFetcherContext(ctx.getVfcId() + "_sub", ctx.getMeta(), ctx.getOptions());
             try (ResultSet ars = array.getResultSet()) {
                 while (ars.next()) {
+                    ctx.getOptions().checkCanceled();
+                    if (ctx.getOptions().getElementValidator() != null) {
+                        // The JDBC text representation also covers numeric elements without a Reader fetcher.
+                        String value = ars.getString("VALUE");
+                        if (!ctx.getOptions().acceptsElement(value, false, dfout.getByteCount())) {
+                            complete = false;
+                            break;
+                        }
+                        jsonGenerator.writeStartObject();
+                        jsonGenerator.writeStringField("m", "V");
+                        jsonGenerator.writeStringField("v", value);
+                        jsonGenerator.writeStringField("t", "F");
+                        jsonGenerator.writeEndObject();
+                        continue;
+                    }
                     ArrayElementValue ele = readArrayToOutput(ars, dataReadSize, jsonGenerator, subCtx);
 
                     dataReadSize += ele.readSize;

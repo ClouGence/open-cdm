@@ -19,24 +19,28 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.nio.file.*;
-import java.security.DigestInputStream;
 import java.security.DigestOutputStream;
 import java.security.MessageDigest;
-import java.time.Instant;
 import java.util.*;
 import java.util.concurrent.ScheduledThreadPoolExecutor;
 import java.util.concurrent.ThreadFactory;
 import java.util.concurrent.TimeUnit;
+import java.util.function.ToIntFunction;
+import java.util.stream.Stream;
 
+import org.apache.commons.lang3.exception.ExceptionUtils;
+import org.apache.commons.lang3.function.FailableBiFunction;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
+import com.clougence.clouddm.api.common.DmTime;
 import com.clougence.clouddm.api.common.GlobalConfUtils;
 import com.clougence.clouddm.api.common.boot.UnifiedPostConstruct;
 import com.clougence.clouddm.api.common.exception.ErrorMessageException;
+import com.clougence.clouddm.console.web.component.file.ConsoleFileStore;
 import com.clougence.clouddm.console.web.component.file.LocalFileService;
 import com.clougence.clouddm.console.web.global.i18n.DmI18nUtils;
 import com.clougence.clouddm.console.web.global.i18n.I18nDmMsgKeys;
@@ -55,11 +59,15 @@ import lombok.extern.slf4j.Slf4j;
 @Service
 public class LocalFileServiceImpl implements LocalFileService, UnifiedPostConstruct {
 
-    private static final long           EDITING_TTL_MS = TimeUnit.HOURS.toMillis(1);
-    private static final int            CLEAN_BATCH    = 500;
-    private final Object[]              restoreLocks   = new Object[64];
+    private static final long           LOCAL_FILE_TTL_MS = TimeUnit.HOURS.toMillis(1);
+
+    private static final int            CLEAN_BATCH       = 500;
+
+    private final Object[]              restoreLocks      = new Object[64];
+
     @Resource
     private SystemDal                   systemDal;
+
     private ScheduledThreadPoolExecutor cleanExecutor;
 
     public LocalFileServiceImpl(){
@@ -72,86 +80,117 @@ public class LocalFileServiceImpl implements LocalFileService, UnifiedPostConstr
     public void init() {
         ThreadFactory factory = ThreadUtils.daemonThreadFactory(this.getClass().getClassLoader(), "LocalFileClear-%s");
         this.cleanExecutor = new ScheduledThreadPoolExecutor(1, factory);
-        this.cleanExecutor.scheduleWithFixedDelay(() -> {
-            Date before = Date.from(Instant.ofEpochMilli(System.currentTimeMillis() - EDITING_TTL_MS));
-            try {
-                while (true) {
-                    List<DmSysAttachmentDO> attachments = this.systemDal.attachmentMapper().listExpiredEditing(before, CLEAN_BATCH);
-                    if (attachments.isEmpty()) {
-                        break;
-                    }
-                    for (DmSysAttachmentDO attachment : attachments) {
-                        if (this.systemDal.attachmentMapper().deleteExpiredEditing(attachment.getId(), before) == 1) {
-                            deleteTemporaryFile(attachment);
-                        }
-                    }
-                }
+        this.cleanExecutor.scheduleWithFixedDelay(this::cleanExpiredFiles, 10, 10, TimeUnit.MINUTES);
+    }
 
-                Path uploadDirectory = uploadDir();
-                if (Files.isDirectory(uploadDirectory)) {
-                    try (DirectoryStream<Path> files = Files.newDirectoryStream(uploadDirectory)) {
-                        for (Path file : files) {
-                            if (!Files.isRegularFile(file) || Files.getLastModifiedTime(file).toMillis() > before.getTime()) {
-                                continue;
-                            }
-                            String fileName = file.getFileName().toString();
-                            if (fileName.startsWith(".uploading-") || fileName.endsWith(".tmp")) {
-                                deleteQuietly(file);
-                                continue;
-                            }
-                            int extensionIndex = fileName.lastIndexOf('.');
-                            if (extensionIndex <= 0) {
-                                continue;
-                            }
-                            try {
-                                long fileId = Long.parseLong(fileName.substring(0, extensionIndex));
-                                DmSysAttachmentDO attachment = this.systemDal.attachmentMapper().selectById(fileId);
-                                if (attachment == null || attachment.getAttachmentStatus() != SysAttachmentStatus.EDITING || !file.equals(uploadFile(attachment))) {
-                                    deleteQuietly(file);
-                                }
-                            } catch (NumberFormatException ignored) {
-                                // The upload directory only owns numeric resource files and upload staging files.
-                            }
-                        }
-                    }
-                }
+    private void cleanExpiredFiles() {
+        try {
+            cleanExpiredAttachments();
+            long before = DmTime.millis() - LOCAL_FILE_TTL_MS;
+            cleanUploadDirectory(before);
+            cleanExecutionDirectory(before);
+            cleanSqlCache(before);
+        } catch (Throwable e) {
+            log.error("Failed to clean expired local files, msg:{}", ExceptionUtils.getRootCauseMessage(e), e);
+        }
+    }
 
-                Path execDirectory = execDir();
-                if (Files.isDirectory(execDirectory)) {
-                    try (DirectoryStream<Path> files = Files.newDirectoryStream(execDirectory, "*.tmp")) {
-                        for (Path file : files) {
-                            if (Files.isRegularFile(file) && Files.getLastModifiedTime(file).toMillis() <= before.getTime()) {
-                                deleteQuietly(file);
-                            }
-                        }
-                    }
-                }
-
-                Path sqlFileDirectory = sqlFileCacheDir();
-                if (Files.isDirectory(sqlFileDirectory)) {
-                    try (var paths = Files.walk(sqlFileDirectory)) {
-                        paths.sorted(Comparator.reverseOrder()).forEach(path -> {
-                            try {
-                                if (Files.isRegularFile(path)) {
-                                    if (Files.getLastModifiedTime(path).toMillis() <= before.getTime()) {
-                                        Files.deleteIfExists(path);
-                                    }
-                                } else if (!sqlFileDirectory.equals(path)) {
-                                    Files.deleteIfExists(path);
-                                }
-                            } catch (DirectoryNotEmptyException ignored) {
-                                // Keep directories that still contain live cache files.
-                            } catch (IOException e) {
-                                log.warn("delete expired SQL file cache failed: {}", path, e);
-                            }
-                        });
-                    }
-                }
-
-            } catch (Throwable e) {
-                log.error("clean expired local files failed", e);
+    private void cleanExpiredAttachments() {
+        while (true) {
+            List<DmSysAttachmentDO> attachments = this.systemDal.attachmentMapper().listExpiredEditing(CLEAN_BATCH);
+            if (attachments.isEmpty()) {
+                break;
             }
-        }, 10, 10, TimeUnit.MINUTES);
+
+            removeAttachments(attachments, systemDal.attachmentMapper()::deleteExpiredEditing);
+        }
+    }
+
+    private void removeAttachments(List<DmSysAttachmentDO> attachments, ToIntFunction<Long> delete) {
+        for (DmSysAttachmentDO attachment : attachments) {
+            if (delete.applyAsInt(attachment.getId()) == 1) {
+                deleteTemporaryFile(attachment);
+            }
+        }
+    }
+
+    private void cleanUploadDirectory(long before) throws IOException {
+        Path directory = uploadDir();
+        if (!Files.isDirectory(directory)) {
+            return;
+        }
+
+        try (DirectoryStream<Path> files = Files.newDirectoryStream(directory)) {
+            for (Path file : files) {
+                if (Files.isRegularFile(file) && Files.getLastModifiedTime(file).toMillis() <= before) {
+                    cleanUploadFile(file);
+                }
+            }
+        }
+    }
+
+    private void cleanUploadFile(Path file) {
+        String fileName = file.getFileName().toString();
+        if (fileName.startsWith(".uploading-") || fileName.endsWith(".tmp")) {
+            deleteQuietly(file);
+            return;
+        }
+
+        int extensionIndex = fileName.lastIndexOf('.');
+        if (extensionIndex <= 0) {
+            return;
+        }
+
+        try {
+            long fileId = Long.parseLong(fileName.substring(0, extensionIndex));
+            DmSysAttachmentDO attachment = this.systemDal.attachmentMapper().selectById(fileId);
+            if (attachment == null || attachment.getAttachmentStatus() != SysAttachmentStatus.EDITING || !file.equals(uploadFile(attachment))) {
+                deleteQuietly(file);
+            }
+        } catch (NumberFormatException ignored) {
+            // The upload directory only owns numeric resource files and upload staging files.
+        }
+    }
+
+    private void cleanExecutionDirectory(long before) throws IOException {
+        Path directory = execDir();
+        if (!Files.isDirectory(directory)) {
+            return;
+        }
+
+        try (DirectoryStream<Path> files = Files.newDirectoryStream(directory, "*.tmp")) {
+            for (Path file : files) {
+                if (Files.isRegularFile(file) && Files.getLastModifiedTime(file).toMillis() <= before) {
+                    deleteQuietly(file);
+                }
+            }
+        }
+    }
+
+    private void cleanSqlCache(long before) throws IOException {
+        Path directory = sqlFileCacheDir();
+        if (!Files.isDirectory(directory)) {
+            return;
+        }
+
+        // Delete children before attempting to remove their parent directories.
+        try (Stream<Path> paths = Files.walk(directory)) {
+            Iterator<Path> iterator = paths.sorted(Comparator.reverseOrder()).iterator();
+            while (iterator.hasNext()) {
+                Path path = iterator.next();
+                try {
+                    if (directory.equals(path) || (Files.isRegularFile(path) && Files.getLastModifiedTime(path).toMillis() > before)) {
+                        continue;
+                    }
+
+                    Files.deleteIfExists(path);
+                } catch (DirectoryNotEmptyException ignored) {
+                    // Keep directories that still contain live cache files.
+                } catch (IOException e) {
+                    log.warn("Delete expired SQL file cache failed: {}", path, e);
+                }
+            }
+        }
     }
 
     @Override
@@ -166,135 +205,130 @@ public class LocalFileServiceImpl implements LocalFileService, UnifiedPostConstr
         Path cacheDirectory = sqlFileCacheDir();
         Path localFile = cacheFile.toAbsolutePath().normalize();
         if (cacheDirectory.equals(localFile) || !localFile.startsWith(cacheDirectory)) {
-            throw new IllegalArgumentException("cache file must be under the CloudDM SQL file cache directory");
+            throw new IllegalArgumentException("Cache file must be under the CloudDM SQL file cache directory");
         }
+
         try {
             Files.deleteIfExists(localFile);
         } catch (IOException e) {
-            throw new IllegalStateException("invalidate local file cache failed: " + localFile, e);
+            throw new IllegalStateException("Invalidate local file cache failed: " + localFile, e);
         }
     }
 
     @Override
     @Transactional(rollbackFor = Throwable.class, propagation = Propagation.REQUIRED)
-    public long addAsEditing(String userUid, Path temporaryFile, String fileName, SysAttachmentType attachmentType) {
+    public DmSysAttachmentDO addAsEditing(String userUid, Path temporaryFile, String fileName, SysAttachmentType attachmentType) {
+        return storeFile(userUid, temporaryFile, fileName, attachmentType, null);
+    }
+
+    @Override
+    @Transactional(rollbackFor = Throwable.class, propagation = Propagation.MANDATORY)
+    public long addAsConfirmed(String userUid, Path sourceFile, String fileName, SysAttachmentType attachmentType, long approvalId) {
+        return storeFile(userUid, sourceFile, fileName, attachmentType, approvalId).getId();
+    }
+
+    private DmSysAttachmentDO storeFile(String userUid, Path sourceFile, String fileName, SysAttachmentType attachmentType, Long approvalId) {
         if (StringUtils.isBlank(userUid)) {
-            throw new IllegalArgumentException("userUid cannot be blank");
-        }
-        if (attachmentType == null) {
-            throw new IllegalArgumentException("attachmentType cannot be null");
+            throw new IllegalArgumentException("Parameter userUid cannot be blank");
         }
 
-        Path sourceDirectory = attachmentType == SysAttachmentType.SQL_FILE_TASK ? execDir().toAbsolutePath().normalize() : uploadDir().toAbsolutePath().normalize();
-        Path source = temporaryFile.toAbsolutePath().normalize();
-        if (!sourceDirectory.equals(source.getParent()) || !Files.isRegularFile(source)) {
-            throw new IllegalArgumentException("temporary file is outside its managed directory");
+        if (attachmentType == null) {
+            throw new IllegalArgumentException("Parameter attachmentType cannot be null");
         }
+
+        Path source = sourceFile.toAbsolutePath().normalize();
+        validateSource(source, attachmentType, approvalId);
 
         Path target = null;
         try {
-            long fileSize = Files.size(source);
-            MessageDigest digest = MessageDigest.getInstance("SHA-256");
-            try (InputStream input = new DigestInputStream(Files.newInputStream(source), digest)) {
-                input.transferTo(OutputStream.nullOutputStream());
-            }
-            String fileHash = HexFormat.of().formatHex(digest.digest());
+            DmSysAttachmentDO attachment = storeAttachment(userUid, source, fileName, attachmentType, approvalId);
 
-            if (attachmentType == SysAttachmentType.SQL_FILE_TASK) {
-                List<DmSysAttachmentDO> oldPackages = this.systemDal.attachmentMapper().listEditingByTypeAndFileName(attachmentType, fileName);
-                for (DmSysAttachmentDO oldPackage : oldPackages) {
-                    if (this.systemDal.attachmentMapper().deleteById(oldPackage.getId()) == 1) {
-                        deleteTemporaryFile(oldPackage);
-                    }
-                }
-            }
-
-            DmSysAttachmentDO attachment = new DmSysAttachmentDO();
-            attachment.setOwnerUid(userUid);
-            attachment.setAttachmentType(attachmentType);
-            attachment.setAttachmentStatus(SysAttachmentStatus.EDITING);
-            attachment.setFileName(fileName);
-            attachment.setFileSize(fileSize);
-            attachment.setFileHash(fileHash);
-            this.systemDal.attachmentMapper().insert(attachment);
-            try (InputStream input = Files.newInputStream(source)) {
-                this.systemDal.writeAttachment(attachment.getId(), input, fileSize);
+            if (approvalId != null) {
+                return attachment;
             }
 
             target = uploadFile(attachment);
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCompletion(int status) {
+                    if (status == STATUS_ROLLED_BACK) {
+                        deleteQuietly(uploadFile(attachment));
+                    }
+                }
+            });
+
             Files.createDirectories(target.getParent());
             move(source, target);
-            return attachment.getId();
+            return attachment;
         } catch (Exception e) {
             deleteQuietly(target);
             if (e instanceof ErrorMessageException error) {
                 throw error;
             }
-            log.error("store local file failed: {}", source, e);
+
+            log.error("Store local file failed: {}", source, e);
+            if (attachmentType == SysAttachmentType.IMPORT_FILE) {
+                throw new ErrorMessageException(DmI18nUtils.getMessage(I18nDmMsgKeys.TICKET_IMPORT_SAVE.name()));
+            }
+
             I18nDmMsgKeys messageKey = attachmentType == SysAttachmentType.CERTIFICATE_FILE ? I18nDmMsgKeys.CONSOLE_UPLOAD_CERT_SAVE_FAILED_ERROR : I18nDmMsgKeys.TICKET_SQL_FILE_SAVE_FAILED_ERROR;
             throw new ErrorMessageException(DmI18nUtils.getMessage(messageKey.name(), e.getMessage()));
         }
     }
 
-    @Override
-    @Transactional(rollbackFor = Throwable.class, propagation = Propagation.REQUIRED)
-    public long addAsLocked(String userUid, Path sourceFile, String fileName, SysAttachmentType attachmentType, long approvalId) {
-        if (StringUtils.isBlank(userUid)) {
-            throw new IllegalArgumentException("userUid cannot be blank");
-        }
-        if (attachmentType == null) {
-            throw new IllegalArgumentException("attachmentType cannot be null");
-        }
-        Path temporaryDirectory = Paths.get(GlobalConfUtils.getTempDataHome()).toAbsolutePath().normalize();
-        Path source = sourceFile.toAbsolutePath().normalize();
-        if (!source.startsWith(temporaryDirectory) || !Files.isRegularFile(source)) {
-            throw new IllegalArgumentException("source file must be under the CloudDM temporary directory");
+    private void validateSource(Path source, SysAttachmentType attachmentType, Long approvalId) {
+        Path staging = uploadDir();
+        if (attachmentType == SysAttachmentType.SQL_FILE_TASK) {
+            staging = execDir();
         }
 
-        try {
-            long fileSize = Files.size(source);
-            MessageDigest digest = MessageDigest.getInstance("SHA-256");
-            try (InputStream input = new DigestInputStream(Files.newInputStream(source), digest)) {
-                input.transferTo(OutputStream.nullOutputStream());
-            }
-
-            DmSysAttachmentDO attachment = new DmSysAttachmentDO();
-            attachment.setOwnerUid(userUid);
-            attachment.setApprovalId(approvalId);
-            attachment.setAttachmentType(attachmentType);
-            attachment.setAttachmentStatus(SysAttachmentStatus.CONFIRMED);
-            attachment.setFileName(fileName);
-            attachment.setFileSize(fileSize);
-            attachment.setFileHash(HexFormat.of().formatHex(digest.digest()));
-            this.systemDal.attachmentMapper().insert(attachment);
-            try (InputStream input = Files.newInputStream(source)) {
-                this.systemDal.writeAttachment(attachment.getId(), input, fileSize);
-            }
-            return attachment.getId();
-        } catch (Exception e) {
-            if (e instanceof ErrorMessageException error) {
-                throw error;
-            }
-            log.error("store locked local file failed: {}", source, e);
-            throw new ErrorMessageException(DmI18nUtils.getMessage(I18nDmMsgKeys.TICKET_SQL_FILE_SAVE_FAILED_ERROR.name(), e.getMessage()));
+        boolean staged = staging.toAbsolutePath().normalize().equals(source.getParent());
+        // Cached SQL can be copied into a ticket, but must never be moved out of the cache.
+        boolean cachedSql = approvalId != null && attachmentType == SysAttachmentType.SQL_FILE && source.startsWith(sqlFileCacheDir());
+        if (!Files.isRegularFile(source) || (!staged && !cachedSql)) {
+            throw new IllegalArgumentException("Temporary file is outside its managed directory");
         }
+    }
+
+    private DmSysAttachmentDO storeAttachment(String userUid, Path source, String fileName, SysAttachmentType attachmentType, Long approvalId) throws Exception {
+        long fileSize = Files.size(source);
+        String fileHash = ConsoleFileStore.sha256(source);
+
+        if (approvalId == null && attachmentType == SysAttachmentType.SQL_FILE_TASK) {
+            List<DmSysAttachmentDO> oldPackages = this.systemDal.attachmentMapper().listEditingByTypeAndFileName(attachmentType, fileName);
+            removeAttachments(oldPackages, systemDal.attachmentMapper()::deleteById);
+        }
+
+        DmSysAttachmentDO attachment = new DmSysAttachmentDO();
+        attachment.setOwnerUid(userUid);
+        attachment.setAttachmentType(attachmentType);
+        attachment.setApprovalId(approvalId);
+        attachment.setAttachmentStatus(approvalId == null ? SysAttachmentStatus.EDITING : SysAttachmentStatus.CONFIRMED);
+        attachment.setFileName(fileName);
+        attachment.setFileSize(fileSize);
+        attachment.setFileHash(fileHash);
+        this.systemDal.attachmentMapper().insert(attachment);
+        try (InputStream input = Files.newInputStream(source)) {
+            this.systemDal.writeAttachment(attachment.getId(), input, fileSize);
+        }
+        return attachment;
     }
 
     @Override
     public boolean exists(long fileId) {
-        DmSysAttachmentDO attachment = this.systemDal.attachmentMapper().selectById(fileId);
+        DmSysAttachmentDO attachment = this.systemDal.attachmentMapper().selectByIdWithExpiry(fileId);
         if (attachment == null) {
             return false;
         }
+
         if (attachment.getAttachmentStatus() == SysAttachmentStatus.EDITING) {
-            return !expired(attachment);
+            return !attachment.isEditingExpired();
         }
         return attachment.getAttachmentStatus() == SysAttachmentStatus.CONFIRMED;
     }
 
     @Override
-    public <T> T consumeLocked(long fileId, Path cacheFile, EFunction<Path, T, Exception> visitor) {
-        DmSysAttachmentDO attachment = this.systemDal.attachmentMapper().selectById(fileId);
+    public <T> T consumeLocked(DmSysAttachmentDO attachment, Path cacheFile, EFunction<Path, T, Exception> visitor) {
         if (attachment == null || attachment.getAttachmentStatus() != SysAttachmentStatus.CONFIRMED) {
             throw fileNotFound();
         }
@@ -302,39 +336,45 @@ public class LocalFileServiceImpl implements LocalFileService, UnifiedPostConstr
         Path temporaryDirectory = Paths.get(GlobalConfUtils.getTempDataHome()).toAbsolutePath().normalize();
         Path localFile = cacheFile.toAbsolutePath().normalize();
         if (temporaryDirectory.equals(localFile) || !localFile.startsWith(temporaryDirectory)) {
-            throw new IllegalArgumentException("cache file must be under the CloudDM temporary directory");
+            throw new IllegalArgumentException("Cache file must be under the CloudDM temporary directory");
         }
 
         this.restoreFile(attachment, localFile);
+
         try {
             return visitor.eApply(localFile);
         } catch (ErrorMessageException e) {
             throw e;
         } catch (Exception e) {
-            throw new IllegalStateException("consume local file failed, fileId: " + fileId, e);
+            throw new IllegalStateException("Consume local file failed, fileId: " + attachment.getId(), e);
         }
     }
 
     @Override
-    public <T> T consumeEditing(String userUid, long fileId, EFunction<Path, T, Exception> visitor) {
-        DmSysAttachmentDO attachment = this.systemDal.attachmentMapper().selectById(fileId);
-        if (!isEditingOwner(attachment, userUid)) {
-            throw fileNotFound(attachment == null ? null : attachment.getAttachmentType());
+    public <T> T consumeEditing(String userUid, long fileId, SysAttachmentType expectedType, EFunction<Path, T, Exception> visitor) {
+        return consumeEditing(userUid, fileId, expectedType, (attachment, path) -> visitor.eApply(path));
+    }
+
+    @Override
+    public <T> T consumeEditing(String userUid, long fileId, SysAttachmentType expectedType, FailableBiFunction<DmSysAttachmentDO, Path, T, Exception> visitor) {
+        DmSysAttachmentDO attachment = this.systemDal.attachmentMapper().selectByIdWithExpiry(fileId);
+        if (isEditingDenied(attachment, userUid) || attachment.getAttachmentType() != expectedType) {
+            throw fileNotFound(expectedType);
         }
+
         Path localFile = this.requireEditingFile(attachment);
         try {
-            return visitor.eApply(localFile);
+            return visitor.apply(attachment, localFile);
         } catch (ErrorMessageException e) {
             throw e;
         } catch (Exception e) {
-            throw new IllegalStateException("consume editing local file failed, fileId: " + fileId, e);
+            throw new IllegalStateException("Consume editing local file failed, fileId: " + fileId, e);
         }
     }
 
     @Override
     public void renewEditing(String userUid, long fileId) {
-        Date before = Date.from(Instant.ofEpochMilli(System.currentTimeMillis() - EDITING_TTL_MS));
-        if (this.systemDal.attachmentMapper().touchEditing(fileId, userUid, before) != 1) {
+        if (this.systemDal.attachmentMapper().touchEditing(fileId, userUid) != 1) {
             throw fileNotFound();
         }
     }
@@ -343,59 +383,53 @@ public class LocalFileServiceImpl implements LocalFileService, UnifiedPostConstr
     @Transactional(rollbackFor = Throwable.class, propagation = Propagation.REQUIRED)
     public void lockEditing(String userUid, long fileId, long approvalId) {
         DmSysAttachmentDO attachment = this.systemDal.attachmentMapper().selectByIdForUpdate(fileId);
-        if (attachment != null && attachment.getAttachmentStatus() == SysAttachmentStatus.CONFIRMED) {
-            if (Objects.equals(attachment.getApprovalId(), approvalId)) {
-                return;
-            }
-            throw fileNotFound();
+        boolean matchingType = attachment != null && attachment.getAttachmentType() == SysAttachmentType.SQL_FILE;
+        boolean confirmed = matchingType && attachment.getAttachmentStatus() == SysAttachmentStatus.CONFIRMED;
+        if (confirmed && Objects.equals(attachment.getApprovalId(), approvalId)) {
+            return;
         }
-        if (!isEditingOwner(attachment, userUid)) {
+
+        if (!matchingType || isEditingDenied(attachment, userUid)) {
             throw fileNotFound();
-        }
-        Date before = Date.from(Instant.ofEpochMilli(System.currentTimeMillis() - EDITING_TTL_MS));
-        if (!attachment.getGmtModified().after(before)) {
-            throw new ErrorMessageException(DmI18nUtils.getMessage(I18nDmMsgKeys.TICKET_SQL_FILE_EXPIRED_ERROR.name()));
         }
 
         this.requireEditingFile(attachment);
 
-        if (this.systemDal.attachmentMapper().lock(fileId, approvalId, userUid, before) != 1) {
+        if (this.systemDal.attachmentMapper().lock(fileId, approvalId, userUid) != 1) {
             throw new ErrorMessageException(DmI18nUtils.getMessage(I18nDmMsgKeys.TICKET_SQL_FILE_EXPIRED_ERROR.name()));
         }
-        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
-            @Override
-            public void afterCommit() {
-                deleteTemporaryFile(attachment);
-            }
-        });
+
+        deleteTemporaryFile(attachment);
     }
 
     @Override
     public void deleteRecord(long fileId) {
         DmSysAttachmentDO attachment = this.systemDal.attachmentMapper().selectById(fileId);
-        if (attachment == null) {
+        if (attachment == null || attachment.getAttachmentType() == SysAttachmentType.ROLLBACK_BACKUP) {
             return;
         }
+
         if (this.systemDal.attachmentMapper().deleteById(fileId) == 1 && attachment.getAttachmentStatus() == SysAttachmentStatus.EDITING) {
             deleteTemporaryFile(attachment);
         }
     }
 
-    private static boolean isEditingOwner(DmSysAttachmentDO attachment, String ownerUid) {
-        return attachment != null && attachment.getAttachmentStatus() == SysAttachmentStatus.EDITING && StringUtils.isNotBlank(ownerUid)
-               && ownerUid.equals(attachment.getOwnerUid());
+    private static boolean isEditingDenied(DmSysAttachmentDO attachment, String ownerUid) {
+        if (attachment == null || attachment.getAttachmentStatus() != SysAttachmentStatus.EDITING) {
+            return true;
+        }
+        return StringUtils.isBlank(ownerUid) || !ownerUid.equals(attachment.getOwnerUid());
     }
 
     private Path requireEditingFile(DmSysAttachmentDO attachment) {
-        if (attachment.getAttachmentStatus() != SysAttachmentStatus.EDITING) {
-            throw fileNotFound(attachment.getAttachmentType());
-        }
-        if (expired(attachment)) {
-            if (attachment.getAttachmentType() == SysAttachmentType.CERTIFICATE_FILE) {
-                throw fileNotFound(SysAttachmentType.CERTIFICATE_FILE);
+        if (attachment.isEditingExpired()) {
+            if (attachment.getAttachmentType() == SysAttachmentType.CERTIFICATE_FILE || attachment.getAttachmentType() == SysAttachmentType.IMPORT_FILE) {
+                throw fileNotFound(attachment.getAttachmentType());
             }
+
             throw new ErrorMessageException(DmI18nUtils.getMessage(I18nDmMsgKeys.TICKET_SQL_FILE_EXPIRED_ERROR.name()));
         }
+
         Path file = uploadFile(attachment);
         this.restoreFile(attachment, file);
         return file;
@@ -419,12 +453,12 @@ public class LocalFileServiceImpl implements LocalFileService, UnifiedPostConstr
                             throw fileNotFound();
                         }
                     } catch (Exception e) {
-                        throw new IllegalStateException("restore local file content failed", e);
+                        throw new IllegalStateException("Restore local file content failed", e);
                     }
 
                     String fileHash = HexFormat.of().formatHex(digest.digest());
                     if (Files.size(staging) != attachment.getFileSize() || !fileHash.equals(attachment.getFileHash())) {
-                        throw new IllegalStateException("local file checksum mismatch");
+                        throw new IllegalStateException("Local file checksum mismatch");
                     }
 
                     move(staging, localFile);
@@ -432,14 +466,10 @@ public class LocalFileServiceImpl implements LocalFileService, UnifiedPostConstr
                     Files.deleteIfExists(staging);
                 }
             } catch (Exception e) {
-                log.error("restore local file failed, fileId: {}", attachment.getId(), e);
-                throw new IllegalStateException("restore local file failed, fileId: " + attachment.getId(), e);
+                log.error("Restore local file failed, fileId: {}", attachment.getId(), e);
+                throw new IllegalStateException("Restore local file failed, fileId: " + attachment.getId(), e);
             }
         }
-    }
-
-    private static boolean expired(DmSysAttachmentDO attachment) {
-        return attachment.getGmtModified().getTime() <= System.currentTimeMillis() - EDITING_TTL_MS;
     }
 
     private static Path uploadDir() {
@@ -456,8 +486,9 @@ public class LocalFileServiceImpl implements LocalFileService, UnifiedPostConstr
 
     private static Path uploadFile(DmSysAttachmentDO attachment) {
         if (attachment.getAttachmentType() == SysAttachmentType.SQL_FILE_TASK) {
-            return execDir().resolve(attachment.getFileName());
+            return sqlFileCacheDir().resolve("tasks").resolve(attachment.getId() + ".zip");
         }
+
         String extension;
         if (attachment.getAttachmentType() == SysAttachmentType.SQL_FILE) {
             extension = ".sql";
@@ -482,18 +513,30 @@ public class LocalFileServiceImpl implements LocalFileService, UnifiedPostConstr
         }
     }
 
-    private static void deleteTemporaryFile(DmSysAttachmentDO attachment) {
-        deleteQuietly(uploadFile(attachment));
+    private void deleteTemporaryFile(DmSysAttachmentDO attachment) {
+        Path path = uploadFile(attachment);
+        if (!TransactionSynchronizationManager.isSynchronizationActive()) {
+            deleteQuietly(path);
+            return;
+        }
+
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override
+            public void afterCommit() {
+                deleteQuietly(path);
+            }
+        });
     }
 
     private static void deleteQuietly(Path file) {
         if (file == null) {
             return;
         }
+
         try {
             Files.deleteIfExists(file);
         } catch (IOException e) {
-            log.warn("delete temporary file failed: {}", file, e);
+            log.warn("Delete temporary file failed: {}", file, e);
         }
     }
 
@@ -502,7 +545,12 @@ public class LocalFileServiceImpl implements LocalFileService, UnifiedPostConstr
     }
 
     private static ErrorMessageException fileNotFound(SysAttachmentType attachmentType) {
-        I18nDmMsgKeys messageKey = attachmentType == SysAttachmentType.CERTIFICATE_FILE ? I18nDmMsgKeys.CONSOLE_UPLOAD_CERT_FILE_NOT_FOUND_ERROR : I18nDmMsgKeys.TICKET_SQL_FILE_NOT_FOUND_ERROR;
+        I18nDmMsgKeys messageKey = switch (attachmentType) {
+            case CERTIFICATE_FILE -> I18nDmMsgKeys.CONSOLE_UPLOAD_CERT_FILE_NOT_FOUND_ERROR;
+            case IMPORT_FILE -> I18nDmMsgKeys.TICKET_IMPORT_INVALID;
+            default -> I18nDmMsgKeys.TICKET_SQL_FILE_NOT_FOUND_ERROR;
+        };
+
         return new ErrorMessageException(DmI18nUtils.getMessage(messageKey.name()));
     }
 }

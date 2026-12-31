@@ -19,6 +19,7 @@ import java.nio.charset.StandardCharsets;
 import java.sql.JDBCType;
 import java.util.*;
 
+import com.clougence.clouddm.api.common.DmTime;
 import com.clougence.clouddm.base.metadata.ds.ColMetaData;
 import com.clougence.clouddm.ds.es.i18n.EsDsI18nKeys;
 import com.clougence.clouddm.dsfamily.execute.AbstractColReader;
@@ -198,7 +199,7 @@ final class EsResultWriter {
         execution.checkActive();
         var result = builder.newResultCount(query);
         result.receiveUpdateCount(count);
-        result.collectCost(System.currentTimeMillis() - start);
+        result.collectCost(DmTime.millis() - start);
         result.finishRecord(true);
     }
 
@@ -209,8 +210,9 @@ final class EsResultWriter {
         silent = false;
         QueryResultConf limits = query.getResultConf();
         int count = data.size();
-        if (limits.getFetchRecordCountLimit() > 0) {
-            count = (int) Math.min(count, limits.getFetchRecordCountLimit());
+        long maximum = limits.sourceRowLimit();
+        if (maximum > 0) {
+            count = (int) Math.min(count, maximum);
         }
         List<JsonNode> selected = data.subList(0, count);
         Map<String, ResultColMeta> columns = columns(selected, emptyColumn);
@@ -225,7 +227,7 @@ final class EsResultWriter {
             if (rows == null) {
                 meta.finishRecord(false, e.getMessage(), e);
             } else {
-                rows.collectCost(System.currentTimeMillis() - start);
+                rows.collectCost(DmTime.millis() - start);
                 rows.finishRecord(false, e.getMessage(), e);
             }
             throw e;
@@ -308,7 +310,9 @@ final class EsResultWriter {
                     } else {
                         value = node.toString();
                     }
-                    bytes += value.toString().getBytes(StandardCharsets.UTF_8).length;
+                    if (!limits.isFileOnly()) {
+                        bytes += value.toString().getBytes(StandardCharsets.UTF_8).length;
+                    }
                 }
                 row.put(entry.getKey(), value);
             }
@@ -319,11 +323,14 @@ final class EsResultWriter {
             count++;
             pageCount++;
             rows.collectMetric(count);
+            if (limits.isFileOnly()) {
+                continue;
+            }
             if (limits.getFetchResultSetBytesLimit() > 0 && rows.dataSize() > limits.getFetchResultSetBytesLimit()) {
                 throw ThirdPartyApiException.as().with(EsDsI18nKeys.ES_RESULT_SIZE_LIMIT, limits.getFetchResultSetBytesLimit());
             }
             if (limits.getReceiveMode() == ReceiveMode.STREAM || (!silent && limits.getFetchPageSize() > 0 && pageCount >= limits.getFetchPageSize())) {
-                rows.collectCost(System.currentTimeMillis() - start);
+                rows.collectCost(DmTime.millis() - start);
                 rows.flushData();
                 rows.finishAndContinue();
                 pageCount = 0;
@@ -335,12 +342,12 @@ final class EsResultWriter {
     private void finishRows(ResultSetRowsBuild rows) {
         execution.checkActive();
         rows.collectMetric(count);
-        rows.collectCost(System.currentTimeMillis() - start);
+        rows.collectCost(DmTime.millis() - start);
         rows.flushData();
         if (silent) {
             var update = rows.newRowCountUpdate();
             update.collectMetric(count);
-            update.collectCost(System.currentTimeMillis() - start);
+            update.collectCost(DmTime.millis() - start);
             update.finishRecord(true);
             rows.finishAndSilent(true);
         } else {
@@ -412,10 +419,13 @@ final class EsResultWriter {
                         page.add(hit);
                     }
                     appendRows(rows, columns, prepareDocuments(page));
+                    if (query.getResultConf().isFileOnly()) {
+                        continue;
+                    }
                     rows.flushData();
                     var progress = rows.newRowCountUpdate();
                     progress.collectMetric(count);
-                    progress.collectCost(System.currentTimeMillis() - start);
+                    progress.collectCost(DmTime.millis() - start);
                     progress.finishRecord(true);
                 }
             }
@@ -424,7 +434,7 @@ final class EsResultWriter {
             if (rows == null) {
                 meta.finishRecord(false, e.getMessage(), e);
             } else {
-                rows.collectCost(System.currentTimeMillis() - start);
+                rows.collectCost(DmTime.millis() - start);
                 rows.finishRecord(false, e.getMessage(), e);
             }
             throw e;
@@ -436,7 +446,7 @@ final class EsResultWriter {
         execution.checkActive();
         var message = builder.newMessage(query);
         message.receiveMessage(level, I18N.getMessage(key, args), false);
-        message.collectCost(System.currentTimeMillis() - start);
+        message.collectCost(DmTime.millis() - start);
         message.finishRecord(true);
     }
 }

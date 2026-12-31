@@ -796,7 +796,7 @@ export default {
       const descendantCount = this.flowDescendantCount(row);
       if (this.rowFlowStatus(row) === 'ARCHIVE') {
         if (descendantCount > 0) {
-          this.$Modal.confirm({
+          this.$confirmAction({
             title: this.$t('cicd-cascade-recover-confirm-title'),
             content: this.$t('cicd-cascade-recover-confirm-desc', { count: descendantCount }),
             onOk: () => this.handleRecoverFlow(row)
@@ -808,7 +808,7 @@ export default {
       }
       if (this.rowFlowStatus(row) === 'NORMAL') {
         if (descendantCount > 0) {
-          this.$Modal.confirm({
+          this.$confirmAction({
             title: this.$t('cicd-cascade-archive-confirm-title'),
             content: this.$t('cicd-cascade-archive-confirm-desc', { count: descendantCount }),
             onOk: () => this.handleArchiveFlow(row)
@@ -828,7 +828,7 @@ export default {
       }
       const enable = !this.rowFlowEnable(row);
       const descendantCount = this.flowDescendantCount(row);
-      this.$Modal.confirm({
+      this.$confirmAction({
         title:
           descendantCount > 0
             ? this.$t(enable ? 'cicd-cascade-enable-confirm-title' : 'cicd-cascade-disable-confirm-title')
@@ -859,7 +859,8 @@ export default {
       if (this.rowFlowStatus(row) !== 'ARCHIVE') {
         return;
       }
-      this.$Modal.confirm({
+      this.$confirmDelete({
+        target: row.flowName || row.flowId,
         title: this.$t('que-ren-shan-chu-xiang-mu'),
         content:
           this.flowDescendantCount(row) > 0 ? this.$t('cicd-cascade-delete-confirm-desc', { count: this.flowDescendantCount(row) }) : undefined,

@@ -329,8 +329,7 @@
         UPDATE
             dm_change_flow
         SET
-            flow_manager_uid = #{newData},
-            gmt_modified     = NOW()
+            flow_manager_uid = #{newData}
         WHERE
             owner_uid = #{ownerUid}
             AND
@@ -341,8 +340,7 @@
         UPDATE
             dm_change_flow
         SET
-            flow_name    = #{newData},
-            gmt_modified = NOW()
+            flow_name = #{newData}
         WHERE
             owner_uid = #{ownerUid}
             AND
@@ -353,8 +351,7 @@
         UPDATE
             dm_change_flow
         SET
-            flow_desc    = #{newData},
-            gmt_modified = NOW()
+            flow_desc = #{newData}
         WHERE
             owner_uid = #{ownerUid}
             AND
@@ -365,8 +362,7 @@
         UPDATE
             dm_change_flow
         SET
-            flow_status  = #{newData,javaType=com.clougence.clouddm.platform.dal.model.cicd.ChangeFlowStatus},
-            gmt_modified = NOW()
+            flow_status = #{newData,javaType=com.clougence.clouddm.platform.dal.model.cicd.ChangeFlowStatus}
         WHERE
             owner_uid = #{ownerUid}
             AND
@@ -380,8 +376,7 @@
             flow_type          = #{flowType, javaType=com.clougence.clouddm.platform.dal.model.cicd.ChangeFlowType},
             ref_parent_flow_id = #{parentFlowId},
             enable_hook        = #{enableWebhook},
-            enable_trigger     = #{enableTrigger},
-            gmt_modified       = NOW()
+            enable_trigger     = #{enableTrigger}
         WHERE
             owner_uid = #{ownerUid}
             AND
@@ -401,8 +396,7 @@
             event_flow_status   = #{flow.eventFlowStatus},
             event_flow_config   = #{flow.eventFlowConfig},
             event_change_life   = #{flow.eventChangeLife},
-            event_change_notice = #{flow.eventChangeNotice},
-            gmt_modified        = NOW()
+            event_change_notice = #{flow.eventChangeNotice}
         WHERE
             owner_uid = #{ownerUid}
             AND
@@ -413,8 +407,7 @@
         UPDATE
             dm_change_flow
         SET
-            enable       = 0,
-            gmt_modified = NOW()
+            enable = 0
         WHERE
             owner_uid  = #{ownerUid}
             AND
@@ -427,8 +420,7 @@
         UPDATE
             dm_change_flow
         SET
-            enable_msg   = 0,
-            gmt_modified = NOW()
+            enable_msg = 0
         WHERE
             owner_uid  = #{ownerUid}
             AND
@@ -441,11 +433,10 @@
         UPDATE
             dm_change_flow
         SET
-            deleted      = 1,
-            flow_status  = 'DELETE',
-            enable       = 0,
-            enable_msg   = 0,
-            gmt_modified = NOW()
+            deleted     = 1,
+            flow_status = 'DELETE',
+            enable      = 0,
+            enable_msg  = 0
         WHERE
             owner_uid = #{ownerUid}
             AND
@@ -458,8 +449,7 @@
         UPDATE
             dm_change_flow
         SET
-            enable       = 1,
-            gmt_modified = NOW()
+            enable = 1
         WHERE
             owner_uid   = #{ownerUid}
             AND
@@ -474,8 +464,7 @@
         UPDATE
             dm_change_flow
         SET
-            enable       = 0,
-            gmt_modified = NOW()
+            enable = 0
         WHERE
             owner_uid = #{ownerUid}
             AND
@@ -488,8 +477,7 @@
         UPDATE
             dm_change_flow
         SET
-            enable_hook  = 1,
-            gmt_modified = NOW()
+            enable_hook = 1
         WHERE
             owner_uid = #{ownerUid}
             AND
@@ -502,8 +490,7 @@
         UPDATE
             dm_change_flow
         SET
-            enable_hook  = 0,
-            gmt_modified = NOW()
+            enable_hook = 0
         WHERE
             owner_uid = #{ownerUid}
             AND
@@ -516,8 +503,7 @@
         UPDATE
             dm_change_flow
         SET
-            enable_trigger = 1,
-            gmt_modified   = NOW()
+            enable_trigger = 1
         WHERE
             owner_uid = #{ownerUid}
             AND
@@ -530,8 +516,7 @@
         UPDATE
             dm_change_flow
         SET
-            enable_trigger = 0,
-            gmt_modified   = NOW()
+            enable_trigger = 0
         WHERE
             owner_uid = #{ownerUid}
             AND
@@ -546,8 +531,7 @@
         SET
             enable_callback = #{enable},
             callback_method = #{httpMethod},
-            callback_url    = #{httpUrl},
-            gmt_modified    = NOW()
+            callback_url    = #{httpUrl}
         WHERE
             owner_uid = #{ownerUid}
             AND
@@ -561,8 +545,7 @@
             dm_change_flow
         SET
             enable_trigger = #{enable},
-            trigger_token  = #{token},
-            gmt_modified   = NOW()
+            trigger_token  = #{token}
         WHERE
             owner_uid = #{ownerUid}
             AND
@@ -577,8 +560,7 @@
         SET
             scm_repo_space = #{repoSpace},
             scm_repo_name  = #{repoName},
-            scm_repo_url   = #{repoUrl},
-            gmt_modified   = NOW()
+            scm_repo_url   = #{repoUrl}
         WHERE
             owner_uid = #{ownerUid}
             AND
@@ -591,8 +573,7 @@
         UPDATE
             dm_change_flow
         SET
-            scm_repo_hook_signing_token = #{signingToken},
-            gmt_modified                = NOW()
+            scm_repo_hook_signing_token = #{signingToken}
         WHERE
             owner_uid = #{ownerUid}
             AND
@@ -621,8 +602,7 @@
         UPDATE
             dm_change_flow
         SET
-            flow_manager_uid = #{targetManagerUid},
-            gmt_modified     = CURRENT_TIMESTAMP
+            flow_manager_uid = #{targetManagerUid}
         WHERE
             id               = #{flowId}
             AND

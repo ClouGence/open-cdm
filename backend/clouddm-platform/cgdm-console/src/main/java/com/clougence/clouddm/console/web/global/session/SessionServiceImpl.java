@@ -27,6 +27,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.clougence.clouddm.api.common.DmTime;
 import com.clougence.clouddm.api.common.boot.UnifiedPostConstruct;
 import com.clougence.clouddm.console.web.component.cluster.ConsoleClusterService;
 import com.clougence.clouddm.console.web.constants.LoginAuthType;
@@ -65,12 +66,11 @@ public class SessionServiceImpl implements SessionService, UnifiedPostConstruct 
     public String create(String uid, LoginAuthType loginType) {
         String token = SessionTokens.newToken();
 
-        long now = System.currentTimeMillis();
+        long now = DmTime.millis();
         DmAuthSessionDO session = new DmAuthSessionDO();
         session.setUid(uid);
         session.setTokenHash(SessionTokens.sha256Hex(token));
         session.setLoginType(loginType == null ? null : loginType.name());
-        session.setGmtCreate(now);
         session.setExpireTimeMs(now + sessionConfig.activityWindowMs());
         authDal.sessionMapper().insert(session);
         return token;
@@ -97,14 +97,17 @@ public class SessionServiceImpl implements SessionService, UnifiedPostConstruct 
         if (session == null) {
             return null;
         }
-        long now = System.currentTimeMillis();
+
+        long now = DmTime.millis();
         if (session.getExpireTimeMs() <= now) {
             return null;
         }
-        if (sessionConfig.absoluteDeadlineMs(session.getGmtCreate()) <= now) {
+
+        long createdTimeMs = session.getGmtCreate().getTime();
+        if (sessionConfig.absoluteDeadlineMs(createdTimeMs) <= now) {
             return null;
         }
-        return new SessionPrincipal(session.getId(), session.getUid(), LoginAuthType.valueOfCode(session.getLoginType()), session.getGmtCreate(), session.getExpireTimeMs());
+        return new SessionPrincipal(session.getId(), session.getUid(), LoginAuthType.valueOfCode(session.getLoginType()), createdTimeMs, session.getExpireTimeMs());
     }
 
     @Override
@@ -121,7 +124,7 @@ public class SessionServiceImpl implements SessionService, UnifiedPostConstruct 
 
     @Override
     public void renewIfNeeded(SessionPrincipal principal) {
-        long now = System.currentTimeMillis();
+        long now = DmTime.millis();
         long absoluteDeadline = sessionConfig.absoluteDeadlineMs(principal.getCreatedTimeMs());
         if (principal.getExpireTimeMs() <= now || absoluteDeadline <= now) {
             return;
@@ -179,7 +182,7 @@ public class SessionServiceImpl implements SessionService, UnifiedPostConstruct 
         }
 
         try {
-            long now = System.currentTimeMillis();
+            long now = DmTime.millis();
             int deleted = authDal.sessionMapper().deleteExpiredByExpire(now, CLEAN_BATCH);
             if (deleted > 0) {
                 log.info("Deleted {} expired auth sessions.", deleted);

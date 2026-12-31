@@ -67,6 +67,12 @@
                 <Option value="CONSOLE" :label="$t('sql-requester-console')">
                   {{ $t('sql-requester-console') }}
                 </Option>
+                <Option value="OPENAPI" :label="$t('sql-requester-openapi')">
+                  {{ $t('sql-requester-openapi') }}
+                </Option>
+                <Option value="MCP" :label="$t('sql-requester-mcp')">
+                  {{ $t('sql-requester-mcp') }}
+                </Option>
                 <Option value="TICKET" :label="$t('sql-requester-ticket')">
                   {{ $t('sql-requester-ticket') }}
                 </Option>
@@ -330,6 +336,8 @@ export default {
             const row = params.row || params;
             let text = row.requester;
             if (text === 'CONSOLE') text = this.$t('sql-requester-console');
+            else if (text === 'OPENAPI') text = this.$t('sql-requester-openapi');
+            else if (text === 'MCP') text = this.$t('sql-requester-mcp');
             else if (text === 'TICKET') text = this.$t('sql-requester-ticket');
             else if (text === 'CHANGE') text = this.$t('sql-requester-change');
             else if (!text) text = this.$t('quan-bu');

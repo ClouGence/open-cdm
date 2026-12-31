@@ -37,6 +37,7 @@ import com.clougence.clouddm.console.web.service.upload.UploadService4SqlFile;
 import com.clougence.clouddm.console.web.service.upload.model.SqlFilePreviewVO;
 import com.clougence.clouddm.console.web.service.upload.model.SqlFileUploadVO;
 import com.clougence.clouddm.platform.dal.model.system.SysAttachmentType;
+import com.clougence.utils.ExceptionUtils;
 
 import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
@@ -63,7 +64,7 @@ public class UploadService4SqlFileImpl extends AbstractUploadService implements 
             long fileSize = this.copyWithLimit(file.getInputStream(), staging, maxBytes, () -> fileTooLarge(maxMegaByte));
             validateUtf8(staging);
 
-            long attachmentId = this.localFileService.addAsEditing(uid, staging, fileName, SysAttachmentType.SQL_FILE);
+            long attachmentId = this.localFileService.addAsEditing(uid, staging, fileName, SysAttachmentType.SQL_FILE).getId();
             staging = null;
 
             SqlFileUploadVO vo = new SqlFileUploadVO();
@@ -80,16 +81,17 @@ public class UploadService4SqlFileImpl extends AbstractUploadService implements 
             throw e;
         } catch (Exception e) {
             this.deleteQuietly(staging);
-            log.error("upload SQL file failed", e);
+            log.error("Upload SQL file failed.msg:{}", ExceptionUtils.getRootCauseMessage(e), e);
             throw new ErrorMessageException(DmI18nUtils.getMessage(I18nDmMsgKeys.TICKET_SQL_FILE_SAVE_FAILED_ERROR.name(), e.getMessage()));
         }
     }
 
     @Override
     public SqlFilePreviewVO preview(String uid, long attachmentId, int startLine, int lineCount) {
-        SqlFilePreviewData preview = this.localFileService.consumeEditing(uid, attachmentId, file -> {
-            return SqlFilePreviewReader.read(file, startLine, lineCount);
+        SqlFilePreviewData preview = this.localFileService.consumeEditing(uid, attachmentId, SysAttachmentType.SQL_FILE, file -> {
+            return SqlFilePreviewReader.readCompleteLines(file, startLine, lineCount);
         });
+
         SqlFilePreviewVO vo = new SqlFilePreviewVO();
         vo.setStartLine(preview.startLine());
         vo.setTotalLines(preview.totalLines());

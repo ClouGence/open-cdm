@@ -21,6 +21,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.util.*;
 
+import com.clougence.clouddm.api.common.DmTime;
 import com.clougence.drivers.DriverFile;
 import com.clougence.drivers.DriverVersion;
 import com.clougence.drivers.DsFactory;
@@ -392,7 +393,7 @@ public class VerDef implements DriverVersion {
     }
 
     private void refreshTimestamp() {
-        this.timestamp = System.currentTimeMillis();
+        this.timestamp = DmTime.millis();
     }
 
     private static long appendFileTimestamp(long timestamp, FileDef fileDef) {

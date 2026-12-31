@@ -29,6 +29,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 import com.clougence.clouddm.api.common.crypt.CryptService;
 import com.clougence.clouddm.api.common.exception.ErrorMessageException;
+import com.clougence.clouddm.api.console.autoexec.ExportSettings;
 import com.clougence.clouddm.console.web.global.i18n.DmI18nUtils;
 import com.clougence.clouddm.console.web.global.i18n.I18nDmMsgKeys;
 import com.clougence.clouddm.console.web.model.fo.UpsertUserConfigFO;
@@ -56,28 +57,41 @@ import lombok.extern.slf4j.Slf4j;
 public class UserConfigServiceImpl implements UserConfigService {
 
     private static final int                  DEFAULT_LANGUAGE_MAX_REQUESTS         = 8;
+
     private static final int                  DEFAULT_LANGUAGE_MAX_REQUESTS_BY_USER = 4;
+
     private static final int                  DEFAULT_LANGUAGE_MAX_REQUEST_KB       = 1024;
-    private static final int                  DEFAULT_SQL_FILE_MAX_SIZE             = 20;
+
+    private static final int                  DEFAULT_SQL_FILE_MAX_SIZE             = 64;
+
     private static final int                  DEFAULT_DML_EXPLAIN_MAX_STATEMENTS    = 100;
+
     private static final int                  DEFAULT_AI_ANALYSIS_TIMEOUT_SEC       = 90;
+
     private static final String               DEFAULT_LANGUAGE                      = "zh_CN";
 
     @Resource
     private PlatformTransactionManager        txManager;
+
     @Resource
     @Lazy
     private ProviderConfigRefresh             providerConfig;
+
     @Resource
     private SystemDal                         systemDal;
+
     @Resource
     private AuthDal                           authDal;
+
     @Resource
     private ConsoleConfig                     rdpConfig;
+
     @Resource
     private List<PluginConfigService<?>>      pluginConfigServices;
+
     @Resource
     private SqlAuditExportPluginConfigService sqlAuditExportPluginConfigService;
+
     @Resource
     @Lazy
     private List<RdpNotifyService>            notifyServices;
@@ -102,6 +116,7 @@ public class UserConfigServiceImpl implements UserConfigService {
             if (userConfigBlack.contains(configDO.getConfigName())) {
                 continue;
             }
+
             resultConfigs.add(toUserConfigVO(configDO, configMap.get(configDO.getConfigName())));
         }
 
@@ -161,14 +176,21 @@ public class UserConfigServiceImpl implements UserConfigService {
         List<UpsertUserConfigLO> configLOs = new TransactionTemplate(this.txManager).execute(status -> {
             // Serialize saves and their derived updates for this account across Console instances.
             DmAuthUserDO owner = this.authDal.userMapper().lockByUid(ownerUid);
-            this.validateAiAnalysisConfig(config);
-            List<UserConfigKvDef> writableConfigs = new ArrayList<>();
-            for (UserConfigKvDef definition : buildDefaultConfigs(ownerUid, owner)) {
-                if (!definition.isReadOnly()) {
-                    writableConfigs.add(definition);
-                }
+            this.validateConfig(config);
+
+            Set<String> unavailableConfigs = new HashSet<>();
+            for (PluginConfigService<?> plugin : this.pluginConfigServices) {
+                unavailableConfigs.addAll(plugin.unavailableConfigNames());
             }
 
+            List<UserConfigKvDef> writableConfigs = new ArrayList<>();
+            for (UserConfigKvDef definition : buildDefaultConfigs(ownerUid, owner)) {
+                if (definition.isReadOnly() || unavailableConfigs.contains(definition.getConfigName())) {
+                    continue;
+                }
+
+                writableConfigs.add(definition);
+            }
             return saveConfigValues(ownerUid, writableConfigs, config.getUpdateConfigs(), config.getNeedCreateConfigs(), configList);
         });
 
@@ -242,6 +264,7 @@ public class UserConfigServiceImpl implements UserConfigService {
             configLO.setOldConfigValue(oldConfig.getConfigValue());
             configLO.setConfigValue(newValue);
         }
+
         configLOs.add(configLO);
 
         UserConfigMO configMO = new UserConfigMO();
@@ -266,6 +289,7 @@ public class UserConfigServiceImpl implements UserConfigService {
         if (!defaultConfig.isSecret()) {
             configLO.setConfigValue(newValue);
         }
+
         configLOs.add(configLO);
 
         UserConfigMO configMO = new UserConfigMO();
@@ -314,12 +338,12 @@ public class UserConfigServiceImpl implements UserConfigService {
                 if (configDO == null) {
                     continue;
                 }
+
                 configDO.setConfigName(configName);
                 normalizedConfigs.add(configDO);
             }
             return normalizedConfigs;
         }
-
         return Collections.emptyList();
     }
 
@@ -374,7 +398,7 @@ public class UserConfigServiceImpl implements UserConfigService {
         return Boolean.TRUE.equals(enabled);
     }
 
-    private void validateAiAnalysisConfig(UpsertUserConfigFO config) {
+    private void validateConfig(UpsertUserConfigFO config) {
         Map<String, String> merged = new HashMap<>();
         if (CollectionUtils.isNotEmpty(config.getUpdateConfigs())) {
             merged.putAll(config.getUpdateConfigs());
@@ -384,14 +408,32 @@ public class UserConfigServiceImpl implements UserConfigService {
             merged.putAll(config.getNeedCreateConfigs());
         }
 
-        if (!merged.containsKey(RootUserConfig.Fields.approvalAiAnalysisEnabled) && !merged.containsKey(RootUserConfig.Fields.approvalAiAnalysisEngineId)) {
+        try {
+            ExportSettings.from(merged);
+        } catch (IllegalArgumentException e) {
+            throw new ErrorMessageException(DmI18nUtils.getMessage(I18nDmMsgKeys.EXPORT_SETTINGS_INVALID));
+        }
+
+        String enabledKey = RootUserConfig.Fields.approvalAiAnalysisEnabled;
+        String engineKey = RootUserConfig.Fields.approvalAiAnalysisEngineId;
+        if (!merged.containsKey(enabledKey) && !merged.containsKey(engineKey)) {
             return;
         }
 
-        boolean effectiveEnabled = merged.containsKey(RootUserConfig.Fields.approvalAiAnalysisEnabled) ? Boolean
-            .parseBoolean(merged.get(RootUserConfig.Fields.approvalAiAnalysisEnabled)) : this.approvalAiAnalysisEnabled();
-        String effectiveEngineId = merged.containsKey(RootUserConfig.Fields.approvalAiAnalysisEngineId) ? merged.get(RootUserConfig.Fields.approvalAiAnalysisEngineId) : this
-            .approvalAiAnalysisEngineId();
+        boolean effectiveEnabled;
+        if (merged.containsKey(enabledKey)) {
+            effectiveEnabled = Boolean.parseBoolean(merged.get(enabledKey));
+        } else {
+            effectiveEnabled = this.approvalAiAnalysisEnabled();
+        }
+
+        String effectiveEngineId;
+        if (merged.containsKey(engineKey)) {
+            effectiveEngineId = merged.get(engineKey);
+        } else {
+            effectiveEngineId = this.approvalAiAnalysisEngineId();
+        }
+
         if (effectiveEnabled && StringUtils.isBlank(effectiveEngineId)) {
             throw new ErrorMessageException("AI engine model is required when AI Approval Analysis is enabled");
         }
@@ -447,7 +489,7 @@ public class UserConfigServiceImpl implements UserConfigService {
                 collectConfigs(instance, uid, clazz.getSuperclass(), configs);
             }
         } catch (Exception e) {
-            String msg = "collect field value failed,msg:" + ExceptionUtils.getRootCauseMessage(e);
+            String msg = "Collect field value failed,msg:" + ExceptionUtils.getRootCauseMessage(e);
             log.error(msg, e);
             throw new RuntimeException(msg, e);
         }
@@ -491,7 +533,6 @@ public class UserConfigServiceImpl implements UserConfigService {
         for (DmSysUserConfDO config : configs) {
             userConfigs.add(RdpConvertUtils.convertToUserConfigVO(config));
         }
-
         return userConfigs;
     }
 }

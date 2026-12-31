@@ -1023,12 +1023,12 @@ import ReadOnlyEditor from '@/components/editor/ReadOnlyEditor';
 import CreateTableItem from '@/components/modal/CreateTableItem';
 import CCReadOnlyTable from '@/components/widgets/CCReadOnlyTable';
 import { SQL_EDITOR_SCROLLBAR, SQL_EDITOR_TYPOGRAPHY } from '@/components/editor/sqlEditorTypography';
-import { Modal } from 'ant-design-vue';
 import i18n from '@/i18n';
 import { nanoid } from 'nanoid';
 import ContextMenu from '@imengyu/vue3-context-menu';
 import { resolveBrowserMenuLabel } from '@/utils/browserMenuI18n';
 import TreeNodeLabel from '@/views/sql/components/TreeNodeLabel';
+import { buildTableExportTicketQuery } from '@/views/ticket/tableExportPrefill';
 
 const BG_COLOR = {
   Insert: 'rgb(236, 255, 220)',
@@ -1883,7 +1883,7 @@ export default {
       }
       if (this.genDataModal.step === 3) {
         if (this.genDataModal.status !== 'COMPLETE') {
-          Modal.confirm({
+          this.$confirmAction({
             title: this.$t('ti-shi'),
             content: this.$t('dian-ji-shang-yi-bu-hui-guan-bi-thisgendatamodaltitle-que-ding-yao-jin-hang-shang-yi-bu-cao-zuo-ma', [
               this.genDataModal.title
@@ -2671,7 +2671,7 @@ export default {
             items,
             event,
             customClass: 'sql-context-menu',
-            zIndex: 99,
+            zIndex: 1050,
             minWidth: 176
           });
         }
@@ -2863,6 +2863,26 @@ export default {
         this.sqlModal.options[key] = e;
         this.handleStruct();
       }
+    },
+    openTableExportTicket(node, tableNode, table, purpose = 'EXPORT') {
+      const rootTableNode = tableNode ? this.getRootNode(tableNode) : null;
+      const tableName = rootTableNode?.objName || rootTableNode?.title || table?.title || '';
+      const instanceId = node?.INSTANCE?.id;
+      const dsType = this.currentTab?.dsType || node?.INSTANCE?.attr?.dsType || '';
+      const query = buildTableExportTicketQuery({
+        instanceId,
+        dsType,
+        catalog: node?.CATALOG?.name || '',
+        schema: node?.SCHEMA?.name || '',
+        table: tableName
+      });
+      if (!query) {
+        return;
+      }
+
+      query.purpose = purpose;
+      const route = this.$router.resolve({ path: '/ticket_create', query });
+      window.open(route.href, '_blank', 'noopener');
     },
     async handleRightClickMenu(actionType) {
       const tableNode = this.$refs.tableTree.getSelectedNode();
@@ -3116,6 +3136,12 @@ export default {
         case TABLE_RIGHT_CLICK_MENU_ITEM.MENU_BROWSE_TABLE_DATA:
         case TABLE_RIGHT_CLICK_MENU_ITEM.MENU_BROWSE_VIEW_DATA:
           this.handleAddTab(TAB_TYPE.DATA, node, { table });
+          break;
+        case TABLE_RIGHT_CLICK_MENU_ITEM.MENU_BROWSE_TABLE_IMPORT:
+          this.openTableExportTicket(node, tableNode, table, 'IMPORT');
+          break;
+        case TABLE_RIGHT_CLICK_MENU_ITEM.MENU_BROWSE_TABLE_EXPORT:
+          this.openTableExportTicket(node, tableNode, table);
           break;
         case TABLE_RIGHT_CLICK_MENU_ITEM.MENU_BROWSE_TABLE_ALTER:
           this.handleAddTab(TAB_TYPE.STRUCT, node, { table, editorType: ACTION_TYPE.EDIT_TABLE });

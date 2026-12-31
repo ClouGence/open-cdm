@@ -91,10 +91,9 @@
             dm_auth_verify
         SET
             <if test="failTimes != null">
-                fail_times = #{failTimes},
+                fail_times     = #{failTimes},
             </if>
-            last_fail_date = #{failDate},
-            gmt_modified   = NOW()
+            last_fail_date = #{failDate}
         WHERE
             id = #{id}
     </update>
@@ -104,10 +103,9 @@
             dm_auth_verify
         SET
             <if test="verifyCode != null">
-                verify_code = #{verifyCode},
+                verify_code           = #{verifyCode},
             </if>
-            verify_code_send_time = #{sendTime},
-            gmt_modified          = NOW()
+            verify_code_send_time = #{sendTime}
         WHERE
             id = #{id}
     </update>
@@ -129,13 +127,14 @@
     <update id="updatePhoneOrEmailByUid">
         UPDATE
             dm_auth_verify
-        SET
+        <set>
             <if test="phone != null">
-                phone = #{phone}
+                phone = #{phone},
             </if>
             <if test="email != null">
-                email = #{email}
+                email = #{email},
             </if>
+        </set>
         WHERE
             uid              = #{uid}
             AND

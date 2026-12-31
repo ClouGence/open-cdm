@@ -20,6 +20,7 @@ import java.util.Map;
 import java.util.Properties;
 import java.util.UUID;
 
+import com.clougence.clouddm.api.common.DmTime;
 import com.clougence.clouddm.base.metadata.ds.DataSourceConfig;
 import com.clougence.clouddm.sdk.execute.session.QueryRequest;
 import com.clougence.clouddm.sdk.execute.session.QueryResultConf;
@@ -81,7 +82,7 @@ public class RdbSessionSpi implements SessionSpi {
 
     @Override
     public String newQueryId() {
-        return ("Q" + StringUtils.leftPad(Long.toString(System.currentTimeMillis(), 16), 11, '0') + //
+        return ("Q" + StringUtils.leftPad(Long.toString(DmTime.millis(), 16), 11, '0') + //
                 StringUtils.leftPad(HexadecimalUtils.bytes2hex(RandomUtils.nextBytes(2)), 4, '0'))
             .toLowerCase();
     }

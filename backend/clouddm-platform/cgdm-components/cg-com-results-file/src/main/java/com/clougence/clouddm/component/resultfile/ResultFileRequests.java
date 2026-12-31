@@ -32,7 +32,7 @@ import lombok.Getter;
 
 public class ResultFileRequests {
 
-    public static ResultFileRequest fromColumns(String queryId, String queryBody, LinkedHashMap<String, JDBCType> columns) {
+    public static ResultFileRequest fromColumns(String queryId, String queryBody, LinkedHashMap<String, JDBCType> columns, Date requestTime) {
         if (columns == null || columns.isEmpty()) {
             throw new IllegalArgumentException("Result columns must not be empty.");
         }
@@ -40,7 +40,7 @@ public class ResultFileRequests {
         QueryRequest query = new QueryRequest();
         query.setQueryId(StringUtils.isBlank(queryId) ? UUID.randomUUID().toString() : queryId);
         query.setQueryBody(queryBody);
-        query.setRequestTime(new Date());
+        query.setRequestTime(requestTime);
         query.setResultConf(defaultResultConf());
 
         ColMetaData[] metaData = new ColMetaData[columns.size()];

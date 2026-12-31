@@ -38,17 +38,9 @@
                 <Button v-if="myAuth.includes('RDP_ROLE_MANAGE') && !row.innerTag" type="text" size="small" @click="handleEditRole('edit', row)">
                   {{ $t('bian-ji') }}
                 </Button>
-                <Poptip
-                  confirm
-                  transfer
-                  v-if="myAuth.includes('RDP_ROLE_MANAGE') && !row.innerTag"
-                  :cancel-text="$t('qu-xiao')"
-                  :ok-text="$t('que-ding')"
-                  :title="$t('que-ding-shan-chu-gai-jiao-se-ma')"
-                  @on-ok="handleDeleteRole(row)"
-                >
-                  <Button type="text" size="small">{{ $t('shan-chu') }}</Button>
-                </Poptip>
+                <Button v-if="myAuth.includes('RDP_ROLE_MANAGE') && !row.innerTag" type="text" size="small" @click="confirmDeleteRole(row)">
+                  {{ $t('shan-chu') }}
+                </Button>
               </template>
             </Table>
           </div>
@@ -145,6 +137,13 @@ export default {
     },
     handleClickAddBtn() {
       this.$router.push('/manager/role/create');
+    },
+    confirmDeleteRole(row) {
+      this.$confirmDelete({
+        target: row.aliasName || row.roleName,
+        content: this.$t('que-ding-shan-chu-gai-jiao-se-ma'),
+        onOk: () => this.handleDeleteRole(row)
+      });
     },
     async handleDeleteRole(role) {
       const data = { roleId: role.roleId };

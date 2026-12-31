@@ -17,6 +17,9 @@ package com.clougence.clouddm.console.web.model.vo.ticket;
 
 import java.util.List;
 
+import com.clougence.clouddm.api.console.autoexec.ExportFormat;
+import com.clougence.clouddm.api.console.autoexec.SqlTicketPurpose;
+import com.clougence.clouddm.component.dataimport.reader.ImportFormat;
 import com.clougence.clouddm.console.web.component.approval.model.TicketRuleCheckResult;
 import com.clougence.clouddm.platform.dal.model.approval.ApprovalBehavior;
 import com.clougence.clouddm.platform.dal.model.approval.SqlContentType;
@@ -27,24 +30,45 @@ import lombok.Setter;
 @Getter
 @Setter
 public class DmQueryTicketVO {
+    private ImportFormat                importFormat;
 
     private Long                        id;
+
     private String                      bizId;
+
     private String                      gmtCreate;
+
     private String                      gmtModified;
+
     private Long                        dataSourceId;
+
     private SqlContentType              contentType;
+
     private Long                        attachmentId;
+
     private String                      attachmentFileName;
+
     private Long                        attachmentFileSize;
+
     private List<ApprovalBehavior>      behaviors;
+
     private Long                        totalCount;
+
     private String                      description;
+
     private String                      statusMessage;
+
     private Long                        expectedAffectedRows;
+
     private Boolean                     immediately;
-    private String                      rollBackSql;
+
     private String                      ticketMessage;
+
     private boolean                     autoExec;
+
     private List<TicketRuleCheckResult> checkedList;
+
+    private SqlTicketPurpose            purpose;
+
+    private ExportFormat                exportFormat;
 }

@@ -64,7 +64,7 @@
         UPDATE
             dm_approval_process
         SET
-            gmt_modified = NOW()
+            gmt_modified = DEFAULT
         WHERE
             id = #{id}
     </update>

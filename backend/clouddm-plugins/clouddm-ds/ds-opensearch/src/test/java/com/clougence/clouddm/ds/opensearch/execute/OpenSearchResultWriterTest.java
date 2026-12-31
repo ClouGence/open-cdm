@@ -22,6 +22,7 @@ import java.util.List;
 
 import org.junit.Test;
 
+import com.clougence.clouddm.api.common.DmTime;
 import com.clougence.clouddm.ds.opensearch.i18n.OpenSearchDsI18nKeys;
 import com.clougence.clouddm.sdk.execute.session.QueryRequest;
 import com.clougence.clouddm.sdk.execute.session.QueryResultConf;
@@ -128,6 +129,14 @@ public class OpenSearchResultWriterTest {
     }
 
     @Test
+    public void fileOnlyForwardsTheOverflowRowToTheReceiver() throws Exception {
+        limits.setFileOnly(true);
+        limits.setFetchRecordCountLimit(1);
+        write("GET /books/_search", 200, "{\"hits\":{\"hits\":[{\"_index\":\"books\",\"_source\":{}},{\"_index\":\"books\",\"_source\":{}}]}}");
+        assertEquals(2, results.rows.size());
+    }
+
+    @Test
     public void rowAndByteLimitsAndMaskingAreAppliedBeforeSuccessfulCompletion() throws Exception {
         limits.setFetchRecordCountLimit(1);
         write("GET /books/_search", 200, "{\"hits\":{\"hits\":[{\"_index\":\"books\",\"_source\":{}},{\"_index\":\"books\",\"_source\":{}}]}}");
@@ -159,6 +168,6 @@ public class OpenSearchResultWriterTest {
         var operation = EsRequestPolicy.analyze(request, parameters).operation();
         var mapper = JsonMapper.builder().enable(DeserializationFeature.USE_BIG_DECIMAL_FOR_FLOATS).build();
         var response = new OpenSearchJsonResponse(status, mapper.readTree(body));
-        new OpenSearchResultWriter(query, results.builder(), new OpenSearchExecutionContext(5000, 0), System.currentTimeMillis()).write(request, operation, response);
+        new OpenSearchResultWriter(query, results.builder(), new OpenSearchExecutionContext(5000, 0), DmTime.millis()).write(request, operation, response);
     }
 }

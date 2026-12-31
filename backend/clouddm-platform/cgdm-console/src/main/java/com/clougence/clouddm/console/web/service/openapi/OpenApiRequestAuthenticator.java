@@ -31,11 +31,13 @@ import javax.crypto.spec.SecretKeySpec;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 
+import com.clougence.clouddm.api.common.DmTime;
 import com.clougence.clouddm.api.common.crypt.CryptService;
 import com.clougence.clouddm.console.web.global.session.SessionTokens;
 import com.clougence.clouddm.platform.dal.access.AuthDal;
 import com.clougence.clouddm.platform.dal.model.auth.DmAuthUserDO;
 import com.clougence.clouddm.sdk.openapi.OpenApiCaller;
+import com.clougence.clouddm.sdk.service.secrules.Requester;
 import com.clougence.utils.StringUtils;
 
 import jakarta.annotation.Resource;
@@ -71,7 +73,7 @@ public class OpenApiRequestAuthenticator {
             return null;
         }
 
-        Instant now = Instant.now();
+        Instant now = DmTime.now().toInstant();
         if (signedAt.isBefore(now.minus(SIGNATURE_WINDOW)) || signedAt.isAfter(now.plus(SIGNATURE_WINDOW))) {
             return null;
         }
@@ -81,8 +83,18 @@ public class OpenApiRequestAuthenticator {
             return null;
         }
 
-        String signingInput = String.join("\n", request.getMethod(), path, Objects.toString(request.getQueryString(), ""), accessKeyId, SIGNATURE_METHOD, timestamp, nonce, Objects
-            .toString(idempotencyKey, ""));
+        String signingInput = String.join( //
+                "\n", //
+                request.getMethod(), //
+                path, //
+                Objects.toString(request.getQueryString(), ""), //
+                accessKeyId, //
+                SIGNATURE_METHOD, //
+                timestamp, //
+                nonce, //
+                Objects.toString(idempotencyKey, "") //
+        );
+
         if (!matchesSignature(subAccount.getSecretKey(), signingInput, body, providedSignature) || !consumeNonce(accessKeyId, nonce, signedAt.plus(SIGNATURE_WINDOW))) {
             return null;
         }
@@ -91,7 +103,7 @@ public class OpenApiRequestAuthenticator {
         if (primary == null || primary.isDisable()) {
             return null;
         }
-        return new OpenApiCaller(subAccount.getUid(), primary.getUid());
+        return new OpenApiCaller(subAccount.getUid(), primary.getUid(), Requester.OPENAPI);
     }
 
     private boolean matchesSignature(String storedSecretKey, String signingInput, byte[] body, byte[] providedSignature) {

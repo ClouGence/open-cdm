@@ -20,9 +20,6 @@ import java.util.Map;
 
 import com.baomidou.mybatisplus.annotation.*;
 import com.baomidou.mybatisplus.extension.handlers.JacksonTypeHandler;
-import com.clougence.clouddm.platform.dal.model.secrule.RuleKind;
-import com.clougence.clouddm.platform.dal.model.secrule.RuleSensitiveMode;
-import com.clougence.clouddm.platform.dal.model.secrule.WarnLevel;
 
 import lombok.Getter;
 import lombok.Setter;

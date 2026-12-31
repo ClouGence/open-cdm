@@ -515,7 +515,7 @@ export default {
         const hasTransaction = tabs.some((tab) => tab.type === TAB_TYPE.QUERY && tab.sessionId && !tab.autoCommit);
         if (hasRunningQuery || hasTransaction) {
           const confirmed = await new Promise((resolve) =>
-            Modal.confirm({
+            this.$confirmAction({
               title: this.$t('sql-connection-confirm-title'),
               content: this.$t('sql-connection-confirm-content', { name: instance.title }),
               okText: this.$t('que-ding'),
@@ -646,7 +646,7 @@ export default {
         ],
         event,
         customClass: 'sql-context-menu',
-        zIndex: 3,
+        zIndex: 1050,
         minWidth: 176
       });
     },
@@ -1737,7 +1737,7 @@ export default {
       this.$nextTick(this.continueClosingTabs);
     },
     confirmCloseEditedTab(targetKey, contentKey) {
-      Modal.confirm({
+      this.$confirmAction({
         title: this.$t('ti-shi'),
         content: this.$t(contentKey),
         okText: this.$t('li-ji-guan-bi'),

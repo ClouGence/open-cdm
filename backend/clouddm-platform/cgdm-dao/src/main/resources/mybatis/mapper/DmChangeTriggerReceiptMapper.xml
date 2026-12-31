@@ -5,11 +5,10 @@
     <insert id="reserve" useGeneratedKeys="true" keyProperty="receipt.id">
             INSERT
             IGNORE INTO dm_change_trigger_receipt(
-            gmt_create, gmt_modified, owner_uid, ref_flow_id, provider, delivery_id, commit_id, trigger_type
+            owner_uid, ref_flow_id, provider, delivery_id, commit_id, trigger_type
             )
         VALUES
             (
-                NOW(), NOW(),
                 #{receipt.ownerUid},
                 #{receipt.refFlowId},
                 #{receipt.provider},

@@ -21,6 +21,7 @@ import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.locks.ReentrantLock;
 
+import com.clougence.clouddm.api.common.DmTime;
 import com.clougence.clouddm.ds.es.dsconf.EsConfig;
 import com.clougence.clouddm.ds.es.i18n.EsDsI18nKeys;
 import com.clougence.clouddm.sdk.execute.meta.DsMetaService;
@@ -56,7 +57,7 @@ public class EsSession implements Session {
     private final List<SessionCloseListener> closeListeners = new ArrayList<>();
     private final AtomicInteger              executing      = new AtomicInteger();
     @Getter
-    private volatile long                    lastQueryTime  = System.currentTimeMillis();
+    private volatile long                    lastQueryTime  = DmTime.millis();
     @Getter
     private volatile boolean                 readOnly;
     private boolean                          closed;
@@ -75,7 +76,7 @@ public class EsSession implements Session {
         synchronized (stateLock) {
             checkOpen();
             executing.incrementAndGet();
-            lastQueryTime = System.currentTimeMillis();
+            lastQueryTime = DmTime.millis();
         }
         try {
             EsServerVersion version = client.probe();
@@ -90,7 +91,7 @@ public class EsSession implements Session {
         synchronized (stateLock) {
             checkOpen();
             executing.incrementAndGet();
-            lastQueryTime = System.currentTimeMillis();
+            lastQueryTime = DmTime.millis();
         }
         try {
             return client.listIndices();
@@ -103,7 +104,7 @@ public class EsSession implements Session {
         synchronized (stateLock) {
             checkOpen();
             executing.incrementAndGet();
-            lastQueryTime = System.currentTimeMillis();
+            lastQueryTime = DmTime.millis();
         }
         try {
             return client.readIndexDefinition(index, new EsExecutionContext(dsConfig.getRequestTimeoutMs()));
@@ -167,7 +168,7 @@ public class EsSession implements Session {
 
     @Override
     public void executeQuery(QueryRequest query, ResultBuilder builder) {
-        long start = System.currentTimeMillis();
+        long start = DmTime.millis();
         boolean acquired = executionLock.tryLock();
         boolean started = false;
         try {
@@ -204,7 +205,7 @@ public class EsSession implements Session {
                 var message = builder.newMessage(query);
                 // SessionAgent uses notify=true errors to finish the prepared audit as FAILURE.
                 message.receiveMessage(MessageLevel.Error, detail, true);
-                message.collectCost(System.currentTimeMillis() - start);
+                message.collectCost(DmTime.millis() - start);
                 message.finishRecord(false, detail, failure);
             } catch (Exception reportingFailure) {
                 failure.addSuppressed(reportingFailure);
@@ -257,7 +258,7 @@ public class EsSession implements Session {
         }
         if (analysis.operation() == EsOperation.SEARCH) {
             long limit = EsSearchLimit.resolve(request).size();
-            long maximum = query.getResultConf().getFetchRecordCountLimit();
+            long maximum = query.getResultConf().sourceRowLimit();
             if (maximum > 0) {
                 limit = Math.min(limit, maximum);
             }

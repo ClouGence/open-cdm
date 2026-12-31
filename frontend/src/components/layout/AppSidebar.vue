@@ -113,6 +113,9 @@ export default {
       if (path.indexOf('/data-access/deployment') === 0 || path.indexOf('/data-access/cluster') === 0 || path.indexOf('/system/dmmachine') > -1) {
         return '/data-access/deployment';
       }
+      if (path === '/data-access/backups' || path === '/data-access/backups/') {
+        return '/data-access/backups';
+      }
       if (path.indexOf('/data-access/rules') === 0 || path.indexOf('/system/dmrule') > -1) {
         return '/data-access/rules';
       }

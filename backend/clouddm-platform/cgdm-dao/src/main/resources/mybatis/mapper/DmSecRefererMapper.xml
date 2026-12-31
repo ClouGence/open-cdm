@@ -49,8 +49,7 @@
         UPDATE
             dm_sec_referer
         SET
-            ref_rule_id  = #{ruleId},
-            gmt_modified = NOW()
+            ref_rule_id = #{ruleId}
         WHERE
             id = #{id}
         LIMIT 1
@@ -164,12 +163,11 @@
         UPDATE
             dm_sec_referer
         SET
-            enable       = #{refererDO.enable},
-            warn_level   = #{refererDO.warnLevel, javaType=com.clougence.clouddm.platform.dal.model.secrule.WarnLevel},
-            sen_mode     = #{refererDO.senMode, javaType=com.clougence.clouddm.platform.dal.model.secrule.RuleSensitiveMode},
-            rule_param   = #{refererDO.ruleParam, typeHandler =com.baomidou.mybatisplus.extension.handlers.JacksonTypeHandler},
-            ref_md5      = #{refererDO.refMD5},
-            gmt_modified = NOW()
+            enable     = #{refererDO.enable},
+            warn_level = #{refererDO.warnLevel, javaType=com.clougence.clouddm.platform.dal.model.secrule.WarnLevel},
+            sen_mode   = #{refererDO.senMode, javaType=com.clougence.clouddm.platform.dal.model.secrule.RuleSensitiveMode},
+            rule_param = #{refererDO.ruleParam, typeHandler =com.baomidou.mybatisplus.extension.handlers.JacksonTypeHandler},
+            ref_md5    = #{refererDO.refMD5}
         WHERE
             owner_uid = #{ownerUid}
             AND
@@ -181,8 +179,7 @@
         UPDATE
             dm_sec_referer
         SET
-            enable       = 0,
-            gmt_modified = NOW()
+            enable = 0
         WHERE
             ref_rule = #{refRuleOrSenId}
             AND

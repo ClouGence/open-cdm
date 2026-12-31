@@ -273,6 +273,10 @@ public abstract class AbstractMetadataProvider {
             RdbTable result = rdbTables.get(0);
             Map<String, List<RdbColumn>> allColumns = this.fetchTableColumns(conn, catalog, schema, tables);
             List<RdbColumn> rdbColumns = allColumns.get(table);
+            if (rdbColumns == null) {
+                // the server may match names case-insensitively and report its own spelling
+                rdbColumns = allColumns.get(result.getName());
+            }
             Map<String, RdbColumn> columnHashMap = new HashMap<>();
             for (RdbColumn rdbColumn : rdbColumns) {
                 columnHashMap.put(rdbColumn.getName(), rdbColumn);

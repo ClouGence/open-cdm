@@ -15,9 +15,12 @@
  */
 package com.clougence.clouddm.console.web.service.approval;
 
+import java.io.OutputStream;
 import java.util.List;
 
 import com.clougence.clouddm.console.web.component.approval.model.ApprovalProviderOptionVO;
+import com.clougence.clouddm.console.web.component.approval.model.AuthorizedExportFile;
+import com.clougence.clouddm.console.web.component.execute.model.RollbackTicketFileMO;
 import com.clougence.clouddm.console.web.model.fo.ticket.*;
 import com.clougence.clouddm.console.web.model.vo.DmBizLogVO;
 import com.clougence.clouddm.console.web.model.vo.DmPageVO;
@@ -35,7 +38,8 @@ public interface ApprovalControlService {
     // control
     //
 
-    DmTicketResultVO createSqlTicket(String puid, String uid, DmAddTicketFO fo);
+    /** Create the ticket from the supplied rollback file when present. */
+    DmTicketResultVO createSqlTicket(String puid, String uid, DmAddTicketFO fo, RollbackTicketFileMO rollbackFile);
 
     String confirmTicket(String puid, long ticketId, DmConfirmTicketFO fo);
 
@@ -46,8 +50,6 @@ public interface ApprovalControlService {
     void skipTask(String puid, String uid, DmQueryAutoExecFO fo);
 
     void canceledSkipTask(String puid, String uid, DmQueryAutoExecFO fo);
-
-    void stopJob(String puid, String uid, long ticketId);
 
     void endAutoExecJob(String puid, String uid, long ticketId);
 
@@ -61,11 +63,20 @@ public interface ApprovalControlService {
 
     DmQueryTicketVO queryTicketDetail(String puid, DmQueryTicketDetailFO fo);
 
+    /** Stream the confirmed SQL attachment after the controller checks ticket access. */
+    void downloadImportSql(long approvalId, OutputStream outputStream);
+
     DmApprovalSqlPreviewVO previewSqlFile(long approvalId, int startLine, int lineCount);
 
     RdpAuthTicketDetailVO queryAuthTicketDetail(String ownerUid, String uid, long ticketId);
 
     DmAutoExecJobVO queryExecJobInfo(String puid, String uid, long ticketId);
+
+    DmAutoExecProgressVO queryExecProgress(String puid, String uid, long ticketId);
+
+    DmAutoExecExportFileListVO queryExecExportFiles(String puid, String uid, long ticketId);
+
+    AuthorizedExportFile authorizeExportFileDownload(String puid, String uid, Long ticketId, long fileId);
 
     DmPageVO<DmAutoExecTaskVO> queryExecTaskList(String puid, String uid, DmQueryTaskListFO fo);
 

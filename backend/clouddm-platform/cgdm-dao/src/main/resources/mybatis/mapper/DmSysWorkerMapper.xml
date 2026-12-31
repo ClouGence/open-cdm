@@ -10,6 +10,8 @@
         <result column="worker_ip" property="workerIp"/>
         <result column="owner_instance_id" property="ownerInstanceId"/>
         <result column="connection_generation" property="connectionGeneration"/>
+        <result column="bulk_owner_instance_id" property="bulkOwnerInstanceId"/>
+        <result column="bulk_connection_generation" property="bulkConnectionGeneration"/>
         <result column="cloud_or_idc_name" property="cloudOrIdcName"/>
         <result column="region" property="region"/>
         <result column="worker_state" property="workerState"/>
@@ -50,6 +52,8 @@
         worker_ip,
         owner_instance_id,
         connection_generation,
+        bulk_owner_instance_id,
+        bulk_connection_generation,
         cloud_or_idc_name,
         region,
         worker_state,
@@ -362,18 +366,17 @@
             dm_sys_worker
         <set>
             <if test="workerIp != null">
-                worker_ip = #{workerIp},
+                worker_ip                = #{workerIp},
             </if>
             <if test="connStatus != null">
-                conn_status = #{connStatus},
+                conn_status              = #{connStatus},
             </if>
             <if test="lastHeartbeatReportMs != null">
                 last_heartbeat_report_ms = #{lastHeartbeatReportMs},
             </if>
             <if test="lastHeartbeatPingMs != null">
-                last_heartbeat_ping_ms = #{lastHeartbeatPingMs},
+                last_heartbeat_ping_ms   = #{lastHeartbeatPingMs},
             </if>
-            gmt_modified = NOW()
         </set>
         WHERE
             worker_seq_number = #{workerSeqNumber}
@@ -383,8 +386,7 @@
         UPDATE
             dm_sys_worker
         SET
-            conn_status  = #{connStatus},
-            gmt_modified = NOW()
+            conn_status = #{connStatus}
         WHERE
             id = #{id}
     </update>
@@ -394,28 +396,28 @@
             dm_sys_worker
         <set>
             <if test="physicMemMb != null">
-                physic_mem_mb = #{physicMemMb},
+                physic_mem_mb    = #{physicMemMb},
             </if>
             <if test="physicCoreNum != null">
-                physic_core_num = #{physicCoreNum},
+                physic_core_num  = #{physicCoreNum},
             </if>
             <if test="physicDiskGb != null">
-                physic_disk_gb = #{physicDiskGb},
+                physic_disk_gb   = #{physicDiskGb},
             </if>
             <if test="cpuUseRatio != null">
-                cpu_use_ratio = #{cpuUseRatio},
+                cpu_use_ratio    = #{cpuUseRatio},
             </if>
             <if test="memUseRatio != null">
-                mem_use_ratio = #{memUseRatio},
+                mem_use_ratio    = #{memUseRatio},
             </if>
             <if test="workerLoad != null">
-                worker_load = #{workerLoad},
+                worker_load      = #{workerLoad},
             </if>
             <if test="freeDiskGb != null">
-                free_disk_gb = #{freeDiskGb},
+                free_disk_gb     = #{freeDiskGb},
             </if>
             <if test="freeMemMb != null">
-                free_mem_mb = #{freeMemMb},
+                free_mem_mb      = #{freeMemMb},
             </if>
             <if test="sessionPoolUse != null">
                 session_pool_use = #{sessionPoolUse},
@@ -452,6 +454,39 @@
         FOR UPDATE
     </select>
 
+    <select id="getBulkConnectionByWsn" resultMap="workerDO">
+        SELECT
+            bulk_owner_instance_id,
+            bulk_connection_generation
+        FROM
+            dm_sys_worker
+        WHERE
+            worker_seq_number = #{workerSeqNumber}
+    </select>
+
+    <update id="claimBulkConnection">
+        UPDATE
+            dm_sys_worker
+        SET
+            bulk_owner_instance_id     = #{owner},
+            bulk_connection_generation = bulk_connection_generation + 1
+        WHERE
+            worker_seq_number          = #{wsn}
+    </update>
+
+    <update id="releaseBulkConnection">
+        UPDATE
+            dm_sys_worker
+        SET
+            bulk_owner_instance_id     = NULL
+        WHERE
+            worker_seq_number          = #{wsn}
+            AND
+            bulk_owner_instance_id     = #{owner}
+            AND
+            bulk_connection_generation = #{generation}
+    </update>
+
     <update id="updateConnectionByWsn">
         UPDATE
             dm_sys_worker
@@ -460,8 +495,7 @@
             connection_generation    = #{connectionGeneration},
             worker_ip                = #{workerIp},
             conn_status              = #{connStatus},
-            last_heartbeat_report_ms = #{lastHeartbeatReportMs},
-            gmt_modified             = NOW()
+            last_heartbeat_report_ms = #{lastHeartbeatReportMs}
         WHERE
             worker_seq_number        = #{workerSeqNumber}
     </update>
@@ -471,18 +505,17 @@
             dm_sys_worker
         <set>
             <if test="workerIp != null">
-                worker_ip = #{workerIp},
+                worker_ip                = #{workerIp},
             </if>
             <if test="connStatus != null">
-                conn_status = #{connStatus},
+                conn_status              = #{connStatus},
             </if>
             <if test="lastHeartbeatReportMs != null">
                 last_heartbeat_report_ms = #{lastHeartbeatReportMs},
             </if>
             <if test="lastHeartbeatPingMs != null">
-                last_heartbeat_ping_ms = #{lastHeartbeatPingMs},
+                last_heartbeat_ping_ms   = #{lastHeartbeatPingMs},
             </if>
-            gmt_modified = NOW()
         </set>
         WHERE
             worker_seq_number     = #{workerSeqNumber}
@@ -496,8 +529,7 @@
         UPDATE
             dm_sys_worker
         SET
-            conn_status  = #{worker.connStatus},
-            gmt_modified = NOW()
+            conn_status = #{worker.connStatus}
         WHERE
             worker_seq_number     = #{worker.workerSeqNumber}
             AND
@@ -519,8 +551,7 @@
             dm_sys_worker
         SET
             worker_state     = #{worker.workerState},
-            life_cycle_state = #{worker.lifeCycleState},
-            gmt_modified     = NOW()
+            life_cycle_state = #{worker.lifeCycleState}
         WHERE
             worker_seq_number     = #{worker.workerSeqNumber}
             AND

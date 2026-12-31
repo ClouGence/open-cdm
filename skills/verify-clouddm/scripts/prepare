@@ -1,0 +1,20 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")/../../.."
+mkdir -p test-work
+work=$(mktemp -d "$PWD/test-work/verify.XXXXXXXX")
+trap 'rm -rf -- "$work"' EXIT
+mkdir -p "$work/src/tests"
+rsync -a --exclude=build --exclude=out --exclude=.gradle --exclude=node_modules \
+  --exclude=dist --exclude=.idea --exclude=logs --exclude='/backend/data/' \
+  backend frontend "$work/src/"
+rsync -a --exclude=build --exclude=out tests/ds-test "$work/src/tests/"
+(
+  cd "$work/src/backend"
+  ./gradlew --no-daemon -Pprofile=dev -Ptarget=none -PbuildFrontend=true \
+    :boot-alone:installDist customFatJar --parallel --max-workers=6
+  npm install --prefix "$work" --prefer-offline --no-audit --no-fund playwright@1.62.1
+  PLAYWRIGHT_SKIP_BROWSER_GC=1 "$work/node_modules/.bin/playwright" install chromium --only-shell
+) >&2
+trap - EXIT
+echo "$work"

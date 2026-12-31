@@ -7,5 +7,6 @@ export const auditApi = {
   // dm
   dmAuditSqlAuditQueryAll: '/api/entry/audit/sqlAudit/queryAll',
   dmAuditSqlAuditListDs: '/api/entry/audit/sqlAudit/listDs',
-  dmAuditSqlAuditOperateUser: '/api/entry/audit/sqlAudit/operateUser'
+  dmAuditSqlAuditOperateUser: '/api/entry/audit/sqlAudit/operateUser',
+  dmAuditSqlAuditReportQuery: '/api/entry/audit/sqlAuditReport/queryReport'
 };

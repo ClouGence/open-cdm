@@ -19,6 +19,7 @@ import java.sql.JDBCType;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
+import com.clougence.clouddm.api.common.DmTime;
 import com.clougence.clouddm.base.metadata.ds.ColMetaData;
 import com.clougence.clouddm.dsfamily.execute.AbstractColReader;
 import com.clougence.clouddm.sdk.execute.session.QueryRequest;
@@ -37,7 +38,7 @@ public class EtcdResultWriter {
     }
 
     public void rows(String[] columns, java.util.List<Map<String, Object>> data) throws Exception {
-        long start = System.currentTimeMillis();
+        long start = DmTime.millis();
         Map<String, ResultColMeta> metadata = new LinkedHashMap<>();
         for (String column : columns) {
             ColMetaData meta = new ColMetaData();
@@ -49,15 +50,20 @@ public class EtcdResultWriter {
         }
         var meta = this.builder.newResultMeta(this.query, this.builder.newResultId(this.query));
         ResultSetRowsBuild rows = meta.receiveMeta(metadata);
-        meta.finishRecord(true);
-        int count = 0;
-        for (Map<String, Object> row : data) {
-            rows.receiveRow(false, row);
-            count++;
+        try {
+            meta.finishRecord(true);
+            int count = 0;
+            for (Map<String, Object> row : data) {
+                rows.receiveRow(false, row);
+                count++;
+            }
+            rows.collectMetric(count);
+            rows.collectCost(DmTime.millis() - start);
+            rows.flushData();
+            rows.finishRecord(true);
+        } catch (Exception e) {
+            rows.finishRecord(false, e.getMessage(), e);
+            throw e;
         }
-        rows.collectMetric(count);
-        rows.collectCost(System.currentTimeMillis() - start);
-        rows.flushData();
-        rows.finishRecord(true);
     }
 }

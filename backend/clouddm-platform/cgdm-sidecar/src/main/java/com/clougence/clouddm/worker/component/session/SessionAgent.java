@@ -15,11 +15,13 @@
  */
 package com.clougence.clouddm.worker.component.session;
 
+import java.io.File;
 import java.util.*;
 import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.Executor;
 import java.util.concurrent.atomic.AtomicBoolean;
 
+import com.clougence.clouddm.api.common.DmTime;
 import com.clougence.clouddm.api.console.sqlaudit.SqlStatus;
 import com.clougence.clouddm.api.sidecar.session.execute.AsyncWaitResult;
 import com.clougence.clouddm.api.sidecar.session.execute.StatusDTO;
@@ -69,7 +71,7 @@ public class SessionAgent implements Session {
         this.queryExecutor = rm.getExecutor(session.getDsConfig());
         this.maxIdleTimeSec = maxIdleTimeSec;
         this.statusMap = new StatusDTO();
-        this.statusMap.setCreateTime(System.currentTimeMillis());
+        this.statusMap.setCreateTime(DmTime.millis());
         this.statusMap.setMaxIdleTimeSec(maxIdleTimeSec);
         this.recycling = false;
         this.running = new AtomicBoolean(false);
@@ -113,7 +115,7 @@ public class SessionAgent implements Session {
             this.statusMap.setHasUnCommitted(this.session.hasUnCommitted());
             this.statusMap.setSqlParameters(this.session.getMetaService().getSqlParserParameters());
         } catch (Exception e) {
-            log.error("session update status failed " + e.getMessage(), e);
+            log.error("Session update status failed.msg:{}", ExceptionUtils.getRootCauseMessage(e), e);
         }
     }
 
@@ -123,12 +125,12 @@ public class SessionAgent implements Session {
         synchronized (this.activeQueue) {
             long lastTime = Math.max(this.statusMap.getCreateTime(), this.statusMap.getLastRequestTime());
             long timeout = lastTime + (this.maxIdleTimeSec * 1000L);
-            boolean check = timeout <= System.currentTimeMillis() && !this.statusMap.isExecuting();
-
-            if (check) {
-                this.recycling = true;
+            if (timeout > DmTime.millis() || this.statusMap.isExecuting()) {
+                return false;
             }
-            return check;
+
+            this.recycling = true;
+            return true;
         }
     }
 
@@ -153,6 +155,7 @@ public class SessionAgent implements Session {
             default:
                 break;
         }
+
         build.collectCost(cost);
         build.finishRecord(true);
     }
@@ -161,6 +164,7 @@ public class SessionAgent implements Session {
         if (!this.resultBuilder.isPending()) {
             return;
         }
+
         PhaseBuild build = this.resultBuilder.newPhase(request);
         build.onPhase(phase);
         build.collectCost(cost);
@@ -177,6 +181,15 @@ public class SessionAgent implements Session {
         } else if (phase == ResultPhaseType.Cancel) {
             build.finishRecord(true);
         }
+    }
+
+    public File completedQueryFile(String resultId) {
+        this.checkExecuting();
+        return this.resultBuilder.completedQueryFile(resultId);
+    }
+
+    public void releaseQueryFiles() {
+        this.resultBuilder.releaseQueryFiles();
     }
 
     public synchronized AsyncWaitResult submitQueries(String batchId, List<QueryRequest> queryRequest) {
@@ -201,6 +214,7 @@ public class SessionAgent implements Session {
                 for (QueryRequest request : queryRequest) {
                     request.setBatchId(batchId);
                 }
+
                 this.activeQueue.add(new QueryBatch(batchId, new LinkedList<>(queryRequest)));
                 this.statusMap.setWaitBatchSize(this.activeQueue.size());
                 this.statusMap.setWaitQuerySize(queryRequest.size());
@@ -210,10 +224,11 @@ public class SessionAgent implements Session {
                 if (this.running.compareAndSet(false, true)) {
                     this.asyncExecQuery();
                 }
+
                 result.setSuccess(true);
                 return result;
             } catch (Exception e) {
-                log.error("submitQueries failed " + e.getMessage(), e);
+                log.error("Failed to submit queries.msg:{}", ExceptionUtils.getRootCauseMessage(e), e);
                 result.setSuccess(false);
                 result.setMessage(e.getMessage());
                 return result;
@@ -227,6 +242,7 @@ public class SessionAgent implements Session {
             if (this.current != null) {
                 this.current.setCanceled(true);
             }
+
             for (QueryBatch queryBatch : this.activeQueue) {
                 queryBatch.setCanceled(true);
             }
@@ -245,6 +261,8 @@ public class SessionAgent implements Session {
             if (this.current == null) {
                 QueryBatch nextBatch = this.activeQueue.poll();
                 if (nextBatch == null) {
+                    // A submitter observing an idle session must also be able to start its executor.
+                    this.running.set(false);
                     this.statusMap.setExecuting(false);
                     this.statusMap.setWaitBatchSize(0);
                     return null;
@@ -253,7 +271,7 @@ public class SessionAgent implements Session {
                 this.statusMap.setWaitBatchSize(this.activeQueue.size());
                 this.statusMap.setWaitQuerySize(nextBatch.getRequests().size());
                 this.current = nextBatch;
-                nextBatch.setBeginTime(System.currentTimeMillis());
+                nextBatch.setBeginTime(DmTime.millis());
                 this.batchPhase(this.current.getBatchId(), ResultPhaseType.Before, 0, null);
             } else if (this.current.getRequests().isEmpty()) {
                 this.current = null;
@@ -271,21 +289,21 @@ public class SessionAgent implements Session {
     private void doQuery() {
         QueryBatch batch = getOrNextBatch();
         if (batch == null) {
-            this.running.set(false);
             return;
         }
 
         QueryRequest request = batch.pollRequest();
         QueryAudit audit = new QueryAudit(request);
-        this.resultBuilder.resetQueryCount();
-
+        boolean fileOnly = request.getResultConf() != null && request.getResultConf().isFileOnly();
+        this.resultBuilder.beginQuery(fileOnly ? batch::isCanceled : null);
         if (batch.isCanceled()) {
+            this.resultBuilder.endQuery(false);
             audit.recordFailure(QueryFailure.CANCELED, null);
             this.finishAndContinue(batch, request, batch.getBeginTime(), ResultPhaseType.Cancel, audit);
             return;
         }
 
-        long time = System.currentTimeMillis();
+        long time = DmTime.millis();
         this.activeQueryAudit = audit;
         try {
             this.queryPhase(request, ResultPhaseType.Before, 0);
@@ -293,20 +311,25 @@ public class SessionAgent implements Session {
 
             this.statusMap.setCurBatchId(request.getBatchId());
             this.statusMap.setCurQueryId(request.getQueryId());
-            this.statusMap.setLastRequestTime(System.currentTimeMillis());
+            this.statusMap.setLastRequestTime(DmTime.millis());
             this.session.executeQuery(request, this.resultBuilder);
         } catch (Throwable e) {
             audit.recordFailure(QueryFailure.fromException(e), ExceptionUtils.getRootCauseMessage(e));
         } finally {
             this.activeQueryAudit = null;
+            if (this.resultBuilder.isCanceled()) {
+                audit.recordFailure(QueryFailure.CANCELED, null);
+            }
+            this.resultBuilder.endQuery(audit.getFailure() == null);
             this.resultBuilder.getListenerContainer().enableAll();
             this.updateStatus();
         }
+
         this.finishAndContinue(batch, request, time, ResultPhaseType.After, audit);
     }
 
     private void finishAndContinue(QueryBatch batch, QueryRequest request, long time, ResultPhaseType phase, QueryAudit audit) {
-        long endTime = System.currentTimeMillis();
+        long endTime = DmTime.millis();
         this.statusMap.setCurBatchId(null);
         this.statusMap.setCurQueryId(null);
         this.statusMap.setWaitQuerySize(this.statusMap.getWaitQuerySize() - 1);
@@ -321,10 +344,12 @@ public class SessionAgent implements Session {
             if (failure == null) {
                 status = this.session.isAutoCommit() ? SqlStatus.SUCCESS : SqlStatus.WAIT_CONFIRM;
             }
+
             String message = audit.getMessage();
             if (failure == QueryFailure.CANCELED && StringUtils.isBlank(message)) {
                 message = "The query has been cancelled.";
             }
+
             this.notifyService.finishForQuery(request, this.session.getSessionId(), status, audit.getAffectLine(), this.resultBuilder.getQueryCount(), message);
         } catch (RuntimeException e) {
             log.error("Failed to cache SQL execution end, queryId=" + request.getQueryId(), e);
@@ -488,6 +513,7 @@ public class SessionAgent implements Session {
         while (!this.resultCache.isEmpty()) {
             result.add(this.resultCache.poll());
         }
+
         this.statusMap.setEventGoods(this.resultCache.size());
         return result;
     }

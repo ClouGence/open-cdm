@@ -23,12 +23,14 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.clougence.clouddm.api.common.DmTime;
 import com.clougence.clouddm.api.common.crypt.CryptService;
 import com.clougence.clouddm.api.common.exception.ErrorMessageException;
 import com.clougence.clouddm.api.common.rpc.ResWebData;
 import com.clougence.clouddm.api.common.rpc.ResWebDataUtils;
 import com.clougence.clouddm.console.web.component.auth.DmAuthLabelService;
 import com.clougence.clouddm.console.web.component.auth.DmUserService;
+import com.clougence.clouddm.console.web.component.config.OpenApiPluginConfigService;
 import com.clougence.clouddm.console.web.component.config.RootUserConfig;
 import com.clougence.clouddm.console.web.component.config.UserConfigService;
 import com.clougence.clouddm.console.web.constants.CheckSubAccountType;
@@ -94,6 +96,8 @@ public class RdpUserServiceImpl implements RdpUserService, DmUserService {
     private SystemDal                               systemDal;
     @Resource
     private UserConfigService                       userConfigService;
+    @Resource
+    private OpenApiPluginConfigService              openApiPluginConfigService;
     @Resource
     private DmAuthLabelService                      authLabelService;
     @Resource
@@ -617,8 +621,10 @@ public class RdpUserServiceImpl implements RdpUserService, DmUserService {
         }
 
         DmAuthUserDO operator = puid.equals(operatorUid) ? parentUser : this.authDal.userMapper().queryByUid(operatorUid);
+        boolean openApiEnabled = this.openApiPluginConfigService.isOpenApiEnabled(puid);
+        boolean mcpEnabled = this.openApiPluginConfigService.isMcpEnabled(puid);
         return subAccounts.stream().map(u -> {
-            ListUserVO vo = RdpConvertUtils.convertToListUserVO(u, parentUser, operator, roleMap);
+            ListUserVO vo = RdpConvertUtils.convertToListUserVO(u, parentUser, operator, roleMap, openApiEnabled, mcpEnabled);
             fillMfaInfo(vo, u.getUid());
             return vo;
         }).collect(Collectors.toList());
@@ -697,7 +703,7 @@ public class RdpUserServiceImpl implements RdpUserService, DmUserService {
     @Transactional(rollbackFor = Throwable.class, propagation = Propagation.REQUIRED)
     @Override
     public AddSubAccountMO addSubAccountForBind(String puid, AccountBindType bindType, DmAuthUserDO bindUser) {
-        String generatePwd = Long.toHexString(System.currentTimeMillis()) + "!@#";
+        String generatePwd = Long.toHexString(DmTime.millis()) + "!@#";
         DmAuthUserDO primaryUser = this.authDal.userMapper().queryByUid(puid);
 
         try {
@@ -767,7 +773,7 @@ public class RdpUserServiceImpl implements RdpUserService, DmUserService {
         boolean loginLocked = Boolean.TRUE.equals(fo.getLoginLocked());
         userDO.setLoginLocked(loginLocked);
         userDO.setLoginFailCount(loginLocked ? 1 : 0);
-        userDO.setLastTryLoginTime(loginLocked ? new Date() : new Date(0));
+        userDO.setLastTryLoginTime(loginLocked ? DmTime.now() : new Date(0));
         userDO.setAccessKey(this.namingDao.genAccessKey());
         userDO.setSecretKey(CryptService.INSTANCE.encryptUseDefaultKeyAndSalt(this.namingDao.genSecretKey()));
         this.authDal.userMapper().insert(userDO);
@@ -880,11 +886,12 @@ public class RdpUserServiceImpl implements RdpUserService, DmUserService {
         if (fo.getDisable() != null) {
             oldUser.setDisable(Boolean.TRUE.equals(fo.getDisable()));
         }
+
         if (fo.getLoginLocked() != null) {
             boolean loginLocked = Boolean.TRUE.equals(fo.getLoginLocked());
             oldUser.setLoginLocked(loginLocked);
             oldUser.setLoginFailCount(loginLocked ? Math.max(oldUser.getLoginFailCount(), 1) : 0);
-            oldUser.setLastTryLoginTime(loginLocked ? new Date() : new Date(0));
+            oldUser.setLastTryLoginTime(loginLocked ? DmTime.now() : new Date(0));
         }
 
         this.authDal.userMapper().updateById(oldUser);
@@ -910,8 +917,13 @@ public class RdpUserServiceImpl implements RdpUserService, DmUserService {
     public CheckSubAccountMO checkSubAccount(String puid, CheckSubAccountFO fo) {
         String content = fo.getCheckContent();
         if (fo.getCheckType() == CheckSubAccountType.SUB_ACCOUNT) {
-            DmAuthUserDO user = StringUtils.isBlank(fo.getTargetUid()) ? this.authDal.userMapper().queryBySubAccount(content) : this.authDal.userMapper()
-                .queryBySubAccountExcludeUid(content, fo.getTargetUid());
+            DmAuthUserDO user;
+            if (StringUtils.isBlank(fo.getTargetUid())) {
+                user = this.authDal.userMapper().queryBySubAccount(content);
+            } else {
+                user = this.authDal.userMapper().queryBySubAccountExcludeUid(content, fo.getTargetUid());
+            }
+
             if (isDuplicateUser(user, fo.getTargetUid())) {
                 return new CheckSubAccountMO(false, DmI18nUtils.getMessage(I18nRdpMsgKeys.REGISTER_ACCOUNT_EXIST_ERROR.name(), content));
             }
@@ -920,8 +932,14 @@ public class RdpUserServiceImpl implements RdpUserService, DmUserService {
             if (StringUtils.equals(content, parentUser.getPhone()) && isDuplicateUser(parentUser, fo.getTargetUid())) {
                 return new CheckSubAccountMO(false, DmI18nUtils.getMessage(I18nRdpMsgKeys.REGISTER_PHONE_EXIST_ERROR.name(), content));
             }
-            DmAuthUserDO phoneUser = StringUtils.isBlank(fo.getTargetUid()) ? this.authDal.userMapper()
-                .queryByPhoneAndParentId(content, parentUser.getId()) : this.authDal.userMapper().queryByPhoneAndParentIdExcludeUid(content, parentUser.getId(), fo.getTargetUid());
+
+            DmAuthUserDO phoneUser;
+            if (StringUtils.isBlank(fo.getTargetUid())) {
+                phoneUser = this.authDal.userMapper().queryByPhoneAndParentId(content, parentUser.getId());
+            } else {
+                phoneUser = this.authDal.userMapper().queryByPhoneAndParentIdExcludeUid(content, parentUser.getId(), fo.getTargetUid());
+            }
+
             if (isDuplicateUser(phoneUser, fo.getTargetUid())) {
                 return new CheckSubAccountMO(false, DmI18nUtils.getMessage(I18nRdpMsgKeys.REGISTER_PHONE_EXIST_ERROR.name(), content));
             }
@@ -930,13 +948,18 @@ public class RdpUserServiceImpl implements RdpUserService, DmUserService {
             if (StringUtils.equals(content, parentUser.getEmail()) && isDuplicateUser(parentUser, fo.getTargetUid())) {
                 return new CheckSubAccountMO(false, DmI18nUtils.getMessage(I18nRdpMsgKeys.REGISTER_EMAIL_EXIST_ERROR.name(), content));
             }
-            DmAuthUserDO emailUser = StringUtils.isBlank(fo.getTargetUid()) ? this.authDal.userMapper()
-                .queryByEmailAndParentId(content, parentUser.getId()) : this.authDal.userMapper().queryByEmailAndParentIdExcludeUid(content, parentUser.getId(), fo.getTargetUid());
+
+            DmAuthUserDO emailUser;
+            if (StringUtils.isBlank(fo.getTargetUid())) {
+                emailUser = this.authDal.userMapper().queryByEmailAndParentId(content, parentUser.getId());
+            } else {
+                emailUser = this.authDal.userMapper().queryByEmailAndParentIdExcludeUid(content, parentUser.getId(), fo.getTargetUid());
+            }
+
             if (isDuplicateUser(emailUser, fo.getTargetUid())) {
                 return new CheckSubAccountMO(false, DmI18nUtils.getMessage(I18nRdpMsgKeys.REGISTER_EMAIL_EXIST_ERROR.name(), content));
             }
         }
-
         return new CheckSubAccountMO(true, null);
     }
 
@@ -956,6 +979,7 @@ public class RdpUserServiceImpl implements RdpUserService, DmUserService {
         authDal.userMapper().deleteById(userDO.getId());
         authDal.resMapper().deleteByUser(userDO.getUid());
         authDal.mfaMapper().deleteByUid(userDO.getUid());
+        authDal.mcpCredentialMapper().deleteByUserUid(userDO.getUid());
         this.sessionService.revokeUserSessions(userDO.getUid());
 
         this.notifyServices.forEach(s -> s.notifyUser(puid, userDO.getUid(), UserOperationType.DELETE));

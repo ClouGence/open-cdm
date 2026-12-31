@@ -21,6 +21,8 @@ import java.util.concurrent.ThreadFactory;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 
+import com.clougence.clouddm.api.common.DmTime;
+
 /**
  *
  * @version : 2014年7月8日
@@ -82,11 +84,11 @@ public class ThreadUtils {
         long millisLong = millis.longValue();
         long done = 0;
         while (done < millisLong) {
-            long before = System.currentTimeMillis();
+            long before = DmTime.millis();
             if (!sleep(millisLong - done)) {
                 return false;
             }
-            long after = System.currentTimeMillis();
+            long after = DmTime.millis();
             done += (after - before);
         }
         return true;

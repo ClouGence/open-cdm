@@ -40,6 +40,14 @@ export default {
         });
       }
 
+      if (this.myCatLog.includes('CAT_DM_AUDIT_REPORT')) {
+        tabs.push({
+          name: 'report',
+          label: this.$t('audit-report-tab'),
+          to: '/manager/logs/report'
+        });
+      }
+
       return tabs;
     }
   },

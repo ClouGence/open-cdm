@@ -1,4 +1,5 @@
 <script lang="jsx">
+import ActionConfirmModal from '@/components/modal/ActionConfirmModal';
 import appLogger from '@/utils/logger';
 import { DisconnectOutlined, DoubleLeftOutlined, LinkOutlined, ReloadOutlined, SearchOutlined } from '@ant-design/icons-vue';
 import ContextMenu from '@imengyu/vue3-context-menu';
@@ -25,6 +26,7 @@ export default {
   emits: ['sidebar-state-change'],
   mixins: [copyMixin, datasourceMixin, browseMixin, utilMixin],
   components: {
+    ActionConfirmModal,
     AddDataSource,
     DoubleLeftOutlined,
     SearchOutlined,
@@ -1079,6 +1081,25 @@ export default {
       this.selectedNode = node;
       this.$refs.tree.setSelected(node.key, true);
     },
+    buildDataSourceCopyInfo(node) {
+      const instance = node.INSTANCE || {};
+      const attr = instance.attr || {};
+      const rawId = instance.id;
+      const numericId = Number(rawId);
+      let id = rawId;
+      if (rawId !== undefined && rawId !== null && rawId !== '' && Number.isFinite(numericId)) {
+        id = numericId;
+      }
+      return JSON.stringify(
+        {
+          id,
+          description: node.title || instance.name || '',
+          address: attr.dsHost || ''
+        },
+        null,
+        2
+      );
+    },
     onContextmenu(event) {
       if (!this.selectedNode) {
         return;
@@ -1116,6 +1137,10 @@ export default {
         }
         (menuList || []).forEach((menu, menuIndex) => {
           if (menu.menuId !== 'MENU_SEPARATOR') {
+            let svgIcon = `#icon-svg-${menu.menuId}`;
+            if (menu.menuId === DS_RIGHT_CLICK_MENU_ITEM.MENU_BROWSE_COPY_DS_INFO) {
+              svgIcon = '#icon-svg-MENU_BROWSE_COPY_NAME';
+            }
             items.push({
               label: resolveBrowserMenuLabel(menu),
               disabled:
@@ -1124,7 +1149,7 @@ export default {
               svgProps: {
                 class: 'svg-icon'
               },
-              svgIcon: `#icon-svg-${menu.menuId}`,
+              svgIcon,
               divided: menuList[menuIndex + 1] && menuList[menuIndex + 1].menuId === 'MENU_SEPARATOR',
               onClick: () => this.handleRightClickMenu(menu.menuId)
             });
@@ -1138,7 +1163,7 @@ export default {
             theme: 'flat',
             items,
             customClass: 'sql-context-menu',
-            zIndex: 3,
+            zIndex: 1050,
             minWidth: 176
           });
         }
@@ -1165,8 +1190,8 @@ export default {
         case DS_RIGHT_CLICK_MENU_ITEM.MENU_BROWSE_COPY_NAME:
           this.copyText(this.selectedNode.title);
           break;
-        case DS_RIGHT_CLICK_MENU_ITEM.MENU_BROWSE_COPY_JDBC:
-          this.copyText(this.selectedNode.INSTANCE.attr.dsHost);
+        case DS_RIGHT_CLICK_MENU_ITEM.MENU_BROWSE_COPY_DS_INFO:
+          this.copyText(this.buildDataSourceCopyInfo(this.selectedNode));
           break;
         case DS_RIGHT_CLICK_MENU_ITEM.MENU_BROWSE_PERMISSIONS:
           this.browseApplyPermissions(this.selectedNode);
@@ -1562,22 +1587,14 @@ export default {
         <a-button @click="handleCloseModal">{{ $t('guan-bi') }}</a-button>
       </template>
     </CCModal>
-    <CCModal
-      v-model="showDeleteInstanceModal"
-      :mask-closable="false"
-      :closable="false"
-      :keyboard="false"
-      :title="$t('shan-chu-shi-li')"
+    <ActionConfirmModal
       v-if="showDeleteInstanceModal"
-    >
-      <div style="margin-bottom: 5px; font-weight: bold">{{ $t('que-ding-yao-shan-chu-selectednodepoptip-ma', [selectedNode.popTip]) }}?</div>
-      <template #footer>
-        <a-button @click="handleDeleteInstance(actionType)" type="danger">
-          {{ $t('shan-chu') }}
-        </a-button>
-        <a-button @click="handleCloseModal">{{ $t('guan-bi') }}</a-button>
-      </template>
-    </CCModal>
+      deletion
+      :title="$t('shan-chu-shi-li')"
+      :content="$t('que-ding-yao-shan-chu-selectednodepoptip-ma', [selectedNode.popTip])"
+      @cancel="handleCloseModal"
+      @confirm="handleDeleteInstance"
+    />
     <CCModal v-model="showAddDsModal" :width="1000" :title="$t('xin-zeng-shu-ju-yuan')">
       <div style="height: 500px; overflow: auto">
         <add-data-source

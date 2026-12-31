@@ -300,12 +300,12 @@
         {{ isBatchUserAuth ? $t('que-ren') : $t('bao-cun') }}
       </Button>
     </div>
-    <a-modal v-model="showAuthedTreeModal" v-if="showAuthedTreeModal" :title="$t('shou-quan-que-ren')" :width="800">
+    <CCModal v-model="showAuthedTreeModal" v-if="showAuthedTreeModal" :title="$t('shou-quan-que-ren')" :width="800">
       <div class="show-authed-tree-modal">
         <div class="left"></div>
         <div class="right"></div>
       </div>
-    </a-modal>
+    </CCModal>
   </div>
 </template>
 

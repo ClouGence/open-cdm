@@ -29,6 +29,11 @@ import lombok.extern.slf4j.Slf4j;
 public class StringAsReaderFetcher extends StringAsClobFetcher {
 
     @Override
+    public boolean supportsDirectStream() {
+        return true;
+    }
+
+    @Override
     protected StringValueFCD fetchState(String columnName, ResultSet rs, ValueFetcherContext ctx) throws SQLException {
         StringValueFCD fcd;
         if (ctx.getContext() == null || !(ctx.getContext() instanceof StringValueFCD)) {

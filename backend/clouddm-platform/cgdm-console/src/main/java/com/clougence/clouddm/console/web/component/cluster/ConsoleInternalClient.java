@@ -30,14 +30,17 @@ import javax.crypto.spec.SecretKeySpec;
 
 import org.springframework.stereotype.Component;
 
+import com.clougence.clouddm.api.common.DmTime;
 import com.clougence.clouddm.api.common.boot.UnifiedPostConstruct;
 import com.clougence.clouddm.api.common.exception.ErrorMessageException;
+import com.clougence.clouddm.console.web.component.cluster.model.BulkFileForwardRequest;
 import com.clougence.clouddm.console.web.component.cluster.model.ConsoleInternalAction;
 import com.clougence.clouddm.console.web.component.cluster.model.ConsoleInternalRequest;
 import com.clougence.clouddm.console.web.component.config.ConsoleClusterProperties;
 import com.clougence.clouddm.console.web.constants.ConsoleInternalPaths;
 import com.clougence.clouddm.console.web.global.i18n.DmI18nUtils;
 import com.clougence.clouddm.console.web.global.i18n.I18nDmMsgKeys;
+import com.clougence.clouddm.console.web.util.NamedThreadFactory;
 import com.clougence.clouddm.platform.dal.model.system.DmSysConsoleDO;
 import com.clougence.utils.JsonUtils;
 import com.clougence.utils.StringUtils;
@@ -47,6 +50,10 @@ import jakarta.annotation.Resource;
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.extern.slf4j.Slf4j;
 import okhttp3.*;
+import reactor.core.publisher.Flux;
+import reactor.core.publisher.Sinks;
+import reactor.core.scheduler.Scheduler;
+import reactor.core.scheduler.Schedulers;
 
 @Component
 @Slf4j
@@ -62,6 +69,9 @@ public class ConsoleInternalClient implements UnifiedPostConstruct {
     private final AtomicLong         nextCleanup      = new AtomicLong();
     private Mac                      mac;
     private OkHttpClient             client;
+    private OkHttpClient             bulkClient;
+    private Scheduler                bulkReads;
+    private final Sinks.Empty<Void>  bulkShutdown     = Sinks.empty();
     private boolean                  stopped;
     @Resource
     private ConsoleClusterProperties properties;
@@ -85,10 +95,14 @@ public class ConsoleInternalClient implements UnifiedPostConstruct {
         }
 
         this.client = new OkHttpClient.Builder() //
-                .retryOnConnectionFailure(false) //
-                .followRedirects(false) //
-                .followSslRedirects(false) //
-                .build();
+            .retryOnConnectionFailure(false) //
+            .followRedirects(false) //
+            .followSslRedirects(false) //
+            .build();
+        if (properties.isEnabled()) {
+            bulkClient = client.newBuilder().connectTimeout(3, TimeUnit.SECONDS).readTimeout(65, TimeUnit.SECONDS).build();
+            bulkReads = Schedulers.newBoundedElastic(8, 32, new NamedThreadFactory("console-bulk-read", true), 60);
+        }
     }
 
     public String dispatch(String consoleInstanceId, ConsoleInternalAction action, Object payload, long timeoutMs) throws Exception {
@@ -98,34 +112,15 @@ public class ConsoleInternalClient implements UnifiedPostConstruct {
         }
 
         ConsoleInternalRequest request = new ConsoleInternalRequest(action, payload);
-        return post(target, ConsoleInternalPaths.DISPATCH, request, System.currentTimeMillis() + timeoutMs);
+        return post(target, ConsoleInternalPaths.DISPATCH, request, DmTime.millis() + timeoutMs);
     }
 
     public String post(DmSysConsoleDO target, String path, Object value, long deadline) throws Exception {
-        if (!properties.isEnabled() || !cluster.isLeaseValid()) {
-            throw new IllegalStateException("console cluster is unavailable");
-        }
-
-        long remaining = deadline - System.currentTimeMillis();
+        Request request = signedRequest(target, path, value, deadline);
+        long remaining = deadline - DmTime.millis();
         if (remaining <= 0) {
             throw new IllegalStateException("cluster request deadline exceeded");
         }
-
-        String body = JsonUtils.toJson(value);
-        String timestamp = String.valueOf(System.currentTimeMillis());
-        String nonce = UUID.randomUUID().toString();
-        String deadlineValue = String.valueOf(deadline);
-        String signature = signature(cluster.getInstanceId(), target.getInstanceId(), path, deadlineValue, timestamp, nonce, body);
-        String origin = target.getAdvertiseUrl().replaceAll("/$", "");
-        Request request = new Request.Builder().url(origin + path)
-            .header(HEADER_ORIGIN, cluster.getInstanceId())
-            .header(HEADER_TARGET, target.getInstanceId())
-            .header(HEADER_TIME, timestamp)
-            .header(HEADER_NONCE, nonce)
-            .header(HEADER_DEADLINE, deadlineValue)
-            .header(HEADER_SIGNATURE, signature)
-            .post(RequestBody.create(MediaType.get("application/json; charset=utf-8"), body))
-            .build();
         OkHttpClient bounded = client.newBuilder()
             .callTimeout(remaining, TimeUnit.MILLISECONDS)
             .readTimeout(remaining, TimeUnit.MILLISECONDS)
@@ -140,6 +135,43 @@ public class ConsoleInternalClient implements UnifiedPostConstruct {
         }
     }
 
+    public Flux<byte[]> forwardBulkFile(DmSysConsoleDO target, BulkFileForwardRequest forward) {
+        return Flux.defer(() -> {
+            // The signed deadline bounds admission only. A large transfer can outlive it.
+            Request request = signedRequest(target, ConsoleInternalPaths.FORWARD_BULK_FILE, forward, DmTime.millis() + 15000);
+            Call call = bulkClient.newCall(request);
+            return Flux.using(call::execute, response -> {
+                String contentType = StringUtils.substringBefore(response.header("Content-Type"), ";");
+                if (response.code() != 200 || response.body() == null || !BulkFileStream.CONTENT_TYPE.equalsIgnoreCase(contentType)) {
+                    return Flux.error(new IllegalStateException("Cluster bulk request failed: " + response.code()));
+                }
+                return BulkFileStream.read(response.body().byteStream());
+            }, Response::close).subscribeOn(bulkReads).doOnCancel(call::cancel).takeUntilOther(bulkShutdown.asMono());
+        });
+    }
+
+    private Request signedRequest(DmSysConsoleDO target, String path, Object value, long deadline) {
+        if (!properties.isEnabled() || !cluster.isLeaseValid()) {
+            throw new IllegalStateException("console cluster is unavailable");
+        }
+
+        String body = JsonUtils.toJson(value);
+        String timestamp = String.valueOf(DmTime.millis());
+        String nonce = UUID.randomUUID().toString();
+        String deadlineValue = String.valueOf(deadline);
+        String signature = signature(cluster.getInstanceId(), target.getInstanceId(), path, deadlineValue, timestamp, nonce, body);
+        String origin = target.getAdvertiseUrl().replaceAll("/$", "");
+        return new Request.Builder().url(origin + path)
+            .header(HEADER_ORIGIN, cluster.getInstanceId())
+            .header(HEADER_TARGET, target.getInstanceId())
+            .header(HEADER_TIME, timestamp)
+            .header(HEADER_NONCE, nonce)
+            .header(HEADER_DEADLINE, deadlineValue)
+            .header(HEADER_SIGNATURE, signature)
+            .post(RequestBody.create(MediaType.get("application/json; charset=utf-8"), body))
+            .build();
+    }
+
     public String verify(HttpServletRequest request, String body) {
         try {
             if (!properties.isEnabled() || !cluster.isLeaseValid() || !"POST".equals(request.getMethod())) {
@@ -151,7 +183,7 @@ public class ConsoleInternalClient implements UnifiedPostConstruct {
             String timestamp = request.getHeader(HEADER_TIME);
             String deadline = request.getHeader(HEADER_DEADLINE);
             String nonce = request.getHeader(HEADER_NONCE);
-            long now = System.currentTimeMillis();
+            long now = DmTime.millis();
             if (hasInvalidRequestIdentity(origin, target, timestamp, deadline, nonce, now)) {
                 throw new IllegalArgumentException("invalid cluster request identity");
             }
@@ -206,6 +238,10 @@ public class ConsoleInternalClient implements UnifiedPostConstruct {
     @Override
     public synchronized void stop() {
         this.stopped = true;
+        if (bulkReads != null) {
+            bulkShutdown.tryEmitError(new IllegalStateException("Console bulk client stopped"));
+            bulkReads.dispose();
+        }
         if (this.client != null) {
             this.client.dispatcher().cancelAll();
             this.client.dispatcher().executorService().shutdown();

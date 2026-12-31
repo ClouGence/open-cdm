@@ -122,7 +122,7 @@
 | 插件与共享协议 | IoTDB 插件构建、`customFatJar`、Console/Sidecar 编译通过。新增 Timeseries 授权类型；权限定义沿用 Kafka 的独立字段命名及数据源作用域，保留其他数据源默认定义。SDK 4 项及 Console 75 项现有测试通过，Kafka/ES 模块编译通过（模块本身无测试源）。 |
 | 前端资源与静态检查 | `cd package && ./all_build.sh web` 成功；本次改动文件 ESLint 通过，现有前端 3 个测试套件的 25 项测试通过。中英文新增 key 成对检查；`check-i18n` 命令只检查暂存文件，本轮没有暂存文件。 |
 | 离线交互和能力检查 | 临时前端探针 41 项、Java 探针 31 项断言通过：检查 Tree/Table 分类筛选、两处授权页测点类型、完整路径导航与申请载荷、目标消失或模型不符时不误选、叶子对象刷新，以及插件权限绑定、默认权限保留和只读菜单。离线检查不能代替真实页面和数据库执行。 |
-| V1、V2T、V2R 页面验收 | NOT RUN。按用户安排等待编译启动，执行[页面集成流程](../../frontend/datasource/iotdb_datasource.md)。分别记录浏览、申请及授予权限、双模型页签恢复、视图只读、桌面/窄屏和共享组件回归。 |
+| V1、V2T、V2R 页面验收 | NOT RUN。按用户安排等待编译启动，执行[IoTDB Web 验证条目](../../../skills/verify-clouddm/features/query/ds-iotdb.md)。分别记录浏览、申请及授予权限、双模型页签恢复、视图只读、桌面/窄屏和共享组件回归。 |
 
 ## 开发与验收
 

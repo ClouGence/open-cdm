@@ -22,6 +22,8 @@ import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 
+import com.clougence.clouddm.api.common.DmTime;
+
 /**
  * Basic implementation of the {@link CgFuture} interface. <tt>BasicFuture<tt>
  * can be put into a completed state by invoking any of the following methods:
@@ -93,7 +95,7 @@ public class CgFutureObj<T> implements CgFuture<T> {
         }
 
         final long msecs = unit.toMillis(timeout);
-        final long startTime = (msecs <= 0) ? 0 : System.currentTimeMillis();
+        final long startTime = (msecs <= 0) ? 0 : DmTime.millis();
         long waitTime = msecs;
         if (this.completed) {
             return result();
@@ -105,7 +107,7 @@ public class CgFutureObj<T> implements CgFuture<T> {
                 if (this.completed) {
                     return result();
                 } else {
-                    waitTime = msecs - (System.currentTimeMillis() - startTime);
+                    waitTime = msecs - (DmTime.millis() - startTime);
                     if (waitTime <= 0) {
                         throw new TimeoutException();
                     }

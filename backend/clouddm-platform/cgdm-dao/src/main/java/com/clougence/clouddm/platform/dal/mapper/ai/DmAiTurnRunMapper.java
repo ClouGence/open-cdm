@@ -37,8 +37,7 @@ public interface DmAiTurnRunMapper extends BaseMapper<DmAiTurnRunDO> {
 
     DmAiTurnRunDO findByRunId(@Param("runId") String runId);
 
-    int updateStatusByRunId(@Param("runId") String runId, @Param("status") AiTurnStatus status, @Param("errorCode") String errorCode, @Param("errorMessage") String errorMessage,
-                            @Param("gmtModified") Date gmtModified);
+    int updateStatusByRunId(@Param("runId") String runId, @Param("status") AiTurnStatus status, @Param("errorCode") String errorCode, @Param("errorMessage") String errorMessage);
 
     int updateSeqByRunId(@Param("runId") String runId, @Param("seq") long seq);
 

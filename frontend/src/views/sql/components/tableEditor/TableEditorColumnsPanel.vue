@@ -291,7 +291,6 @@
 
 <script>
 import { PlusOutlined } from '@ant-design/icons-vue';
-import { Modal } from 'ant-design-vue';
 import CCModal from '@/components/ui/CCModal';
 import { cloneDeep as deepClone, isEqual } from '@/utils/lodash';
 import TableEditorFormPanel from './TableEditorFormPanel';
@@ -811,7 +810,7 @@ export default {
         this.deleteSelected();
         return;
       }
-      Modal.confirm({
+      this.$confirmDelete({
         title: this.$t('table-editor-delete-column-title'),
         content: this.$t('table-editor-delete-column-reference-warning', [row.name, referenceCount]),
         onOk: () => this.deleteSelected()

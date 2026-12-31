@@ -25,6 +25,8 @@ public interface ExecutionDal {
 
     DmExecAutoTaskMapper autoTaskMapper();
 
+    DmExecAutoTaskFileMapper autoTaskFileMapper();
+
     DmExecFileMapper fileMapper();
 
     DmExecSessionMapper sessionMapper();
@@ -33,7 +35,12 @@ public interface ExecutionDal {
 
     DmExecSqlAuditOutboxMapper sqlAuditOutboxMapper();
 
+    DmExecSqlAuditStatMapper sqlAuditStatMapper();
+
     DmExecSqlScriptMapper sqlScriptMapper();
+
+    /** Provide access to backup metadata and the stored checkpoint. */
+    DmExecRollbackBackupMapper rollbackBackupMapper();
 
     // ---------- dal service methods ----------
 }

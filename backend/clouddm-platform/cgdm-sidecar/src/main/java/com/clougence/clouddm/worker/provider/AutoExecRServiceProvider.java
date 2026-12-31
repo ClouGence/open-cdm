@@ -17,17 +17,15 @@ package com.clougence.clouddm.worker.provider;
 
 import org.springframework.stereotype.Service;
 
+import com.clougence.clouddm.api.sidecar.autoexec.AutoExecProgress;
 import com.clougence.clouddm.api.sidecar.autoexec.AutoExecJobDTO;
 import com.clougence.clouddm.api.sidecar.autoexec.AutoExecRService;
 import com.clougence.clouddm.comm.RSocketApiClass;
 import com.clougence.clouddm.comm.model.RSocketSendDTO;
 import com.clougence.clouddm.worker.component.autoexec.AutoExecJobManager;
-import com.clougence.utils.ExceptionUtils;
 
 import jakarta.annotation.Resource;
-import lombok.extern.slf4j.Slf4j;
 
-@Slf4j
 @Service
 @RSocketApiClass
 public class AutoExecRServiceProvider implements AutoExecRService {
@@ -40,13 +38,8 @@ public class AutoExecRServiceProvider implements AutoExecRService {
         this.autoExecJobManager.submit(job);
     }
 
-    public void pauseJob(RSocketSendDTO dto, Long jobId) {
-        try {
-            this.autoExecJobManager.pauseJob(jobId);
-        } catch (Exception e) {
-            String message = "Failed to pause job, jobId = " + jobId + ", msg: = " + ExceptionUtils.getRootCauseMessage(e);
-            log.error(message, e);
-            throw new RuntimeException(message, e);
-        }
+    @Override
+    public AutoExecProgress queryProgress(RSocketSendDTO dto, Long jobId) {
+        return this.autoExecJobManager.queryProgress(jobId);
     }
 }

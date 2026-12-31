@@ -20,7 +20,10 @@ import static com.clougence.clouddm.console.web.global.jwtsession.RequestAuth.Au
 import static com.clougence.clouddm.platform.dal.model.monitor.SecurityLevel.HIGH;
 import static com.clougence.clouddm.sdk.security.auth.def.SecRoleAuthLabel.*;
 
-import java.util.*;
+import java.util.Collection;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
 import java.util.stream.Collectors;
 
 import org.springframework.web.bind.annotation.RequestBody;
@@ -28,7 +31,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 import org.springframework.web.bind.annotation.RestController;
 
-import com.clougence.clouddm.console.web.global.session.WebSessionManager;
+import com.clougence.clouddm.api.common.DmTime;
 import com.clougence.clouddm.api.common.rpc.ResWebData;
 import com.clougence.clouddm.api.common.rpc.ResWebDataUtils;
 import com.clougence.clouddm.console.web.component.auth.DmAuthServiceForBiz;
@@ -38,9 +41,10 @@ import com.clougence.clouddm.console.web.constants.DmControllerUrlPrefix;
 import com.clougence.clouddm.console.web.global.i18n.DmI18nUtils;
 import com.clougence.clouddm.console.web.global.i18n.I18nRdpMsgKeys;
 import com.clougence.clouddm.console.web.global.jwtsession.RequestAuth;
-import com.clougence.clouddm.console.web.global.session.SessionCookieService;
 import com.clougence.clouddm.console.web.global.session.SessionAccountPolicy;
+import com.clougence.clouddm.console.web.global.session.SessionCookieService;
 import com.clougence.clouddm.console.web.global.session.SessionPrincipal;
+import com.clougence.clouddm.console.web.global.session.WebSessionManager;
 import com.clougence.clouddm.console.web.model.fo.*;
 import com.clougence.clouddm.console.web.model.fo.user.CheckSubAccountFO;
 import com.clougence.clouddm.console.web.model.fo.user.ResetSubAccountPwdFO;
@@ -205,14 +209,13 @@ public class RdpUserController {
             data.put("user_id", "Unknown");
             data.put("user_name", "Unknown");
             data.put("user_phone", "Unknown");
-            data.put("time", DateFormatType.s_yyyyMMdd_HHmmss.format(new Date(System.currentTimeMillis())));
+            data.put("time", DateFormatType.s_yyyyMMdd_HHmmss.format(DmTime.now()));
         } else {
             data.put("user_id", userDO.getUid());
             data.put("user_name", userDO.getUsername());
             data.put("user_phone", userDO.getPhone());
-            data.put("time", DateFormatType.s_yyyyMMdd_HHmmss.format(new Date(System.currentTimeMillis())));
+            data.put("time", DateFormatType.s_yyyyMMdd_HHmmss.format(DmTime.now()));
         }
-
         return ResWebDataUtils.buildSuccess(data);
     }
 
@@ -241,8 +244,17 @@ public class RdpUserController {
         if (mo.isSuccess()) {
             this.sessionCookieService.clear(response);
 
-            this.rdpOpAuditService.logAndAddOperationAudit(puid, uid, request.getRequestURI(), request
-                .getRemoteAddr(), uid, "", SecurityLevel.HIGH, AuditType.UPDATE_ACCOUNT_PWD, ResourceType.ACCOUNT);
+            this.rdpOpAuditService.logAndAddOperationAudit( //
+                    puid, //
+                    uid, //
+                    request.getRequestURI(), //
+                    request.getRemoteAddr(), //
+                    uid, //
+                    "", //
+                    SecurityLevel.HIGH, //
+                    AuditType.UPDATE_ACCOUNT_PWD, //
+                    ResourceType.ACCOUNT //
+            );
 
             return ResWebDataUtils.buildSuccess();
         } else {
@@ -268,8 +280,18 @@ public class RdpUserController {
         UpdateUserInfoMO mo = rdpUserService.resetSubAccountPwd(resetPwdFO, uid);
 
         if (mo.isSuccess()) {
-            rdpOpAuditService.logAndAddOperationAudit(puid, uid, request.getRequestURI(), request.getRemoteAddr(), resetPwdFO
-                .getSubAccountUid(), "", SecurityLevel.HIGH, AuditType.UPDATE_SUB_ACCOUNT_PWD, ResourceType.ACCOUNT);
+            rdpOpAuditService.logAndAddOperationAudit( //
+                    puid, //
+                    uid, //
+                    request.getRequestURI(), //
+                    request.getRemoteAddr(), //
+                    resetPwdFO.getSubAccountUid(), //
+                    "", //
+                    SecurityLevel.HIGH, //
+                    AuditType.UPDATE_SUB_ACCOUNT_PWD, //
+                    ResourceType.ACCOUNT //
+            );
+
             return ResWebDataUtils.buildSuccess();
         } else {
             return ResWebDataUtils.buildError(mo.getErrorMsg());
@@ -292,8 +314,17 @@ public class RdpUserController {
         //            this.saasService.updateUserPhone(uid, fo.getPhone());
         //        }
 
-        this.rdpOpAuditService.logAndAddOperationAudit(puid, uid, request.getRequestURI(), request.getRemoteAddr(), uid, res
-            .getConfigLO(), SecurityLevel.HIGH, AuditType.UPDATE_ACCOUNT_PHONE, ResourceType.ACCOUNT);
+        this.rdpOpAuditService.logAndAddOperationAudit( //
+                puid, //
+                uid, //
+                request.getRequestURI(), //
+                request.getRemoteAddr(), //
+                uid, //
+                res.getConfigLO(), //
+                SecurityLevel.HIGH, //
+                AuditType.UPDATE_ACCOUNT_PHONE, //
+                ResourceType.ACCOUNT //
+        );
 
         return ResWebDataUtils.buildSuccess();
     }
@@ -318,8 +349,17 @@ public class RdpUserController {
         //            this.saasService.updateUserEmail(uid, fo.getEmail());
         //        }
 
-        this.rdpOpAuditService.logAndAddOperationAudit(puid, uid, request.getRequestURI(), request.getRemoteAddr(), uid, res
-            .getConfigLO(), SecurityLevel.HIGH, AuditType.UPDATE_ACCOUNT_EMAIL, ResourceType.ACCOUNT);
+        this.rdpOpAuditService.logAndAddOperationAudit( //
+                puid, //
+                uid, //
+                request.getRequestURI(), //
+                request.getRemoteAddr(), //
+                uid, //
+                res.getConfigLO(), //
+                SecurityLevel.HIGH, //
+                AuditType.UPDATE_ACCOUNT_EMAIL, //
+                ResourceType.ACCOUNT //
+        );
 
         return ResWebDataUtils.buildSuccess();
     }
@@ -335,8 +375,17 @@ public class RdpUserController {
             return ResWebDataUtils.buildError(res.getErrorMsg());
         }
 
-        this.rdpOpAuditService.logAndAddOperationAudit(puid, uid, request.getRequestURI(), request.getRemoteAddr(), uid, res
-            .getConfigLO(), SecurityLevel.NORMAL, AuditType.UPDATE_ACCOUNT_USER_NAME, ResourceType.ACCOUNT);
+        this.rdpOpAuditService.logAndAddOperationAudit( //
+                puid, //
+                uid, //
+                request.getRequestURI(), //
+                request.getRemoteAddr(), //
+                uid, //
+                res.getConfigLO(), //
+                SecurityLevel.NORMAL, //
+                AuditType.UPDATE_ACCOUNT_USER_NAME, //
+                ResourceType.ACCOUNT //
+        );
 
         return ResWebDataUtils.buildSuccess();
     }
@@ -393,8 +442,17 @@ public class RdpUserController {
         //            this.saasService.updateUserPhone(uid, fo.getPhone());
         //        }
 
-        this.rdpOpAuditService.logAndAddOperationAudit(puid, uid, request.getRequestURI(), request.getRemoteAddr(), uid, res
-            .getConfigLO(), SecurityLevel.HIGH, AuditType.UPDATE_ACCOUNT_PHONE, ResourceType.ACCOUNT);
+        this.rdpOpAuditService.logAndAddOperationAudit( //
+                puid, //
+                uid, //
+                request.getRequestURI(), //
+                request.getRemoteAddr(), //
+                uid, //
+                res.getConfigLO(), //
+                SecurityLevel.HIGH, //
+                AuditType.UPDATE_ACCOUNT_PHONE, //
+                ResourceType.ACCOUNT //
+        );
 
         return ResWebDataUtils.buildSuccess();
     }
@@ -418,8 +476,17 @@ public class RdpUserController {
         //            this.saasService.updateUserEmail(uid, fo.getEmail());
         //        }
 
-        this.rdpOpAuditService.logAndAddOperationAudit(puid, uid, request.getRequestURI(), request.getRemoteAddr(), uid, res
-            .getConfigLO(), SecurityLevel.HIGH, AuditType.UPDATE_ACCOUNT_EMAIL, ResourceType.ACCOUNT);
+        this.rdpOpAuditService.logAndAddOperationAudit( //
+                puid, //
+                uid, //
+                request.getRequestURI(), //
+                request.getRemoteAddr(), //
+                uid, //
+                res.getConfigLO(), //
+                SecurityLevel.HIGH, //
+                AuditType.UPDATE_ACCOUNT_EMAIL, //
+                ResourceType.ACCOUNT //
+        );
 
         return ResWebDataUtils.buildSuccess();
     }
@@ -433,10 +500,18 @@ public class RdpUserController {
         ResWebData<RdpUserAkSkVO> resWebData = this.rdpUserService.queryAkSk(puid, fo);
 
         if (resWebData.isSuccess()) {
-            rdpOpAuditService.logAndAddOperationAudit(puid, uid, request.getRequestURI(), request
-                .getRemoteAddr(), uid, fo, SecurityLevel.HIGH, AuditType.QUERY_ACCOUNT_AK_SK, ResourceType.ACCOUNT);
+            rdpOpAuditService.logAndAddOperationAudit( //
+                    puid, //
+                    uid, //
+                    request.getRequestURI(), //
+                    request.getRemoteAddr(), //
+                    uid, //
+                    fo, //
+                    SecurityLevel.HIGH, //
+                    AuditType.QUERY_ACCOUNT_AK_SK, //
+                    ResourceType.ACCOUNT //
+            );
         }
-
         return resWebData;
     }
 
@@ -449,10 +524,18 @@ public class RdpUserController {
         ResWebData<String> resWebData = this.rdpUserService.resetAkSk(puid, fo);
 
         if (resWebData.isSuccess()) {
-            rdpOpAuditService.logAndAddOperationAudit(puid, uid, request.getRequestURI(), request
-                .getRemoteAddr(), uid, fo, SecurityLevel.HIGH, AuditType.RESET_ACCOUNT_AK_SK, ResourceType.ACCOUNT);
+            rdpOpAuditService.logAndAddOperationAudit( //
+                    puid, //
+                    uid, //
+                    request.getRequestURI(), //
+                    request.getRemoteAddr(), //
+                    uid, //
+                    fo, //
+                    SecurityLevel.HIGH, //
+                    AuditType.RESET_ACCOUNT_AK_SK, //
+                    ResourceType.ACCOUNT //
+            );
         }
-
         return resWebData;
     }
 

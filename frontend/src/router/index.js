@@ -106,6 +106,8 @@ const routes = [
       {
         path: '/ticket/:id',
         name: 'Ticket/id',
+        // Keep forms and in-flight requests scoped to one ticket.
+        props: (route) => ({ key: route.params.id }),
         component: () => import(/* webpackChunkName: "ticket" */ '../views/ticket/ticketDetail')
       },
       {

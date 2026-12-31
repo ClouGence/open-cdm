@@ -26,6 +26,7 @@ import java.util.concurrent.locks.LockSupport;
 import org.springframework.context.i18n.LocaleContext;
 import org.springframework.context.i18n.LocaleContextHolder;
 
+import com.clougence.clouddm.api.common.DmTime;
 import com.clougence.clouddm.console.web.global.i18n.DmI18nUtils;
 import com.clougence.utils.ThreadUtils;
 import com.clougence.utils.timer.HashedWheelTimer;
@@ -66,7 +67,7 @@ public class QueryTaskExecutor implements Closeable {
     public void close() {
         this.runTag.set(false);
 
-        long t = System.currentTimeMillis();
+        long t = DmTime.millis();
         while (true) {
             int terminated = 0;
 
@@ -87,9 +88,9 @@ public class QueryTaskExecutor implements Closeable {
                 break;
             }
 
-            long cost = System.currentTimeMillis() - t;
+            long cost = DmTime.millis() - t;
             if (cost > 3000) {
-                t = System.currentTimeMillis();
+                t = DmTime.millis();
                 log.info("wait workerThread close...");
             }
 

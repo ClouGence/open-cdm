@@ -199,10 +199,10 @@ public class DmDsUtils {
             limit.setFetchPageSize(30);
             limit.setQueryTimeoutSec(Objects.requireNonNullElse(dsConfig.getOnlineMaxQueryTimeoutSec(), 30));
         } else {
-            limit.setFetchRecordCountLimit(safeGetConfSize(configMap.get(RootUserConfig.Fields.taskMaxRecordCount), 3000));
-            limit.setFetchResultSetBytesLimit(safeGetConfSize(configMap.get(RootUserConfig.Fields.taskMaxResultSetMegaByte), 200) * MB_SIZE);
-            limit.setFetchColumnBytesLimit(safeGetConfSize(configMap.get(RootUserConfig.Fields.taskMaxColumnMegaByte), 4) * MB_SIZE);
-            limit.setFetchElementBytesLimit(safeGetConfSize(configMap.get(RootUserConfig.Fields.taskMaxElementMegaByte), 1) * MB_SIZE);
+            limit.setFetchRecordCountLimit(safeGetConfSize(configMap.get(RootUserConfig.Fields.taskMaxRecordCount), -1));
+            limit.setFetchResultSetBytesLimit(taskBytes(configMap.get(RootUserConfig.Fields.taskMaxResultSetMegaByte), 1024));
+            limit.setFetchColumnBytesLimit(taskBytes(configMap.get(RootUserConfig.Fields.taskMaxColumnMegaByte), 4));
+            limit.setFetchElementBytesLimit(taskBytes(configMap.get(RootUserConfig.Fields.taskMaxElementMegaByte), 1));
             limit.setFetchPageSize(-1);
             limit.setQueryTimeoutSec(Objects.requireNonNullElse(dsConfig.getExportMaxQueryTimeoutSec(), 300));
         }
@@ -226,7 +226,11 @@ public class DmDsUtils {
                 RootUserConfig.Fields.onlineMaxRecordCount,      //
                 RootUserConfig.Fields.onlineMaxResultSetMegaByte,//
                 RootUserConfig.Fields.onlineMaxColumnMegaByte,   //
-                RootUserConfig.Fields.onlineMaxElementMegaByte)  //
+                RootUserConfig.Fields.onlineMaxElementMegaByte, //
+                RootUserConfig.Fields.taskMaxRecordCount,       //
+                RootUserConfig.Fields.taskMaxResultSetMegaByte, //
+                RootUserConfig.Fields.taskMaxColumnMegaByte,    //
+                RootUserConfig.Fields.taskMaxElementMegaByte)   //
         );
 
         queryList.forEach(query -> {
@@ -245,6 +249,14 @@ public class DmDsUtils {
             query.getResultConf().setTimeWithZoneFormat(WellKnowFormat.WKF_OFFSET_TIME24_S9);
             query.getResultConf().setDataTimeWithZoneFormat(WellKnowFormat.WKF_OFFSET_DATE_TIME24_S9);
         });
+    }
+
+    private static long taskBytes(String value, int defaultMb) {
+        int mb = safeGetConfSize(value, defaultMb);
+        if (mb == -1) {
+            return -1;
+        }
+        return mb * MB_SIZE;
     }
 
     private static int safeGetConfSize(String val, int defaultVal) {

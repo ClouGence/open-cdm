@@ -15,13 +15,10 @@
  */
 package com.clougence.clouddm.worker.component.report;
 
-import java.util.Date;
-
-import com.clougence.clouddm.api.console.status.ConsoleStatusRService;
-import jakarta.annotation.Resource;
-
 import org.springframework.stereotype.Component;
 
+import com.clougence.clouddm.api.common.DmTime;
+import com.clougence.clouddm.api.console.status.ConsoleStatusRService;
 import com.clougence.clouddm.api.console.status.MetricStats;
 import com.clougence.clouddm.api.console.status.UsageStats;
 import com.clougence.clouddm.comm.model.auth.WorkerIdentity;
@@ -30,6 +27,7 @@ import com.clougence.clouddm.worker.component.tools.ToolSessionManager;
 import com.clougence.clouddm.worker.global.config.DmSidecarConfig;
 import com.clougence.utils.ExceptionUtils;
 
+import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
 
 /**
@@ -77,13 +75,13 @@ public class TaskMetricReport implements Runnable {
 
     protected void requestAndHandle() throws Exception {
         long timeoutMs = this.lastMetricReportMs + (60 * 1000L);
-        if (System.currentTimeMillis() > timeoutMs) {
+        if (DmTime.millis() > timeoutMs) {
             log.info("report metric to console. count=" + (this.lastMetricReportCounts + 1));
             this.lastMetricReportCounts = 0;
-            this.lastMetricReportMs = System.currentTimeMillis();
+            this.lastMetricReportMs = DmTime.millis();
         }
 
-        this.statusRService.reportMetric(this.identity(), new Date(), this.buildMetricStats());
+        this.statusRService.reportMetric(this.identity(), DmTime.now(), this.buildMetricStats());
         this.lastMetricReportCounts++;
     }
 

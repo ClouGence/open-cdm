@@ -99,24 +99,28 @@
         <Button form="ai-engine-form" html-type="submit" type="primary" :loading="saving">{{ $t('ai.save') }}</Button>
       </template>
     </CCModal>
-    <CCModal class="dm-modal-footer-center" v-model="confirming" :title="$t('ai.delete')" :closable="!busyId" :keyboard="!busyId">
-      <p>{{ $t('ai.deleteHint', { name: target?.name }) }}</p>
+    <ActionConfirmModal
+      v-if="confirming"
+      deletion
+      :title="$t('ai.delete')"
+      :content="$t('ai.deleteHint', { name: target.name })"
+      :loading="!!busyId"
+      @cancel="confirming = false"
+      @confirm="runAction"
+    >
       <p v-if="actionError" class="ai-error" role="alert">{{ actionError }}</p>
-      <template #footer>
-        <Button :disabled="!!busyId" @click="confirming = false">{{ $t('ai.cancel') }}</Button>
-        <Button type="error" :loading="!!busyId" @click="runAction">{{ $t('ai.confirm') }}</Button>
-      </template>
-    </CCModal>
+    </ActionConfirmModal>
   </div>
 </template>
 
 <script>
+import ActionConfirmModal from '@/components/modal/ActionConfirmModal';
 import CCModal from '@/components/ui/CCModal.vue';
 import { aiRequest, aiErrorMessage, AiRequestError } from '@/services/ai';
 
 export default {
   name: 'AiSettings',
-  components: { CCModal },
+  components: { CCModal, ActionConfirmModal },
   data() {
     return {
       items: [],

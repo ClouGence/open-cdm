@@ -50,6 +50,7 @@ export default {
     async createEditor() {
       if (!this.monacoEditor) {
         const language = await this.resolveLanguage();
+        if (!this.$refs.ticketEditor) return;
         // Use mark Raw to prevent the example of Monaco Editor from being packaged by the Vue3 Response System
         this.monacoEditor = markRaw(
           monaco.editor.create(this.$refs.ticketEditor, {

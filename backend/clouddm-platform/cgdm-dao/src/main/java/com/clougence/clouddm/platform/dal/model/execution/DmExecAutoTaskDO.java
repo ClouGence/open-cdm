@@ -15,7 +15,6 @@
  */
 package com.clougence.clouddm.platform.dal.model.execution;
 
-import java.time.LocalDateTime;
 import java.util.Date;
 
 import com.baomidou.mybatisplus.annotation.*;
@@ -30,19 +29,33 @@ public class DmExecAutoTaskDO {
 
     @TableId(type = IdType.AUTO)
     private Long               id;
+
     @TableField(insertStrategy = FieldStrategy.NOT_NULL, updateStrategy = FieldStrategy.NOT_NULL)
-    private LocalDateTime      gmtCreate;
+    private Date               gmtCreate;
+
     @TableField(insertStrategy = FieldStrategy.NOT_NULL, updateStrategy = FieldStrategy.NOT_NULL)
-    private LocalDateTime      gmtModified;
+    private Date               gmtModified;
+
     private Long               autoExecJobId;
+
     private String             bizId;
+
     private String             queryId;
+
     private Integer            execOrder;
+
+    private Integer            sourceLine;
+
     private String             execSql;
+
     private AutoExecTaskStatus status;
+
     private Long               affectRow;
+
     private Integer            execCount;
+
     private Date               gmtLastStart;
+
     private Date               gmtLastEnd;
 
 }

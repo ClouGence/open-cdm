@@ -51,6 +51,12 @@ public class DmSysWorkerDO {
 
     private long             connectionGeneration;
 
+    @TableField(insertStrategy = FieldStrategy.NEVER, updateStrategy = FieldStrategy.NEVER)
+    private String           bulkOwnerInstanceId;
+
+    @TableField(insertStrategy = FieldStrategy.NEVER, updateStrategy = FieldStrategy.NEVER)
+    private long             bulkConnectionGeneration;
+
     private CloudOrIdcName   cloudOrIdcName;
 
     private String           region;

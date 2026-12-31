@@ -15,12 +15,12 @@
  */
 package com.clougence.clouddm.console.web.service.ssh;
 
-import java.util.Date;
 import java.util.List;
 import java.util.stream.Collectors;
 
 import org.springframework.stereotype.Service;
 
+import com.clougence.clouddm.api.common.DmTime;
 import com.clougence.clouddm.api.common.exception.ErrorMessageException;
 import com.clougence.clouddm.api.sidecar.session.ssh.SshRService;
 import com.clougence.clouddm.api.sidecar.session.ssh.TestResultDTO;
@@ -74,8 +74,6 @@ public class SshConfigServiceImpl implements SshConfigService {
         validate(fo);
 
         DmSshConfigDO configDO = buildStorageConfig(null, fo);
-        configDO.setGmtCreate(new Date());
-        configDO.setGmtModified(configDO.getGmtCreate());
         this.systemDal.sshConfigMapper().insert(configDO);
         return configDO.getId();
     }
@@ -90,7 +88,6 @@ public class SshConfigServiceImpl implements SshConfigService {
         DmSshConfigDO exists = requireConfig(fo.getId());
         DmSshConfigDO configDO = buildStorageConfig(exists, fo);
         configDO.setId(exists.getId());
-        configDO.setGmtModified(new Date());
         this.systemDal.sshConfigMapper().updateById(configDO);
     }
 
@@ -136,7 +133,7 @@ public class SshConfigServiceImpl implements SshConfigService {
         boolean strictHostKeyChecking = testConfig.strictHostKeyChecking();
 
         // test connection
-        long start = System.currentTimeMillis();
+        long start = DmTime.millis();
         log.info("start test ssh connection, sshConfigId={}, workerSeqNumber={}, host={}, port={}, username={}, authType={}, proxyType={}, strictHostKeyChecking={}",//
                 fo.getSshConfigId(), workerSeqNumber, sshConfig.getHost(), sshConfig.getPort(), sshConfig.getUsername(),//
                 sshConfig.getAuthType(), sshConfig.getProxyType(), strictHostKeyChecking);
@@ -152,7 +149,7 @@ public class SshConfigServiceImpl implements SshConfigService {
             return result;
         } catch (RuntimeException e) {
             log.warn("test ssh connection request failed, sshConfigId={}, workerSeqNumber={}, host={}, port={}, costMs={}",//
-                    fo.getSshConfigId(), workerSeqNumber, sshConfig.getHost(), sshConfig.getPort(), System.currentTimeMillis() - start, e);
+                    fo.getSshConfigId(), workerSeqNumber, sshConfig.getHost(), sshConfig.getPort(), DmTime.millis() - start, e);
             throw e;
         }
     }
@@ -192,11 +189,9 @@ public class SshConfigServiceImpl implements SshConfigService {
             conFeatures.setKnownHosts(this.sshRService.probeKnownHosts(buildSendDTO(sshConfig.getClusterId(), workerSeqNumber), sshConfig));
             if (fo.getConfig() == null) {
                 exists.setConFeatures(conFeatures);
-                exists.setGmtModified(new Date());
                 this.systemDal.sshConfigMapper().updateById(exists);
             }
         }
-
         return new TestSshConfigDTO(workerSeqNumber, sshConfig, strictHostKeyChecking);
     }
 

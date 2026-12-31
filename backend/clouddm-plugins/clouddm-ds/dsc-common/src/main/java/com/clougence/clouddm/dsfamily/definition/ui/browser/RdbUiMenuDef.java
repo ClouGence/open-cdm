@@ -47,8 +47,7 @@ public class RdbUiMenuDef extends UiMenuDef {
             MENU_BROWSE_CATALOG_CREATE,         // create database
             MENU_SEPARATOR,                     // --- separator ---
             MENU_BROWSE_INSTANCE_RENAME,        // Modify Name
-            MENU_BROWSE_COPY_NAME,              // Copy
-            MENU_BROWSE_COPY_JDBC,              // Copy JdbcUrl
+            MENU_BROWSE_COPY_DS_INFO,           // Copy DataSource Info
             MENU_BROWSE_REFRESH,                // Refresh
             MENU_BROWSE_PERMISSIONS,            // Permissions
             MENU_SEPARATOR,                     // --- separator ---
@@ -60,8 +59,7 @@ public class RdbUiMenuDef extends UiMenuDef {
             MENU_BROWSE_SCHEMA_CREATE,          // create schema
             MENU_SEPARATOR,                     // --- separator ---
             MENU_BROWSE_INSTANCE_RENAME,        // Modify Name
-            MENU_BROWSE_COPY_NAME,              // Copy
-            MENU_BROWSE_COPY_JDBC,              // Copy JdbcUrl
+            MENU_BROWSE_COPY_DS_INFO,           // Copy DataSource Info
             MENU_BROWSE_REFRESH,                // Refresh
             MENU_BROWSE_PERMISSIONS,            // Permissions
             MENU_SEPARATOR,                     // --- separator ---
@@ -106,6 +104,7 @@ public class RdbUiMenuDef extends UiMenuDef {
             MENU_SEPARATOR                      // --- separator ---
     //MENU_BROWSE_EXTERNAL_CATALOG_DROP         // drop database
     );
+
     public final static List<String> DEFAULT_RDB_EXTERNAL_SCHEMA       = Arrays.asList(//
             MENU_BROWSE_CONSOLE,                // create new console
             //MENU_BROWSE_EXTERNAL_SCHEMA_CREATE, // create schema
@@ -125,7 +124,9 @@ public class RdbUiMenuDef extends UiMenuDef {
             MENU_SEPARATOR,                     // --- separator ---
             MENU_BROWSE_TABLE_RENAME,           // Rename
             MENU_BROWSE_TABLE_ALTER,            // Alter Table
+            MENU_BROWSE_TABLE_IMPORT,           // Import Data
             MENU_BROWSE_TABLE_DATA,             // Editor Data
+            MENU_BROWSE_TABLE_EXPORT,           // Export Data
             MENU_BROWSE_COPY_NAME,              // Copy
             MENU_BROWSE_REFRESH,                // Refresh
             MENU_BROWSE_PERMISSIONS,            // Permissions
@@ -136,8 +137,6 @@ public class RdbUiMenuDef extends UiMenuDef {
             MENU_BROWSE_TABLE_DROP,             // drop table
             MENU_SEPARATOR,                     // --- separator ---
             MENU_BROWSE_TABLE_GET_DDL,          // request or generate DDL
-            // MENU_BROWSE_TABLE_IMPORT,        // import data
-            // MENU_BROWSE_TABLE_EXPORT,        // export data
             MENU_BROWSE_TABLE_FAKER,            // generate table data
             MENU_BROWSE_TABLE_FAKER_INCREMENT   // generate table data
     );

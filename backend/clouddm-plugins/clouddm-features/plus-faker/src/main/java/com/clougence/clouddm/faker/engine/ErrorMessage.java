@@ -15,6 +15,8 @@
  */
 package com.clougence.clouddm.faker.engine;
 
+import com.clougence.clouddm.api.common.DmTime;
+
 import lombok.Getter;
 
 @Getter
@@ -25,7 +27,7 @@ class ErrorMessage {
 
     public ErrorMessage(String messageKey){
         this.messageKey = messageKey;
-        this.timestamp = System.currentTimeMillis();
+        this.timestamp = DmTime.millis();
     }
 
     @Override
@@ -44,6 +46,6 @@ class ErrorMessage {
     }
 
     public void updateTimestamp() {
-        this.timestamp = System.currentTimeMillis();
+        this.timestamp = DmTime.millis();
     }
 }

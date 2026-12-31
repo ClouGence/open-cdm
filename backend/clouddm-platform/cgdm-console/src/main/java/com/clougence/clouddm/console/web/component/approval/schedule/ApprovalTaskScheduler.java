@@ -26,6 +26,7 @@ import org.springframework.context.ApplicationContext;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Service;
 
+import com.clougence.clouddm.api.common.DmTime;
 import com.clougence.clouddm.console.web.component.approval.ApprovalFlowService;
 import com.clougence.clouddm.console.web.component.approval.CustomApprovalService;
 import com.clougence.clouddm.console.web.component.approval.impl.ApprovalProviderServiceImpl;
@@ -114,7 +115,7 @@ public class ApprovalTaskScheduler {
     }
 
     private void doSchedule(ApprovalScanCursor scan) {
-        if (!this.cluster.isSchedulerLeader() || System.currentTimeMillis() < scan.getNextScanTime()) {
+        if (!this.cluster.isSchedulerLeader() || DmTime.millis() < scan.getNextScanTime()) {
             return;
         }
 
@@ -136,7 +137,7 @@ public class ApprovalTaskScheduler {
         if (ticketList.size() < SCAN_BATCH_SIZE || scan.getAfterId() == scan.getUpperId()) {
             scan.setAfterId(0);
             scan.setUpperId(0);
-            scan.setNextScanTime(System.currentTimeMillis() + scan.getIntervalMillis());
+            scan.setNextScanTime(DmTime.millis() + scan.getIntervalMillis());
         }
     }
 
@@ -289,7 +290,8 @@ public class ApprovalTaskScheduler {
                 } catch (ThirdPartyApiException e) {
                     if (e.getErrorType() == ThirdPartyApiErrorType.APPROVAL_TEMPLATE_NOT_EXISTS) {
                         this.approvalFlowService.failTicket(approvalId, DmI18nUtils.getMessage(e.getMessageKey(), e.getMessageArgs()), approvalDO.getPrimaryUid());
-                        this.approvalDal.templateMapper().deleteByPrimaryUid(approvalDO.getPrimaryUid(), approvalDO.getApproType());
+                        this.approvalDal.templateMapper()
+                            .deleteByPrimaryUidAndTypeAndIdentity(approvalDO.getPrimaryUid(), approvalDO.getApproType(), approvalDO.getApproTemplateIdentity());
                     } else {
                         this.approvalFlowService.failTicket(approvalDO.getId(), DmI18nUtils.getMessage(e.getMessageKey(), e.getMessageArgs()), puid);
                     }

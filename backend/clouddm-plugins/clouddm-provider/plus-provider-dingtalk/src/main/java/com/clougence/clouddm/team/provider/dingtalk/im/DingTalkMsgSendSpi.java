@@ -24,9 +24,10 @@ import java.util.Map;
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
 
+import com.clougence.clouddm.api.common.DmTime;
 import com.clougence.clouddm.sdk.messenger.*;
-import com.clougence.clouddm.team.provider.dingtalk.constants.DingTalkI18nKeys;
 import com.clougence.clouddm.sdk.model.exception.ThirdPartyApiException;
+import com.clougence.clouddm.team.provider.dingtalk.constants.DingTalkI18nKeys;
 import com.clougence.utils.StringUtils;
 import com.dingtalk.api.DefaultDingTalkClient;
 import com.dingtalk.api.DingTalkClient;
@@ -75,7 +76,7 @@ public class DingTalkMsgSendSpi implements MsgSendSpi {
         }
 
         try {
-            long timestamp = System.currentTimeMillis();
+            long timestamp = DmTime.millis();
             String secret = config.getSecret();
             String signPart = "";
             if (StringUtils.isNotBlank(secret)) {
