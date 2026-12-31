@@ -57,6 +57,14 @@ async function fromCard(ctx, type, deploy) {
   await modal.locator('.add-datasource-type-card.active').getByText(label, { exact: true }).waitFor();
   await page.locator('.add-datasource-type-footer').getByRole('button', { name: /取\s*消/ }).click();
   assert.equal(await form.locator('.add-ds-name-input input').inputValue(), 'codex_' + ctx.runId);
+  if (type === 'Dameng') {
+    await form.locator('.driver-family-select .ivu-select-selection').getByText('Dameng JDBC Driver', { exact: true }).waitFor();
+    const version = form.locator('.driver-version-select .ivu-select-selection');
+    await version.getByText('8.1.5.45', { exact: true }).waitFor();
+    await version.click();
+    await page.locator('.ivu-select-item:visible').filter({ hasText: /^8\.1\.3\.140$/ }).waitFor();
+    await page.keyboard.press('Escape');
+  }
   await capture('kept');
 }
 

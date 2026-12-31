@@ -331,6 +331,7 @@ public enum DmSqlTypes implements FieldType {
         AliasNames.put("VARCHAR2", "VARCHAR");
         AliasNames.put("CHARACTER VARYING", "VARCHAR");
         AliasNames.put("CHAR VARYING", "VARCHAR");
+        AliasNames.put("NVARCHAR", "NVARCHAR2");
         AliasNames.put("NCHAR VARYING", "NVARCHAR2");
         AliasNames.put("NATIONAL CHAR VARYING", "NVARCHAR2");
         AliasNames.put("NATIONAL CHARACTER VARYING", "NVARCHAR2");

@@ -39,6 +39,8 @@ public enum MetaInformationType {
     RoleList(UmiTypes.ROLE.getTypeName() + "List"),
     UserDetail(UmiTypes.USER.getTypeName()),
     UserList(UmiTypes.USER.getTypeName() + "List"),
+    TablespaceDetail(UmiTypes.TABLESPACE.getTypeName()),
+    TablespaceList(UmiTypes.TABLESPACE.getTypeName() + "List"),
     SynonymDetail(UmiTypes.Synonym.getTypeName()),
     SynonymList(UmiTypes.Synonym.getTypeName() + "List"),
     DbLinkDetail(UmiTypes.DBLink.getTypeName()),

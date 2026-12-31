@@ -20,14 +20,11 @@ import com.clougence.clouddm.dsfamily.execute.AbstractColReader;
 import com.clougence.clouddm.sdk.execute.session.result.fetcher.ValueFetcher;
 import com.clougence.utils.StringUtils;
 
-import lombok.SneakyThrows;
-
 /**
  * https://eco.dameng.com/document/dm/zh-cn/pm/dm8_sql-data-types-operators.html
  */
 public class DmColReader extends AbstractColReader {
 
-    @SneakyThrows
     @Override
     public ValueFetcher readColumn(String col, ColMetaData colMetaData) {
         String colType = StringUtils.defaultString(colMetaData.getColumnType(), "");
@@ -37,6 +34,7 @@ public class DmColReader extends AbstractColReader {
             case "char":
             case "nchar":
             case "varchar":
+            case "nvarchar":
             case "nvarchar2":
                 return STRING_VALUE_FETCHER;
             case "rowid":

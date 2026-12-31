@@ -91,19 +91,24 @@ public class LocalDsSchemaService implements DsSchemaService {
         DsConfig dsConfig = this.configService.dsConstantSettings(dsDO.getDataSourceType());
         if (shouldListLevels(dsConfig, levels)) {
             List<DsElement> levelElements = this.listLevels(dsDO, levels, levelsParam, false);
-            if (levelElements != null) {
-                result.addAll(levelElements);
+            if (levelElements == null) {
+                return null;
             }
+
+            result.addAll(levelElements);
         }
+
         if (levels != null && !levels.isEmpty()) {
             List<DsLevelLeaf> leafTypes = dsConfig.getCategories().getLeafGroup().get(levels.get(levels.size() - 1).getTypeName());
             if (leafTypes != null) {
                 for (DsLevelLeaf leafType : leafTypes) {
                     UmiTypes umiType = UmiTypes.valueOfCode(leafType.getType());
                     List<DsElement> leafElements = this.listLeaf(dsDO, levelsParam, umiType, null, false);
-                    if (leafElements != null) {
-                        result.addAll(leafElements);
+                    if (leafElements == null) {
+                        return null;
                     }
+
+                    result.addAll(leafElements);
                 }
             }
         }
