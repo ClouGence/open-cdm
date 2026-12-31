@@ -18,6 +18,8 @@ package com.clougence.clouddm.api.sidecar.session.drivers;
 import com.clougence.clouddm.comm.RSocketApiClass;
 import com.clougence.clouddm.comm.model.RSocketSendDTO;
 
+import java.util.List;
+
 /**
  * @author mode 2021/1/14 14:10
  */
@@ -26,7 +28,11 @@ public interface DriversRService {
 
     DsDriverVer refreshDriverVersion(RSocketSendDTO sendDTO, String familyName, String version);
 
-    void deleteDriverResource(RSocketSendDTO sendDTO, String familyName, String version);
+    String beginDriverResourceStage(RSocketSendDTO sendDTO, String familyName, String version);
 
-    void transferDriverResource(RSocketSendDTO sendDTO, String familyName, String version, String fileName, long offset, byte[] content);
+    void transferDriverResource(RSocketSendDTO sendDTO, String familyName, String version, String stageId, String fileName, long offset, byte[] content);
+
+    void commitDriverResourceStage(RSocketSendDTO sendDTO, String familyName, String version, String stageId, List<String> fileNames);
+
+    void abortDriverResourceStage(RSocketSendDTO sendDTO, String familyName, String version, String stageId);
 }
