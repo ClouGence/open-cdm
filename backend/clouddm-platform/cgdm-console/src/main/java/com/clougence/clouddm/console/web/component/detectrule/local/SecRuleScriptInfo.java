@@ -22,6 +22,7 @@ import com.clougence.clouddm.platform.dal.model.secrule.RuleKind;
 import com.clougence.clouddm.platform.dal.model.secrule.RuleScriptType;
 import com.clougence.clouddm.platform.dal.model.secrule.RuleSensitiveMode;
 import com.clougence.clouddm.platform.dal.model.secrule.RuleTarget;
+import com.clougence.clouddm.sdk.service.secrules.SecParam;
 
 import lombok.Getter;
 import lombok.Setter;
@@ -47,4 +48,6 @@ public class SecRuleScriptInfo {
     private List<DataSourceType> dsRange;
     private RuleTarget           ruleTarget;
     private RuleSensitiveMode    senMode;
+    @ToString.Exclude
+    private List<SecParam>       parameterDef;
 }

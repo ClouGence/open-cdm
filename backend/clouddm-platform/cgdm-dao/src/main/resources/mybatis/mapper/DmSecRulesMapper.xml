@@ -8,6 +8,8 @@
         <result column="gmt_modified" property="gmtModified"/>
         <result column="owner_uid" property="ownerUid"/>
         <result column="rule_id" property="ruleId"/>
+        <result column="rule_kind" property="ruleKind"
+                javaType="com.clougence.clouddm.platform.dal.model.secrule.RuleKind"/>
         <result column="rule_name" property="name"/>
         <result column="rule_desc" property="description"/>
         <result column="rule_type" property="scriptType"
@@ -30,6 +32,7 @@
         gmt_modified,
         owner_uid,
         rule_id,
+        rule_kind,
         rule_name,
         rule_desc,
         rule_type,
@@ -50,6 +53,22 @@
         WHERE
             rule_id     = #{ruleStrId}
             AND
+            rule_kind   = 'QUERY'
+            AND
+            inner_share = 1
+        LIMIT 1
+    </select>
+
+    <select id="queryInnerByRuleStrIdAndKind" resultMap="dmSecRulesDO">
+        SELECT
+            <include refid="allColumns"/>
+        FROM
+            dm_sec_rules
+        WHERE
+            rule_id     = #{ruleStrId}
+            AND
+            rule_kind   = #{ruleKind, javaType=com.clougence.clouddm.platform.dal.model.secrule.RuleKind}
+            AND
             inner_share = 1
         LIMIT 1
     </select>
@@ -59,6 +78,7 @@
             dm_sec_rules
         SET
             rule_id      = #{ruleDO.ruleId},
+            rule_kind    = #{ruleDO.ruleKind, javaType=com.clougence.clouddm.platform.dal.model.secrule.RuleKind},
             rule_name    = #{ruleDO.name},
             rule_desc    = #{ruleDO.description},
             rule_type    = #{ruleDO.scriptType, javaType=com.clougence.clouddm.platform.dal.model.secrule.RuleScriptType},
@@ -95,6 +115,25 @@
             dm_sec_rules
         WHERE
             (owner_uid = #{ownerUid} OR inner_share = 1)
+            AND
+            rule_kind = 'QUERY'
+            <if test="searchKeywords != null">
+                AND
+                (rule_name LIKE CONCAT('%', #{searchKeywords}, '%') OR rule_desc LIKE CONCAT('%', #{searchKeywords}, '%'))
+            </if>
+        ORDER BY
+            gmt_create DESC
+    </select>
+
+    <select id="searchRulesByKind" resultMap="dmSecRulesDO">
+        SELECT
+            <include refid="allColumns"/>
+        FROM
+            dm_sec_rules
+        WHERE
+            (owner_uid = #{ownerUid} OR inner_share = 1)
+            AND
+            rule_kind = #{ruleKind, javaType=com.clougence.clouddm.platform.dal.model.secrule.RuleKind}
             <if test="searchKeywords != null">
                 AND
                 (rule_name LIKE CONCAT('%', #{searchKeywords}, '%') OR rule_desc LIKE CONCAT('%', #{searchKeywords}, '%'))
@@ -110,6 +149,21 @@
             dm_sec_rules
         WHERE
             (owner_uid = #{ownerUid} OR inner_share = 1)
+            AND
+            rule_kind = 'QUERY'
+        ORDER BY
+            gmt_create DESC
+    </select>
+
+    <select id="listByUidAndKind" resultMap="dmSecRulesDO">
+        SELECT
+            <include refid="allColumns"/>
+        FROM
+            dm_sec_rules
+        WHERE
+            (owner_uid = #{ownerUid} OR inner_share = 1)
+            AND
+            rule_kind = #{ruleKind, javaType=com.clougence.clouddm.platform.dal.model.secrule.RuleKind}
         ORDER BY
             gmt_create DESC
     </select>
@@ -126,6 +180,26 @@
             </foreach>
             AND
             ((owner_uid = #{ownerUid} AND inner_share = 0) OR inner_share = 1)
+            AND
+            rule_kind = 'QUERY'
+        ORDER BY
+            gmt_create DESC
+    </select>
+
+    <select id="queryByIdsAndKind" resultMap="dmSecRulesDO">
+        SELECT
+            <include refid="allColumns"/>
+        FROM
+            dm_sec_rules
+        WHERE
+            id IN
+            <foreach collection="ids" item="item" separator="," open="(" close=")">
+                #{item}
+            </foreach>
+            AND
+            ((owner_uid = #{ownerUid} AND inner_share = 0) OR inner_share = 1)
+            AND
+            rule_kind = #{ruleKind, javaType=com.clougence.clouddm.platform.dal.model.secrule.RuleKind}
         ORDER BY
             gmt_create DESC
     </select>
@@ -139,6 +213,22 @@
             id          = #{ruleId}
             AND
             ((owner_uid = #{ownerUid} AND inner_share = 0) OR inner_share = 1)
+            AND
+            rule_kind = 'QUERY'
+        LIMIT 1
+    </select>
+
+    <select id="queryByIdAndKind" resultMap="dmSecRulesDO">
+        SELECT
+            <include refid="allColumns"/>
+        FROM
+            dm_sec_rules
+        WHERE
+            id          = #{ruleId}
+            AND
+            ((owner_uid = #{ownerUid} AND inner_share = 0) OR inner_share = 1)
+            AND
+            rule_kind = #{ruleKind, javaType=com.clougence.clouddm.platform.dal.model.secrule.RuleKind}
         LIMIT 1
     </select>
 

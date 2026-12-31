@@ -1592,13 +1592,25 @@ public class DmConvertUtils {
             }
 
             vo.setSenModeI18n(DmI18nUtils.getMessage(vo.getSenMode().getI18nKey()));
+        } else if (defDO.getRuleKind() == RuleKind.TICKET) {
+            if (refererDO != null && refererDO.getWarnLevel() != null) {
+                vo.setWarnLevel(refererDO.getWarnLevel());
+            } else {
+                vo.setWarnLevel(WarnLevel.FAILURE);
+            }
         }
 
         return vo;
     }
 
     public static List<SecParam> jsonConvertToSecRuleParamVO(String jsonStr) {
-        return JsonUtils.toList(jsonStr, new TypeReference<List<SecParam>>() {});
+        List<SecParam> params = JsonUtils.toList(jsonStr, new TypeReference<List<SecParam>>() {});
+        if (params != null) {
+            for (SecParam param : params) {
+                param.setHint(tryRuleI18nMessage(param.getHint()));
+            }
+        }
+        return params;
     }
 
     public static RuleVO convertToDmSecRulesVO(DmSecRuleMO defDO, boolean skipContent) {

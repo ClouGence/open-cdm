@@ -2,7 +2,7 @@
   <div class="rule-list-container">
     <div class="table-list-layout">
       <div class="table-list">
-        <div class="content" v-if="isQuery">
+        <div class="content" v-if="activeTab === 'QUERY'">
           <div class="option">
             <div class="left">
               <Select v-model="activeTab" style="width: 160px; margin-right: 10px" @on-change="handleRuleKindChange">
@@ -58,7 +58,7 @@
             </Table>
           </div>
         </div>
-        <div class="content" v-else>
+        <div class="content" v-else-if="activeTab === 'SENSITIVE'">
           <div class="option">
             <div class="left">
               <Select v-model="activeTab" style="width: 160px; margin-right: 10px" @on-change="handleRuleKindChange">
@@ -108,6 +108,47 @@
             </Table>
           </div>
         </div>
+        <div class="content" v-else>
+          <div class="option">
+            <div class="left">
+              <Select v-model="activeTab" style="width: 160px; margin-right: 10px" @on-change="handleRuleKindChange">
+                <Option v-for="item in ruleKindOptions" :value="item.value" :key="item.value">
+                  {{ item.label }}
+                </Option>
+              </Select>
+              <Input
+                v-model="TICKET.search"
+                style="width: 280px; margin-right: 10px"
+                clearable
+                :placeholder="$t('qing-shu-ru-gui-ze-ming-cheng-miao-shu-cha-xun')"
+              ></Input>
+              <Button @click="getRuleSearch" type="primary" ghost>{{ $t('cha-xun') }}</Button>
+            </div>
+            <div class="right">
+              <Button @click="handleOpenApplyTemplateModal()" type="primary" ghost style="margin-right: 10px" v-if="hasRuleManage">
+                {{ $t('ying-yong') }}
+              </Button>
+            </div>
+          </div>
+          <div class="table-container">
+            <Table
+              :key="`ticket-${hasRuleManage}`"
+              border
+              stripe
+              :columns="ticketRuleColumns"
+              :data="TICKET.showRuleList"
+              :scroll="ticketTableScroll"
+              size="small"
+              :loading="TICKET.loading"
+            >
+              <template #ruleAction="{ row }">
+                <Button @click="handleViewRule(row)" type="text" size="small">
+                  {{ $t('xiang-qing') }}
+                </Button>
+              </template>
+            </Table>
+          </div>
+        </div>
       </div>
       <div class="footer">
         <Page
@@ -115,7 +156,7 @@
           show-total
           show-elevator
           @on-change="handlePageChange"
-          v-if="isQuery"
+          v-if="activeTab === 'QUERY'"
           show-sizer
           v-model="QUERY.pageNum"
           :page-size="QUERY.pageSize"
@@ -126,10 +167,21 @@
           show-total
           show-elevator
           @on-change="handlePageChange"
-          v-else
+          v-else-if="activeTab === 'SENSITIVE'"
           show-sizer
           v-model="SENSITIVE.pageNum"
           :page-size="SENSITIVE.pageSize"
+          @on-page-size-change="handlePageSizeChange"
+        />
+        <Page
+          :total="TICKET.total"
+          show-total
+          show-elevator
+          @on-change="handlePageChange"
+          v-else
+          show-sizer
+          v-model="TICKET.pageNum"
+          :page-size="TICKET.pageSize"
           @on-page-size-change="handlePageSizeChange"
         />
       </div>
@@ -204,7 +256,7 @@ export default {
   data() {
     return {
       activeTab: 'QUERY',
-      ruleKinds: ['QUERY', 'SENSITIVE'],
+      ruleKinds: ['QUERY', 'SENSITIVE', 'TICKET'],
       forceEvent: null,
       supportTypeList: ['int', 'integer', 'float', 'decimal', 'bool', 'string', 'date', 'time', 'datetime'],
       isEdit: false,
@@ -264,6 +316,16 @@ export default {
         allRuleList: [],
         ruleList: [],
         showRuleList: []
+      },
+      TICKET: {
+        loading: false,
+        pageSize: 20,
+        pageNum: 1,
+        total: 0,
+        search: '',
+        allRuleList: [],
+        ruleList: [],
+        showRuleList: []
       }
     };
   },
@@ -276,11 +338,9 @@ export default {
     ruleKindOptions() {
       return [
         { value: 'QUERY', label: this.$t('cha-xun-gui-ze') },
-        { value: 'SENSITIVE', label: this.$t('tuo-min-gui-ze') }
+        { value: 'SENSITIVE', label: this.$t('tuo-min-gui-ze') },
+        { value: 'TICKET', label: this.$t('gong-dan-gui-ze') }
       ];
-    },
-    isQuery() {
-      return this.activeTab === 'QUERY';
     },
     applyRuleKindLabel() {
       const option = this.ruleKindOptions.find((item) => item.value === this.activeTab);
@@ -345,6 +405,30 @@ export default {
       return columns;
     },
     sensitiveTableScroll() {
+      return { x: 822 };
+    },
+    ticketRuleColumns() {
+      const columns = [
+        {
+          title: this.$t('gui-ze-ming-cheng'),
+          key: 'ruleName',
+          width: 200
+        },
+        {
+          title: this.$t('gui-ze-miao-shu'),
+          key: 'ruleDesc',
+          width: 360
+        },
+        {
+          title: this.$t('cao-zuo'),
+          slot: 'ruleAction',
+          width: 170,
+          fixed: 'right'
+        }
+      ];
+      return columns;
+    },
+    ticketTableScroll() {
       return { x: 822 };
     }
   },
@@ -428,6 +512,9 @@ export default {
       this.showEditRuleModal = false;
     },
     handleAddRule() {
+      if (this.activeTab === 'TICKET') {
+        return;
+      }
       this.$router.push({
         path: '/data-access/rules/create',
         query: {
@@ -466,14 +553,22 @@ export default {
       return params;
     },
     buildApplyRulesPayload() {
-      return this.applyTemplateRules.map((rule) => ({
-        ruleId: rule.ruleId,
-        ruleKind: rule.ruleKind,
-        enable: true,
-        warnLevel: rule.ruleKind === 'QUERY' ? 'SUGGEST' : undefined,
-        senMode: rule.ruleKind === 'SENSITIVE' ? rule.senMode || 'ROW' : undefined,
-        ruleParam: this.buildRuleParam(rule)
-      }));
+      return this.applyTemplateRules.map((rule) => {
+        const payload = {
+          ruleId: rule.ruleId,
+          ruleKind: rule.ruleKind,
+          enable: true,
+          ruleParam: this.buildRuleParam(rule)
+        };
+        if (rule.ruleKind === 'QUERY') {
+          payload.warnLevel = 'SUGGEST';
+        } else if (rule.ruleKind === 'TICKET') {
+          payload.warnLevel = 'FAILURE';
+        } else if (rule.ruleKind === 'SENSITIVE') {
+          payload.senMode = rule.senMode || 'ROW';
+        }
+        return payload;
+      });
     },
     async handleApplyTemplateRules(force = false) {
       if (!this.applySpecIds.length) {

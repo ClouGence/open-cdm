@@ -19,6 +19,7 @@ import java.util.List;
 
 import lombok.Getter;
 import lombok.Setter;
+import lombok.ToString;
 
 /**
  * @author mode 2020-01-20 21:04
@@ -26,6 +27,7 @@ import lombok.Setter;
  */
 @Getter
 @Setter
+@ToString
 public class SecParam {
 
     private String       name;

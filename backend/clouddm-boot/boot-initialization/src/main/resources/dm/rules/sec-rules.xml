@@ -1900,4 +1900,14 @@ else
 end
 ]]></ruleDef>
     </sensitiveRules>
+    <ticketRules>
+        <ruleDef id="rule_ticket_001" ruleName="i18n::RULE_N_TICKET_MAX_STATEMENTS"
+                 ruleDesc="i18n::RULE_D_TICKET_MAX_STATEMENTS" scriptType="JavaClass">
+            <ruleParam name="maxStatements" type="int" defaultValue="100" hint="i18n::RULE_P_TICKET_MAX_STATEMENTS"/>
+        </ruleDef>
+        <ruleDef id="rule_ticket_002" ruleName="i18n::RULE_N_TICKET_MIXED_DML_DDL"
+                 ruleDesc="i18n::RULE_D_TICKET_MIXED_DML_DDL" scriptType="JavaClass">
+            <ruleParam name="allowMixed" type="bool" defaultValue="false" range="true,false" hint="i18n::RULE_P_TICKET_ALLOW_MIXED"/>
+        </ruleDef>
+    </ticketRules>
 </ruleSet>

@@ -77,7 +77,7 @@ public class SecRulesEngineImpl implements SecRulesEngine {
         }
 
         SecCheckerRules rules = this.secRulesService.fetchCheckerRules(ownerUid, context.getDsId());
-        if (!rules.isValid() || CollectionUtils.isEmpty(rules.getQueryRuleList())) {
+        if (!rules.isValid() || rules.isEmpty()) {
             return SecRulesCheckSession4Disabled.getInstance();
         }
 
@@ -90,6 +90,7 @@ public class SecRulesEngineImpl implements SecRulesEngine {
         if (resolveSpi == null) {
             return SecRulesCheckSession4Disabled.getInstance();
         }
+        List<CheckerRule> ticketRules = rules.getTicketRuleList();
 
         List<PreparedRule> preparedRules = new ArrayList<>(rules.getQueryRuleList().size());
         for (CheckerRule checkerRule : rules.getQueryRuleList()) {
@@ -129,6 +130,7 @@ public class SecRulesEngineImpl implements SecRulesEngine {
             this.secRulesService.checkerSpi(),
             context,
             List.copyOf(genericRules),
-            Collections.unmodifiableMap(rulesByTarget));
+            Collections.unmodifiableMap(rulesByTarget),
+            ticketRules);
     }
 }

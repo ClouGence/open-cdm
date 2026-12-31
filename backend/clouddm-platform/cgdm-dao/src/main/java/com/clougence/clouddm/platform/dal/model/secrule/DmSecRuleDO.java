@@ -47,6 +47,9 @@ public class DmSecRuleDO {
     @TableField("rule_id")
     private String               ruleId;
 
+    @TableField("rule_kind")
+    private RuleKind             ruleKind;
+
     @TableField("rule_name")
     private String               name;
 
