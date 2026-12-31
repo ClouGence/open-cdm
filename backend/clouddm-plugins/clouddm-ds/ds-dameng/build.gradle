@@ -32,7 +32,7 @@ dependencies {
     testRuntimeOnly "com.fasterxml.jackson.core:jackson-databind:${JACKSON_VERSION}"
 
     // driver libs (compileOnly)
-    compileOnly 'com.dameng:DmJdbcDriver18:8.1.2.192'
+    compileOnly 'com.dameng:DmJdbcDriver8:8.1.5.45'
 }
 
 description = 'ds-dameng'

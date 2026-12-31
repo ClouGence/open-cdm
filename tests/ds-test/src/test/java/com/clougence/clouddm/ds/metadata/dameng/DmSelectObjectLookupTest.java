@@ -26,7 +26,11 @@ import java.util.Map;
 
 import org.junit.Test;
 
+import com.clougence.adapter.dameng.DmSqlTypes;
+import com.clougence.clouddm.base.metadata.ds.ColMetaData;
+import com.clougence.clouddm.ds.dameng.execute.DmColReader;
 import com.clougence.clouddm.ds.dameng.execute.DmMetaProviderDm;
+import com.clougence.clouddm.ds.dameng.execute.DmMetaProviderUtils;
 import com.clougence.schema.umi.special.rdb.RdbColumn;
 import com.clougence.schema.umi.special.rdb.RdbTable;
 import com.clougence.schema.umi.struts.UmiTypes;
@@ -38,6 +42,22 @@ public class DmSelectObjectLookupTest extends DmMetaProviderDm {
 
     public DmSelectObjectLookupTest(){
         super(null);
+    }
+
+    @Test
+    public void mapsNvarcharMetadataToNvarchar2() {
+        assertEquals(DmSqlTypes.NVARCHAR2, DmMetaProviderUtils.safeToDmTypes("NVARCHAR"));
+        assertEquals(DmSqlTypes.NVARCHAR2, DmSqlTypes.valueOfCode("nvarchar"));
+    }
+
+    @Test
+    public void readsNvarcharResultsAsStrings() {
+        DmColReader reader = new DmColReader();
+        ColMetaData column = new ColMetaData();
+        for (String type : List.of("NVARCHAR", "nvarchar", "NVARCHAR2")) {
+            column.setColumnType(type);
+            assertEquals(DmColReader.STRING_VALUE_FETCHER, reader.readColumn("NAME", column));
+        }
     }
 
     @Test
