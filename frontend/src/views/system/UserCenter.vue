@@ -137,7 +137,7 @@
               }}
             </p>
           </div>
-          <div v-if="userInfo.accountType === 'PRIMARY_ACCOUNT'" class="profile-security-block">
+          <div class="profile-security-block">
             <h3 class="profile-section-title">
               {{ $t('aksk-guan-li') }}
             </h3>
@@ -652,7 +652,7 @@ export default {
       this.handleConfirmFetchAKSK();
     },
     async handleConfirmFetchAKSK() {
-      const res = await this.$services.rdpUserQueryUserAkSk({
+      const res = await this.$services.rdpUserQueryMyAkSk({
         data: {}
       });
       if (res.success) {
@@ -672,10 +672,12 @@ export default {
       });
     },
     async handleConfirmSetAKSK() {
-      const res = await this.$services.rdpUserResetUserAkSk({
+      const res = await this.$services.rdpUserResetMyAkSk({
         data: {}
       });
       if (res.success) {
+        this.akskInfo = res.data;
+        this.showAKSK = true;
         this.$Message.success(this.$t('aksk-chong-zhi-cheng-gong'));
       }
     },
