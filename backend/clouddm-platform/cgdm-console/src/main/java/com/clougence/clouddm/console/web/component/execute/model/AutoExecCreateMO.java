@@ -15,6 +15,9 @@
  */
 package com.clougence.clouddm.console.web.component.execute.model;
 
+import java.util.Map;
+
+import com.clougence.clouddm.api.console.autoexec.DdlExecType;
 import com.clougence.clouddm.api.console.autoexec.ErrorStrategy;
 import com.clougence.clouddm.api.console.autoexec.ExportFormat;
 import com.clougence.clouddm.console.web.component.dsconfig.mode.DsLevels;
@@ -27,31 +30,35 @@ import lombok.Getter;
 @Builder
 public class AutoExecCreateMO {
 
-    private final Long          rollbackBackupId;
+    private final Long                rollbackBackupId;
 
-    private final DsLevels      dsLevels;
+    private final DsLevels            dsLevels;
 
-    private final String        jobBizId;
+    private final String              jobBizId;
 
-    private final String        bizId;
+    private final String              bizId;
 
-    private final AutoExecType  execType;
+    private final AutoExecType        execType;
 
-    private final boolean       transactional;
+    private final boolean             transactional;
 
-    private final ErrorStrategy errorStrategy;
+    private final ErrorStrategy       errorStrategy;
 
-    private final Long          retryWaitTime;
+    private final Long                retryWaitTime;
 
-    private final Long          retryCount;
+    private final Long                retryCount;
 
-    private final Long          execTime;
+    private final Long                execTime;
 
-    private final String        languageTag;
+    private final String              languageTag;
 
-    private final Boolean       enableRollbackBackup;
+    private final DdlExecType         ddlExecType;
+    
+    private final Map<String, Object> ddlExecOptions;
 
-    private final String        primaryUid;
+    private final Boolean             enableRollbackBackup;
 
-    private final ExportFormat  exportFormat;
+    private final String              primaryUid;
+
+    private final ExportFormat        exportFormat;
 }

@@ -19,7 +19,7 @@
           label-position="top"
           class="preference-form"
         >
-          <section v-for="section in activeDefinition.sections" :key="section.name" class="page-section preference-section">
+          <section v-for="section in activeSections" :key="section.name" class="page-section preference-section">
             <div class="page-section__title">{{ $t(section.titleKey) }}</div>
             <p v-if="section.pluginStatusField" class="preference-section-status" role="status">
               {{ $t(getPluginStatusKey(activeState.configMeta[section.pluginStatusField])) }}
@@ -165,7 +165,7 @@ export default {
     };
   },
   computed: {
-    ...mapState(['myAuth']),
+    ...mapState(['myAuth', 'globalSetting']),
     tabs() {
       return PREFERENCE_TABS.filter((tab) => !tab.hidden).map((tab) => ({
         name: tab.name,
@@ -173,11 +173,13 @@ export default {
         disabled: this.activeState.saving && tab.name !== this.activeTab
       }));
     },
-    activeDefinition() {
-      return getPreferenceTab(this.activeTab);
+    activeSections() {
+      return getPreferenceTab(this.activeTab).sections.filter(
+        (section) => !section.requiredFeature || this.globalSetting?.features?.[section.requiredFeature]
+      );
     },
     activeFields() {
-      return getPreferenceTabFields(this.activeTab);
+      return this.activeSections.flatMap((section) => section.fields);
     },
     activeState() {
       return this.tabStates[this.activeTab];
@@ -213,7 +215,7 @@ export default {
         if (field.widget === 'number') {
           rules[field.key] = [
             {
-              trigger: 'change',
+              trigger: field.deferRangeValidation ? 'blur' : 'change',
               validator: (rule, value, callback) => {
                 if (typeof value !== 'number' || !Number.isInteger(value)) {
                   callback(new Error(this.$t('preference-validation-integer')));

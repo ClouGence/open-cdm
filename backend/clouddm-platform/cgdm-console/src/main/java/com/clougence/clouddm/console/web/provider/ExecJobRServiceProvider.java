@@ -453,6 +453,10 @@ public class ExecJobRServiceProvider extends AbstractBasicProvider implements Ex
         taskDO.setGmtLastStart(message.getTime());
         execDal.autoTaskMapper().updateById(taskDO);
         this.approvalStateService.markExecutionRunning(jobDO.getDependOnBizId());
+        if (StringUtils.isNotBlank(message.getMessage())) {
+            DmMonBizLogDO logDO = new DmMonBizLogDO(Loglevel.WARING, message.getMessage(), LogDependBizType.AUTO_EXEC_TASK, taskDO.getBizId());
+            monitorDal.bizLogMapper().insert(logDO);
+        }
     }
 
     private boolean shouldIgnoreTaskStart(DmExecAutoTaskDO taskDO) {

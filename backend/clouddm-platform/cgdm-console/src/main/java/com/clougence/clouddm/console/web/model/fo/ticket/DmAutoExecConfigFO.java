@@ -15,6 +15,7 @@
  */
 package com.clougence.clouddm.console.web.model.fo.ticket;
 
+import com.clougence.clouddm.api.console.autoexec.DdlExecType;
 import com.clougence.clouddm.api.console.autoexec.ErrorStrategy;
 import com.clougence.clouddm.platform.dal.model.execution.AutoExecType;
 
@@ -38,6 +39,8 @@ public class DmAutoExecConfigFO {
     private Long          execTime;
 
     private boolean       snapshot;
+
+    private DdlExecType   ddlExecType;
 
     private Boolean       enableRollbackBackup;
 }

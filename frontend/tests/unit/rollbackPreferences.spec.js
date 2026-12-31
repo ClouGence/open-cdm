@@ -28,7 +28,7 @@ async function loadPreferences(pluginAvailable) {
       })
     }
   };
-  for (const key of ['activeState', 'activeFields', 'activeDirty']) {
+  for (const key of ['activeState', 'activeSections', 'activeFields', 'activeDirty']) {
     Object.defineProperty(vm, key, { get: Preference.computed[key] });
   }
   await vm.loadTab(vm.activeTab);
@@ -53,4 +53,12 @@ it('saves the ticket rollback policy and reloads typed values', async () => {
   });
   expect(vm.activeState.draftValues).toEqual(values);
   expect(vm.activeDirty).toBe(false);
+});
+
+it('keeps rollback settings available when the Online DDL section is toggled', async () => {
+  const vm = await loadPreferences(true);
+  expect(vm.activeFields.some((field) => field.key === 'onlineDdlChunkSize')).toBe(false);
+  vm.globalSetting = { features: { FUNC_ONLINE_DDL_SUPPORT: true } };
+  expect(vm.activeFields.some((field) => field.key === 'onlineDdlChunkSize')).toBe(true);
+  expect(vm.activeFields).toEqual(expect.arrayContaining(fields));
 });

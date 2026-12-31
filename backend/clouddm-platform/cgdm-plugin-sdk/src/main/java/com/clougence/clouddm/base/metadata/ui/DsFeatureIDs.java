@@ -23,6 +23,7 @@ public interface DsFeatureIDs {
     // FUNCTION
     String FUNC_RULE_CHECK_SUPPORT           = "FUNC_RULE_CHECK_SUPPORT";
     String FUNC_LINES_SUPPORT                = "FUNC_LINES_SUPPORT";
+    String FUNC_ONLINE_DDL_SUPPORT           = "FUNC_ONLINE_DDL_SUPPORT";
 
     // MENU
     String MENU_BROWSE_COMMAND_TEMPLATE      = "MENU_BROWSE_COMMAND_TEMPLATE";

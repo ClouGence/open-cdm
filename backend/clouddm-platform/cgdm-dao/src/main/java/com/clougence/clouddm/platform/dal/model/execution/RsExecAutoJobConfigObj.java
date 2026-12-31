@@ -15,6 +15,9 @@
  */
 package com.clougence.clouddm.platform.dal.model.execution;
 
+import java.util.Map;
+
+import com.clougence.clouddm.api.console.autoexec.DdlExecType;
 import com.clougence.clouddm.api.console.autoexec.ErrorStrategy;
 import com.clougence.clouddm.api.console.autoexec.ExportFormat;
 import com.clougence.clouddm.sdk.rollback.RollbackPolicyConfig;
@@ -39,6 +42,10 @@ public class RsExecAutoJobConfigObj {
     private Long                 retryCount;
 
     private String               languageTag;
+
+    private DdlExecType          ddlExecType;
+    
+    private Map<String, Object>  ddlExecOptions;
 
     private Boolean              enableRollbackBackup;
 

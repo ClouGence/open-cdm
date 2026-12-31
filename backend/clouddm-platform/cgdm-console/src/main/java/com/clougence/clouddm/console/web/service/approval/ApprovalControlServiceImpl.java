@@ -37,6 +37,7 @@ import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.clougence.clouddm.api.common.DmTime;
 import com.clougence.clouddm.api.common.exception.ErrorMessageException;
+import com.clougence.clouddm.api.console.autoexec.DdlExecType;
 import com.clougence.clouddm.api.console.autoexec.ErrorStrategy;
 import com.clougence.clouddm.api.console.autoexec.ExportFormat;
 import com.clougence.clouddm.api.console.autoexec.SqlTicketPurpose;
@@ -48,6 +49,7 @@ import com.clougence.clouddm.console.web.component.approval.impl.ApprovalProvide
 import com.clougence.clouddm.console.web.component.approval.model.*;
 import com.clougence.clouddm.console.web.component.approval.schedule.ApprovalTaskScheduler;
 import com.clougence.clouddm.console.web.component.auth.DmAuthServiceForManage;
+import com.clougence.clouddm.console.web.component.config.OnlineDdlPluginConfigService;
 import com.clougence.clouddm.console.web.component.detectrule.SecRulesCheckResult;
 import com.clougence.clouddm.console.web.component.dsconfig.DmDsConfigService;
 import com.clougence.clouddm.console.web.component.dsconfig.mode.DsLevels;
@@ -120,6 +122,9 @@ public class ApprovalControlServiceImpl implements ApprovalControlService {
     private ImportTicketService         importTicketService;
 
     private static final int            AUTO_EXEC_TASK_SQL_SUMMARY_LENGTH = 200;
+
+    @Resource
+    private OnlineDdlPluginConfigService onlineDdlPluginConfigService;
 
     @Resource
     private CustomApprovalService       customApprovalService;
@@ -1496,6 +1501,17 @@ public class ApprovalControlServiceImpl implements ApprovalControlService {
                 throw new ErrorMessageException(DmI18nUtils.getMessage(I18nDmMsgKeys.TICKET_EXPORT_EXECUTION_INVALID.name()));
             }
         }
+
+        DdlExecType ddlExecType = exportFormat == null ? config.getDdlExecType() : DdlExecType.DIRECT;
+        Map<String, Object> ddlOptions = null;
+        if (ddlExecType == DdlExecType.ONLINE_DDL) {
+            if (ticketInfo.getPurpose() == SqlTicketPurpose.IMPORT) {
+                throw new ErrorMessageException(DmI18nUtils.getMessage(I18nDmMsgKeys.TICKET_IMPORT_INVALID.name()));
+            }
+            ddlOptions = this.onlineDdlPluginConfigService.findEnabledConfig(ticket.getPrimaryUid())
+                .orElseThrow(() -> new ErrorMessageException(DmI18nUtils.getMessage(I18nDmMsgKeys.CONSOLE_PLUGIN_NOT_FOUND)));
+        }
+
         AutoExecCreateMO request = AutoExecCreateMO.builder()//
             .exportFormat(exportFormat)
             .dsLevels(dsLevels)
@@ -1508,6 +1524,8 @@ public class ApprovalControlServiceImpl implements ApprovalControlService {
             .retryCount(config.getRetryCount())
             .execTime(config.getExecTime())
             .languageTag(locale.toLanguageTag()) //
+            .ddlExecType(ddlExecType) //
+            .ddlExecOptions(ddlOptions) //
             .enableRollbackBackup(enableRollback) //
             .rollbackBackupId(ticketInfo.getRollbackBackupId()) //
             .primaryUid(ticket.getPrimaryUid()) //

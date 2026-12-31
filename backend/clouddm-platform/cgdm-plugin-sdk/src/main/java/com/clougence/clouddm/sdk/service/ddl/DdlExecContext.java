@@ -13,23 +13,37 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package com.clougence.clouddm.sdk.model.onlineddl;
+package com.clougence.clouddm.sdk.service.ddl;
+
+import java.util.Map;
+
+import com.clougence.clouddm.base.metadata.ds.DataSourceConfig;
 
 import lombok.Getter;
 import lombok.Setter;
 
+/**
+ * One ticket statement to run through a {@link DdlExecSpi}, together with the target database it belongs to.
+ */
 @Getter
 @Setter
-public class GhostConfig {
+public class DdlExecContext {
 
-    private String          sessionId;
-    private String          database;
-    private String          schema;
-    private String          ddlSql;
-    private String          fileDir;
-    private String          toolHomeDir;
-    private String          logFileFullPath;
+    private DataSourceConfig    dsConfig;
 
-    /** options **/
-    private GhostOptionsDTO ghostOptionsDTO;
+    private String              database;
+
+    private String              schema;
+
+    private String              execSql;
+
+    private boolean             repeatedTarget;
+
+    private String              languageTag;
+
+    private String              workDir;
+
+    private Map<String, Object> options;
+
+    private DdlExecSqlRunner    sqlRunner;
 }

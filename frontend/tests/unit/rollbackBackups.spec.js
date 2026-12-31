@@ -40,6 +40,20 @@ function finishedTicket(dmTicketRollbackDetail) {
   };
 }
 
+it('limits Online DDL to execution tickets even when the plugin is available', () => {
+  const vm = {
+    ticketDetail: { approBiz: 'DM_QUERY', dataSourceType: 'MySQL' },
+    globalSetting: { features: { FUNC_ONLINE_DDL_SUPPORT: true } },
+    confirmInfo: { autoExecConfig: {} }
+  };
+  const available = TicketDetail.computed.onlineDdlAvailable;
+  expect(available.call(vm)).toBe(true);
+  expect(available.call({ ...vm, isImportTicket: true })).toBe(false);
+  expect(available.call({ ...vm, isExportTicket: true })).toBe(false);
+  vm.confirmInfo.autoExecConfig.enableRollbackBackup = true;
+  expect(available.call(vm)).toBe(false);
+});
+
 describe('Ticket detail navigation', () => {
   const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
   const baseInfo = (id) => ({ success: true, data: { id: Number(id), approBiz: 'DM_CHANGE', ticketProcessVOList: [], canExecute: true } });

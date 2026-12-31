@@ -41,6 +41,8 @@ import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.clougence.clouddm.api.common.DmTime;
 import com.clougence.clouddm.api.common.exception.ErrorMessageException;
 import com.clougence.clouddm.api.console.autoexec.AutoExecTaskPackageInfo;
+import com.clougence.clouddm.api.console.autoexec.DdlExecType;
+import com.clougence.clouddm.api.console.autoexec.ErrorStrategy;
 import com.clougence.clouddm.api.console.autoexec.ExportStorageType;
 import com.clougence.clouddm.api.console.rollback.RollbackArtifactDTO;
 import com.clougence.clouddm.api.console.rollback.RollbackCaptureDTO;
@@ -63,6 +65,7 @@ import com.clougence.clouddm.console.web.component.execute.asyntask.*;
 import com.clougence.clouddm.console.web.component.execute.control.ConsoleTaskRouter;
 import com.clougence.clouddm.console.web.component.execute.impl.AutoExecScheduleService;
 import com.clougence.clouddm.console.web.component.execute.impl.AutoExecServiceImpl;
+import com.clougence.clouddm.console.web.component.execute.model.AutoExecCreateMO;
 import com.clougence.clouddm.console.web.component.execute.model.ConsoleTaskControlAction;
 import com.clougence.clouddm.console.web.component.execute.rollback.DataRollbackConsoleService;
 import com.clougence.clouddm.console.web.component.execute.rollback.RollbackBackupService;
@@ -1848,6 +1851,68 @@ public class ExecJobRServiceProviderTest {
         order.verify(jobMapper).queryByIdForUpdate(6L);
         order.verify(taskMapper).updateById(argThat((DmExecAutoTaskDO update) -> update.getStatus() == AutoExecTaskStatus.EXECUTING));
         order.verify(approvalStateService).markExecutionRunning("approval-biz");
+        verifyNoInteractions(bizLogMapper);
+    }
+
+    @Test
+    public void shouldKeepOnlineDdlOutsideRollbackAndGenericRetries() {
+        AutoExecCreateMO request = AutoExecCreateMO.builder() //
+            .jobBizId("ddl-job")
+            .ddlExecType(DdlExecType.ONLINE_DDL)
+            .ddlExecOptions(Map.of("chunkSize", 500)) //
+            .transactional(true)
+            .errorStrategy(ErrorStrategy.RETRY)
+            .languageTag("zh-CN")
+            .build();
+        ReflectionTestUtils.invokeMethod(dispatchService, "validateJobRequest", request);
+        RsExecAutoJobConfigObj config = ReflectionTestUtils.invokeMethod(dispatchService, "buildJobConfig", request, 1L);
+
+        assertNotNull(config);
+        assertEquals(DdlExecType.ONLINE_DDL, config.getDdlExecType());
+        assertEquals(request.getDdlExecOptions(), config.getDdlExecOptions());
+        assertEquals(request.getLanguageTag(), config.getLanguageTag());
+        assertFalse(config.isEnableTransactional());
+        assertFalse(config.requiresCompleteExecution());
+        assertEquals(ErrorStrategy.NONE, config.getErrorStrategy());
+    }
+
+    @Test(expected = ErrorMessageException.class)
+    public void shouldRejectOnlineDdlWithRollbackBackup() {
+        AutoExecCreateMO request = AutoExecCreateMO.builder().jobBizId("ddl-job").ddlExecType(DdlExecType.ONLINE_DDL).enableRollbackBackup(true).build();
+        ReflectionTestUtils.invokeMethod(dispatchService, "validateJobRequest", request);
+    }
+
+    @Test(expected = ErrorMessageException.class)
+    public void shouldRejectOnlineDdlWithRollbackReplay() {
+        AutoExecCreateMO request = AutoExecCreateMO.builder().jobBizId("ddl-job").ddlExecType(DdlExecType.ONLINE_DDL).rollbackBackupId(1L).build();
+        ReflectionTestUtils.invokeMethod(dispatchService, "validateJobRequest", request);
+    }
+
+    @Test
+    public void shouldLogDdlWarningsOnceOnTaskStart() {
+        DmExecAutoTaskDO task = taskMapper.queryByQueryId("task-query");
+        task.setStatus(AutoExecTaskStatus.WAIT_EXEC);
+        AutoExecMessageDTO start = AutoExecMessageDTO.taskStartMessage("task-query");
+        start.setMessage("Long transaction\nRepeated target");
+
+        ReflectionTestUtils.invokeMethod(provider, "taskStart", start);
+        ReflectionTestUtils.invokeMethod(provider, "taskStart", start);
+
+        assertEquals(AutoExecTaskStatus.EXECUTING, task.getStatus());
+        verify(bizLogMapper).insert(argThat((DmMonBizLogDO log) -> log.getLogLevel() == Loglevel.WARING && log.getDependOnBizType() == LogDependBizType.AUTO_EXEC_TASK
+                                                                   && "ticket-task".equals(log.getDependOnBizId()) && start.getMessage().equals(log.getContent())));
+    }
+
+    @Test
+    public void shouldRecordDdlCheckFailureBeforeTaskStart() {
+        DmExecAutoTaskDO task = taskMapper.queryByQueryId("task-query");
+        task.setStatus(AutoExecTaskStatus.WAIT_EXEC);
+        AutoExecMessageDTO failed = AutoExecMessageDTO.taskFailMessage("task-query", "Missing privileges", 1);
+
+        ReflectionTestUtils.invokeMethod(provider, "taskFailed", failed);
+
+        assertEquals(AutoExecTaskStatus.FAILED, task.getStatus());
+        verify(bizLogMapper).insert(argThat((DmMonBizLogDO log) -> log.getLogLevel() == Loglevel.ERROR && failed.getMessage().equals(log.getContent())));
     }
 
     @Test

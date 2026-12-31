@@ -47,6 +47,7 @@ import com.clougence.clouddm.api.common.GlobalConfUtils;
 import com.clougence.clouddm.api.common.exception.DmErrorCode;
 import com.clougence.clouddm.api.common.exception.ErrorMessageException;
 import com.clougence.clouddm.api.console.autoexec.AutoExecTaskPackageInfo;
+import com.clougence.clouddm.api.console.autoexec.DdlExecType;
 import com.clougence.clouddm.api.console.autoexec.ErrorStrategy;
 import com.clougence.clouddm.api.console.rollback.RollbackCaptureDTO;
 import com.clougence.clouddm.api.sidecar.autoexec.AutoExecJobDTO;
@@ -182,6 +183,13 @@ public class AutoExecServiceImpl implements AutoExecService {
             throw new IllegalArgumentException("Auto execution job biz id is required.");
         }
 
+        if (request.getDdlExecType() == DdlExecType.ONLINE_DDL) {
+            if (Boolean.TRUE.equals(request.getEnableRollbackBackup()) || request.getRollbackBackupId() != null || request.getExportFormat() != null) {
+                throw new ErrorMessageException(DmI18nUtils.getMessage(I18nDmMsgKeys.AUTO_EXEC_DDL_MODE_CONFLICT));
+            }
+            return;
+        }
+
         if (request.getErrorStrategy() != ErrorStrategy.RETRY) {
             return;
         }
@@ -217,6 +225,21 @@ public class AutoExecServiceImpl implements AutoExecService {
 
     private RsExecAutoJobConfigObj buildJobConfig(AutoExecCreateMO request, Long dataSourceId) {
         RsExecAutoJobConfigObj jobConfig = new RsExecAutoJobConfigObj();
+        if (request.getDdlExecType() == DdlExecType.ONLINE_DDL) {
+            // An Online DDL cut-over cannot be rolled back or replayed by the SQL executor.
+            jobConfig.setDdlExecType(DdlExecType.ONLINE_DDL);
+            jobConfig.setDdlExecOptions(request.getDdlExecOptions());
+            jobConfig.setLanguageTag(request.getLanguageTag());
+            jobConfig.setEnableTransactional(false);
+            jobConfig.setEnableRollbackBackup(false);
+            jobConfig.setRollbackReplay(false);
+            jobConfig.setErrorStrategy(ErrorStrategy.NONE);
+            jobConfig.setRetryWaitTime(0L);
+            jobConfig.setRetryCount(0L);
+            return jobConfig;
+        }
+
+        jobConfig.setDdlExecType(DdlExecType.DIRECT);
         boolean enableRollback = Boolean.TRUE.equals(request.getEnableRollbackBackup());
         if (enableRollback) {
             DataRollbackSpi rollbackPlugin = dataRollbackConsoleService.requirePlugin();
@@ -660,6 +683,12 @@ public class AutoExecServiceImpl implements AutoExecService {
                 throw new IllegalStateException("Auto execution task must contain exactly one SQL statement.");
             }
 
+            if (config != null && config.getDdlExecType() == DdlExecType.ONLINE_DDL
+                && (!source.hasQueryType(SplitQueryType.ALTER_TABLE) || source.hasQueryType(SplitQueryType.RENAME_TABLE))) {
+                Locale locale = StringUtils.isNotBlank(config.getLanguageTag()) ? Locale.forLanguageTag(config.getLanguageTag()) : DmI18nUtils.getLocale();
+                throw new IllegalStateException(DmI18nUtils.getMessage(I18nDmMsgKeys.AUTO_EXEC_DDL_STATEMENT_UNSUPPORTED_MESSAGE.name(), locale, task.getExecOrder()));
+            }
+
             if (exportValidator != null) {
                 exportValidator.validate(source);
             }
@@ -754,6 +783,9 @@ public class AutoExecServiceImpl implements AutoExecService {
     private AutoExecJobDTO prepareJobData(DmExecAutoJobDO job, AutoExecTaskPackageInfo taskPackage) {
         RsExecAutoJobConfigObj config = job.getConfig();
         AutoExecJobDTO job4Auto = new AutoExecJobDTO();
+        job4Auto.setDdlExecType(config.getDdlExecType());
+        job4Auto.setDdlExecOptions(config.getDdlExecOptions());
+        job4Auto.setLanguageTag(config.getLanguageTag());
         job4Auto.setErrorStrategy(config.getErrorStrategy());
         job4Auto.setRetryCount(config.getRetryCount());
         job4Auto.setRetryWaitTime(config.getRetryWaitTime());
@@ -976,6 +1008,7 @@ public class AutoExecServiceImpl implements AutoExecService {
         vo.setExecTime(DateFormatType.s_yyyyMMdd_HHmmss.format(job.getScheduleTime()));
         vo.setQueryId(job.getQueryId());
         vo.setId(job.getId());
+        vo.setDdlExecType(job.getConfig().getDdlExecType());
         vo.setEnableTransactional(job.getConfig().isEnableTransactional());
 
         if (job.getWorkerSeqNumber() != null && job.getStatus() != AutoExecJobStatus.INIT && job.getStatus() != AutoExecJobStatus.FINISH
@@ -1037,6 +1070,10 @@ public class AutoExecServiceImpl implements AutoExecService {
     public DmAutoExecProgressVO queryAutoExecProgress(String bizId) {
         DmExecAutoJobDO job = this.execDal.autoJobMapper().queryByDependOnBizId(bizId);
         if (job == null) {
+            return null;
+        }
+
+        if (job.getConfig() != null && job.getConfig().getDdlExecType() == DdlExecType.ONLINE_DDL) {
             return null;
         }
 

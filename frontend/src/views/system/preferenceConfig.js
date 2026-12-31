@@ -454,6 +454,54 @@ export const PREFERENCE_TABS = [
         ]
       },
       {
+        name: 'online-ddl',
+        titleKey: 'preference-section-online-ddl',
+        requiredFeature: 'FUNC_ONLINE_DDL_SUPPORT',
+        fields: [
+          {
+            key: 'onlineDdlChunkSize',
+            deferRangeValidation: true,
+            labelKey: 'preference-online-ddl-chunk-size',
+            helpKey: 'preference-online-ddl-chunk-size-help',
+            widget: 'number',
+            defaultValue: 1000,
+            min: 10,
+            max: 100000,
+            unitKey: 'preference-unit-rows'
+          },
+          {
+            key: 'onlineDdlCutOverLockTimeoutSeconds',
+            labelKey: 'preference-online-ddl-lock-timeout',
+            helpKey: 'preference-online-ddl-lock-timeout-help',
+            widget: 'number',
+            defaultValue: 3,
+            min: 1,
+            max: 60,
+            unitKey: 'preference-unit-seconds'
+          },
+          {
+            key: 'onlineDdlCutOverRetries',
+            labelKey: 'preference-online-ddl-retries',
+            helpKey: 'preference-online-ddl-retries-help',
+            widget: 'number',
+            defaultValue: 5,
+            min: 1,
+            max: 100,
+            unitKey: 'preference-unit-times'
+          },
+          {
+            key: 'onlineDdlMaxLagMillis',
+            labelKey: 'preference-online-ddl-max-lag',
+            helpKey: 'preference-online-ddl-max-lag-help',
+            widget: 'number',
+            defaultValue: 1500,
+            min: 0,
+            max: INTEGER_MAX,
+            unitKey: 'preference-unit-milliseconds'
+          }
+        ]
+      },
+      {
         name: 'approval-sync',
         titleKey: 'preference-section-approval-sync',
         fields: [

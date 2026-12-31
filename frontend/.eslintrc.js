@@ -68,7 +68,7 @@ module.exports = {
           'NONE', 'Skip', 'SKIP', 'RETRY', 'IMMEDIATE', 'SPECIFY_TIME', 'MANUAL_EXEC', '¥', 'Push', 'PullRequest', 'Snapshot', 'CreateChange', 'None', 'Always', 'Suggest', 'Enable', 'Disable', 'Auto',
           'Manual', 'Disabled', 'Enable', 'zh', 'en', 'Failure', 'Webhook', 'POST', 'GET', 'http://... or https://...','HTTP','wget','curl','http','HTTP(GET)','json','text','new','old',
           'SELECT','DDL','QUERY','DML','CALL','OTHER','CONSOLE','TICKET','CHANGE','RUNNING','SUCCESS','WAIT_CONFIRM','ROLLBACK','FAILURE','ERROR', '取消',
-          'To', 'Addr', '6%', 'VAT_NORMAL_INVOICE', 'VAT_SPECIAL_INVOICE','NULL', 'MFA', "MANAGED", "BYOC", 'weixin', 'feishu', 'slack', 'discord', 'dingtalk', ''
+          'To', 'Addr', '6%', 'VAT_NORMAL_INVOICE', 'VAT_SPECIAL_INVOICE','NULL', 'MFA', "MANAGED", "BYOC", 'weixin', 'feishu', 'slack', 'discord', 'dingtalk', 'DIRECT', 'ONLINE_DDL', ''
         ]
       }
     ],

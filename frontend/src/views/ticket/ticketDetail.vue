@@ -420,7 +420,7 @@
                           :placeholder="$t('qing-xuan-ze-zhi-hang-shi-jian')"
                         />
                       </FormItem>
-                      <FormItem prop="enableRollbackBackup" v-if="showRollbackBackup">
+                      <FormItem prop="enableRollbackBackup" v-if="showRollbackBackup && !useOnlineDdl">
                         <template #label>
                           <span class="ticket-transaction-label">
                             {{ $t('data-rollback.switch-label') }}
@@ -439,10 +439,22 @@
                         </RadioGroup>
                       </FormItem>
                       <FormItem
+                        v-if="onlineDdlAvailable && confirmInfo.autoExecConfig.autoExecType !== 'MANUAL_EXEC'"
+                        :label="$t('ticket-execution-ddl-type')"
+                        prop="ddlExecType"
+                      >
+                        <RadioGroup class="ticket-execute-mode-options" v-model="confirmInfo.autoExecConfig.ddlExecType">
+                          <Radio label="DIRECT">{{ $t('ticket-execution-ddl-type-direct') }}</Radio>
+                          <Radio label="ONLINE_DDL">{{ $t('ticket-execution-ddl-type-online') }}</Radio>
+                        </RadioGroup>
+                      </FormItem>
+                      <div v-if="useOnlineDdl" class="ticket-ddl-tip">{{ $t('ticket-execution-ddl-known-limit') }}</div>
+                      <FormItem
                         prop="enableTransactional"
                         v-if="
                           ticketDetail.purpose !== 'EXPORT' &&
                           confirmInfo.autoExecConfig.autoExecType !== 'MANUAL_EXEC' &&
+                          !useOnlineDdl &&
                           !isCk(ticketDetail.dataSourceType) &&
                           !isMongoDB(ticketDetail.dataSourceType)
                         "
@@ -710,6 +722,7 @@
                     <span v-if="autoExecJobInfo.execTime">{{ $t('ji-hua-zhi-hang-shi-jian') }} {{ autoExecJobInfo.execTime }}</span>
                     <span v-if="autoExecJobInfo.workerIp">{{ $t('ji-qi-ip-0') }} {{ autoExecJobInfo.workerIp }}</span>
                     <span v-if="autoExecJobInfo.workerStatus">{{ $t('ji-qi-zhuang-tai-0') }} {{ autoExecJobInfo.workerStatus }}</span>
+                    <span v-if="isOnlineDdlJob">{{ $t('ticket-execution-ddl-type-online') }}</span>
                   </div>
                   <div class="ticket-execution-actions table-row-actions" @click.stop>
                     <Button v-if="autoExecJobInfo.canEnd" type="text" size="small" @click="handleShowEndAutoExecJobModal">
@@ -800,7 +813,10 @@
                               <span :class="['ticket-task-status', `is-${row.status}`]">
                                 {{ autoExecTaskStatusText(row.status) }}
                               </span>
-                              <span v-if="!isExportTicket && taskStatementProgressText(row)" class="ticket-task-status-cell__progress">
+                              <span
+                                v-if="!isExportTicket && !isOnlineDdlJob && taskStatementProgressText(row)"
+                                class="ticket-task-status-cell__progress"
+                              >
                                 {{ taskStatementProgressText(row) }}
                               </span>
                             </div>
@@ -1600,7 +1616,7 @@ export default {
       columns.splice(1, 0, { title: this.$t('hang-hao'), key: 'sourceLine', width: 100 });
       return columns;
     },
-    ...mapState(['userInfo', 'myAuth', 'dmGlobalSetting']),
+    ...mapState(['userInfo', 'myAuth', 'dmGlobalSetting', 'globalSetting']),
     ticketProgressSteps() {
       const steps = [
         {
@@ -1729,10 +1745,28 @@ export default {
       if (mode === 'MANUAL_EXEC') {
         return this.$t('yi-shou-dong-wan-cheng');
       }
+      let text = this.$t('li-ji-zhi-xing');
       if (mode === 'SPECIFY_TIME') {
-        return this.$t('ding-shi-zhi-xing');
+        text = this.$t('ding-shi-zhi-xing');
       }
-      return this.$t('li-ji-zhi-xing');
+      if (this.useOnlineDdl) {
+        text = `${text} · ${this.$t('ticket-execution-ddl-type-online')}`;
+      }
+      return text;
+    },
+    onlineDdlAvailable() {
+      return (
+        !this.isExportTicket &&
+        !this.isImportTicket &&
+        !this.confirmInfo.autoExecConfig?.enableRollbackBackup &&
+        ['DM_QUERY', 'DM_CHANGE'].includes(this.ticketDetail.approBiz) &&
+        ['MySQL', 'MariaDB'].includes(this.ticketDetail.dataSourceType) &&
+        Boolean(this.globalSetting?.features?.FUNC_ONLINE_DDL_SUPPORT)
+      );
+    },
+    useOnlineDdl() {
+      const config = this.confirmInfo.autoExecConfig;
+      return this.onlineDdlAvailable && config?.autoExecType !== 'MANUAL_EXEC' && config?.ddlExecType === 'ONLINE_DDL';
     },
     selectedTicketStep() {
       return this.ticketProgressSteps.find((step) => step.key === this.selectedStepKey) || this.ticketProgressSteps[0];
@@ -1919,7 +1953,13 @@ export default {
       }
       return formatStatementProgress(this.autoExecProgress.currentTask, this.$t.bind(this));
     },
+    isOnlineDdlJob() {
+      return this.autoExecJobInfo?.ddlExecType === 'ONLINE_DDL';
+    },
     showAutoExecProgressStrip() {
+      if (this.isOnlineDdlJob) {
+        return false;
+      }
       if (this.currentStatementProgress) {
         return true;
       }
@@ -2888,7 +2928,7 @@ export default {
           modal
         }),
         // Keep progress polling non-blocking if Worker or progress lookup transiently fails.
-        this.$services.dmTicketQueryAutoExecProgress({ data: { ticketId: this.ticketId }, modal: false })
+        this.isOnlineDdlJob ? null : this.$services.dmTicketQueryAutoExecProgress({ data: { ticketId: this.ticketId }, modal: false })
       ];
       if (isExport) {
         requests.push(this.$services.dmTicketQueryAutoExecExportFiles({ data: { ticketId: this.ticketId }, modal: false }));
@@ -2985,7 +3025,8 @@ export default {
           retryWaitTime: 111, // Unit seconds
           retryCount: 2, // Number of retries
           autoExecType: 'IMMEDIATE', // [IMMEDITE, SPECIFY TIME]
-          execTime: dayjs() // Scheduled implementation time
+          execTime: dayjs(), // Scheduled implementation time
+          ddlExecType: 'DIRECT'
         }
       };
     },
@@ -3251,8 +3292,13 @@ export default {
         if (data.autoExecConfig.autoExecType === 'MANUAL_EXEC') {
           data.confirmActionType = 'CONFIRM';
           data.autoExecConfig.execTime = null;
+          data.autoExecConfig.ddlExecType = 'DIRECT';
+          data.autoExecConfig.enableRollbackBackup = false;
         } else if (data.confirmActionType === 'CONFIRM') {
           data.autoExecConfig.execTime = data.autoExecConfig.execTime?.valueOf() ?? null;
+          if (!this.useOnlineDdl && data.autoExecConfig.ddlExecType === 'ONLINE_DDL') {
+            data.autoExecConfig.ddlExecType = 'DIRECT';
+          }
         }
         const res = await this.$services.dmTicketConfirm({ data });
         if (res.success && this.ticketAutoRefreshActive) {
@@ -3864,6 +3910,13 @@ export default {
 .ticket-execute-schedule {
   width: 100%;
   max-width: 320px;
+}
+
+.ticket-ddl-tip {
+  margin: -8px 0 16px;
+  color: var(--text-tertiary);
+  font-size: 12px;
+  line-height: 20px;
 }
 
 .ticket-transaction-label {

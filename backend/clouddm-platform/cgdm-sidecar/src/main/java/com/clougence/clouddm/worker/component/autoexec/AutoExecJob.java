@@ -18,12 +18,14 @@ package com.clougence.clouddm.worker.component.autoexec;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.*;
 import java.security.MessageDigest;
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.util.*;
+import java.util.stream.Stream;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
 
@@ -34,6 +36,7 @@ import org.springframework.stereotype.Service;
 
 import com.clougence.clouddm.api.common.GlobalConfUtils;
 import com.clougence.clouddm.api.console.autoexec.AutoExecTaskPackageInfo;
+import com.clougence.clouddm.api.console.autoexec.DdlExecType;
 import com.clougence.clouddm.api.console.autoexec.ErrorStrategy;
 import com.clougence.clouddm.api.console.autoexec.ExecJobRService;
 import com.clougence.clouddm.api.console.configs.ConfigRService;
@@ -42,12 +45,17 @@ import com.clougence.clouddm.api.sidecar.autoexec.*;
 import com.clougence.clouddm.api.sidecar.session.execute.AsyncWaitResult;
 import com.clougence.clouddm.base.metadata.ds.DataSourceConfig;
 import com.clougence.clouddm.comm.model.auth.WorkerIdentity;
+import com.clougence.clouddm.platform.plugin.PluginManager;
 import com.clougence.clouddm.sdk.execute.dsconf.DsConfigField;
 import com.clougence.clouddm.sdk.execute.resultset.echo.Result;
 import com.clougence.clouddm.sdk.execute.resultset.echo.ResultCount;
 import com.clougence.clouddm.sdk.execute.resultset.echo.ResultSetCount;
 import com.clougence.clouddm.sdk.execute.session.QueryRequest;
 import com.clougence.clouddm.sdk.execute.session.SessionContextDTO;
+import com.clougence.clouddm.sdk.service.ddl.DdlExecCheckResult;
+import com.clougence.clouddm.sdk.service.ddl.DdlExecContext;
+import com.clougence.clouddm.sdk.service.ddl.DdlExecHandle;
+import com.clougence.clouddm.sdk.service.ddl.DdlExecSpi;
 import com.clougence.clouddm.sdk.sql.parser.SplitQueryType;
 import com.clougence.clouddm.worker.component.autoexec.storage.ExportStorage;
 import com.clougence.clouddm.worker.component.report.ReportUtils;
@@ -107,6 +115,10 @@ public class AutoExecJob implements Runnable {
     private WorkerIdentity            workerIdentity;
 
     private RollbackSession           rollbackSession;
+
+    private DataSourceConfig          dsConfig;
+    
+    private final Set<String>         ddlTargets              = new HashSet<>();
 
     public void init(AutoExecJobDTO job) {
         this.job = job;
@@ -374,6 +386,12 @@ public class AutoExecJob implements Runnable {
             dsConfig = this.configRService.fetchDsConfigWithOverrides(this.job.getDsId(), configOverrides);
         }
 
+        if (useDdlExec()) {
+            // Each DDL statement opens its own session and releases its locks on close.
+            this.dsConfig = dsConfig;
+            return;
+        }
+
         if (requiresCompleteExecution()) {
             rollbackSession = RollbackSession.open(job, dsConfig, dataRollbackRService, taskPackageFile.getParent());
         }
@@ -415,13 +433,18 @@ public class AutoExecJob implements Runnable {
             this.runningQueryId = queryId;
             String batchId = "autoexec-" + runId + "-" + queryId + "-" + retryCount;
             log.info("Sql start exec, query id: {}, batch id: {}", queryId, batchId);
-            sendMessage(AutoExecMessageDTO.taskStartMessage(queryId), true);
             try {
+                if (useDdlExec()) {
+                    ddlExec(request, retryCount);
+                    return;
+                }
+
+                sendMessage(AutoExecMessageDTO.taskStartMessage(queryId), true);
                 executeAttempt(request, batchId, retryCount + 1);
                 return;
             } catch (Throwable e) {
                 boolean canContinue = job.getExportFormat() == null || (!sessionAgent.isExecuting() && !sessionAgent.hasMore());
-                boolean stopOnError = requiresCompleteExecution() || !canContinue;
+                boolean stopOnError = useDdlExec() || requiresCompleteExecution() || !canContinue;
                 ErrorStrategy strategy = stopOnError ? ErrorStrategy.NONE : job.getErrorStrategy();
                 if (strategy == ErrorStrategy.RETRY && retryCount < job.getRetryCount()) {
                     log.warn("SQL exec failed, retry count: {}, error: {}", retryCount + 1, e.getMessage());
@@ -525,6 +548,123 @@ public class AutoExecJob implements Runnable {
             this.rollbackSession.reportOutcome(identity(), status, errorMessage);
         } catch (Exception e) {
             log.error("Resolve worker identity failed while reporting rollback outcome, jobId: {}, status: {}", this.job.getJobId(), status, e);
+        }
+    }
+
+    //
+    // DDL execution plugin
+    //
+
+    private boolean useDdlExec() {
+        DdlExecType ddlExecType = this.job.getDdlExecType();
+        return ddlExecType != null && ddlExecType != DdlExecType.DIRECT;
+    }
+
+    /**
+     * Runs one statement through the DDL execution plugin chosen for the job. The plugin checks the current table, runs
+     * the engine and cleans up after it, so nothing of the engine is left in the work directory when this returns.
+     */
+    private void ddlExec(QueryRequest request, int retryCount) {
+        String queryId = request.getQueryId();
+        log.info("DDL execution started, query id: {}", queryId);
+
+        DdlExecType ddlExecType = this.job.getDdlExecType();
+        DdlExecSpi spi = PluginManager.findSpi(DdlExecSpi.class, ddlExecType.name());
+        if (spi == null) {
+            throw new IllegalStateException("The plugin that runs " + ddlExecType + " is not loaded on this worker.");
+        }
+
+        Path workDir = Paths.get(GlobalConfUtils.getTempDataHome(), "ddl-exec", queryId);
+        try {
+            Files.createDirectories(workDir);
+        } catch (IOException e) {
+            throw new UncheckedIOException("Create work dir of DDL execution failed: " + workDir, e);
+        }
+
+        SessionContextDTO contextDTO = this.job.getContextDTO();
+        try (WorkerDdlExecSqlRunner runner = new WorkerDdlExecSqlRunner(this.sessionManager, this.backgroundRM, this.dsConfig, contextDTO, this.job.getDsId())) {
+            DdlExecContext context = new DdlExecContext();
+            context.setDsConfig(this.dsConfig);
+            context.setDatabase(contextDTO.getRdbCatalog());
+            context.setSchema(contextDTO.getRdbSchema());
+            context.setExecSql(request.getQueryBody());
+            context.setLanguageTag(this.job.getLanguageTag());
+            context.setWorkDir(workDir.toString());
+            context.setOptions(this.job.getDdlExecOptions());
+            context.setSqlRunner(runner);
+            context.setRepeatedTarget(!this.ddlTargets.add(spi.targetKey(context)));
+
+            // Check each statement against the schema left by the previous statement.
+            List<String> warnings = new ArrayList<>();
+            List<String> failures = new ArrayList<>();
+            for (DdlExecCheckResult check : spi.check(context)) {
+                if (check.isWarning()) {
+                    warnings.add(check.getMessage());
+                }
+
+                if (!check.isPassed()) {
+                    failures.add(check.getMessage());
+                }
+            }
+
+            if (!failures.isEmpty()) {
+                failures.addAll(warnings);
+                throw new IllegalStateException(String.join(" ", failures));
+            }
+
+            AutoExecMessageDTO start = AutoExecMessageDTO.taskStartMessage(queryId);
+            if (!warnings.isEmpty()) {
+                start.setMessage(String.join("\n", warnings));
+            }
+            sendMessage(start, true);
+
+            DdlExecReportListener listener = new DdlExecReportListener(queryId);
+            DdlExecHandle handle = spi.start(context, listener);
+
+            // A worker that shuts down has to stop the engine, or the engine outlives the platform and keeps changing the table.
+            Thread stopOnExit = new Thread(() -> this.stopDdl(handle), "ddl-exec-stop-" + queryId);
+            try {
+                Runtime.getRuntime().addShutdownHook(stopOnExit);
+                handle.await();
+            } finally {
+                this.removeShutdownHook(stopOnExit);
+                handle.close();
+            }
+        } catch (RuntimeException e) {
+            throw e;
+        } catch (Exception e) {
+            throw new IllegalStateException(e.getMessage(), e);
+        } finally {
+            this.deleteWorkDir(workDir);
+        }
+
+        log.info("DDL execution succeeded, query id: {}", queryId);
+        sendMessage(AutoExecMessageDTO.taskFinishMessage(queryId, 0L, retryCount + 1), false);
+    }
+
+    private void stopDdl(DdlExecHandle handle) {
+        try {
+            handle.stop();
+        } catch (Exception e) {
+            log.error("Failed to stop DDL execution.msg:{}", ExceptionUtils.getRootCauseMessage(e), e);
+        }
+    }
+
+    private void removeShutdownHook(Thread hook) {
+        try {
+            Runtime.getRuntime().removeShutdownHook(hook);
+        } catch (IllegalStateException e) {
+            // The JVM is already shutting down, so the hook is about to run anyway.
+        }
+    }
+
+    private void deleteWorkDir(Path workDir) {
+        try (Stream<Path> paths = Files.walk(workDir)) {
+            for (Path path : paths.sorted(Comparator.reverseOrder()).toList()) {
+                Files.deleteIfExists(path);
+            }
+        } catch (IOException e) {
+            log.warn("Failed to delete DDL working directory: {}", workDir, e);
         }
     }
 

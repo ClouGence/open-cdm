@@ -15,6 +15,7 @@
  */
 package com.clougence.clouddm.console.web.model.vo.ticket;
 
+import com.clougence.clouddm.api.console.autoexec.DdlExecType;
 import com.clougence.clouddm.comm.constants.worker.WorkerConnStatus;
 import com.clougence.clouddm.platform.dal.model.execution.AutoExecJobStatus;
 import com.clougence.clouddm.platform.dal.model.execution.AutoExecType;
@@ -36,7 +37,6 @@ public class DmAutoExecJobVO {
 
     private String            execTime;
 
-    // use for kill query
     private String            queryId;
 
     private String            workerSeqNumber;
@@ -56,4 +56,6 @@ public class DmAutoExecJobVO {
     private String            message;
 
     private boolean           enableTransactional;
+    
+    private DdlExecType       ddlExecType;
 }

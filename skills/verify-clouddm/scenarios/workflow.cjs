@@ -731,6 +731,7 @@ module.exports = {
         const execForm = detail.locator('.ticket-execute-form');
         await waitStep('确认', execForm, ticketId);
         await execForm.locator('.ivu-radio-wrapper').filter({hasText:'立即执行'}).click();
+        assert.equal(await execForm.getByText('Online DDL', {exact:true}).count(), 0);
         assert.equal(await execForm.getByText('已手动完成').count(), kind === 'export' ? 0 : 1);
         if (kind === 'sql') {
           const transaction = execForm.locator('.ivu-form-item').filter({has:page.locator('.ticket-transaction-label')});
@@ -1358,6 +1359,7 @@ module.exports = {
           const rbItem = execForm.locator('.ivu-form-item').filter({hasText: '数据回滚备份'});
           await rbItem.waitFor();
           await rbItem.locator('.ivu-radio-wrapper').filter({hasText: '开启'}).click();
+          assert.equal(await execForm.getByText('Online DDL', {exact: true}).isVisible(), false, '开启回滚备份后不能选择 Online DDL');
           const txItem = execForm.locator('.ivu-form-item').filter({hasText: '事务'});
           assert.equal(await txItem.locator('input[type=radio]').first().isDisabled(), true, '开启数据回滚备份后事务单选应禁用');
         } else {
